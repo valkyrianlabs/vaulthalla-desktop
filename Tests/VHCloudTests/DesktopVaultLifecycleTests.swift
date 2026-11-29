@@ -226,7 +226,7 @@ final class KeyedBucket: VaultStore, @unchecked Sendable {
         #expect(mac.bucket.currentKeys.contains(".vaulthalla/root"))
     }
 
-    /// docs/desktop-vaults.md, "Key provenance": creating a vault enrolls version 1 with this Mac's key check and
+    /// design/desktop-vaults.md, "Key provenance": creating a vault enrolls version 1 with this Mac's key check and
     /// attestation (vl-keykit) under its own origin, with the signing key in the account's app-only items; the
     /// attestation verifies only over that origin, vault id and version; opening a vault it created backfills a bare
     /// enrollment (one from before Desktop attested).

@@ -5,7 +5,7 @@ import VHCore
 @testable import VHTransport
 @testable import VHNodes
 
-/// Acting on findings (docs/mac-experience.md §7): the state is the server's, acknowledged and silenced findings no
+/// Acting on findings (design/mac-experience.md §7): the state is the server's, acknowledged and silenced findings no
 /// longer raise the item or notify, the health figures stay the truth, and a node without the commands is unchanged.
 @Suite struct HealthFindingsTests {
     static let a = NodeID(rawValue: "a")

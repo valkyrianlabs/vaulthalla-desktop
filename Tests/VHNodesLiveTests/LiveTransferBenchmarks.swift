@@ -7,7 +7,7 @@ import VHNodes
 import VHTransport
 
 /// Upload and download benchmarks against a live daemon over the real network between this Mac and the instance's box
-/// (docs/interop-testing.md). Opt-in twice: `VH_LIVE_NODE` and `VH_LIVE_BENCH=1`. Each mode runs `VH_LIVE_BENCH_REPS`
+/// (design/interop-testing.md). Opt-in twice: `VH_LIVE_NODE` and `VH_LIVE_BENCH=1`. Each mode runs `VH_LIVE_BENCH_REPS`
 /// times (default 2), interleaved, on a 1 GiB file (`VH_LIVE_BENCH_MIB`); every upload is checked with `vh fs get`.
 ///
 /// Per run: wall time and throughput, the time from the last byte sent to the commit (finalize), this process's peak

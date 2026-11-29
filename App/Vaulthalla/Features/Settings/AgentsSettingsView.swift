@@ -4,7 +4,7 @@ import VHAgents
 import VHCore
 
 /// The bundled `vaulthalla-mcp` bridge and the commands that register it by hand (Settings → Agents, "Manual setup").
-/// The app registers it itself through ``AgentAppsModel`` (docs/architecture.md §5, "Registration").
+/// The app registers it itself through ``AgentAppsModel`` (design/architecture.md §5, "Registration").
 enum AgentBridge {
     /// The name the clients list the server under.
     static let serverName = agentServerName

@@ -1,7 +1,7 @@
 public import Foundation
 public import VHCore
 
-/// What Vaulthalla tells the person about without being asked (docs/mac-experience.md §6): the classes, their
+/// What Vaulthalla tells the person about without being asked (design/mac-experience.md §6): the classes, their
 /// defaults, and the rules that keep them from repeating. Pure: it turns what the app observes into the notifications
 /// to post, and remembers what it already said. The app posts them and saves the memory.
 public enum FleetNotice: String, Sendable, Hashable, Codable, CaseIterable {

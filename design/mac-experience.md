@@ -11,7 +11,7 @@ It is built in three stages. Stage 1 needs nothing from the server. Each section
 **Desktop**
 
 - **One window, nothing else.** `VaulthallaApp` has a single `Window` scene and `Settings`. Closing the window
-  quits the app. `docs/architecture.md` §3 promised "a menu bar extra shows health"; it was never built.
+  quits the app. `design/architecture.md` §3 promised "a menu bar extra shows health"; it was never built.
 - **A background agent that is only for Finder.** `Vaulthalla --agent` (`BackgroundAgent.swift`,
   `SMAppService.agent`) runs while a vault is in Finder, as a read-only credential consumer. It keeps Finder fresh
   and removes domains that lost access. It shows nothing and notifies nobody.
@@ -249,7 +249,7 @@ severity, card, title and message.
 ## 9. What is deliberately not in this epic
 
 - The Finder agent taking over credential ownership, or being merged into the background app.
-- A command palette (⌘K), also promised in `docs/architecture.md` §3.
+- A command palette (⌘K), also promised in `design/architecture.md` §3.
 - Widgets, Focus filters, Shortcuts actions.
 - iOS or any second client.
 
@@ -261,7 +261,7 @@ severity, card, title and message.
 - The app target built as CI builds it.
 - **Seen running**, with screenshots in light and dark menu bars: the item in each state, the panel, the Settings
   tabs, the login item listed in System Settings, and a delivered notification.
-- Stage 2: a live check against a private daemon on dev (`docs/interop-testing.md`).
+- Stage 2: a live check against a private daemon on dev (`design/interop-testing.md`).
 
 ## 11. Stage 1 as built
 

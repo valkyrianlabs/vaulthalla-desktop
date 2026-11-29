@@ -1,7 +1,7 @@
 public import Foundation
 public import Observation
 
-/// Whether macOS opens Vaulthalla at login, as the system reports it (docs/mac-experience.md §4).
+/// Whether macOS opens Vaulthalla at login, as the system reports it (design/mac-experience.md §4).
 public enum LoginItemStatus: Sendable, Hashable {
     /// Listed under System Settings ▸ General ▸ Login Items ▸ Open at Login.
     case enabled

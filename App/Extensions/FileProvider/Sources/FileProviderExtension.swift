@@ -9,9 +9,9 @@ import VHVaultEngine
 
 /// Vaulthalla's File Provider extension: one domain per vault the operator selects (valkyrianlabs/vaulthalla-desktop#1, #4).
 ///
-/// A thin adapter (docs/architecture.md §7): every call goes to the domain's ``FinderReplica``: a ``VaultReplica``
+/// A thin adapter (design/architecture.md §7): every call goes to the domain's ``FinderReplica``: a ``VaultReplica``
 /// (VHFinder) for a vault on a server, or VHVault's ``EngineReplica`` for a Desktop-only vault (`desktop-<uid>`,
-/// docs/desktop-vaults.md). A server vault's replica (VHFinder, tested by
+/// design/desktop-vaults.md). A server vault's replica (VHFinder, tested by
 /// `swift test`), which reaches the node through a ``NodeLink`` as a read-only credential consumer (the registry in the
 /// App Group container and the device key in the shared keychain group; it never takes the credential lease). The
 /// server decides what the account may do; this maps its answers to File Provider items and errors.

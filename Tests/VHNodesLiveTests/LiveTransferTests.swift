@@ -8,7 +8,7 @@ import VHIdentity
 import VHNodes
 import VHTransport
 
-/// Direct transport against a real daemon (docs/interop-testing.md, the server's docs/reference/transfer-protocol.md):
+/// Direct transport against a real daemon (design/interop-testing.md, the server's docs/reference/transfer-protocol.md):
 /// endpoint advertisement and selection, resumable uploads over the device lane (large files, a dropped route, a
 /// daemon restart, resubmissions), the File Provider's conditional single-file writes, and the calibration lanes.
 /// Skipped unless `VH_LIVE_NODE` is set; each test pairs its own key and revokes it at the end.

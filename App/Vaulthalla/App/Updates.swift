@@ -4,7 +4,7 @@ import Observation
 import Sparkle
 import SwiftUI
 
-/// Sparkle updates (docs/architecture.md D8). The feed is the `appcast.xml` of the latest release in the public
+/// Sparkle updates (design/architecture.md D8). The feed is the `appcast.xml` of the latest release in the public
 /// valkyrianlabs/vaulthalla-desktop-releases repository (`SUFeedURL` in Info.plist); every update is verified against
 /// the EdDSA public key `SUPublicEDKey` and must carry the app's Developer ID signature. Debug builds never start the
 /// updater, so a development build can't replace itself.
@@ -40,7 +40,7 @@ final class Updates {
     }
 }
 
-/// Sparkle's gentle reminders (docs/mac-experience.md §3): with no window open, a scheduled update must not open a
+/// Sparkle's gentle reminders (design/mac-experience.md §3): with no window open, a scheduled update must not open a
 /// dialog from nowhere. It shows as "update ready" in the menu bar panel and as one notification instead; clicking
 /// either opens Sparkle's normal dialog.
 @Observable

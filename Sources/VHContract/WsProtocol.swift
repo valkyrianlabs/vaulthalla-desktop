@@ -1,4 +1,4 @@
-/// The ws protocol range this build speaks, and the names `meta.hello` negotiates with (docs/architecture.md §3,
+/// The ws protocol range this build speaks, and the names `meta.hello` negotiates with (design/architecture.md §3,
 /// "Protocol negotiation"). Hand-written: the contract says what a command looks like; this says which daemons this
 /// build agrees to talk to at all.
 ///

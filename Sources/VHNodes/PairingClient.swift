@@ -33,7 +33,7 @@ public enum PairingFailure: Error, Hashable, Sendable {
     /// The server and this build share no ws protocol version (`meta.hello` answered `protocol_unsupported`):
     /// nothing was requested. The mismatch says which side to update.
     case incompatible(ProtocolMismatch)
-    /// The server answered something docs/pairing.md doesn't allow.
+    /// The server answered something design/pairing.md doesn't allow.
     case protocolViolation(String)
     /// Any other refusal, with the server's text.
     case server(String)
@@ -76,9 +76,9 @@ public enum PairingFailure: Error, Hashable, Sendable {
     }
 }
 
-/// Pairs this Mac with one node (docs/pairing.md §3) on a pairing-only TLS connection.
+/// Pairs this Mac with one node (design/pairing.md §3) on a pairing-only TLS connection.
 ///
-/// Before asking to pair it negotiates the protocol (`meta.hello`, docs/architecture.md §3, "Protocol negotiation"):
+/// Before asking to pair it negotiates the protocol (`meta.hello`, design/architecture.md §3, "Protocol negotiation"):
 /// a server whose range doesn't overlap this build's stops the attempt with ``PairingFailure/incompatible(_:)``
 /// before anything is requested, so a Mac is never paired with a node it can't work with. A legacy server (≤ 1.18.0,
 /// which refuses `meta.hello` on a pairing-only connection with `device_unknown`, like every command but
@@ -131,7 +131,7 @@ public final class PairingClient: Sendable {
         /// The scope to ask for (`scope`, server 1.23 with `device.scope`); nil asks none (no limit beyond the account).
         /// Only an AI app's own pairing asks for one, and only of a node that announced the capability.
         public var scope: DeviceScope?
-        /// Wait after an immediate `pending` before asking again (docs/pairing.md §3).
+        /// Wait after an immediate `pending` before asking again (design/pairing.md §3).
         public var statusPause: Duration = .seconds(2)
         /// A `pending` that came back faster than this was not held by the daemon (no long poll).
         public var immediateReply: Duration = .seconds(1)

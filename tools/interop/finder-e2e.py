@@ -11,7 +11,7 @@ edit makes the Mac's edit a conflict copy and loses neither; create, mkdir, rena
 the deleted file comes back through `vh recovery list`/`restore` (the vault needs local versioning on). Signals the
 working set with `Vaulthalla --developer signal` (a Debug build), or with `--agent` leaves that to the background agent
 of a Release build (desktop#5). Prints PASS/FAIL per step; exits 0 only if every step passed. See
-docs/interop-testing.md, "Finder (File Provider)" and "Finder E2E matrix" (desktop#9).
+design/interop-testing.md, "Finder (File Provider)" and "Finder E2E matrix" (desktop#9).
 
 Matrix groups (desktop#9), each opt-in:
   --agent                 Release build: no developer signal; the agent must run, and a server change must reach Finder

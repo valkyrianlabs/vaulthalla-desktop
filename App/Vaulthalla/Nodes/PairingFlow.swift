@@ -103,7 +103,7 @@ final class PairingFlow {
         }
         model.prepareForPairing(node.id)
         // A revoked key can never be approved again, and a paired node being re-paired starts clean too: pairing
-        // again always uses a new key (docs/pairing.md §6). An unpaired node keeps the key of an earlier attempt.
+        // again always uses a new key (design/pairing.md §6). An unpaired node keeps the key of an earlier attempt.
         let replacing: Bool
         switch node.pairing {
         case .unpaired, .pending: replacing = false
@@ -213,7 +213,7 @@ enum DebugPairing {
         case "incompatible":
             return .failed(.incompatible(ProtocolMismatch(serverMin: 2, serverMax: 3, serverVersion: "2.0.0")))
         default:
-            // The docs/pairing.md §8 test vector: 680 179.
+            // The design/pairing.md §8 test vector: 680 179.
             let code = try? PairingCode(
                 serverSPKISHA256: Data(0..<32), deviceSPKISHA256: Data(32..<64), deviceNonce: Data(64..<96),
                 serverNonce: Data(96..<128))

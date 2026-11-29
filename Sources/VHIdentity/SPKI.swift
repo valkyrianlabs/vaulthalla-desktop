@@ -3,7 +3,7 @@ public import Security
 import CryptoKit
 import X509
 
-/// SubjectPublicKeyInfo helpers. A pin, a device id and every protocol hash in docs/pairing.md use
+/// SubjectPublicKeyInfo helpers. A pin, a device id and every protocol hash in design/pairing.md use
 /// `SHA-256(DER(SubjectPublicKeyInfo))`, the same bytes OpenSSL hashes with `i2d_X509_PUBKEY`, so the daemon and
 /// Desktop agree without exchanging anything but certificates.
 public enum SPKI {

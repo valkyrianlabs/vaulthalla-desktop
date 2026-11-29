@@ -68,7 +68,7 @@ public enum FileProviderSettings {
     }
 }
 
-/// The File Provider consent gate as Desktop handles it (docs/architecture.md §7, "Order matters"). The switch in System
+/// The File Provider consent gate as Desktop handles it (design/architecture.md §7, "Order matters"). The switch in System
 /// Settings is per provider and lists no domains, and a domain added before it is turned on can stay disallowed after
 /// it is. So Desktop adds one domain while the operator hasn't turned Vaulthalla on, keeps further selections pending,
 /// adds them once a domain is allowed, and offers to add a domain stuck behind the gate again.

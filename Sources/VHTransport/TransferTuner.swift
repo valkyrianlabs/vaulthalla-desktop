@@ -1,6 +1,6 @@
 import Foundation
 
-/// Adaptive part size and part concurrency for resumable uploads (docs/architecture.md §3, "Resumable uploads and
+/// Adaptive part size and part concurrency for resumable uploads (design/architecture.md §3, "Resumable uploads and
 /// tuning"). Pure: it is fed measurements with explicit times and answers what the next part should look like, so
 /// `swift test` drives it through simulated links.
 ///

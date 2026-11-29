@@ -199,7 +199,7 @@ private struct IncompatibleBadge: View {
     }
 }
 
-/// This app is a credential consumer: another process holds the lease (docs/architecture.md §3).
+/// This app is a credential consumer: another process holds the lease (design/architecture.md §3).
 private struct ConsumerBanner: View {
     var owner: CredentialLease.Holder?
 

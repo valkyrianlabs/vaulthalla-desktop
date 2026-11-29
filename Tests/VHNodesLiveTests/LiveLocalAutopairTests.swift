@@ -6,7 +6,7 @@ import VHIdentity
 @testable import VHNodes
 import VHTransport
 
-/// Setting up "this Mac's" server without a code (``LocalNodeAutopair``) against a live daemon (docs/interop-testing.md):
+/// Setting up "this Mac's" server without a code (``LocalNodeAutopair``) against a live daemon (design/interop-testing.md):
 /// the instance's `vh` over ssh stands in for the one on this Mac, and the node is saved at the instance's address
 /// instead of loopback. Needs a server with `vh device pair --json` (1.21+). Skipped unless `VH_LIVE_NODE` is set.
 @Suite(.enabled(if: LiveNode.isConfigured, "set VH_LIVE_NODE=<host:port> to run against a live daemon"),

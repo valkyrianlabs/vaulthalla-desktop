@@ -180,7 +180,7 @@ public final class NodePulse {
 
     // MARK: Background check
 
-    /// The check that runs with no window open (docs/mac-experience.md §3): asks the node for its four headline
+    /// The check that runs with no window open (design/mac-experience.md §3): asks the node for its four headline
     /// numbers, and fetches the whole overview only when they differ from the ones the overview on hand was fetched
     /// for (or there is none, or it is ``fullCheckEvery`` checks old). A node without the small command is asked for
     /// the overview each time. Returns once settled; never polls on its own.

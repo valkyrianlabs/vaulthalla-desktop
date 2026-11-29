@@ -5,9 +5,9 @@ import VHCore
 import VHIdentity
 @testable import VHNodes
 
-/// Single-owner credential management (docs/architecture.md §3, "Credential ownership"), on this Mac only: only the
+/// Single-owner credential management (design/architecture.md §3, "Credential ownership"), on this Mac only: only the
 /// lease holder rotates, consumers can't, a consumer's reload prefers the owner's newer key, and a revocation the
-/// owner recorded ends every consumer. What a node does with a refused key is the live suite's (docs/interop-testing.md).
+/// owner recorded ends every consumer. What a node does with a refused key is the live suite's (design/interop-testing.md).
 extension KeychainSuite {
 @Suite struct CredentialOwnershipTests {
     /// A registry (the test holds its lease) with a node paired to the shared server key. Nothing listens on the

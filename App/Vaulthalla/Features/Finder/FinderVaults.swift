@@ -5,7 +5,7 @@ import ServiceManagement
 import UniformTypeIdentifiers
 import VHFinder
 
-/// This Mac user's vaults in Finder (docs/architecture.md §7): the File Provider domains the system reports, and the
+/// This Mac user's vaults in Finder (design/architecture.md §7): the File Provider domains the system reports, and the
 /// selections still waiting behind the consent gate (``ConsentGate``). The system keeps the domains per macOS user, so
 /// they are the state; only the waiting selections are kept here, in the app's defaults. Changes run one at a time:
 /// adding a domain twice would reset its replica.

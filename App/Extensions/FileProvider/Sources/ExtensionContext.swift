@@ -6,7 +6,7 @@ import VHIdentity
 import VHNodes
 
 /// What the extension shares with the app: the registry in the App Group container and the device keys in the
-/// shared keychain group, opened read-only (docs/architecture.md §3, "Credential ownership").
+/// shared keychain group, opened read-only (design/architecture.md §3, "Credential ownership").
 struct ExtensionContext: Sendable {
     static let log = Logger(subsystem: "sh.vaulthalla.app", category: "fileprovider")
 

@@ -6,7 +6,7 @@ import VHIdentity
 import VHNodes
 import VHTransport
 
-/// desktop#7 against a live daemon (docs/interop-testing.md): pairing driven through `vh` (``LocalPairing``, here with
+/// desktop#7 against a live daemon (design/interop-testing.md): pairing driven through `vh` (``LocalPairing``, here with
 /// the instance's `vh` over ssh standing in for the one on this Mac), staying signed in across a relaunch, and
 /// signing out. Skipped unless `VH_LIVE_NODE` is set.
 @Suite(.enabled(if: LiveNode.isConfigured, "set VH_LIVE_NODE=<host:port> to run against a live daemon"),

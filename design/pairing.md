@@ -41,7 +41,7 @@ long validity (≥ 10 years; the pin, not the dates, carries trust).
    *pairing-only* connection that accepts only `device.pair.*`, `meta.contract.get` and (1.19+) `meta.hello`. Every
    other command there fails with error code `device_unknown` (the same code for unknown and revoked: no oracle).
    Desktop sends `meta.hello` first and stops before `device.pair.request` when the protocols don't overlap
-   (docs/architecture.md §3, "Protocol negotiation"); an older daemon's `device_unknown` for it means "legacy".
+   (design/architecture.md §3, "Protocol negotiation"); an older daemon's `device_unknown` for it means "legacy".
 
 **Desktop verify block** (Network.framework `sec_protocol_options_set_verify_block`): TLS 1.3 only, present the
 device `SecIdentity`, and accept the server iff its leaf's SPKI hash equals the node's pin (or the announced next
@@ -217,7 +217,7 @@ all of them, and the daemon's unit tests should too.
 
 Servers pair with each other by the server's own protocol (its design/peers/link.md: a `vh/peer/*` commitment, a
 code over both pinned keys and both peer cards, three choices on the accepting side). Desktop takes no part in that
-handshake; it drives the two owners' sides over its own Device sessions (`VHNodes.ServerLinking`, docs/architecture.md
+handshake; it drives the two owners' sides over its own Device sessions (`VHNodes.ServerLinking`, design/architecture.md
 §3, "Linked servers"), which is what makes it free of trust on first use:
 
 - the dialling server is told the accepting server's key (`peer.link.start` `expect_spki` = this Mac's pin for it) and

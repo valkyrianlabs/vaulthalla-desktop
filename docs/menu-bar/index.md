@@ -1,0 +1,105 @@
+---
+title: Menu bar and notifications
+navTitle: Menu bar
+description: The Vaulthalla menu bar icon and panel, the notifications Desktop sends and their actions, opening at login and running in the background.
+order: 70
+status: published
+tags:
+  - menu-bar
+  - notifications
+  - login
+---
+
+# Menu bar and notifications
+
+Vaulthalla lives in the menu bar. The icon shows the state of every paired node at a glance, the panel under it
+has the totals and what needs attention, and notifications tell you when a node needs you, once per problem.
+
+:::toc[On this page]{depth="2" theme="compact"}
+:::
+
+## The icon
+
+The icon shows the worst state across your paired nodes, leaving out nodes whose notifications you muted:
+
+| State | When |
+| --- | --- |
+| All quiet | Every paired node is online and none reports errors. |
+| Warnings | A node reports warnings, and none reports errors. |
+| Needs attention | A node reports errors, a node has been unreachable past a short grace period, or a node revoked this Mac. |
+| Not reporting | No node is paired yet, or none has answered. Unknown is never shown as quiet. |
+
+The state is carried by the shape of the badge, not by color, so it reads on a light or dark menu bar.
+Acknowledged and silenced findings don't count toward it.
+
+## The panel
+
+Click the icon to open the panel:
+
+- **A headline** for the fleet, when it was last checked, and **Check now**.
+- **Totals** that add up: nodes online, storage used, open sync conflicts and spend this month (when a node tracks
+  cost).
+- **Needs attention**: findings across nodes, most severe first. Each opens the place in the app where it lives,
+  and its menu offers Acknowledge, Silence and the finding's remedies.
+- **Nodes**: favorites first, then the rest, each with a status dot and one line. Clicking a node opens its
+  Overview; its **More** menu goes to Files, Sync Conflicts, Cost or Devices, and has **Add to Favorites** and
+  **Mute Notifications**.
+- **Waiting on you**, only when there is something: vault keys that need backup, a node that needs pairing again,
+  an update ready to install.
+- **Open Vaulthalla**, **Add Node…**, **Settings…** and **Quit Vaulthalla**.
+
+Everything in the panel is a figure a node reported or a state the app is in. Nothing is estimated.
+
+## Notifications
+
+Settings › Notifications has a master switch, **Notify me about my nodes**, and one switch per kind:
+
+| Notification | Default |
+| --- | --- |
+| A node becomes unreachable | On, after two minutes, never while this Mac itself is offline |
+| A node is reachable again | On |
+| A node revokes this Mac | On |
+| A node needs a different version | On |
+| A node reports an error | On |
+| A node reports a warning worth telling | On (nodes on Vaulthalla 1.28 or later say which) |
+| A node reports any other warning | Off |
+| A node's errors have cleared | On |
+| New sync conflicts | On |
+
+A notification about vault keys that need backup is switched on separately, in
+[Settings › 1Password](/recovery-keys#set-it-up).
+
+How Desktop keeps them quiet:
+
+- A problem is announced once, not repeatedly. A finding that clears and returns within 30 minutes counts as the
+  same one, and a burst of new findings on one node becomes a single notification.
+- Nothing notifies while the window already shows that node.
+- Relaunching the app doesn't replay what was already notified.
+- A muted node sends nothing and stays out of the icon's state. Mute it under **Nodes** in Settings ›
+  Notifications or from its menu in the panel.
+
+A finding's notification has two actions, **Acknowledge** and **Silence for a Day**, which run the same server
+command as the panel's menu; the server decides whether your account may do it. Clicking a notification opens the
+place it is about.
+
+If macOS has notifications turned off for Vaulthalla, Settings › Notifications says so, with **Open System
+Settings…**.
+
+## Running in the background
+
+- **Closing the window doesn't quit.** Vaulthalla keeps watching your nodes from the menu bar, and leaves the Dock
+  until you open a window again. Quit with ⌘Q or **Quit Vaulthalla** in the panel.
+- **Open at login** is on by default, set once on the first launch. A login launch opens no window, only the menu
+  bar item. Turn it off in **Settings › General › Menu Bar**, or remove Vaulthalla under **System Settings › General
+  › Login Items**; either way it stays off.
+- **Show Vaulthalla in the menu bar** in the same place turns the item off. Closing the window then quits Vaulthalla,
+  and nothing watches your nodes while it isn't open. Open at login needs the menu bar item, so it is unavailable
+  then.
+
+Finder keeps its own background item for vaults in Finder, whatever these switches say. See
+[Vaults in Finder](/finder#with-the-app-closed).
+
+## What it does not do
+
+There are no widgets, Focus filters, Shortcuts actions or command palette. Desktop watches only the nodes this Mac
+is paired with, and only while it runs.

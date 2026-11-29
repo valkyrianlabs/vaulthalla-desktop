@@ -76,3 +76,20 @@ jobs:
         run: |
           xcodebuild -project App/Vaulthalla.xcodeproj -scheme Vaulthalla -configuration Debug \
             -derivedDataPath build/DerivedData.noindex CODE_SIGNING_ALLOWED=NO -quiet build
+
+  # The public docs/ tree, synced to vaulthalla.io/docs/desktop by the docs workflow (docs.yml). GitHub-hosted
+  # and a few seconds of work, so it runs on every pull request, whatever changed.
+  docs-validate:
+    name: Documentation validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install pmdocs
+        uses: ./.github/actions/setup_valkyrianlabs_tools
+        with:
+          packages: pmdocs
+      - name: Validate documentation package
+        env:
+          PMDOCS_SKILL_CHECK: '0'
+        run: pmdocs validate --source desktop

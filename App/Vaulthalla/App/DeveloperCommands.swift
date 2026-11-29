@@ -7,7 +7,7 @@ import VHNodes
 
 /// Debug builds: `Vaulthalla.app/Contents/MacOS/Vaulthalla --developer <command>` runs one command headless and
 /// exits, for scripted checks of the File Provider plumbing (the system only accepts domains from the app's own
-/// executable). Not the background agent (docs/architecture.md §7); nothing here outlives the command.
+/// executable). Not the background agent (design/architecture.md §7); nothing here outlives the command.
 ///
 ///     registry                               open the registry as the app does at launch (migrating it), and say where
 ///     domains                                list this app's File Provider domains

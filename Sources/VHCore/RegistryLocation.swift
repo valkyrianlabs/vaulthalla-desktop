@@ -93,7 +93,7 @@ public struct RegistryPointer: Codable, Hashable, Sendable {
 }
 
 /// The node registry a process uses, and with it the credential lease (``CredentialLease``, next to the registry)
-/// (docs/architecture.md §3, "Signing and the shared container").
+/// (design/architecture.md §3, "Signing and the shared container").
 public struct RegistryLocation: Sendable, Hashable, CustomStringConvertible {
     public enum Source: String, Sendable, Hashable {
         /// The App Group container: signed builds, shared with the File Provider extension.

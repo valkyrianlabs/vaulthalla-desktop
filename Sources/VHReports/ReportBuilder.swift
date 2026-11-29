@@ -1,6 +1,6 @@
 public import Foundation
 
-/// Builds a report from facts the app chose to include (docs/mac-experience.md §8). The evidence is made from these
+/// Builds a report from facts the app chose to include (design/mac-experience.md §8). The evidence is made from these
 /// typed fields, an allowlist: nothing is collected by dumping what happens to be at hand. Text that came from
 /// elsewhere (a node's message, log lines) goes through the redactor's patterns as well.
 public enum ReportBuilder {

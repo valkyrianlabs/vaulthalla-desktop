@@ -25,7 +25,7 @@ struct VaulthallaApp: App {
     @State private var model = Self.makeAndRegisterModel()
     /// Quit, reopen and the Dock icon (AppDelegate.swift); signs out on quit while "Keep me signed in" is off.
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    /// The menu bar item (docs/mac-experience.md §2), on by default.
+    /// The menu bar item (design/mac-experience.md §2), on by default.
     @AppStorage(MenuBarPreferences.showsItemKey) private var showsMenuBarItem = true
 
     private static func makeAndRegisterModel() -> AppModel {
@@ -67,7 +67,7 @@ struct VaulthallaApp: App {
             return model
         }
         #endif
-        // Until the background agent ships, the app is the credential owner (docs/architecture.md §3): it takes the
+        // Until the background agent ships, the app is the credential owner (design/architecture.md §3): it takes the
         // lease next to the registry, moving the registry into the App Group container first when this build has
         // the group. If another process holds the lease, the app runs as a read-only consumer and takes the lease
         // over once that process exits.

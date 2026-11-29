@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import VHReports
 
-/// A report's redaction, with seeded secrets (docs/mac-experience.md §8): names, addresses, ids, paths and
+/// A report's redaction, with seeded secrets (design/mac-experience.md §8): names, addresses, ids, paths and
 /// key-shaped strings are planted in everything a report is built from, and none of those bytes may appear anywhere
 /// in what a person would read or send.
 @Suite struct ReportTests {
@@ -115,7 +115,7 @@ import Testing
             "12:30:05 fleet check finished in 0.42 s; 3 of 4 nodes online",
             "stats.dashboard.overview answered error_count=1 warning_count=2 for system.fuse.error_rate_high",
             "Vaulthalla 1.26.2, protocol 1..1, macOS 27.2 on Mac13,2",
-            "ratio 3/4 done, see docs/mac-experience.md and report.json",
+            "ratio 3/4 done, see design/mac-experience.md and report.json",
         ]
         for line in plain {
             #expect(redactor.scrub(line) == line)

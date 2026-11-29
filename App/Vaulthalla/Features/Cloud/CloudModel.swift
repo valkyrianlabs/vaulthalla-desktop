@@ -10,7 +10,7 @@ import VHNodes
 import VHTransport
 import VHVault
 
-/// The panes of the top-level "Vaulthalla Cloud" section (docs/cloud-storage.md, "The Vaulthalla Cloud section").
+/// The panes of the top-level "Vaulthalla Cloud" section (design/cloud-storage.md, "The Vaulthalla Cloud section").
 /// Storage (usage, each vault's switch, the offer, leaving) shows servers with `cloud.storage.managed_remotes` only.
 enum CloudSection: String, CaseIterable, Identifiable, Hashable, Codable {
     case account
@@ -147,7 +147,7 @@ final class CloudModel {
 
     /// Whether the section shows: the defaults switch, or a Mac already linked.
     /// A vault this Mac holds that left managed storage shows the section too, linked or not: its own key is entered there.
-    /// Whether this Mac can send a problem report: only while it is linked (docs/mac-experience.md §8).
+    /// Whether this Mac can send a problem report: only while it is linked (design/mac-experience.md §8).
     var canSendReports: Bool { phase == .linked && client != nil }
 
     /// Sends one report, signed as this Mac, and returns the service's receipt.
@@ -234,7 +234,7 @@ final class CloudModel {
     }
 
     /// Unlinks this Mac. It keeps the recovery key's local copy only when no offline copy is confirmed and no other
-    /// holder or passkey has it (docs/cloud-storage.md, "Signing out": keys are never lost to a sign-out).
+    /// holder or passkey has it (design/cloud-storage.md, "Signing out": keys are never lost to a sign-out).
     func unlink() async {
         guard let client, let account else { return }
         await run {

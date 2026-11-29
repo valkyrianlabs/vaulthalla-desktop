@@ -6,8 +6,8 @@ import VHIdentity
 import VHNodes
 import VHTransport
 
-/// An AI app's own pairing against a real daemon (docs/architecture.md §3, "AI apps' own pairings";
-/// docs/interop-testing.md): this Mac, paired with an approval key, opens a window on its Device session, the app's
+/// An AI app's own pairing against a real daemon (design/architecture.md §3, "AI apps' own pairings";
+/// design/interop-testing.md): this Mac, paired with an approval key, opens a window on its Device session, the app's
 /// new key pairs over the real `PairingClient` pinned to the listener's key, this Mac matches the code and approves
 /// with its approval key (a software key here: no Touch ID in a test). The app is then its own device of the same
 /// account, works on its own, and is revoked alone. Skipped unless `VH_LIVE_NODE` is set.

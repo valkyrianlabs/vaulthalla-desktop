@@ -2,7 +2,7 @@ import SwiftUI
 import VHCore
 import VHNodes
 
-/// The Overview's findings on a node that reports their state (docs/mac-experience.md §7): what needs attention,
+/// The Overview's findings on a node that reports their state (design/mac-experience.md §7): what needs attention,
 /// each with who acknowledged it and the place that remedies it, then the Silenced list with who and until when.
 /// The actions are offered only to an account that may use them (`can_manage`); the severity is the node's, always.
 struct FindingsPanels: View {

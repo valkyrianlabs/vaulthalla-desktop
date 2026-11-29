@@ -126,7 +126,7 @@ docs/                   this plan, the pairing protocol, release notes
     `mirror.list`), Shares, Access (users, groups, roles), Sync conflicts, Cost, S3 gateway, Recovery keys, Settings.
   - "All nodes" views cover what spans deployments: overview, key backup status, devices.
   - ⌘1–9 switch nodes. A menu bar item shows the fleet's state and keeps the app running in the background
-    (`docs/mac-experience.md`). The ⌘K command palette planned here is not built.
+    (`design/mac-experience.md`). The ⌘K command palette planned here is not built.
 - Each node is an `@Observable NodeSession` actor-backed model that owns one `WsClient` and a small query cache. The
   cache is the TanStack Query idea, minimal: keyed results, invalidate-after-mutation, polling only while a view is
   visible and the app is active. Swift 6 strict concurrency throughout.
@@ -244,7 +244,7 @@ docs/                   this plan, the pairing protocol, release notes
     `VHNodes.PairLink` refuses anything malformed, the Add Node sheet probes the link's endpoints (accepted when the
     server presents the link's key) and is prefilled with the best one, and `PairingClient` pins every pairing
     connection to the link's key from the start (`PairingFailure.unexpectedServerIdentity` otherwise). The code
-    (docs/pairing.md) stays authoritative.
+    (design/pairing.md) stays authoritative.
 - **Resumable uploads and tuning** (the server's `docs/reference/transfer-protocol.md` §3 and §4; `VHTransport`). They
   run over the route the session selected ("Endpoints and route selection" above).
   - **Gate.** A node announcing `http.upload.resumable` gets resumable uploads; otherwise (`no`, or a legacy node's
@@ -325,7 +325,7 @@ docs/                   this plan, the pairing protocol, release notes
     them applies the node's tuning switch and route class and starts its `TransferStatsFeed`.
 - **Credential ownership: one owner, every other process a consumer** (desktop#3). A rotation in one process would
   strand every other process presenting the old key, because the daemon clears `previous_spki_sha256` on the first
-  handshake with the new key (`docs/pairing.md` §4). So exactly one process on the Mac, the *owner*, creates, rotates
+  handshake with the new key (`design/pairing.md` §4). So exactly one process on the Mac, the *owner*, creates, rotates
   and deletes device keys and writes the registry (pairing outcomes, rotated device ids, server pin announcements and
   promotions, revocations, node edits). The background agent is the intended owner; until it ships, the app is.
   - **The lease.** Ownership is an exclusive BSD `flock(2)` lease on `credential-owner.lease` next to `nodes.json`
@@ -385,7 +385,7 @@ docs/                   this plan, the pairing protocol, release notes
     screen locks, the Mac sleeps or the session switches users; turning it off asks too. It gates views only:
     sessions, key backups, the File Provider extension and the background agent never wait for it.
   - **Pairing with this Mac's own server.** When a node's address is this Mac and `vh` is installed, the pairing
-    sheet offers "Pair Using Vaulthalla on This Mac…" (`VHNodes.LocalPairing`, `docs/pairing.md` §3, "Pairing
+    sheet offers "Pair Using Vaulthalla on This Mac…" (`VHNodes.LocalPairing`, `design/pairing.md` §3, "Pairing
     through `vh`"). After the person agrees, Desktop runs `vh` as them: it opens the window, approves this Mac's
     request with its code once the daemon lists it, and closes the window.
   - **This Mac's own server, set up without asking** (`VHNodes.LocalNodeAutopair`, the app's `LocalNodeSetup`). The
@@ -720,7 +720,7 @@ docs/                   this plan, the pairing protocol, release notes
     (desktop#4 PR) migrated an existing `nodes.json` byte for byte. Both the signed and the plain `vaulthalla-mcp`
     then served the group's registry, and the sandboxed extension read it and found an app-created Secure Enclave key.
 
-## 4. Pairing protocol (summary; the normative spec is `docs/pairing.md`)
+## 4. Pairing protocol (summary; the normative spec is `design/pairing.md`)
 
 1. **Device identity.** Desktop creates one P-256 key per node in the Secure Enclave (`SecKeyCreateRandomKey`,
    `kSecAttrTokenIDSecureEnclave`, `.privateKeyUsage`, so no prompt per handshake). It wraps the key in a

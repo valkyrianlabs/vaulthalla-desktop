@@ -12,7 +12,7 @@ import VHTransport
 ///
 /// Number matching is kept, with `vh` doing the comparison over that authenticated channel:
 /// 1. `vh device pair` opens a pairing window (non-interactive: it only opens it).
-/// 2. Desktop pairs as usual over TLS and computes its code (docs/pairing.md §3).
+/// 2. Desktop pairs as usual over TLS and computes its code (design/pairing.md §3).
 /// 3. `vh device pending --json` must list a request carrying this Mac's device id, and this Mac's code must be one of
 ///    its three choices. Both are the daemon's own view, so a relay in between (another key on either leg) gives a
 ///    different code, and the request is denied rather than approved.

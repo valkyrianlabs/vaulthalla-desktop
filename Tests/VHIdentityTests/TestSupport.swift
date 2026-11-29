@@ -154,7 +154,7 @@ extension Data {
 
     var hex: String { map { String(format: "%02x", $0) }.joined() }
 
-    /// `count` bytes counting up from `start` (the test-vector convention in docs/pairing.md).
+    /// `count` bytes counting up from `start` (the test-vector convention in design/pairing.md).
     static func counting(from start: UInt8, count: Int = 32) -> Data {
         Data((0..<count).map { start &+ UInt8($0) })
     }

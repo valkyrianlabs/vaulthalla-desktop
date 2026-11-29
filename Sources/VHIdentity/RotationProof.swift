@@ -1,7 +1,7 @@
 public import Foundation
 public import Security
 
-/// The old device key's endorsement of a new one, sent with `device.identity.rotate` (docs/pairing.md §4).
+/// The old device key's endorsement of a new one, sent with `device.identity.rotate` (design/pairing.md §4).
 ///
 /// ```
 /// message   = "vh-device-rotate-v1" ‖ new_spki_sha256 ‖ server_spki_sha256 ‖ UInt64BE(timestamp)

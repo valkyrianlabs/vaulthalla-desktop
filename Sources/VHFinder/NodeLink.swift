@@ -22,7 +22,7 @@ public protocol ReplicaLink: Sendable {
     func close() async
 }
 
-/// The File Provider extension's connection to one node, as a credential consumer (docs/architecture.md §3): it
+/// The File Provider extension's connection to one node, as a credential consumer (design/architecture.md §3): it
 /// reads the registry and the Keychain the app (the owner) keeps, presents what is saved, and never rotates, deletes or
 /// writes anything.
 ///

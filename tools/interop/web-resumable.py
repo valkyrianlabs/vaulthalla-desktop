@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The browser's resumable-upload contract (the server's web/src/features/files/upload/engine.ts) against a private
-test instance's web listener (docs/interop-testing.md): a human session's `refresh` cookie, then a file larger than
+test instance's web listener (design/interop-testing.md): a human session's `refresh` cookie, then a file larger than
 Cloudflare's 100 MB body limit in parts no larger than the web listener's cap (64 MiB), up to three at a time, each with
 an RFC 9530 Content-Digest, the session's status, finish, and the bytes as `vh fs get` reads them.
 

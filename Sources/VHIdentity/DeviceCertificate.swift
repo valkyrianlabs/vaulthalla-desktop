@@ -2,7 +2,7 @@ public import Foundation
 public import Security
 import X509
 
-/// The self-signed certificate that carries a device key into TLS (profile in docs/pairing.md §2).
+/// The self-signed certificate that carries a device key into TLS (profile in design/pairing.md §2).
 ///
 /// Nobody validates a chain to it: the daemon authorizes the device by the certificate's SPKI hash. The certificate
 /// still has to be well-formed, because OpenSSL parses it during the handshake and Security.framework has to accept

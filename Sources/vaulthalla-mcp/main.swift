@@ -1,6 +1,6 @@
 // vaulthalla-mcp: Vaulthalla Desktop's MCP bridge. An MCP client (Claude Code, Codex) starts it as a stdio server; it
 // reaches every node this Mac is paired with through the node's remote MCP, with the device keys the app created.
-// See docs/architecture.md §5 and Sources/VHMCP.
+// See design/architecture.md §5 and Sources/VHMCP.
 //
 // stdout carries only protocol messages; diagnostics go to stderr (VAULTHALLA_MCP_LOG=debug|info|warning|error) and
 // never include tool arguments or results.
@@ -52,7 +52,7 @@ let registryURL = environment["VAULTHALLA_MCP_REGISTRY"].map { URL(fileURLWithPa
     ?? RegistryLocation.resolve(in: .current()).registryURL
 settings.client = client
 settings.accessURL = AgentAccess.fileURL(besideRegistry: registryURL)
-// A credential consumer (docs/architecture.md §3): no lease, so the registry and the keys are read-only here.
+// A credential consumer (design/architecture.md §3): no lease, so the registry and the keys are read-only here.
 let registry = NodeStore(fileURL: registryURL)
 let writer = StandardIO.Writer()
 let bridge = MCPBridge(

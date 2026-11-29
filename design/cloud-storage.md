@@ -29,7 +29,7 @@ Read in this worktree (origin/main, Desktop 0.5.0). The plan's audit (section 2.
 - **It sits in the shared keychain group and bypasses the lease.** No access group is passed, so the item lands in
   `$(AppIdentifierPrefix)sh.vaulthalla.app`, which the File Provider extension and `vaulthalla-mcp.app` are entitled
   to as well (`App/*.Team.entitlements`). `CloudSettingsModel` writes and deletes it directly, while `NodeStore` and
-  `DeviceKeys` refuse every mutation without the `CredentialLease` (`docs/architecture.md` §3).
+  `DeviceKeys` refuse every mutation without the `CredentialLease` (`design/architecture.md` §3).
 - **Link, unlink and restore delivery from a kit file only** (`CloudClient.deliver(_:kit:)`), in Settings ▸ Cloud,
   shown only with `defaults write sh.vaulthalla.app cloud.enabled -bool YES`; the endpoint is a free text field.
 - **Untyped and shared transport.** Responses are `[String: Any]`; `URLSessionCloudTransport` uses `URLSession.shared`
@@ -235,7 +235,7 @@ Nothing in them spawns a process, links Sparkle or assumes an unsandboxed path, 
 so the store app can put StoreKit there. The store-incompatible pieces move behind boundaries: `LocalPairing` and
 `LocalNodeAutopair` out of `VHNodes` into `VHLocalNode`; `VHKeyBackup` reaching 1Password through a destination
 protocol; Sparkle in an app-only folder; `VHMCP` as it is. D5 ("No Mac App Store build") and D8 (direct distribution)
-in `docs/architecture.md` rule out a store build today; the store plan amends both (not this document), and D8's
+in `design/architecture.md` rule out a store build today; the store plan amends both (not this document), and D8's
 amendment also settles the store app's bundle ids and its license terms beside AGPL-3.0, the LLC's decision.
 
 ## Wave 4 allowance

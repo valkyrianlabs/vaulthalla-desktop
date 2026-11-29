@@ -1,6 +1,6 @@
 import Foundation
 
-/// Redaction for a report (`vh-redact/1`, docs/mac-experience.md §8). Applied before the report is shown, so what the
+/// Redaction for a report (`vh-redact/1`, design/mac-experience.md §8). Applied before the report is shown, so what the
 /// person reads is exactly what would leave the Mac.
 ///
 /// Two layers:

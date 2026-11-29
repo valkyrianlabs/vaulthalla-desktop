@@ -8,13 +8,13 @@ MACOSX_DEPLOYMENT_TARGET = 27.0
 
 CODE_SIGN_STYLE = Automatic
 ENABLE_HARDENED_RUNTIME = YES
-// Off on purpose: the 1Password desktop integration needs IPC the sandbox blocks (docs/architecture.md, D5). The
+// Off on purpose: the 1Password desktop integration needs IPC the sandbox blocks (design/architecture.md, D5). The
 // File Provider extension turns it on for itself.
 ENABLE_APP_SANDBOX = NO
 
 #include? "Signing.local.xcconfig"
 
-// Signing variant (docs/architecture.md §3, "Signing and the shared container"): Team when DEVELOPMENT_TEAM is set,
+// Signing variant (design/architecture.md §3, "Signing and the shared container"): Team when DEVELOPMENT_TEAM is set,
 // else Unsigned. The App Group and the keychain access group need a team, so only the Team entitlements name them;
 // Unsigned builds carry no group (the app keeps its registry in Application Support) and sign ad hoc.
 VH_SIGNING_ = Unsigned

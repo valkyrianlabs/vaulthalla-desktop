@@ -43,7 +43,7 @@ public struct PairingClientDevice: AgentPairingDevice {
     }
 }
 
-/// Gives an AI app its own pairing with a node (docs/architecture.md §3, "AI apps' own pairings"), entirely from this
+/// Gives an AI app its own pairing with a node (design/architecture.md §3, "AI apps' own pairings"), entirely from this
 /// Mac and with the server as released: this Mac's Device session opens a pairing window, a new key asks to pair over
 /// a pairing-only connection pinned to the node's known key, this Mac finds the request by the new key's device id
 /// and matches the code itself (the node's three choices against the code the new key computed: a relay on either

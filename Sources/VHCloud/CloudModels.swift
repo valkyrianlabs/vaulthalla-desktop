@@ -4,7 +4,7 @@ public import Foundation
 // src/accounts, src/keys/KeyManager.cpp, src/billing, src/recovery; where a design document and the code disagree,
 // these follow the code). Decoded with snake_case keys. Times are Unix seconds. Account key formats (statements,
 // signatures, KAK1, holder keys, labels) are base64url without padding; KEV1 envelopes and restore keys standard base64.
-// The cloud publishes no contract yet (docs/cloud-storage.md, Engineering): these are hand-written, and
+// The cloud publishes no contract yet (design/cloud-storage.md, Engineering): these are hand-written, and
 // CloudModelsTests decodes the daemon's shapes.
 
 /// `GET /v1/installation`: this Mac as the cloud records it.

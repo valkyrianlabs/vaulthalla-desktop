@@ -24,7 +24,7 @@ opt-in: without `VH_LIVE_NODE` every test in it is skipped, so `swift test` and 
 |---|---|
 | `setsUpTheServerWithoutACodeAndOnlyOnce` | 1. One `run` on an empty registry: paired, the record at the port `vh device pair --json` named, pinned to the listener's key, with the server's install id; the window is closed and `vh device list` has the device. 2. A second `run` finds the node by its install id: `alreadyKnown`, nothing added, the window closed again. 3. A `NodeSession` from the record comes online without pairing; the device is revoked at the end |
 
-`LiveAgentPairingTests` covers AI apps' own pairings (docs/architecture.md §3; needs a server with approval keys,
+`LiveAgentPairingTests` covers AI apps' own pairings (design/architecture.md §3; needs a server with approval keys,
 1.22 or later):
 
 | Test | Steps |
@@ -40,7 +40,7 @@ opt-in: without `VH_LIVE_NODE` every test in it is skipped, so `swift test` and 
 |---|---|
 | `followsHealthByPushAndActsOnAFinding` | 1. This Mac pairs as the super admin (`vh-admin device pair`); `health.findings.list` with the catalog answers `can_manage`. 2. `NodePulse` subscribes once on connect, and a background check while subscribed asks nothing. 3. `vh-admin health ack <class>` (another session): a `health.changed` arrives and the pulse refetches on its own; the true counts stay, the unattended ones drop. 4. Desktop turns it back on, acknowledges and turns it back on again (`HealthFindings` actions): each is pushed, and the counts come back. The class is `VH_LIVE_HEALTH_CLASS`, else the first active finding; with none active only 1 and 2 run |
 
-`LiveServerLinkTests` covers linking two servers through Desktop (docs/architecture.md §3, "Linked servers"). It needs
+`LiveServerLinkTests` covers linking two servers through Desktop (design/architecture.md §3, "Linked servers"). It needs
 two instances of a server with `peer.*` (1.27.0 or later; below), and runs only with `VH_LIVE_LINK_A` and
 `VH_LIVE_LINK_B` set:
 
@@ -162,11 +162,11 @@ ssh dev 'sudo bash ~/work/vh-instance.sh down'   # stop the daemon, drop the DB,
 
 `tools/interop/finder-e2e.py` drives one File Provider domain through POSIX access only (`ls`, `cat`, `dd`, writes,
 `mv`, `rm` in `~/Library/CloudStorage/Vaulthalla-<name>`), with the app quit, and checks every step against `vh` on the
-node (docs/architecture.md §7). It needs a Team-signed build (the App Group and the shared keychain group), and the
+node (design/architecture.md §7). It needs a Team-signed build (the App Group and the shared keychain group), and the
 provider switched on once by a person in System Settings ▸ General ▸ Login Items & Extensions ▸ File Providers: nothing
 can do that from the command line (desktop#2). Add the domains after that: a domain added while the provider was still
 off can stay `needsUserApproval` after the switch, with nothing in System Settings to approve it; removing and adding it
-again brings it up enabled (seen on macOS 27.0.1, docs/architecture.md §7).
+again brings it up enabled (seen on macOS 27.0.1, design/architecture.md §7).
 
 ```sh
 # Mac: one signed build, installed as the only registered copy

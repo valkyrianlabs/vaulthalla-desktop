@@ -13,7 +13,7 @@ public struct NodeRoute: Hashable, Sendable {
     public enum VerifiedKey: Hashable, Sendable {
         /// The key this Mac paired with (or last promoted).
         case current
-        /// The next key the node announced (docs/pairing.md §5): accepted until it is promoted.
+        /// The next key the node announced (design/pairing.md §5): accepted until it is promoted.
         case next
         /// Not proven by a probe (the selector found no verified route and the session fell back to the configured
         /// address, which the connection itself pins).

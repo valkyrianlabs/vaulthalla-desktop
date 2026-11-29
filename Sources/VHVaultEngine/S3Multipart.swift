@@ -3,7 +3,7 @@ public import Foundation
 import OSLog
 import VLVaultfmt
 
-// Multipart uploads of content objects (docs/desktop-vaults.md, "Multipart uploads"). The engine hands a content object
+// Multipart uploads of content objects (design/desktop-vaults.md, "Multipart uploads"). The engine hands a content object
 // over as a stream of sealed bytes and takes back its ETag and version id (vl_vaultfmt_engine.h `content_*`; always a
 // plain PUT: no condition, the manifest names the version the upload produced). `S3Store.Upload` gathers the bytes in
 // a scratch file as before; at `finish`, an object above `Multipart.threshold` goes up as one multipart upload:

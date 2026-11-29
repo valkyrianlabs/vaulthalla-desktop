@@ -4,7 +4,7 @@ import LocalAuthentication
 import Security
 public import VHKeykit
 
-/// The key this Mac holds the account key with (docs/cloud-storage.md, "Keeping it"): a P-256 key-agreement key, the
+/// The key this Mac holds the account key with (design/cloud-storage.md, "Keeping it"): a P-256 key-agreement key, the
 /// account key kept as KAK1 sealed to it. CryptoKit does only this key's agreement, inside vl-keykit's callback.
 public protocol HolderKey: Sendable {
     var kind: HolderKeyKind { get }

@@ -4,7 +4,7 @@ import Testing
 import VHIdentity
 
 @Suite struct RotationProofTests {
-    /// docs/pairing.md §8 rotation vector (signature made with Python `cryptography`).
+    /// design/pairing.md §8 rotation vector (signature made with Python `cryptography`).
     static let oldPublicKey = Data(
         hex: "04cb6cf2c3631fb1cd0931b5f154f8f255592fbcb76c96ec1a68f80dd0f1510393b0ff71f18a3c3dd81af6ff0311d2ef98b66"
             + "4b8437b5ebf80aa4beb29649bb58a")

@@ -4,7 +4,7 @@ import Network
 import dnssd
 import os
 
-/// A Vaulthalla server advertising `_vaulthalla._tcp` on the local network (docs/architecture.md §2, S5).
+/// A Vaulthalla server advertising `_vaulthalla._tcp` on the local network (design/architecture.md §2, S5).
 public struct DiscoveredServer: Identifiable, Hashable, Sendable {
     /// The Bonjour service instance (name and domain), stable while it's advertised.
     public let id: String

@@ -3,7 +3,7 @@ public import Observation
 public import VHContract
 public import VHTransport
 
-/// One node's server data for the views: the TanStack Query idea, minimal (docs/architecture.md §3).
+/// One node's server data for the views: the TanStack Query idea, minimal (design/architecture.md §3).
 ///
 /// - A read is a ``NodeQuery``, keyed by command and payload: asking for the same key again returns the same object,
 ///   so every view showing it shares one value and one in-flight fetch.

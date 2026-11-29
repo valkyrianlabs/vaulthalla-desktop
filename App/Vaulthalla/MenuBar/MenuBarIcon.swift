@@ -1,7 +1,7 @@
 import AppKit
 import VHNodes
 
-/// The menu bar item's image (docs/mac-experience.md §2): the Vaulthalla mark, with the fleet's state told by shape
+/// The menu bar item's image (design/mac-experience.md §2): the Vaulthalla mark, with the fleet's state told by shape
 /// and never by colour. A template image, so macOS draws it for a light or dark menu bar, a tinted one, and for
 /// people who cannot tell red from green.
 ///

@@ -3,7 +3,7 @@ import SwiftUI
 import VHCore
 import VHReports
 
-/// Filing a report (docs/mac-experience.md §8): the bundle, readable before anything else can happen, then Save, Copy
+/// Filing a report (design/mac-experience.md §8): the bundle, readable before anything else can happen, then Save, Copy
 /// Summary and, only while this Mac is linked to Vaulthalla Cloud, Send. Nothing here makes a network call except
 /// Send, and Send happens once per press.
 struct ReportSheet: View {

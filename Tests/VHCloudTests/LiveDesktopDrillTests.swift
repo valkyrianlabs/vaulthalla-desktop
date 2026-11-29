@@ -7,7 +7,7 @@ import VHKeykit
 import VHRecovery
 @testable import VHVault
 
-/// The Desktop-only vault drill (docs/desktop-vaults.md, "The drill"): Desktop's real client code against the real
+/// The Desktop-only vault drill (design/desktop-vaults.md, "The drill"): Desktop's real client code against the real
 /// Vaulthalla Cloud daemon, moto, the portal and a Vaulthalla server, all on the Linux box `dev`, which
 /// `tools/vaultfmt/desktop-drill.sh` starts (vaulthalla-cloud `ci/milestone --only desktop`) and reaches through SSH
 /// tunnels to its loopback (the same port numbers here, so the endpoints the cloud names work on this Mac). The owner's
@@ -294,7 +294,7 @@ struct LiveDesktopDrillTests {
             #expect(delivered.versions == [1] && delivered.missing.isEmpty)
             return try await control("server-finish", ["uid": uid, "expect": expected])
         }
-        // This Mac attested version 1 when it created the vault (docs/desktop-vaults.md, "Key provenance"): the server
+        // This Mac attested version 1 when it created the vault (design/desktop-vaults.md, "Key provenance"): the server
         // proves it canonically. First the negative: with the recorded attestation made wrong (one bit), the version is
         // unproven and the restore stops with salvage_required; then, put back as the Mac recorded it, canonical.
         _ = try await control("attestation", ["uid": uid])
@@ -347,7 +347,7 @@ struct LiveDesktopDrillTests {
 
     static func number(_ any: Any?) -> Double? { (any as? NSNumber)?.doubleValue }
 
-    /// Stage 5 (docs/desktop-vaults.md, "Leaving managed storage"; vaulthalla-cloud managed-storage.md "Ejection" and "As
+    /// Stage 5 (design/desktop-vaults.md, "Leaving managed storage"; vaulthalla-cloud managed-storage.md "Ejection" and "As
     /// built" 13, 25, 32): a vault this Mac holds goes through the account's ejection with the real daemon. The account
     /// holder asks; the Mac records it, reports its conversion and renews while the cloud can issue; the ejection runs
     /// through its destroy step to `ejected` with no further key asked; the Mac syncs until its last key ends, takes a key

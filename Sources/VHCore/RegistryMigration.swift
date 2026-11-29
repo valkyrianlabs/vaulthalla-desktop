@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// Moves the node registry from Application Support into the App Group container, where the sandboxed File Provider
-/// extension can read it (docs/architecture.md §3, "Signing and the shared container").
+/// extension can read it (design/architecture.md §3, "Signing and the shared container").
 ///
 /// **Non-destructive.** The registry is copied, the copy verified, and only then is the switch made: a marker in
 /// Application Support (``RegistryPointer``) names the new location, and the old file is renamed to
@@ -234,7 +234,7 @@ public enum RegistryMigration {
 }
 
 /// The registry and lease the credential **owner** opens at launch (the app today, the background agent later),
-/// migrating the registry into the App Group first when it can (docs/architecture.md §3).
+/// migrating the registry into the App Group first when it can (design/architecture.md §3).
 public struct RegistryOwnership: Sendable {
     public let location: RegistryLocation
     /// The registry's lease; held unless another process owns the registry (then this process is a consumer and

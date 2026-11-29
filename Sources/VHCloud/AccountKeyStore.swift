@@ -3,7 +3,7 @@ public import VHCore
 public import VHKeykit
 
 /// The account recovery key as this Mac keeps it: never in the clear, only as KAK1 sealed to this Mac's holder key, for
-/// one generation of the account (docs/cloud-storage.md, "Keeping it"). The plaintext exists only inside a VLKeykit
+/// one generation of the account (design/cloud-storage.md, "Keeping it"). The plaintext exists only inside a VLKeykit
 /// handle during one operation.
 public struct HeldAccountKey: Codable, Sendable, Equatable {
     public var accountPublicID: String

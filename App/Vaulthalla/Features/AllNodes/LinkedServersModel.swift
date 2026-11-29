@@ -5,7 +5,7 @@ import VHCore
 import VHNodes
 import VHTransport
 
-/// Linked servers across every paired node, for All Nodes (docs/architecture.md §3, "Linked servers"): which nodes
+/// Linked servers across every paired node, for All Nodes (design/architecture.md §3, "Linked servers"): which nodes
 /// link servers (Vaulthalla 1.27 and newer) and which are older, each one's links with their health, links only one
 /// side records, pairs that aren't linked (a suggestion only), and the Link Servers sheet's attempts: the one-screen
 /// handshake where this Mac is a super admin on both, a request where it is one on only one side, and accepting a

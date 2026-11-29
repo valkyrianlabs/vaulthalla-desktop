@@ -2,7 +2,7 @@ public import Foundation
 public import Observation
 public import VHCore
 
-/// How the person likes to see their nodes on this Mac: favourites and muted notifications (docs/mac-experience.md
+/// How the person likes to see their nodes on this Mac: favourites and muted notifications (design/mac-experience.md
 /// §5). View preferences, not credentials, so they live in `UserDefaults` by node id and not in the registry, which
 /// only the credential owner may write. Nothing here is secret.
 @MainActor

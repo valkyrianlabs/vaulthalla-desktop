@@ -1,7 +1,7 @@
 public import Foundation
 import Synchronization
 
-/// What a process may do with this Mac's device credentials and the node registry (docs/architecture.md §3,
+/// What a process may do with this Mac's device credentials and the node registry (design/architecture.md §3,
 /// "Credential ownership").
 public enum CredentialRole: String, Sendable, Hashable, Codable {
     /// Holds the ``CredentialLease``: the only process that creates, rotates or deletes device keys and writes the

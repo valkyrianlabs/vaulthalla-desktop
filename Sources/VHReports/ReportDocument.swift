@@ -1,6 +1,6 @@
 public import Foundation
 
-/// A problem report in the `vh-report/1` form (docs/mac-experience.md §8; the contract is
+/// A problem report in the `vh-report/1` form (design/mac-experience.md §8; the contract is
 /// `docs/design/report-intake.md` in valkyrianlabs/vaulthalla-cloud). One JSON document: what the report is about,
 /// the evidence as text, and what redaction removed. What the person reads before sending is this document; what is
 /// sent is this document.

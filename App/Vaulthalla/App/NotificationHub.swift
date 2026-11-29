@@ -5,7 +5,7 @@ import UserNotifications
 import VHCore
 import VHNodes
 
-/// The one owner of the notification centre (docs/mac-experience.md §6): its delegate, the categories, permission,
+/// The one owner of the notification centre (design/mac-experience.md §6): its delegate, the categories, permission,
 /// and where a click goes. Everything Vaulthalla notifies about is posted through it. A finding's notification, for
 /// an account that may, carries Acknowledge and Silence for a Day: the person's click runs the same server command
 /// as the panel's menu, and a refusal comes back as a follow-up notification.
