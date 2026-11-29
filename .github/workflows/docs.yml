@@ -1,0 +1,54 @@
+name: Docs
+# Publishes the public docs/ tree to vaulthalla.io/docs/desktop (the docs set `desktop`) on every release tag, and by
+# hand from Actions without rebuilding the DMG. Separate from release.yml, so a docs failure never fails a release;
+# "Re-run failed jobs" retries it. GitHub OIDC (audience = the set slug) authenticates the push; the site trusts this
+# repository for that set. --strict makes the site render every page with payload-markdown and reject the sync, before
+# anything is written, on any warning or error (renderer diagnostics, broken links or anchors).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: docs-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish docs
+    environment: Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOCS_SYNC_ENDPOINT: ${{ vars.DOCS_SYNC_ENDPOINT || 'https://vaulthalla.io/api/documentation/sync' }}
+      PMDOCS_SKILL_CHECK: '0'
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install pmdocs
+        uses: ./.github/actions/setup_valkyrianlabs_tools
+        with:
+          packages: pmdocs
+      - name: Validate and push docs
+        run: |
+          pmdocs validate --source desktop
+          for attempt in 1 2 3; do
+            if timeout 300 pmdocs push \
+              --endpoint "${DOCS_SYNC_ENDPOINT}" \
+              --source desktop \
+              --github-oidc \
+              --strict \
+              --publish; then
+              exit 0
+            fi
+            echo "[docs] pmdocs push attempt ${attempt}/3 failed; retrying in $((attempt * 20))s"
+            sleep $((attempt * 20))
+          done
+          echo "::error::pmdocs push failed after 3 attempts. The release is unaffected; re-run this workflow."
+          exit 1

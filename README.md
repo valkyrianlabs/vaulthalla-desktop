@@ -8,7 +8,7 @@ The web console stays the browser surface for operators and the page share recip
 business logic: every action is an operation the daemon authorizes.
 
 **Documentation:** [vaulthalla.io/docs/desktop](https://vaulthalla.io/docs/desktop), written in [`docs/`](docs/) and
-published from it by the release workflow.
+published from it on every release tag by the docs workflow (`.github/workflows/docs.yml`, also runnable by hand).
 
 **Status:** released (0.x), see [releases](https://github.com/valkyrianlabs/vaulthalla-desktop-releases/releases). The
 architecture, the pairing protocol and the decisions are in [`design/architecture.md`](design/architecture.md).
