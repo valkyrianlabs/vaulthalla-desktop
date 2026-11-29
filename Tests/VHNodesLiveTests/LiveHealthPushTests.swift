@@ -8,7 +8,7 @@ import VHIdentity
 import VHTransport
 
 /// Health findings by push against a live daemon with `health.subscribe` (the server's design/health/findings.md §6;
-/// docs/interop-testing.md): this Mac pairs as the instance's super admin, and Desktop's own `NodePulse` and
+/// design/interop-testing.md): this Mac pairs as the instance's super admin, and Desktop's own `NodePulse` and
 /// `HealthFindings` read the findings, subscribe, and follow `health.changed` while the finding is acknowledged from the
 /// CLI (another session) and from Desktop. Skipped unless `VH_LIVE_NODE` is set. The finding it acts on is
 /// `VH_LIVE_HEALTH_CLASS`, else the first active one; with none active it says so and acts on nothing.

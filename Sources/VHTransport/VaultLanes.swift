@@ -2,7 +2,7 @@ public import Foundation
 public import VHCore
 import Synchronization
 
-/// A vault's files over the device listener's HTTP lanes, as the device's user (docs/architecture.md §2): thumbnail
+/// A vault's files over the device listener's HTTP lanes, as the device's user (design/architecture.md §2): thumbnail
 /// readiness and images (`/preview/batch`, `/preview`), original bytes (`/download/content`, resumable), folder ZIPs
 /// (`/download`), and the upload session flow (`/upload/session` → `PUT /upload/<id>/files/<file>` →
 /// `/upload/<id>/finish`, or `DELETE /upload/<id>` when it fails). The same requests the web console makes

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A private Vaulthalla daemon for Desktop's live interop tests (docs/interop-testing.md).
+# A private Vaulthalla daemon for Desktop's live interop tests (design/interop-testing.md).
 #
 # Runs on the Linux test box as root (sudo), from a build of the server checkout. Everything it creates is private and
 # removed by `down`: the run directory /tmp/vhi_interop/ (backing, FUSE mount, logs, config, CLI socket), a database

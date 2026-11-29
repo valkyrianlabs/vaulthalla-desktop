@@ -104,7 +104,7 @@ public enum DesktopVaultCreationStep: Sendable, Equatable {
 
 // MARK: - the lifecycle
 
-/// Desktop-only vaults on this Mac (docs/desktop-vaults.md): creating one (a new vault key made here, wrapped to the
+/// Desktop-only vaults on this Mac (design/desktop-vaults.md): creating one (a new vault key made here, wrapped to the
 /// account key and enrolled, so it is recoverable before any file is stored; registered with no deployment; storage on;
 /// the bucket; the bucket key; the first publish), opening one this Mac holds, adopting one the account holder placed
 /// here from another Mac (its keys from the cloud's envelopes, opened with the account key), and stopping holding one.
@@ -243,7 +243,7 @@ public actor DesktopVaults {
 
     // MARK: provenance
 
-    /// This Mac's provenance of `versions` of `uid` (docs/desktop-vaults.md, "Key provenance"): each key from the
+    /// This Mac's provenance of `versions` of `uid` (design/desktop-vaults.md, "Key provenance"): each key from the
     /// keychain, checked and attested with vl-keykit.
     func provenance(_ uid: String, versions: [UInt32], installationID: String) throws -> VaultProvenance {
         let keys = vaultKeys

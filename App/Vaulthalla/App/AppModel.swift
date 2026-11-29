@@ -34,7 +34,7 @@ final class AppModel {
     let agents = AgentPairingCoordinator()
     /// Linked servers across the paired nodes (All Nodes, and its Link Servers sheet).
     let linkedServers = LinkedServersModel()
-    /// Favourites and muted notifications, by node (docs/mac-experience.md §5).
+    /// Favourites and muted notifications, by node (design/mac-experience.md §5).
     let preferences: NodePreferences
     /// Watches every node with or without a window: the menu bar item's state and what gets notified.
     let fleet: FleetMonitor
@@ -83,7 +83,7 @@ final class AppModel {
     private(set) var keyBackends: [NodeID: KeyBackend] = [:]
     /// Paired nodes whose session gave up for good (key missing, unannounced server key): only pairing again helps.
     private(set) var nodesNeedingPairing: Set<NodeID> = []
-    /// What each node's session negotiated with `meta.hello` (docs/architecture.md §3, "Protocol negotiation").
+    /// What each node's session negotiated with `meta.hello` (design/architecture.md §3, "Protocol negotiation").
     /// Absent: not settled yet, support unknown.
     private(set) var nodeProtocols: [NodeID: NodeProtocol] = [:]
     /// The route each node's session takes (endpoint, class, RTT, the selection behind it), as it last reported.
@@ -113,7 +113,7 @@ final class AppModel {
     private(set) var tuningDisabled: Set<NodeID> = AppModel.savedTuningDisabled()
     static let transferTuningKey = "transfers.automaticTuningOff"
     /// Whether this app manages the device keys and the node list (it holds the credential lease) or only reads
-    /// what another process manages (docs/architecture.md §3, "Credential ownership").
+    /// what another process manages (design/architecture.md §3, "Credential ownership").
     private(set) var credentialRole: CredentialRole
     /// The process managing them while this app is a consumer, as it recorded itself.
     private(set) var credentialOwner: CredentialLease.Holder?

@@ -4,7 +4,7 @@ public import VHIdentity
 import VHContract
 import os
 
-/// The credential owner's bookkeeping of AI apps' own pairings (docs/architecture.md §3, "AI apps' own pairings"):
+/// The credential owner's bookkeeping of AI apps' own pairings (design/architecture.md §3, "AI apps' own pairings"):
 /// pairing one and saving it in the node's record, removing one (revoke on the node, delete the key, drop the record,
 /// or queue the revocation while the node can't be reached), retrying what is queued, noticing an identity the node
 /// no longer accepts, and cleaning up when a node is removed. Every change needs the lease: `store` and `keys` are the

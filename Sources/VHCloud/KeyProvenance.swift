@@ -3,7 +3,7 @@ import Security
 public import VHKeykit
 public import VHVaultKeys
 
-/// What this Mac uploads with an enrollment so a server can prove the key versions it created (docs/desktop-vaults.md,
+/// What this Mac uploads with an enrollment so a server can prove the key versions it created (design/desktop-vaults.md,
 /// "Key provenance"; vaulthalla-server spec 03 §6.5): its origin (this installation's id, the vault id vl-keykit derives
 /// from the uid), its attestation key, and per version the key check and the attestation over it.
 public struct VaultProvenance: Sendable, Equatable {

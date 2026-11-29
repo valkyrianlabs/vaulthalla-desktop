@@ -15,7 +15,7 @@ public struct Node: Identifiable, Codable, Hashable, Sendable {
     /// The daemon's install id, reported when pairing is approved. `id` stays the local one, because the device key
     /// in the Keychain is filed under it.
     public var serverNodeID: String?
-    /// The server key the daemon announced it will switch to (docs/pairing.md §5), accepted as a second pin until
+    /// The server key the daemon announced it will switch to (design/pairing.md §5), accepted as a second pin until
     /// the switch, then promoted.
     public var nextServerSPKISHA256: Data?
     /// The addresses the node advertised for its device listener (`device.endpoints`, the server's transfer protocol
@@ -105,7 +105,7 @@ public struct NodeID: RawRepresentable, Codable, Hashable, Sendable, CustomStrin
     public var description: String { rawValue }
 }
 
-/// Where the daemon's device listener answers (docs/architecture.md §2, S1).
+/// Where the daemon's device listener answers (design/architecture.md §2, S1).
 public struct NodeEndpoint: Codable, Hashable, Sendable, CustomStringConvertible {
     public static let defaultDevicePort: UInt16 = 36972
 
@@ -155,7 +155,7 @@ public struct NodeEndpoint: Codable, Hashable, Sendable, CustomStringConvertible
 
 public enum PairingState: Codable, Hashable, Sendable {
     case unpaired
-    /// Waiting for approval on the node. `code` is the 6-digit SAS both sides show (docs/architecture.md §4).
+    /// Waiting for approval on the node. `code` is the 6-digit SAS both sides show (design/architecture.md §4).
     case pending(code: String)
     /// Mutual trust established: the daemon knows our SPKI, we pin the server's.
     case paired(serverSPKISHA256: Data, deviceID: String, since: Date)

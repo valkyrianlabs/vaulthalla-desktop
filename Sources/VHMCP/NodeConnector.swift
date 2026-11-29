@@ -95,7 +95,7 @@ extension NodeMCPConnector {
 
 /// The app's trust: the device identity the credential owner created for the node (``DeviceKeys``: Secure Enclave in
 /// the data protection keychain, or a development build's software key in the file keychain) and the server pins from
-/// the node registry. A consumer (docs/architecture.md §3, "Credential ownership"): it reads both through a
+/// the node registry. A consumer (design/architecture.md §3, "Credential ownership"): it reads both through a
 /// ``CredentialReader`` and creates, rotates, deletes and writes nothing. After a refusal it reloads the record and
 /// the Keychain and presents the newest key that isn't the refused one (the owner's rotated key).
 public struct KeychainNodeConnector: NodeMCPConnector {

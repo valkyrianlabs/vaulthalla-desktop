@@ -16,7 +16,7 @@ struct MenuBarLabel: View {
     }
 }
 
-/// The panel under the menu bar item (docs/mac-experience.md §2): the fleet in a sentence, the totals that add up,
+/// The panel under the menu bar item (design/mac-experience.md §2): the fleet in a sentence, the totals that add up,
 /// what needs attention, the nodes with favourites first, what waits on the person, and the way into the app.
 /// Everything is a figure a node reported or a state the app is in.
 struct MenuBarPanel: View {

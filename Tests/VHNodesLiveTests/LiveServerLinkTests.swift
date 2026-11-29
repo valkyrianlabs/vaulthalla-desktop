@@ -8,7 +8,7 @@ import VHNodes
 import VHTransport
 
 /// Desktop-brokered server linking (the server's design/peers/link.md) against two live daemons, 1.27.0 or newer
-/// (docs/interop-testing.md, "Linked servers"): this Mac pairs with both as their super
+/// (design/interop-testing.md, "Linked servers"): this Mac pairs with both as their super
 /// admin, then ``ServerLinking`` links them through this Mac's real Device sessions, both ways round, and unlinks them.
 /// Skipped unless `VH_LIVE_LINK_A` and `VH_LIVE_LINK_B` are set.
 @Suite(.enabled(if: LiveLink.isConfigured, "set VH_LIVE_LINK_A and VH_LIVE_LINK_B=<host:port> to run"),

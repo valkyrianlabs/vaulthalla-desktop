@@ -1,6 +1,6 @@
 public import Foundation
 
-/// A managed vault's line and the storage pane's sentences in plain words (docs/cloud-storage.md, "The Vaulthalla
+/// A managed vault's line and the storage pane's sentences in plain words (design/cloud-storage.md, "The Vaulthalla
 /// Cloud section"), from what a server's `cloud.storage.status` reports. Pure, so every state and reason is a table
 /// test. Nothing here says the service is open.
 public enum ManagedStorageWording {

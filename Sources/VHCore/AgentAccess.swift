@@ -1,7 +1,7 @@
 public import Foundation
 
 /// An AI app the MCP bridge can be registered with. Each registration starts the bridge with `--client <rawValue>`,
-/// so the bridge knows which app it serves (docs/architecture.md §5, "Registration"). The value names the app, not an
+/// so the bridge knows which app it serves (design/architecture.md §5, "Registration"). The value names the app, not an
 /// identity: today every client presents this Mac's device identity; a per-client identity can be looked up by the
 /// same value later without changing any registration.
 public enum AgentClient: String, CaseIterable, Codable, Sendable, Identifiable {

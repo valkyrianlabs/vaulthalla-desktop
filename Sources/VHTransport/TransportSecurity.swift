@@ -4,7 +4,7 @@ import CryptoKit
 import Network
 import Synchronization
 
-/// How a `WsClient` protects its connection to the daemon's device listener (docs/architecture.md §2, S1).
+/// How a `WsClient` protects its connection to the daemon's device listener (design/architecture.md §2, S1).
 ///
 /// `@unchecked Sendable`: `SecIdentity` is an immutable CF reference the Security framework uses from any thread.
 public enum TransportSecurity: @unchecked Sendable {

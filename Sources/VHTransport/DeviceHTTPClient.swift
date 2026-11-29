@@ -32,7 +32,7 @@ public enum DeviceHTTPError: Error, Hashable, Sendable {
     }
 }
 
-/// The device listener's HTTP routes (docs/architecture.md §2: `/download`, `/preview`, `/upload`, `/mcp`) over
+/// The device listener's HTTP routes (design/architecture.md §2: `/download`, `/preview`, `/upload`, `/mcp`) over
 /// URLSession, with the same trust as ``WsClient``: TLS 1.3, this device's `SecIdentity` as the client certificate,
 /// and the server accepted by its SPKI SHA-256 alone (``CertificateSPKI``, no system trust store, no hostname check).
 ///
@@ -48,7 +48,7 @@ public final class DeviceHTTPClient: Sendable {
         public var endpoint: NodeEndpoint
         /// The device identity. `@unchecked` in `TransportSecurity` for the same reason: an immutable CF reference.
         public var identity: SecIdentity { identityBox.value }
-        /// The pinned server SPKI hash, and the announced next one (docs/pairing.md §5) if any.
+        /// The pinned server SPKI hash, and the announced next one (design/pairing.md §5) if any.
         public var serverSPKIPins: [Data]
         /// Per request: how long the server may stay silent.
         public var timeout: Duration

@@ -8,7 +8,7 @@ import VHIdentity
 import VHNodes
 
 /// The live daemon these tests talk to: a private test instance started by `tools/interop/vh-instance.sh` on a
-/// Linux box (docs/interop-testing.md). Opt-in: without `VH_LIVE_NODE` every live test is skipped.
+/// Linux box (design/interop-testing.md). Opt-in: without `VH_LIVE_NODE` every live test is skipped.
 ///
 /// - `VH_LIVE_NODE`: the device listener as this Mac reaches it, `host:port` (e.g. `192.0.2.10:36982`).
 /// - `VH_LIVE_SSH`: the ssh destination of the box running the instance (default `dev`).
@@ -126,7 +126,7 @@ enum LiveKeychain {
         let configuration = DeviceIdentityStore.Configuration(
             namespace: "sh.vaulthalla.app.test.\(UUID().uuidString.lowercased())", keychain: .fileBased)
         let store = DeviceIdentityStore(configuration: configuration)
-        // The suite is the credential owner: it pairs, rotates and deletes (docs/architecture.md §3).
+        // The suite is the credential owner: it pairs, rotates and deletes (design/architecture.md §3).
         let leaseDirectory = FileManager.default.temporaryDirectory
             .appending(path: "vh-live-lease-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: leaseDirectory) }

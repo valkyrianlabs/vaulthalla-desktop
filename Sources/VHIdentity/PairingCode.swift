@@ -1,7 +1,7 @@
 public import Foundation
 import CryptoKit
 
-/// The short authentication string (SAS) both sides show during pairing (docs/pairing.md §3).
+/// The short authentication string (SAS) both sides show during pairing (design/pairing.md §3).
 ///
 /// ```
 /// digest = SHA-256("vh-pair-v1" ‖ server_spki_sha256 ‖ device_spki_sha256 ‖ nonce_device ‖ nonce_server)

@@ -1,6 +1,6 @@
 public import Foundation
 
-/// An AI app's own pairing with one node (docs/architecture.md §3, "AI apps' own pairings"): a device of its own on
+/// An AI app's own pairing with one node (design/architecture.md §3, "AI apps' own pairings"): a device of its own on
 /// the node, separate from this Mac's, so the node lists it by name and it can be revoked alone. On the node it is a
 /// device of the same account, with the same permissions: it restricts nothing.
 ///

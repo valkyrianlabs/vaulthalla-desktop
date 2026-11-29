@@ -1,6 +1,6 @@
 import Foundation
 
-/// The per-node areas of the sidebar, in sidebar order (docs/architecture.md §3).
+/// The per-node areas of the sidebar, in sidebar order (design/architecture.md §3).
 enum NodeSection: String, CaseIterable, Identifiable, Codable, Sendable {
     case overview
     case files

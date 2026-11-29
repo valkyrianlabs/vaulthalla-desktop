@@ -8,7 +8,7 @@ import VHFinder
 import VHIdentity
 import VHNodes
 
-/// The per-user background agent (valkyrianlabs/vaulthalla-desktop#5, docs/architecture.md §7): the app's own executable
+/// The per-user background agent (valkyrianlabs/vaulthalla-desktop#5, design/architecture.md §7): the app's own executable
 /// in a headless mode, `Vaulthalla --agent`, started by launchd at login through `SMAppService.agent` while any vault is
 /// in Finder. It keeps Finder fresh with Desktop closed and fails closed, all as a read-only credential consumer like the
 /// extension: it never takes the lease, rotates or writes anything.

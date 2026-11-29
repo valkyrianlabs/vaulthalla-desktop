@@ -3,7 +3,7 @@ import Foundation
 import VHCore
 import VHFinder
 
-/// This app's File Provider domains through `NSFileProviderManager` (docs/architecture.md §7, File Provider). The
+/// This app's File Provider domains through `NSFileProviderManager` (design/architecture.md §7, File Provider). The
 /// system ties every domain to the extension embedded in the calling app, so this only works from Vaulthalla's own
 /// executable. A new domain stays `userEnabled == false`, showing nothing, until the operator turns Vaulthalla on
 /// under File Providers in System Settings once; no API can do that for them.

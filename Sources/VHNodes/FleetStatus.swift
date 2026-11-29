@@ -1,6 +1,6 @@
 public import VHCore
 
-/// The one thing the menu bar item says (docs/mac-experience.md §2): the worst state across the paired nodes that are
+/// The one thing the menu bar item says (design/mac-experience.md §2): the worst state across the paired nodes that are
 /// not muted, and a sentence for it. Derived only from what the nodes reported and how reachable they are; a node
 /// that has not answered is "not reporting", never quiet. A finding someone acknowledged or silenced (on any Mac or
 /// in the console) no longer raises the item, when the node reports that (§7); the health pages still show it.

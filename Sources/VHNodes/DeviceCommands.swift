@@ -2,7 +2,7 @@ public import Foundation
 public import VHTransport
 import VHContract
 
-// The `device.*` commands of docs/pairing.md travel as the generated `Ws.Device.*` requests. What lives here is the
+// The `device.*` commands of design/pairing.md travel as the generated `Ws.Device.*` requests. What lives here is the
 // little the contract doesn't say: the refusal codes the device listener uses, the pairing states as a closed set,
 // and the next-key announcement of §5 on `device.server.identity`.
 
@@ -32,7 +32,7 @@ enum PairDecision: String, Sendable {
     case pending, approved, denied, expired
 }
 
-/// `device.server.identity` with the next-key announcement of docs/pairing.md §5. The vendored contract types only
+/// `device.server.identity` with the next-key announcement of design/pairing.md §5. The vendored contract types only
 /// `spki_sha256` (the daemon doesn't announce a rotation yet); this is the generated command and payload with the two
 /// announcement members as optionals, so both answers decode.
 enum ServerIdentityAnnouncement: WsRequest {
@@ -65,7 +65,7 @@ extension WsClient {
     }
 }
 
-// MARK: - Encodings (docs/pairing.md §1)
+// MARK: - Encodings (design/pairing.md §1)
 
 enum Hex {
     /// Lowercase hex, two characters per byte. Only for public values: hashes, nonces, commitments.

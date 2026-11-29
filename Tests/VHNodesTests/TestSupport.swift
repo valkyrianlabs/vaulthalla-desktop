@@ -129,7 +129,7 @@ actor KeychainLock {
 }
 
 /// A node registry in a directory of its own, with its credential lease held: the test is the credential owner
-/// (docs/architecture.md §3). ``owner`` writes; ``consumer`` is the read-only view every other process gets.
+/// (design/architecture.md §3). ``owner`` writes; ``consumer`` is the read-only view every other process gets.
 final class TestRegistry: Sendable {
     let directory: URL
     let fileURL: URL

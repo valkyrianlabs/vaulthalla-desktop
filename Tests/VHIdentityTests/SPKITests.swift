@@ -6,7 +6,7 @@ import VHIdentity
 import X509
 
 @Suite struct SPKITests {
-    /// The P-256 generator point (private scalar 1): docs/pairing.md §8 vector.
+    /// The P-256 generator point (private scalar 1): design/pairing.md §8 vector.
     static let generator = Data(
         hex: "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce"
             + "33576b315ececbb6406837bf51f5")

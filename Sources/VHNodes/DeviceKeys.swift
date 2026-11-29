@@ -16,7 +16,7 @@ import os
 /// creates a key except ``identityForPairing(nodeTag:deviceName:replacingExisting:)``.
 ///
 /// **One owner.** Creating, rotating and deleting keys is for the credential owner only: the process holding the
-/// ``CredentialLease`` these keys were made with (docs/architecture.md §3, "Credential ownership"). Without a held
+/// ``CredentialLease`` these keys were made with (design/architecture.md §3, "Credential ownership"). Without a held
 /// lease every such call throws ``CredentialOwnershipError/notOwner(operation:)`` before touching the Keychain, and the
 /// keys are read-only: ``identity(for:)`` and ``pendingRotation(for:)`` serve consumers (the MCP bridge, the File
 /// Provider extension, the app while another process owns).
@@ -81,7 +81,7 @@ public final class DeviceKeys: Sendable {
     }
 
     /// The identity to pair `nodeTag` with. An existing one is reused (a retry after a declined or expired request
-    /// keeps the key, docs/pairing.md §3) unless `replacingExisting`: a revoked key can never be approved again, so
+    /// keeps the key, design/pairing.md §3) unless `replacingExisting`: a revoked key can never be approved again, so
     /// pairing again after a revocation deletes it and starts with a fresh key.
     public func identityForPairing(nodeTag: String, deviceName: String, replacingExisting: Bool) async throws
         -> DeviceIdentity

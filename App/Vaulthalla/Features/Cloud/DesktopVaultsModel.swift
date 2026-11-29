@@ -6,7 +6,7 @@ import VHCore
 import VHFinder
 import VHVault
 
-/// Desktop-only vaults in the app (docs/desktop-vaults.md), behind ``DesktopVaultsFeature`` (off by default: nothing
+/// Desktop-only vaults in the app (design/desktop-vaults.md), behind ``DesktopVaultsFeature`` (off by default: nothing
 /// here has run in a signed app). It opens a session for every vault this Mac holds (each starts its ``DeviceAccess``,
 /// which the app held back until an engine existed), creates new ones, adopts one the account holder placed here, stops
 /// holding one, and shows each vault's state in words.

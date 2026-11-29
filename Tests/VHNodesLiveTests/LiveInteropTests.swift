@@ -6,7 +6,7 @@ import VHIdentity
 import VHNodes
 import VHTransport
 
-/// Desktop's real client code against a real daemon (docs/interop-testing.md): pairing with number matching,
+/// Desktop's real client code against a real daemon (design/interop-testing.md): pairing with number matching,
 /// the Device session, the HTTP lanes, remote MCP, key rotation and revocation. Skipped unless `VH_LIVE_NODE` is set.
 @Suite(.enabled(if: LiveNode.isConfigured, "set VH_LIVE_NODE=<host:port> to run against a live daemon"),
        .serialized, .timeLimit(.minutes(5)))
@@ -111,7 +111,7 @@ struct LiveInteropTests {
             #expect(helloResponse.statusCode == 200)
             #expect(hello == seededHello)
 
-            // A credential consumer (docs/architecture.md §3: the bridge, the File Provider extension) on the same
+            // A credential consumer (design/architecture.md §3: the bridge, the File Provider extension) on the same
             // Keychain without the lease: it connects with the owner's rotated key and can't rotate.
             let consumerKeys = DeviceKeys(primary: keys.primary, development: nil, preferredBackend: .software)
             let consumer = NodeSession(node: node, keys: consumerKeys, configuration: settings)

@@ -24,7 +24,7 @@ public final class UploadControl: Sendable {
 public typealias LaneReroute = @Sendable () async -> DeviceTransferClient?
 
 /// Resumable uploads in parts over the device listener (the server's docs/reference/transfer-protocol.md §3,
-/// capability `http.upload.resumable`; docs/architecture.md §3 "Resumable uploads and tuning").
+/// capability `http.upload.resumable`; design/architecture.md §3 "Resumable uploads and tuning").
 ///
 /// - A session is created for up to ``Policy/sessionMaxFiles`` files (`POST /upload/sessions`). Each file is sent as
 ///   byte ranges (`PUT /upload/sessions/<id>/files/<f>?offset=n`), streamed from disk with bounded memory and hashed on

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import VHCore
 
-/// The registry's move into the App Group container (docs/architecture.md §3, "Signing and the shared container"):
+/// The registry's move into the App Group container (design/architecture.md §3, "Signing and the shared container"):
 /// copy, verify, then switch; resumable from every crash point; never two migrators; never destructive.
 @Suite struct RegistryMigrationTests {
     private let root: URL

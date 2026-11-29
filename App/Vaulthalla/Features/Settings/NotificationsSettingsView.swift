@@ -3,7 +3,7 @@ import SwiftUI
 import VHCore
 import VHNodes
 
-/// Settings ▸ Notifications (docs/mac-experience.md §6): the master switch, macOS's permission, one switch per kind
+/// Settings ▸ Notifications (design/mac-experience.md §6): the master switch, macOS's permission, one switch per kind
 /// of notification, and nodes that are muted.
 struct NotificationsSettingsView: View {
     @Environment(AppModel.self) private var model

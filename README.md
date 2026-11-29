@@ -8,7 +8,7 @@ The web console stays the browser surface for operators and the page share recip
 business logic: every action is an operation the daemon authorizes.
 
 **Status:** foundation. The plan, the pairing protocol and the open decisions are in
-[`docs/architecture.md`](docs/architecture.md).
+[`design/architecture.md`](design/architecture.md).
 
 ## Menu bar
 
@@ -17,7 +17,7 @@ attention, not reporting), and the panel under it has the totals, what needs att
 first, and a way into any part of the app. Closing the window doesn't quit: Vaulthalla keeps watching your nodes and
 notifies you when one becomes unreachable or reports an error, once per problem. It opens at login by default, with
 no window. Settings ▸ General turns the menu bar item and "Open at login" off; Settings ▸ Notifications has a switch
-per kind of notification and per node. Design and rules: [`docs/mac-experience.md`](docs/mac-experience.md).
+per kind of notification and per node. Design and rules: [`design/mac-experience.md`](design/mac-experience.md).
 
 ## Finder
 
@@ -33,15 +33,15 @@ vault's row into Finder).
 
 | Path | What |
 |---|---|
-| `Package.swift`, `Sources/`, `Tests/` | VaulthallaKit: `VHCore` (models, secret handling), `VHContract` (generated daemon contract), `VHTransport` (ws client, mTLS), `VHIdentity` (device keys and certificates), `VHOnePassword` (1Password helper client, backup status), `VHRecovery` (KEV1 envelopes, the recovery seed, uids and the recovery kit, against the shared golden vectors), `VHKeykit` (vl-keykit's account key formats through its C API: statements, chains, KAK1, holder proofs, labels, policies, comparison codes, sealed storage credentials; tested against the library's vectors), `VHCloud` (optional Vaulthalla Cloud link: VHC1-signed requests, linking, delivering a cloud restore from a recovery kit, a Desktop-only vault's short-lived bucket key), `VHMCP` (the MCP bridge), `VHAgents` (adding the bridge to Claude Code, Codex and Claude), `VHFinder` (File Provider domains and the replica: items, versions, errors, conflicts, the per-domain database), `VHVault` (Desktop-only vaults through vl-vaultfmt's engine: SigV4 and the S3 store, the lifecycle, the engine-backed Finder replica; off by default, [`docs/desktop-vaults.md`](docs/desktop-vaults.md)) |
+| `Package.swift`, `Sources/`, `Tests/` | VaulthallaKit: `VHCore` (models, secret handling), `VHContract` (generated daemon contract), `VHTransport` (ws client, mTLS), `VHIdentity` (device keys and certificates), `VHOnePassword` (1Password helper client, backup status), `VHRecovery` (KEV1 envelopes, the recovery seed, uids and the recovery kit, against the shared golden vectors), `VHKeykit` (vl-keykit's account key formats through its C API: statements, chains, KAK1, holder proofs, labels, policies, comparison codes, sealed storage credentials; tested against the library's vectors), `VHCloud` (optional Vaulthalla Cloud link: VHC1-signed requests, linking, delivering a cloud restore from a recovery kit, a Desktop-only vault's short-lived bucket key), `VHMCP` (the MCP bridge), `VHAgents` (adding the bridge to Claude Code, Codex and Claude), `VHFinder` (File Provider domains and the replica: items, versions, errors, conflicts, the per-domain database), `VHVault` (Desktop-only vaults through vl-vaultfmt's engine: SigV4 and the S3 store, the lifecycle, the engine-backed Finder replica; off by default, [`design/desktop-vaults.md`](design/desktop-vaults.md)) |
 | `Sources/vaulthalla-mcp/` | the stdio MCP bridge the app embeds at `Contents/Helpers/vaulthalla-mcp` (see "AI agents" below) |
 | `Helpers/vaulthalla-1password/` | the Go helper that backs vault keys up to 1Password (desktop-app authorization); `./build.sh`, see its README |
 | `App/` | the Xcode project: SwiftUI app, design system, features. Source folders are synchronized: add files on disk, no project edits |
-| `App/Extensions/FileProvider/` | the File Provider extension (`sh.vaulthalla.app.fileprovider`, embedded in `Contents/PlugIns`): Finder integration: browse, read (whole and ranges), create, edit with conflict copies, rename, move, delete, thumbnails ([`docs/architecture.md`](docs/architecture.md) §7) |
-| `contract/` | `wsContract.json` vendored from the server (`SOURCE.json` records the version) and `compat-baseline.json`, the oldest supported server's contract (1.17.0); `tools/gen-contract.py` turns them into Swift ([`docs/architecture.md`](docs/architecture.md) §3, "Protocol negotiation") |
-| `tools/interop/` | `vh-instance.sh`: a private daemon test instance for the opt-in live suite `Tests/VHNodesLiveTests` ([`docs/interop-testing.md`](docs/interop-testing.md)) |
+| `App/Extensions/FileProvider/` | the File Provider extension (`sh.vaulthalla.app.fileprovider`, embedded in `Contents/PlugIns`): Finder integration: browse, read (whole and ranges), create, edit with conflict copies, rename, move, delete, thumbnails ([`design/architecture.md`](design/architecture.md) §7) |
+| `contract/` | `wsContract.json` vendored from the server (`SOURCE.json` records the version) and `compat-baseline.json`, the oldest supported server's contract (1.17.0); `tools/gen-contract.py` turns them into Swift ([`design/architecture.md`](design/architecture.md) §3, "Protocol negotiation") |
+| `tools/interop/` | `vh-instance.sh`: a private daemon test instance for the opt-in live suite `Tests/VHNodesLiveTests` ([`design/interop-testing.md`](design/interop-testing.md)) |
 | `tools/keychain-proof/` | `run.sh <TEAM_ID>`: a team-signed proof that device identities work in the data protection keychain (Secure Enclave create, find, rotate, delete), which unsigned `swift test` and CI can't reach |
-| `docs/` | architecture and protocol documents |
+| `design/` | engineering documents: architecture, pairing protocol, Mac experience, interop testing, cloud and Desktop-only vault designs |
 
 ## Build
 
@@ -57,7 +57,7 @@ the Desktop-only engine come the same way from vl-vaultfmt as `VLVaultfmt.xcfram
 tools/keykit/build-vlkeykit.sh                              # once, and after the pin changes
 tools/vaultfmt/build-vlvaultfmt.sh                          # VLVaultfmt.xcframework (after VLKeykit); same tools
 swift test                                                  # VaulthallaKit
-VH_LIVE_NODE=<host>:36982 swift test --filter Live         # against a live daemon (docs/interop-testing.md)
+VH_LIVE_NODE=<host>:36982 swift test --filter Live         # against a live daemon (design/interop-testing.md)
 open App/Vaulthalla.xcodeproj                               # or:
 xcodebuild -project App/Vaulthalla.xcodeproj -scheme Vaulthalla -derivedDataPath build/DerivedData.noindex build
 ```
@@ -74,7 +74,7 @@ Signed builds use the Valkyrian Labs LLC team: copy `App/Config/Signing.local.xc
 switches on the App Group (`<TEAM>.sh.vaulthalla.app`) and the shared keychain group, so the app and the File
 Provider extension share the node registry and device keys; the registry moves into the group container on first
 launch, keeping the old file as a backup. Without a team the app is signed to run locally and keeps its registry in
-Application Support ([`docs/architecture.md`](docs/architecture.md) §3, "Signing and the shared container").
+Application Support ([`design/architecture.md`](design/architecture.md) §3, "Signing and the shared container").
 
 ### What the tests cover
 
@@ -89,7 +89,7 @@ drifting, and `contract/` vendors it here with its `ws_hash`. Desktop's tests st
 
 No test re-implements a server transaction (pairing, rotation, revocation, upload sessions, conditional writes, vault
 key export) in Swift. Those run against a real daemon in the opt-in live suite before a release
-([`docs/interop-testing.md`](docs/interop-testing.md)). A bug found in real use gets a regression test at the lowest of
+([`design/interop-testing.md`](design/interop-testing.md)). A bug found in real use gets a regression test at the lowest of
 these levels that reproduces it.
 
 The data protection keychain (Secure Enclave device keys) needs a team-signed process, so `swift test` covers it
@@ -175,14 +175,14 @@ comparing the code against the keys it already trusts. Where it is a super admin
 server ask the other, and its admin approves the code there; **Accept a Link Request** is the other side. One of the
 two must be able to reach the other. All Nodes then
 lists each node's linked servers and their health, with Rename and Unlink. Agents can't link servers. Design:
-[`docs/architecture.md`](docs/architecture.md) §3, "Linked servers".
+[`design/architecture.md`](design/architecture.md) §3, "Linked servers".
 
 On a node that supports them (server 1.20), uploads go in resumable parts: Retry, a dropped route or quitting the app
 picks an upload up where the node left it, and the part size and parts in flight adapt to the link. The node's
 Overview has a Connection panel: the route in use, its round trip, live throughput and tuning, an Automatic tuning
 switch (off: fixed 64 MiB parts, two at a time) and, when a better route wasn't used, why. Test Connection checks
 every address again and, where the node serves the calibration lanes, measures throughput both ways. Design:
-[`docs/architecture.md`](docs/architecture.md) §3, "Endpoints and route selection", "Resumable uploads and tuning"
+[`design/architecture.md`](design/architecture.md) §3, "Endpoints and route selection", "Resumable uploads and tuning"
 and "Connection panel".
 
 ## AI agents (MCP)
@@ -226,7 +226,7 @@ tool_timeout_sec = 600
 Without `--client` the bridge serves every paired node and the switches don't apply.
 A call may take up to 10 minutes (`VAULTHALLA_MCP_TIMEOUT` in seconds, `0` for no limit). A development build keeps
 its device keys in the login keychain, so macOS may ask whether `vaulthalla-mcp` may use them. Design:
-[`docs/architecture.md`](docs/architecture.md) §5.
+[`design/architecture.md`](design/architecture.md) §5.
 
 ## Agent tooling
 

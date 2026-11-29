@@ -8,17 +8,17 @@ import os
 /// The live connection to one paired node: a `WsClient` presenting this Mac's device identity and pinning the
 /// server's SPKI, kept up until ``stop()``.
 ///
-/// After every connect it negotiates the protocol with `meta.hello` (``nodeProtocol``, docs/architecture.md §3,
+/// After every connect it negotiates the protocol with `meta.hello` (``nodeProtocol``, design/architecture.md §3,
 /// "Protocol negotiation"): a node whose protocol range doesn't overlap this build's stays connected for display, but
 /// feature calls through the session (``send(_:payload:)``, ``sendSensitive(_:payload:)``) are refused here with
-/// `WsError.protocolUnsupported`. Then it asks `device.server.identity` (docs/pairing.md §5): that proves the
+/// `WsError.protocolUnsupported`. Then it asks `device.server.identity` (design/pairing.md §5): that proves the
 /// connection is a Device session (a revoked key gets `device_unknown`, and the session reports `.revoked` and stops
 /// reconnecting), records an announced next server key, and promotes it once the server switched. It rotates the
 /// device key when the certificate is older than ``Configuration/rotationInterval`` (§4), including the retry rules for
 /// a lost reply.
 ///
 /// **Role.** Only the credential owner rotates and reports record changes. A session is the owner when its
-/// `DeviceKeys` hold the credential lease (``role``); otherwise it is a consumer (docs/architecture.md §3, "Credential
+/// `DeviceKeys` hold the credential lease (``role``); otherwise it is a consumer (design/architecture.md §3, "Credential
 /// ownership"): it presents the identity the owner saved and never rotates (``rotateDeviceKey()`` throws), never
 /// completes or cancels the owner's rotation, and reports no ``Event/recordChanged`` (it keeps an announced or
 /// promoted server key in memory only). When the node refuses its key (`device_unknown`), the owner may have rotated
@@ -163,7 +163,7 @@ public actor NodeSession {
         runTask = Task { await self.run() }
     }
 
-    /// Rotates this Mac's key for the node now (docs/pairing.md §4, "on demand"), on the current connection or as
+    /// Rotates this Mac's key for the node now (design/pairing.md §4, "on demand"), on the current connection or as
     /// soon as one is up, even if an earlier rotation failed. Progress is reported as usual: an ``Event/identity``
     /// with the new device id and a ``Event/recordChanged`` once the daemon took it.
     ///
@@ -755,7 +755,7 @@ public actor NodeSession {
         return await rotate(on: client, current: current)
     }
 
-    /// docs/pairing.md §4: sign the new key with the current one, send it, and switch once the daemon took it.
+    /// design/pairing.md §4: sign the new key with the current one, send it, and switch once the daemon took it.
     private func rotate(on client: WsClient, current: DeviceIdentity) async -> Ending? {
         guard role == .owner else { return nil }
         let rotation: IdentityRotation

@@ -2,7 +2,7 @@ public import Foundation
 public import VHCore
 import VHKeykit
 
-/// Which paired node is which server of the account, and which vault is which (docs/cloud-storage.md, "Mapping nodes
+/// Which paired node is which server of the account, and which vault is which (design/cloud-storage.md, "Mapping nodes
 /// to deployments"). Pure: the app feeds it the cloud's lists and what each node answered, and shows the result.
 ///
 /// A node is a deployment when the node says so over its own pinned connection (`cloud.link.status`: deployment id
@@ -178,7 +178,7 @@ public enum NodeMapping {
 }
 
 /// What to offer for a server's pin of the account key (`cloud.key.status`), against the key this Mac holds
-/// (docs/cloud-storage.md: "Use this account's recovery key on *nas*"; no digits compared).
+/// (design/cloud-storage.md: "Use this account's recovery key on *nas*"; no digits compared).
 public enum ServerKeyAdvice: Sendable, Hashable {
     /// Pinned to the key this Mac holds.
     case pinned

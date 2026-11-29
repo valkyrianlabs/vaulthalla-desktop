@@ -2,7 +2,7 @@ public import Foundation
 import Security
 
 /// The App Group the app, the File Provider extension and every other Desktop process share
-/// (docs/architecture.md §3, "Signing and the shared container"): `<TEAM>.sh.vaulthalla.app`, the team-prefixed
+/// (design/architecture.md §3, "Signing and the shared container"): `<TEAM>.sh.vaulthalla.app`, the team-prefixed
 /// macOS form, which needs no portal registration or profile entry.
 ///
 /// A process may use the group only when its signature carries the `com.apple.security.application-groups`

@@ -58,7 +58,7 @@ struct GeneralSettingsView: View {
     }
 }
 
-/// The menu bar item and "Open at login" (docs/mac-experience.md §2 to §4).
+/// The menu bar item and "Open at login" (design/mac-experience.md §2 to §4).
 private struct MenuBarSettingsSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase

@@ -2,7 +2,7 @@ public import Foundation
 
 /// What the File Provider extension asks of a domain's replica, whatever backs the vault: ``VaultReplica`` for a vault
 /// on a server (the ws contract and the node's lanes), the engine-backed replica in VHVault for a Desktop-only vault
-/// (vl-vaultfmt's engine over its bucket). The operation-level seam docs/cloud-storage.md ("Wave 4 allowance") asked
+/// (vl-vaultfmt's engine over its bucket). The operation-level seam design/cloud-storage.md ("Wave 4 allowance") asked
 /// for under the extension: enumeration with anchors, ranged fetches, conditional writes, rename, move, delete.
 public protocol FinderReplica: Actor {
     var rootEntryID: Int64? { get async }

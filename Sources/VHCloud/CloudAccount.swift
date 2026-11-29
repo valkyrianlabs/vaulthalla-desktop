@@ -4,7 +4,7 @@ public import VHKeykit
 import OSLog
 public import VHRecovery
 
-/// The account recovery key on this Mac (docs/cloud-storage.md, "The account recovery key on this Mac"; the cloud's
+/// The account recovery key on this Mac (design/cloud-storage.md, "The account recovery key on this Mac"; the cloud's
 /// key-manager.md): receiving it (a transfer from another holder, or the recovery code typed in), keeping it as KAK1
 /// sealed to this Mac's holder key, unlocking it for one operation at a time, delivering transfers and restores, and
 /// the key requests that change it (create, rotate, offline copy), which the account holder approves in the portal.

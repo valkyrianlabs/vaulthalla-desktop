@@ -1,6 +1,6 @@
 import AppKit
 
-/// The app's lifecycle (docs/mac-experience.md §3 and §4):
+/// The app's lifecycle (design/mac-experience.md §3 and §4):
 /// - while the menu bar item is shown, closing the window doesn't quit, and the Dock icon follows whether a window is
 ///   open;
 /// - a launch at login (or with `--background`) opens no window;

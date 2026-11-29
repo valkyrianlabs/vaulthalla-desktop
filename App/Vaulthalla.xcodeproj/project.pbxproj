@@ -408,7 +408,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n# MCP clients run Contents/Helpers/vaulthalla-mcp. The bridge itself is a minimal bundle beside it, because only a\n# bundle can embed the provisioning profile that its keychain group needs (docs/architecture.md §5).\nln -sfn vaulthalla-mcp.app/Contents/MacOS/vaulthalla-mcp \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/vaulthalla-mcp\"\n";
+			shellScript = "set -eu\n# MCP clients run Contents/Helpers/vaulthalla-mcp. The bridge itself is a minimal bundle beside it, because only a\n# bundle can embed the provisioning profile that its keychain group needs (design/architecture.md §5).\nln -sfn vaulthalla-mcp.app/Contents/MacOS/vaulthalla-mcp \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/vaulthalla-mcp\"\n";
 			showEnvVarsInLog = 0;
 		};
 		7A3000000000000000000034 /* Build 1Password Helper */ = {

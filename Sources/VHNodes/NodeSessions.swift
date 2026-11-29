@@ -6,7 +6,7 @@ public import VHCore
 /// down sessions of nodes that were removed or are no longer paired.
 ///
 /// **Role.** The sessions are owners while ``keys`` hold the credential lease, and consumers otherwise (``role``,
-/// docs/architecture.md §3, "Credential ownership"): only one process on the Mac runs owner sessions. A process that
+/// design/architecture.md §3, "Credential ownership"): only one process on the Mac runs owner sessions. A process that
 /// takes the lease over later (the previous owner exited) calls ``sync(_:)`` again, which restarts every session in
 /// the new role; one that lets go of it does the same to continue as a consumer.
 ///

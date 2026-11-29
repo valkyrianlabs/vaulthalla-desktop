@@ -3,7 +3,7 @@ import Foundation
 import ServiceManagement
 import VHNodes
 
-/// macOS's own login item for the app (docs/mac-experience.md §4): `SMAppService.mainApp`, which lists Vaulthalla
+/// macOS's own login item for the app (design/mac-experience.md §4): `SMAppService.mainApp`, which lists Vaulthalla
 /// under System Settings ▸ General ▸ Login Items ▸ Open at Login, where the person can remove it like any other app.
 struct MainAppLoginItem: LoginItemService {
     var status: LoginItemStatus {

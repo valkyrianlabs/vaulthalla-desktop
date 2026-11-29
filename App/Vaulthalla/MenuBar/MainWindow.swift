@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Whether the menu bar item is shown (docs/mac-experience.md §2 and §3). While it is, the app keeps running with its
+/// Whether the menu bar item is shown (design/mac-experience.md §2 and §3). While it is, the app keeps running with its
 /// window closed; while it isn't, closing the window quits, as before the item existed.
 enum MenuBarPreferences {
     static let showsItemKey = "menuBar.show"

@@ -14,7 +14,7 @@ import (
 	"github.com/valkyrianlabs/vaulthalla-desktop/helpers/vaulthalla-1password/internal/store"
 )
 
-// The item layout (docs/architecture.md §6, decision D6). One API Credential item per (node, Vaulthalla vault):
+// The item layout (design/architecture.md §6, decision D6). One API Credential item per (node, Vaulthalla vault):
 //
 //	title       Vaulthalla · <vault> · <node>
 //	credential  the current key (base64), built-in concealed field

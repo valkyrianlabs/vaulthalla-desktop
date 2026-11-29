@@ -83,7 +83,7 @@ public enum DeviceCheck: Hashable, Sendable {
 }
 
 /// Read-only access to the credentials the owner maintains, for every process that isn't the owner: the app while
-/// another process owns, the File Provider extension, `vaulthalla-mcp` (docs/architecture.md §3, "Credential
+/// another process owns, the File Provider extension, `vaulthalla-mcp` (design/architecture.md §3, "Credential
 /// ownership"). It reads the registry and the Keychain and changes neither; its `DeviceKeys` and `NodeStore` need no
 /// lease.
 ///
@@ -205,7 +205,7 @@ public struct CredentialReader: Sendable {
     /// Re-reads the record (the registry's, else `node`) and the Keychain after the node refused the key with
     /// `refusedDeviceID` (nil: unknown). The identity to retry with is the newest one that isn't the refused key: the
     /// current one if the owner replaced it, else the pending replacement of a rotation in flight (the owner's
-    /// reconnect with it may already have ended the old key's grace, docs/pairing.md §4), else the current one again.
+    /// reconnect with it may already have ended the old key's grace, design/pairing.md §4), else the current one again.
     /// A record the owner marked revoked or unpaired ends it.
     public func reload(_ node: Node, refusing refusedDeviceID: String?) async throws(CredentialFailure)
         -> NodeCredentials

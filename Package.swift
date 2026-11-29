@@ -51,7 +51,7 @@ let package = Package(
             dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity"],
             swiftSettings: strict
         ),
-        // Problem reports (docs/mac-experience.md §8): the vh-report/1 document, redaction (vh-redact/1) and the
+        // Problem reports (design/mac-experience.md §8): the vh-report/1 document, redaction (vh-redact/1) and the
         // bundle a person can read before anything is sent. No dependencies: it handles only what it is given.
         .target(name: "VHReports", swiftSettings: strict),
         // Vaulthalla's recovery formats in Swift (CryptoKit): KEV1 envelopes, the recovery seed, uids and the recovery
@@ -68,22 +68,22 @@ let package = Package(
         // for Desktop-only vaults (vault keys, the bucket key). No cloud client: the extension links it.
         .target(name: "VHVaultKeys", dependencies: ["VHCore"], swiftSettings: strict),
         .target(name: "VHCloud", dependencies: ["VHCore", "VHRecovery", "VHKeykit", "VHVaultKeys"], swiftSettings: strict),
-        // Recovery keys (docs/architecture.md §6): vault key backup to 1Password, change detection and restore.
+        // Recovery keys (design/architecture.md §6): vault key backup to 1Password, change detection and restore.
         .target(
             name: "VHKeyBackup",
             dependencies: ["VHCore", "VHContract", "VHTransport", "VHNodes", "VHOnePassword"],
             swiftSettings: strict
         ),
-        // The MCP bridge (docs/architecture.md §5): the library, and the stdio helper the app embeds in Contents/Helpers.
+        // The MCP bridge (design/architecture.md §5): the library, and the stdio helper the app embeds in Contents/Helpers.
         .target(
             name: "VHMCP",
             dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity", "VHNodes"],
             swiftSettings: strict
         ),
-        // Adding the MCP bridge to AI apps (docs/architecture.md §5, "Registration"): Claude Code and Codex through their
+        // Adding the MCP bridge to AI apps (design/architecture.md §5, "Registration"): Claude Code and Codex through their
         // CLIs (argument arrays, never a shell), the Claude desktop app through an MCP Bundle.
         .target(name: "VHAgents", dependencies: ["VHCore"], swiftSettings: strict),
-        // Finder integration (docs/architecture.md §7, File Provider): domain identity, naming and management, the
+        // Finder integration (design/architecture.md §7, File Provider): domain identity, naming and management, the
         // extension's readiness, and the replica (items, versions, errors, conflicts, anchors, the per-domain database,
         // enumeration, fetches and writes) without the FileProvider framework, so `swift test` covers them.
         .target(
@@ -95,7 +95,7 @@ let package = Package(
         // tools/vaultfmt/build-vlvaultfmt.sh; never committed). It holds vl-vaultfmt alone: vl-keykit and libcrypto are
         // VLKeykit's, so every target linking it links VLKeykit too.
         .binaryTarget(name: "VLVaultfmt", path: "build/vlvaultfmt/VLVaultfmt.xcframework"),
-        // Desktop-only vaults (docs/desktop-vaults.md): the engine's C API in Swift (the bucket over S3 with SigV4, this
+        // Desktop-only vaults (design/desktop-vaults.md): the engine's C API in Swift (the bucket over S3 with SigV4, this
         // Mac's vault keys, the state file), the vault's lifecycle with the cloud, and the engine-backed Finder replica.
         // The engine, the S3 store and the engine-backed Finder replica, with no cloud client: what the File Provider
         // extension links (it reads keys from the shared group and never talks to the cloud).
@@ -166,7 +166,7 @@ let package = Package(
             dependencies: ["VHVault", "VHVaultEngine", "VHVaultKeys", "VHCloud", "VHCore", "VHRecovery", "VHKeykit", "VHFinder"],
             swiftSettings: strict
         ),
-        // Opt-in: runs only with VH_LIVE_NODE set, against a live daemon (docs/interop-testing.md).
+        // Opt-in: runs only with VH_LIVE_NODE set, against a live daemon (design/interop-testing.md).
         .testTarget(
             name: "VHNodesLiveTests",
             dependencies: ["VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity"],

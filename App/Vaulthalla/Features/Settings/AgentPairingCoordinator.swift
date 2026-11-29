@@ -4,7 +4,7 @@ import VHAgents
 import VHCore
 import VHNodes
 
-/// AI apps' own pairings and switches, for Settings → Agents and the node's Devices page (docs/architecture.md §3,
+/// AI apps' own pairings and switches, for Settings → Agents and the node's Devices page (design/architecture.md §3,
 /// "AI apps' own pairings"). The credential owner does the work through ``AgentPairings``; this holds what the views
 /// show: the switches and choices (`agent-access.json`), which identity each app presents to each node, and the
 /// outcome of the last attempt per node and app.

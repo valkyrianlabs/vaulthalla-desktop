@@ -5,7 +5,7 @@ import VHIdentity
 import VHNodes
 import VHTransport
 
-/// Pairs this Mac with a node (docs/pairing.md §3): shows the six-digit code to approve on the server, waits for the
+/// Pairs this Mac with a node (design/pairing.md §3): shows the six-digit code to approve on the server, waits for the
 /// owner's decision, and explains every way it can end.
 struct PairingStepView: View {
     var node: Node

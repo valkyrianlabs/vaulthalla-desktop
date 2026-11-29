@@ -8,7 +8,7 @@ import VHNodes
 import VHOnePassword
 import VHTransport
 
-/// Recovery Keys across every paired node (docs/architecture.md §6): each node's `vault.keys.status`, 1Password's
+/// Recovery Keys across every paired node (design/architecture.md §6): each node's `vault.keys.status`, 1Password's
 /// item metadata (never keys), the rows the screens show, sync runs, change detection and its notification.
 ///
 /// - Node statuses are polled every 5 minutes while the app is active, when it becomes active, when a screen opens

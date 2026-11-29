@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import VHIdentity
 
-/// Test vectors from docs/pairing.md §8, computed independently with Python's hashlib.
+/// Test vectors from design/pairing.md §8, computed independently with Python's hashlib.
 @Suite struct PairingCodeTests {
     let server = Data.counting(from: 0x00)
     let device = Data.counting(from: 0x20)

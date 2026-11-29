@@ -3,7 +3,7 @@ import VHCore
 import VHNodes
 import VHTransport
 
-/// Acting on a node's health findings (docs/mac-experience.md §7): acknowledge, silence for a while, turn back on,
+/// Acting on a node's health findings (design/mac-experience.md §7): acknowledge, silence for a while, turn back on,
 /// and the remedies that open a place. The state is the server's; Desktop sends the person's choice and shows the
 /// answer. Only a click reaches these: nothing here runs on its own, and the MCP bridge offers none of it.
 nonisolated enum FindingActivity: Equatable, Sendable {

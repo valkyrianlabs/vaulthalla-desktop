@@ -5,7 +5,7 @@ import Security
 /// The keychain items of this Mac's Vaulthalla Cloud account: the link (its identity key) and the wrapped account key.
 /// They live in an app-only access group, `<TEAM>.sh.vaulthalla.app.account`, which the app and its agent (the same
 /// executable) are entitled to and the File Provider extension and `vaulthalla-mcp.app` are not
-/// (docs/cloud-storage.md, "Who may touch it"). This device only, readable after the first unlock.
+/// (design/cloud-storage.md, "Who may touch it"). This device only, readable after the first unlock.
 public enum AccountKeychain {
     public static let service = "sh.vaulthalla.app.account"
     public static let groupSuffix = "sh.vaulthalla.app.account"
@@ -112,7 +112,7 @@ public final class MemoryAccountItemStore: AccountItemStore, @unchecked Sendable
 }
 
 /// Only the credential owner (the process holding the ``CredentialLease``) writes the account's items, as for the
-/// node registry and device keys (docs/architecture.md §3). A store made without a lease is read-only.
+/// node registry and device keys (design/architecture.md §3). A store made without a lease is read-only.
 public struct LeasedAccountItems: Sendable {
     public let items: any AccountItemStore
     public let lease: CredentialLease?

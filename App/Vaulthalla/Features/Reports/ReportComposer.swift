@@ -4,7 +4,7 @@ import VHCore
 import VHNodes
 import VHReports
 
-/// What a report is about, as the place that started it knows it (docs/mac-experience.md §8).
+/// What a report is about, as the place that started it knows it (design/mac-experience.md §8).
 struct ReportRequest: Identifiable, Hashable {
     enum Origin: Hashable {
         /// A health finding of a node.

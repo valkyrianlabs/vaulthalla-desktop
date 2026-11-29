@@ -7,7 +7,7 @@ public import VHTransport
 ///
 /// Untrusted input: it may come from anywhere that can open a URL. It only saves typing and narrows trust on first
 /// use: the Add Node sheet is prefilled with the best endpoint a probe verifies, and with `spki` present a pairing
-/// connection presenting another key is refused. The six-digit code (docs/pairing.md) stays authoritative.
+/// connection presenting another key is refused. The six-digit code (design/pairing.md) stays authoritative.
 public struct PairLink: Hashable, Sendable {
     /// The server's install id (`device.pair.status` `node_id`), when the link names one. A hint only: pairing
     /// records the id the server reports.

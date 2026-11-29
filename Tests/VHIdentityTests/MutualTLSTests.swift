@@ -6,7 +6,7 @@ import Testing
 import VHIdentity
 
 /// A real TLS 1.3 handshake on loopback between an `NWListener` (server identity) and an `NWConnection` (device
-/// identity), each side pinning the other's SPKI the way docs/pairing.md §2 prescribes. Proves a Keychain identity
+/// identity), each side pinning the other's SPKI the way design/pairing.md §2 prescribes. Proves a Keychain identity
 /// from `DeviceIdentityStore` works as a TLS client certificate end to end.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct MutualTLSTests {
     @Test func handshakeWithPinnedIdentities() async throws {

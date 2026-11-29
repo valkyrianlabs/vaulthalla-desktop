@@ -1,7 +1,7 @@
 public import Foundation
 
 /// Where Desktop sends the person: the Vaulthalla Cloud API it signs requests to, and the portal it opens for
-/// everything that needs the account holder's session or a step-up (docs/cloud-storage.md, "Where each action goes").
+/// everything that needs the account holder's session or a step-up (design/cloud-storage.md, "Where each action goes").
 public struct CloudEnvironment: Sendable, Hashable {
     public var api: String
     public var portal: URL

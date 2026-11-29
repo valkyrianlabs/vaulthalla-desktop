@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import VHCore
 
-/// The credential owner lease (docs/architecture.md §3, "Credential ownership"): one holder at a time across handles
+/// The credential owner lease (design/architecture.md §3, "Credential ownership"): one holder at a time across handles
 /// and processes, released when the holder exits or crashes and then taken over, and the registry read-only without
 /// it.
 @Suite struct CredentialLeaseTests {

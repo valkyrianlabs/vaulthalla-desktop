@@ -5,7 +5,7 @@ import VHCore
 @testable import VHTransport
 @testable import VHNodes
 
-/// The menu bar's client logic (docs/mac-experience.md): the one state the item shows, what notifies and what never
+/// The menu bar's client logic (design/mac-experience.md): the one state the item shows, what notifies and what never
 /// repeats, favourites, the login item's default, and the background health check.
 @Suite struct MenuBarTests {
     static let a = NodeID(rawValue: "a")

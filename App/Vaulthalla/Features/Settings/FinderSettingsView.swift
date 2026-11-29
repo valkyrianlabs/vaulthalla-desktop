@@ -7,7 +7,7 @@ import VHFinder
 import VHNodes
 
 /// Settings ▸ Finder: every vault of every paired node, each with a Show in Finder switch (one File Provider domain per
-/// vault, docs/architecture.md §7). Finder shows what the paired account may see, as the server decides; files download
+/// vault, design/architecture.md §7). Finder shows what the paired account may see, as the server decides; files download
 /// when opened. This also walks the operator through the consent gate in System Settings.
 struct FinderSettingsView: View {
     @Environment(AppModel.self) private var model

@@ -2,7 +2,7 @@ import Foundation
 public import VHContract
 public import VHTransport
 
-/// What `meta.hello` settled with one node (docs/architecture.md §3, "Protocol negotiation"): the protocol version
+/// What `meta.hello` settled with one node (design/architecture.md §3, "Protocol negotiation"): the protocol version
 /// both sides speak, the daemon's product and release, its protocol range, the capabilities and ws commands it has,
 /// and the contract it was built from.
 ///

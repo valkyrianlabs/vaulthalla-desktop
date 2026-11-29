@@ -6,7 +6,7 @@ import os
 import VHCore
 import VHNodes
 
-/// Watches every paired node with or without a window (docs/mac-experience.md §3): the state the menu bar item
+/// Watches every paired node with or without a window (design/mac-experience.md §3): the state the menu bar item
 /// shows, the background health check, and what gets notified.
 ///
 /// With no window open nothing polls on its own (`NodeQueries.isActive`), so the monitor asks. Once a minute each
