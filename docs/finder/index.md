@@ -1,0 +1,112 @@
+---
+title: Vaults in Finder
+navTitle: Finder
+description: Show Vaulthalla vaults in Finder under Locations, open files on demand, keep files downloaded, and learn how conflicts, revoked access and offline use work.
+order: 20
+status: published
+tags:
+  - finder
+  - file-provider
+  - files
+---
+
+# Vaults in Finder
+
+Desktop can show any vault you may browse in Finder, through Apple's File Provider, like iCloud Drive. Files stay
+on the server and download when you open them. Every listing, download and change is checked by the server under
+your own Vaulthalla account, whatever the vault's backing: a local disk, or an S3 bucket with smart cache.
+
+:::toc[On this page]{depth="2" theme="compact"}
+:::
+
+## Turn a vault on
+
+:::steps
+
+### Choose the vaults
+
+Open **Settings › Finder**. It lists every vault of every paired node, each with a **Show in Finder** switch. Turn
+on the ones you want. A vault your account can't browse, or an inactive one, can't be switched on.
+
+### Allow Vaulthalla in System Settings
+
+The first time, macOS shows nothing in Finder until you allow it. The Finder tab says **Turn on Vaulthalla in
+System Settings** and links there with **Open File Providers Settings**. Turn Vaulthalla on under **System Settings ›
+General › Login Items & Extensions › File Providers**. Only the first vault is added before that; the others are
+added once it's on.
+
+### Open it in Finder
+
+Each row shows its state: **Waiting for approval in System Settings**, then **In Finder**. Choose **Open in Finder**
+on the row, or look under **Locations** in Finder's sidebar.
+
+:::
+
+## Where vaults appear
+
+Each vault is its own location, named `<vault> · <node>`. Its folder is under `~/Library/CloudStorage/`, as
+`Vaulthalla-<vault·node>` without spaces. From Settings › Finder you can also:
+
+- **Open in Vaulthalla**: open the vault in Desktop's file browser;
+- **Make Alias…**, or drag the vault's row into Finder: create a Finder alias to its folder.
+
+## Files on demand
+
+- A file downloads when you open it. Large files are read in ranges, so an app that reads only part of a file
+  doesn't wait for all of it.
+- macOS removes downloaded copies when it needs the space. They download again when you next open them.
+- Finder shows its own cloud status icons and the server's thumbnails for files that have a preview.
+
+To keep files on this Mac, use Finder's context menu:
+
+| Menu item | What it does |
+| --- | --- |
+| **Keep Downloaded** | Downloads the file or folder and keeps it on this Mac. Everything in a kept folder is kept too. |
+| **Allow Removing Download** | Lets macOS remove the downloaded copy again when it needs space. |
+| **Download Now**, **Remove Download** | The system's own commands, for one-off downloads and removals. |
+
+## Changes and conflicts
+
+You can create, edit, rename, move and delete files and folders in Finder, as your permissions on the server allow.
+
+- Deleting moves the item to the server's trash and recovery, not to the Mac's Trash.
+- Files larger than 8 MiB upload in resumable parts on servers that support them (1.20 or later).
+- Desktop never overwrites a newer version on the server. When the server's file changed since you started
+  editing, your edit is uploaded beside it as `<name> (conflict from <Mac name> <date>)`, for example
+  `Budget (conflict from Studio 2026-11-28 1430).xlsx`, and the server's version stays in place. Both are then in the
+  folder for you to compare.
+- Symbolic links are read-only. `.DS_Store` files are never uploaded.
+
+## With the app closed
+
+Finder keeps working when Vaulthalla is quit. The extension has its own read-only access, and a background item
+(`Vaulthalla --agent`, registered while any vault is in Finder) asks each node every 60 seconds whether anything
+changed. If that background item is off, Settings › Finder says **Keep Finder up to date while Vaulthalla is
+closed** and links to **Login Items**.
+
+## When access ends
+
+When the server says this Mac may no longer open a vault, because this Mac was revoked, the node was removed from
+Desktop, or your account lost access to the vault, Desktop removes the vault from Finder. Edits that were not yet
+uploaded are moved aside rather than deleted. Settings › Finder lists the vault under **Removed from Finder** with
+the reason.
+
+Turning a vault off yourself (**Remove from Finder**) asks first: its files stay on the server, and the copies
+downloaded to this Mac are removed with it, so let changes finish uploading first. Signing out removes every vault
+from Finder the same way.
+
+:::callout[Downloaded copies stay downloaded]{variant="warning"}
+Anything your account may view can be downloaded to this Mac. Revoking access stops new downloads and removes the
+vault from Finder, but files already downloaded for offline use can't be revoked after the fact.
+:::
+
+## Limits
+
+- Finder learns about changes made elsewhere by asking every 60 seconds, not by push.
+- There are no custom Finder badges; Finder shows the system's own status icons.
+- There is no "Open in web console" item yet. It is planned.
+- Finder access needs a signed build of Desktop, such as the released app.
+
+If a vault stays **Stuck waiting for approval**, see [Troubleshooting](/troubleshooting#finder-shows-no-vault).
+For the server side of file access, see the server's
+[Filesystem Access](https://vaulthalla.io/docs/server/vaults/filesystem-access).

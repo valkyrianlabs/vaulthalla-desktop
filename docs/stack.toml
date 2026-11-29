@@ -1,0 +1,66 @@
+[project]
+title = "Vaulthalla Desktop"
+description = "The native macOS app for Vaulthalla servers: pair your Mac with each server once, then administer every node, browse files, show vaults in Finder, back up vault keys to your own 1Password and give AI apps an MCP surface that acts as your account. macOS 27 or later on Apple Silicon."
+
+[[stack.languages]]
+name = "Swift 6"
+
+[[stack.languages]]
+name = "Go"
+
+[[stack.frameworks]]
+name = "SwiftUI"
+
+[[stack.frameworks]]
+name = "AppKit"
+
+[[stack.frameworks]]
+name = "File Provider"
+
+[[stack.frameworks]]
+name = "Network.framework"
+
+[[stack.frameworks]]
+name = "ServiceManagement"
+
+[[stack.frameworks]]
+name = "UserNotifications"
+
+[[stack.security]]
+name = "Secure Enclave"
+
+[[stack.security]]
+name = "TLS 1.3 with mutual authentication"
+
+[[stack.security]]
+name = "1Password SDK"
+
+[[stack.security]]
+name = "LocalAuthentication (Touch ID)"
+
+[[stack.integrations]]
+name = "Model Context Protocol"
+
+[[stack.integrations]]
+name = "Claude Code"
+
+[[stack.integrations]]
+name = "Claude"
+
+[[stack.integrations]]
+name = "Codex"
+
+[[stack.distribution]]
+name = "Sparkle"
+
+[[stack.distribution]]
+name = "Homebrew cask"
+
+[[stack.distribution]]
+name = "Developer ID, notarized"
+
+[[stack.platforms]]
+name = "macOS 27+"
+
+[[stack.platforms]]
+name = "Apple Silicon"

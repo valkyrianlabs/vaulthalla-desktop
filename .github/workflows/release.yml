@@ -211,3 +211,44 @@ jobs:
           if git diff --cached --quiet; then echo "cask already at $version"; exit 0; fi
           git commit -q -m "vaulthalla-desktop $version"
           git push -q origin HEAD:main
+
+  # The public docs/ tree to vaulthalla.io/docs/desktop (the docs set `desktop`), on every release tag and by hand from
+  # Actions. Independent of the DMG jobs: a docs failure never fails a release, and "Re-run failed jobs" retries it.
+  # GitHub OIDC (audience = the set slug) authenticates the push; the site trusts this repository for that set.
+  docs-publish:
+    name: Publish docs
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    environment: Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DOCS_SYNC_ENDPOINT: ${{ vars.DOCS_SYNC_ENDPOINT || 'https://vaulthalla.io/api/documentation/sync' }}
+      PMDOCS_SKILL_CHECK: '0'
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install pmdocs
+        uses: ./.github/actions/setup_valkyrianlabs_tools
+        with:
+          packages: pmdocs
+      - name: Validate and push docs
+        run: |
+          pmdocs validate --source desktop
+          for attempt in 1 2 3; do
+            if timeout 300 pmdocs push \
+              --endpoint "${DOCS_SYNC_ENDPOINT}" \
+              --source desktop \
+              --github-oidc \
+              --publish; then
+              exit 0
+            fi
+            echo "[docs] pmdocs push attempt ${attempt}/3 failed; retrying in $((attempt * 20))s"
+            sleep $((attempt * 20))
+          done
+          echo "::error::pmdocs push failed after 3 attempts. The release is unaffected; re-run this job."
+          exit 1

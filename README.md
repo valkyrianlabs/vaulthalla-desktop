@@ -7,8 +7,11 @@ and give AI agents a safe MCP surface. Swift 6 and SwiftUI, macOS 27+, Apple Sil
 The web console stays the browser surface for operators and the page share recipients see. Desktop holds no
 business logic: every action is an operation the daemon authorizes.
 
-**Status:** foundation. The plan, the pairing protocol and the open decisions are in
-[`design/architecture.md`](design/architecture.md).
+**Documentation:** [vaulthalla.io/docs/desktop](https://vaulthalla.io/docs/desktop), written in [`docs/`](docs/) and
+published from it by the release workflow.
+
+**Status:** released (0.x), see [releases](https://github.com/valkyrianlabs/vaulthalla-desktop-releases/releases). The
+architecture, the pairing protocol and the decisions are in [`design/architecture.md`](design/architecture.md).
 
 ## Menu bar
 
@@ -41,6 +44,7 @@ vault's row into Finder).
 | `contract/` | `wsContract.json` vendored from the server (`SOURCE.json` records the version) and `compat-baseline.json`, the oldest supported server's contract (1.17.0); `tools/gen-contract.py` turns them into Swift ([`design/architecture.md`](design/architecture.md) §3, "Protocol negotiation") |
 | `tools/interop/` | `vh-instance.sh`: a private daemon test instance for the opt-in live suite `Tests/VHNodesLiveTests` ([`design/interop-testing.md`](design/interop-testing.md)) |
 | `tools/keychain-proof/` | `run.sh <TEAM_ID>`: a team-signed proof that device identities work in the data protection keychain (Secure Enclave create, find, rotate, delete), which unsigned `swift test` and CI can't reach |
+| `docs/` | the public documentation set (Payload Markdown, `docs/stack.toml`), validated in CI and synced to vaulthalla.io/docs/desktop by `pmdocs` on each release; everything in it is published |
 | `design/` | engineering documents: architecture, pairing protocol, Mac experience, interop testing, cloud and Desktop-only vault designs |
 
 ## Build
