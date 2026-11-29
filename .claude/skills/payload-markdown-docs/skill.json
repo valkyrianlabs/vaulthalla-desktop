@@ -6,5 +6,5 @@
   "sha256": "828649cd947254587d4d8ff4dafc45416f0dc4b1339843eaeb0022f470798eb4",
   "source_sha256": "d9598d3645a8ddbf425ccfdab489f6a0c8654ac81b37afdbf444d8f1af7380bd",
   "variant": "claude",
-  "version": "1.4.0"
+  "version": "1.4.1"
 }
