@@ -52,6 +52,9 @@ final class AppModel {
     var mirrorFocus: MirrorFocus?
 
     var sheet: Sheet?
+    /// The Pair Another Device sheets open on this Mac, by node: while one's window is open, its pending requests are
+    /// listed in the menu bar panel too (issue #96). Registered by the sheet, removed when it closes.
+    private(set) var openPairings: [NodeID: PairAnotherDevice] = [:]
     /// The report being filed (the Report a Problem sheet), from a finding, a node or the Help menu.
     var reportRequest: ReportRequest?
     /// Acknowledge, silence or turn back on, per finding while it runs or after it was refused (`FindingActions`).
@@ -581,6 +584,14 @@ final class AppModel {
 
     private static func message(for error: any Error) -> String {
         (error as? NodeStore.Failure)?.description ?? error.localizedDescription
+    }
+
+    // MARK: - Pairing windows opened here
+
+    func pairingOpened(_ pairing: PairAnotherDevice, on id: NodeID) { openPairings[id] = pairing }
+
+    func pairingClosed(_ pairing: PairAnotherDevice, on id: NodeID) {
+        if openPairings[id] === pairing { openPairings[id] = nil }
     }
 
     // MARK: - Server data

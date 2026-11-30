@@ -263,6 +263,19 @@ struct MenuBarPanel: View {
                     }
                 })
         }
+        // Pending pairing requests in a window this Mac opened (Pair Another Device): the sheet is where the code is
+        // picked, so the row brings the window forward without navigating away from it.
+        for node in model.nodes {
+            guard let pairing = model.openPairings[node.id], case .open = pairing.state else { continue }
+            for request in pairing.requests {
+                let name = request.name.isEmpty ? "A device" : request.name
+                let into = pairing.forAccount.map { " for \($0.name)" } ?? ""
+                items.append(WaitingItem(
+                    id: "pairing-\(node.id.rawValue)-\(request.id)", systemImage: "laptopcomputer.and.arrow.down",
+                    tone: .info, title: "\(name) asks to pair with \(node.displayName)\(into)",
+                    subtitle: "Compare its code in Pair Another Device") { open {} })
+            }
+        }
         if let update = Updates.shared.pending {
             items.append(WaitingItem(
                 id: "update", systemImage: "arrow.down.circle", tone: .info,

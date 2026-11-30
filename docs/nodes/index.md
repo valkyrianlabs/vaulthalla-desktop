@@ -99,7 +99,8 @@ Devices paired with the node, including this Mac.
 
 - **This Mac** shows this Mac's device ID, where its key lives, and the server key Desktop pinned. **Rotate Key
   Now** makes a new key signed by the current one (Desktop also rotates it every 90 days on its own). **Unpair This
-  Mac…** revokes this Mac on the node and deletes its key here.
+  Mac…** revokes this Mac on the node and deletes its key here. When this Mac's approval key there was made before
+  Apple Watch approvals, **Allow Apple Watch Too…** replaces it, signed by the current key.
 - **Pair a Device** approves Vaulthalla Desktop on another Mac by matching the code it shows. See
   [Pair another Mac](/getting-started/pairing#pair-another-mac-from-this-one).
 - **Remote connections** (super admins): **Allow remote connections** switches the device listener between loopback

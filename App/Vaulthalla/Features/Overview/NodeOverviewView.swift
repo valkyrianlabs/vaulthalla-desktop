@@ -92,7 +92,7 @@ private struct DevicesSummaryPanel: View {
 
     @Environment(AppModel.self) private var model
     @State private var pairing = false
-    @State private var account: String?
+    @State private var account: DevicePairingApproval.Account?
 
     var body: some View {
         let session = PairingOffer.session(queries)
@@ -116,7 +116,7 @@ private struct DevicesSummaryPanel: View {
                     .controlSize(.small)
                 if case .available(let who) = offer {
                     Button("Pair Another Device…") {
-                        account = who.name
+                        account = who
                         pairing = true
                     }
                     .controlSize(.small)
@@ -127,7 +127,7 @@ private struct DevicesSummaryPanel: View {
         .observing(session)
         .observing(devices)
         .sheet(isPresented: $pairing) {
-            PairDeviceSheet(node: node, account: account ?? "your account")
+            PairDeviceSheet(node: node, account: account)
         }
     }
 
