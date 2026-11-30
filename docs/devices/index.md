@@ -126,6 +126,7 @@ approval. This table lists every prompt Desktop can lead to:
 | --- | --- | --- |
 | You approve another device in **Pair Another Device…** | This Mac's approval key | Touch ID, your Apple Watch (double-click its side button) or your Mac's password. An older key: Touch ID or the password. |
 | You let an AI app's own pairing do more, in **Settings › Agents** | This Mac's approval key | The same as above. |
+| You choose **Allow Apple Watch Too…** | This Mac's current approval key | Touch ID or your Mac's password, once. |
 | You open Recovery Keys, Credentials or Access with the [Touch ID setting](/security#touch-id-for-sensitive-views) on | Vaulthalla | Touch ID, or your Mac's password where there is no Touch ID. |
 | Desktop reads or writes your 1Password ([Recovery keys](/recovery-keys)) | The 1Password app | 1Password's own prompt, usually Touch ID. |
 | A node wants an approval this Mac's key can't give | The node's web console | A passkey in the web console. Desktop shows the node's message and "This Mac can't give that approval." |
