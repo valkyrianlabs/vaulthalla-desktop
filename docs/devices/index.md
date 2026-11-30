@@ -35,6 +35,7 @@ The node's **Devices** section starts with **This Mac**:
 | Server key | The node's key that Desktop pinned when it paired. Desktop talks to no other key. |
 | Next server key | Shown only when the node announced it will switch to a new key. Desktop follows it on its own. |
 | **Rotate Key Now** | Makes a new key for this Mac, signed by the current one. The node switches to it on the next connection; nothing else changes. Desktop also does this every 90 days. |
+| **Allow Apple Watch Too…** | Shown only when this Mac's approval key on the node accepts just Touch ID or your Mac's password. See [Allow Apple Watch Too](#allow-apple-watch-too). |
 | **Unpair This Mac…** | This Mac loses access to the node now and its key is deleted here. The node never accepts that key again; to use the node from this Mac, pair again. |
 
 ## Pair another device
@@ -75,8 +76,20 @@ Mac appears in the node's device list.
   pairing again on that device for a new code.
 - **Decline** turns down a request you didn't expect. Never approve a request you didn't start.
 - Closing the sheet closes the pairing window, and requests that weren't approved expire with it.
+- While the window is open, each request also appears under **Waiting on you** in the menu bar panel, as
+  "*device* asks to pair with *node*". Clicking it brings the Pair Another Device sheet forward.
 - If remote connections are off on the node, only Desktop on the server itself can pair. A super admin turns them on
   in [Remote connections](#remote-connections).
+
+### Pair a device into another account
+
+A super admin can pair the new device into someone else's account. The sheet then has **Pair into**, listing the
+accounts that can sign in, with yours first. Choosing another account closes the window and opens a new one for that
+account; start pairing again on the other Mac.
+
+The new device belongs to that account: it acts as that account, with that account's permissions, never yours. The
+request says so before you approve, and the node's audit trail names both of you. The node offers this only to a super
+admin on a Mac paired directly, with full access.
 
 ### What the new device can do
 
@@ -127,17 +140,22 @@ If this Mac has no approval key on the node, **Pair Another Device…** says so:
 *node* yet". Approving from Desktop then fails with the node's reason. Pair the other Mac from the node's web
 console instead (**Devices › Pair a device**), as in [Pair with a node](/getting-started/pairing).
 
-### Allow Apple Watch Too…
+### Allow Apple Watch Too
 
-Approval keys made before Apple Watch approval accept only Touch ID or your Mac's password. Pair Another Device says
-"This Mac's approval key on *node* was made before Apple Watch approval." with **Allow Apple Watch Too…**, which
-makes a new key that also accepts Apple Watch. The current key keeps working unless the node takes the new one.
+Approval keys made before Apple Watch approval accept only Touch ID or your Mac's password. Where that is the case,
+the node's **Devices › This Mac** and the Pair Another Device sheet say "This Mac's approval key on *node* asks for
+Touch ID or your Mac's password." with **Allow Apple Watch Too…**.
+
+It makes a new approval key that also accepts Apple Watch and asks the node to take it. You confirm the change once,
+with the current key: Touch ID or your password. The current key stays in use until the node takes the new one.
 
 | You see | Meaning |
 | --- | --- |
-| Approve "Replace this Mac's approval key" in *node*'s web console. | The node wants a person to confirm the new key there. Do that, and the new key takes over. |
-| This Mac's approval key on *node* now accepts Apple Watch too. | Done. |
-| *node* keeps the current key | The node didn't take the new key. Approvals still ask for Touch ID or your Mac's password. |
+| Done. Approvals on this Mac for *node* can now be given with Apple Watch as well as Touch ID or your password. | The node took the new key. |
+| *node* kept the current key: *reason* | The node refused. Approvals still ask for Touch ID or your Mac's password. |
+| *node* didn't answer after you confirmed. | The current key stays in use. Try again to find out whether the node took the new one. |
+| *node*'s request didn't name this Mac and these keys, so nothing was signed. | Desktop checked the node's request, found it wrong, and signed nothing. The current key stays in use. |
+| Approve "Register this Mac's approval key" in *node*'s web console. | The node has no approval key for this Mac yet and wants a person to confirm one in its web console. |
 
 ## The device lists
 
