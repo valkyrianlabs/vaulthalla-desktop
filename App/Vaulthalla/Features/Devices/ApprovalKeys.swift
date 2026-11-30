@@ -1,6 +1,6 @@
-import AppKit
 import CryptoKit
 import Foundation
+import Observation
 import VHCloud
 import VHContract
 import VHCore
@@ -12,10 +12,18 @@ import VHNodes
 /// without that record was made before Apple Watch approval and asks for Touch ID or the password. While a replacement
 /// runs, the new key waits in `approval-key-next.<node id>` (and `approval-key-next-prompt.<node id>`), never used to
 /// sign, until the node took it (``replace(for:via:waitingForConsole:)``).
+///
+/// The app holds exactly one (``AppModel/approvals``), whatever Vaulthalla Cloud is doing: pairing approvals, AI apps'
+/// scopes and the Cloud section all sign with it. Views that show a key's state observe it, so a key set up or replaced
+/// anywhere shows everywhere.
 @MainActor
+@Observable
 final class ApprovalKeys {
-    private let items: LeasedAccountItems
+    @ObservationIgnored private let items: LeasedAccountItems
+    /// Nodes whose key this Mac registered or replaced since launch.
     private var registered: Set<NodeID> = []
+    /// Bumped whenever a key is stored here: what views observe, since the keychain itself isn't observable.
+    private var revision = 0
 
     init(items: LeasedAccountItems) { self.items = items }
 
@@ -29,31 +37,21 @@ final class ApprovalKeys {
         AccountKeychain.accessGroup() != nil ? .touchIDWatchOrPassword : .none
     }
 
-    /// The node's approval key; `create` makes one when there is none.
-    func signer(for id: NodeID, create: Bool = false) throws -> any ApprovalSigner {
-        if let stored = try items.items.read(name(id)) {
-            return try EnclaveApprovalKey(storedRepresentation: stored)
-        }
-        guard create else { throw DeviceApprovalError.keyUnavailable }
-        guard items.role == .owner else { throw CredentialOwnershipError.notOwner(operation: "make an approval key") }
-        let prompt = newPrompt
-        let key = try EnclaveApprovalKey.create(prompt: prompt)
-        try store(key.storedRepresentation, prompt: prompt, for: id)
-        return key
+    /// The node's approval key. A new one is made only by ``setUp(on:via:waitingForConsole:)`` or
+    /// ``replace(for:via:waitingForConsole:)``, and kept only once the node took it.
+    func signer(for id: NodeID) throws -> any ApprovalSigner {
+        guard let stored = try items.items.read(name(id)) else { throw DeviceApprovalError.keyUnavailable }
+        return try EnclaveApprovalKey(storedRepresentation: stored)
     }
 
     /// What the node's approval key asks for when it signs; nil without a key.
     func prompt(for id: NodeID) -> ApprovalKeyPrompt? {
+        _ = revision
         guard hasKey(id) else { return nil }
         guard let raw = (try? items.items.read(promptName(id))) ?? nil,
               let prompt = ApprovalKeyPrompt(rawValue: String(decoding: raw, as: UTF8.self))
         else { return .touchIDOrPassword }
         return prompt
-    }
-
-    private func store(_ key: Data, prompt: ApprovalKeyPrompt, for id: NodeID) throws {
-        try items.items.write(name(id), key)
-        try items.items.write(promptName(id), Data(prompt.rawValue.utf8))
     }
 
     /// Replaces the node's approval key with a new one that also allows Apple Watch (`device.approval.key.replace`):
@@ -94,35 +92,58 @@ final class ApprovalKeys {
     private struct KeySlot: ApprovalKeySlot {
         let items: LeasedAccountItems
         let key, prompt, stagedKey, stagedPrompt: String
-        private static let operation = "replace an approval key"
+        var operation = "replace an approval key"
 
         func stage(_ stored: Data, prompt staged: ApprovalKeyPrompt) throws {
-            try items.write(stagedKey, stored, operation: Self.operation)
-            try items.write(stagedPrompt, Data(staged.rawValue.utf8), operation: Self.operation)
+            try items.write(stagedKey, stored, operation: operation)
+            try items.write(stagedPrompt, Data(staged.rawValue.utf8), operation: operation)
         }
 
         func promote() throws {
             guard let stored = try items.read(stagedKey) else { throw DeviceApprovalError.keyUnavailable }
             let staged = try items.read(stagedPrompt) ?? Data(ApprovalKeyPrompt.touchIDWatchOrPassword.rawValue.utf8)
             // The new key is written over the item the old one was in: from here on it is the only one.
-            try items.write(key, stored, operation: Self.operation)
-            try items.write(prompt, staged, operation: Self.operation)
+            try items.write(key, stored, operation: operation)
+            try items.write(prompt, staged, operation: operation)
             try discardStaged()
         }
 
         func discardStaged() throws {
-            try items.delete(stagedKey, operation: Self.operation)
-            try items.delete(stagedPrompt, operation: Self.operation)
+            try items.delete(stagedKey, operation: operation)
+            try items.delete(stagedPrompt, operation: operation)
         }
     }
 
-    func hasKey(_ id: NodeID) -> Bool { ((try? items.items.read(name(id))) ?? nil) != nil }
-    func markRegistered(_ id: NodeID) { registered.insert(id) }
-    func isRegistered(_ id: NodeID) -> Bool { registered.contains(id) }
-
-    func forgetAll() {
-        registered = []
+    /// Set Up Approvals on This Mac (``ApprovalKeySetup``): makes a key in the Secure Enclave, asks the node to register
+    /// it (a person approves "Register this Mac's approval key" in its web console; `waitingForConsole` says so once)
+    /// and stores it only once the node took it. New keys ask for Touch ID, Apple Watch or the password.
+    func setUp(on node: Node, via transport: any NodeTransport,
+               waitingForConsole: (String) -> Void) async throws -> ApprovalKeySetup.Outcome {
+        let id = node.id
+        guard items.role == .owner else { throw CredentialOwnershipError.notOwner(operation: "make an approval key") }
+        let prompt = newPrompt
+        let key = try EnclaveApprovalKey.create(prompt: prompt)
+        let new = NewApprovalKey(signer: key, stored: key.storedRepresentation, prompt: prompt)
+        let slot = KeySlot(items: items, key: name(id), prompt: promptName(id), stagedKey: stagedName(id),
+                           stagedPrompt: stagedPromptName(id), operation: "set up approvals")
+        let outcome = try await ApprovalKeySetup.register(new, via: transport, slot: slot) { _ in
+            waitingForConsole(ApprovalKeySetup.waiting(node: node.displayName))
+        }
+        if outcome == .registered { markRegistered(id) }
+        return outcome
     }
+
+    func hasKey(_ id: NodeID) -> Bool {
+        _ = revision
+        return ((try? items.items.read(name(id))) ?? nil) != nil
+    }
+
+    func markRegistered(_ id: NodeID) {
+        registered.insert(id)
+        revision += 1
+    }
+
+    func isRegistered(_ id: NodeID) -> Bool { registered.contains(id) }
 
     /// What this Mac knows about a paired node that the approval payload must name.
     static func context(for node: Node) -> ApprovalContext? {
@@ -142,24 +163,5 @@ final class ApprovalKeys {
             i = j
         }
         return out
-    }
-}
-
-/// Prints the recovery code on one page with its fingerprint and what it is for.
-enum RecoveryCodePrinter {
-    static func print(code: String, fingerprint: String) {
-        let text = NSMutableAttributedString()
-        let title: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 18)]
-        let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12)]
-        let mono: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 20, weight: .semibold)]
-        text.append(NSAttributedString(string: "Vaulthalla Cloud recovery key\n\n", attributes: title))
-        text.append(NSAttributedString(string: "\(code)\n\n", attributes: mono))
-        text.append(NSAttributedString(string: "Fingerprint: \(fingerprint)\n\n", attributes: body))
-        text.append(NSAttributedString(string: "With this recovery key, your files can be recovered even if you lose every device and Vaulthalla Cloud is unavailable. Nobody else has a copy. Keep it like a house key: whoever has it and reaches your storage can open your vaults.\n", attributes: body))
-        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 468, height: 648))
-        view.textStorage?.setAttributedString(text)
-        let operation = NSPrintOperation(view: view)
-        operation.jobTitle = "Vaulthalla recovery key"
-        operation.run()
     }
 }

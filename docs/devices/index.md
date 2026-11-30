@@ -35,6 +35,7 @@ The node's **Devices** section starts with **This Mac**:
 | Server key | The node's key that Desktop pinned when it paired. Desktop talks to no other key. |
 | Next server key | Shown only when the node announced it will switch to a new key. Desktop follows it on its own. |
 | **Rotate Key Now** | Makes a new key for this Mac, signed by the current one. The node switches to it on the next connection; nothing else changes. Desktop also does this every 90 days. |
+| **Set Up Approvals on This Mac…** | Shown only when this Mac has no approval key on the node yet. See [Set up approvals on this Mac](#set-up-approvals-on-this-mac). |
 | **Allow Apple Watch Too…** | Shown only when this Mac's approval key on the node accepts just Touch ID or your Mac's password. See [Allow Apple Watch Too](#allow-apple-watch-too). |
 | **Unpair This Mac…** | This Mac loses access to the node now and its key is deleted here. The node never accepts that key again; to use the node from this Mac, pair again. |
 
@@ -126,6 +127,7 @@ approval. This table lists every prompt Desktop can lead to:
 | --- | --- | --- |
 | You approve another device in **Pair Another Device…** | This Mac's approval key | Touch ID, your Apple Watch (double-click its side button) or your Mac's password. An older key: Touch ID or the password. |
 | You let an AI app's own pairing do more, in **Settings › Agents** | This Mac's approval key | The same as above. |
+| You choose **Set Up Approvals on This Mac…** | The node's web console | A passkey in the web console, once. |
 | You choose **Allow Apple Watch Too…** | This Mac's current approval key | Touch ID or your Mac's password, once. |
 | You open Recovery Keys, Credentials or Access with the [Touch ID setting](/security#touch-id-for-sensitive-views) on | Vaulthalla | Touch ID, or your Mac's password where there is no Touch ID. |
 | Desktop reads or writes your 1Password ([Recovery keys](/recovery-keys)) | The 1Password app | 1Password's own prompt, usually Touch ID. |
@@ -135,11 +137,35 @@ approval. This table lists every prompt Desktop can lead to:
 The **approval key** is a second key Desktop keeps in the Secure Enclave, separate from the key that signs this Mac
 in. The node only ever receives a signature, for one action and one target at a time.
 
-### No approval key on the node
+### Set up approvals on this Mac
 
-If this Mac has no approval key on the node, **Pair Another Device…** says so: "This Mac has no approval key on
-*node* yet". Approving from Desktop then fails with the node's reason. Pair the other Mac from the node's web
-console instead (**Devices › Pair a device**), as in [Pair with a node](/getting-started/pairing).
+Approving from Desktop needs this Mac's approval key on that node. Without one, **Pair Another Device…** says "This
+Mac has no approval key on *node* yet", and both it and the node's **Devices › This Mac** offer **Set Up Approvals on
+This Mac…**. You need the node's web console once, signed in as your account.
+
+:::steps
+
+### Choose Set Up Approvals on This Mac…
+
+Desktop makes a new approval key in this Mac's Secure Enclave and asks the node to register it, then says what to
+approve: "Approve “Register this Mac's approval key” in *node*'s web console."
+
+### Approve it in the web console
+
+Open the node's web console and approve **Register this Mac's approval key** with your passkey. Desktop is waiting and
+finishes on its own.
+
+:::
+
+**What you'll see:** "Done. Approvals on this Mac for *node* now ask for Touch ID, your Apple Watch or your Mac's
+password." The offer goes away, and Pair Another Device says what clicking a code will ask for. The key is kept only
+once the node has taken it.
+
+| You see | Meaning |
+| --- | --- |
+| The approval in *node*'s web console was denied (or expired), so nothing was set up. | Nobody approved it in time, or it was turned down. Choose **Set Up Approvals on This Mac…** again. |
+| *node* didn't take this Mac's approval key: *reason* | The node refused, in its words. Nothing was kept here. |
+| The button is dimmed | The node isn't connected, or another Vaulthalla process manages this Mac's keys. |
 
 ### Allow Apple Watch Too
 
@@ -197,6 +223,6 @@ connections**, and on the server as `vh device remote enable`. See the server's
 | The other Mac can't reach the node | Remote connections are off, or a firewall blocks the device port. | Turn on **Allow remote connections**, and check that port `36972` is reachable. |
 | "The pairing window closed" | The window timed out or was closed elsewhere. | **Open Again**, then start pairing again on the other Mac. |
 | "The request from *device* expired before it was decided" | It waited too long. | Start pairing again on that device. |
-| "This Mac has no approval key on *node* yet" | Desktop can't approve with Touch ID on that node. | Pair the other Mac from the node's web console. |
+| "This Mac has no approval key on *node* yet" | Approvals aren't set up on this Mac for that node. | Choose **Set Up Approvals on This Mac…**. See [Set up approvals on this Mac](#set-up-approvals-on-this-mac). |
 
 AI apps can never pair or approve devices through Desktop.

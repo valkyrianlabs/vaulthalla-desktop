@@ -63,7 +63,7 @@ struct AddNodeSheet: View {
         VStack(spacing: 0) {
             SheetHeader(
                 systemImage: "server.rack",
-                title: "Add a Node",
+                title: "Add Node",
                 subtitle: link == nil ? "Pick a Vaulthalla server on this network, or enter its address."
                     : "From a pairing link. Check the address, then pair with the code."
             )

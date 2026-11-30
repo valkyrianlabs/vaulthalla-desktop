@@ -112,14 +112,17 @@ final class CloudModel {
     @ObservationIgnored private var newKey: CloudAccount.NewKey?
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored weak var app: AppModel?
+    /// This Mac's approval keys: the app's own, handed in (they belong to the account's pairings, not to the cloud link).
     @ObservationIgnored let approvals: ApprovalKeys
 
-    init(lease: CredentialLease?, environment: CloudEnvironment = .resolve(debug: CloudModel.isDebugBuild),
+    /// `approvals` is the app's (``AppModel/approvals``): the Cloud section signs with the same keys as everything else.
+    init(lease: CredentialLease?, approvals: ApprovalKeys,
+         environment: CloudEnvironment = .resolve(debug: CloudModel.isDebugBuild),
          items store: any AccountItemStore = KeychainAccountItemStore.standard(), transport: any CloudTransport = URLSessionCloudTransport()) {
         self.environment = environment
         let items = LeasedAccountItems(items: store, lease: lease)
         self.items = items
-        approvals = ApprovalKeys(items: items)
+        self.approvals = approvals
         let client = try? CloudClient(endpoint: environment.api, store: AccountCloudLinkStore(items: items), transport: transport)
         self.client = client
         // Touch ID for every use of the key needs a signed build (an explicit access control); an unsigned
@@ -250,7 +253,7 @@ final class CloudModel {
             for v in storage?.vaults ?? [] { try? BucketKeyStore(items: items).delete(v.vaultUid) }
             try account.keys.deleteHeld()
             try? account.keys.deletePending()
-            approvals.forgetAll()
+            // The approval keys stay: they are this Mac's keys on its nodes, which still hold them, not the cloud's.
             phase = .unlinked
             clear()
             report("This Mac is no longer linked.")
@@ -569,27 +572,15 @@ final class CloudModel {
         }
     }
 
-    /// Registers this Mac's approval key with a node (once): a person approves it in the node's web console.
+    /// Set Up Approvals on This Mac from the Cloud section: the same code as Devices › This Mac (``ApprovalKeys/setUp``).
     func setUpApprovals(on node: Node) async {
         guard let app, let transport = app.cloudTransport(for: node.id) else { return }
         await run {
-            let signer = try approvals.signer(for: node.id, create: true)
-            switch try await DeviceApproval.register(signer, via: transport) {
-            case .registered:
-                approvals.markRegistered(node.id)
-                report("Approvals are set up on \(node.displayName).")
-            case .waitingForConsole(let id):
-                report("Approve \u{201C}Register this Mac's approval key\u{201D} in \(node.displayName)'s web console.")
-                poll(every: .seconds(2)) { [weak self] in
-                    guard let self else { return true }
-                    switch try await DeviceApproval.finishRegistration(id, signer: signer, via: transport) {
-                    case .registered:
-                        self.approvals.markRegistered(node.id)
-                        self.report("Approvals are set up on \(node.displayName).")
-                        return true
-                    case .waitingForConsole: return false
-                    }
-                }
+            let outcome = try await approvals.setUp(on: node, via: transport) { waiting in report(waiting) }
+            switch outcome {
+            case .registered: report("Approvals are set up on \(node.displayName).")
+            case .refused(let words): report("\(node.displayName) didn't take this Mac's approval key: \(words)", error: true)
+            case .notApproved(let state): report("The approval was \(state). Nothing was set up.", error: true)
             }
         }
     }

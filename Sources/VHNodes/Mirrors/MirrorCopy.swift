@@ -12,9 +12,9 @@ public enum MirrorCopy {
         "A mirrored vault lives on two linked servers. Its core owns it and takes every change; the other server keeps a copy that follows the core and can take over from it."
     public static let denied = "Only super admins can see and manage mirrored vaults."
     public static let emptyTitle = "No mirrored vaults"
-    /// The console's empty sentence without its first half ("Choose Mirror a vault…"): Desktop has no Mirror a
-    /// vault action yet.
-    public static let emptyBody = "Offers other servers make appear here, and so does every vault this server mirrors with a linked server."
+    /// The console's empty sentence: Desktop has the same **Mirror a vault** action (``MirrorOfferCopy/addAction``) on
+    /// this page.
+    public static let emptyBody = "Choose Mirror a vault to mirror one of this server’s vaults with a linked server. Offers other servers make appear here, and so does every vault this server mirrors with a linked server."
     public static let noLinksTitle = "Link a server first"
     public static let noLinksBody = "A vault is mirrored to a linked server. Link one under Linked servers in All Nodes, then come back here."
     public static let loadFailed = "The mirrored vaults didn’t load"

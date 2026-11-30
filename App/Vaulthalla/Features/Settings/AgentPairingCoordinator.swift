@@ -143,7 +143,7 @@ import VHNodes
         working.insert(key)
         defer { working.remove(key) }
         outcomes[key] = nil
-        let signer = try? app.cloud?.approvals.signer(for: id)
+        let signer = try? app.approvals?.signer(for: id)
         let pairing = AgentPairing(keys: keys, session: session, signer: signer)
         let result = await pairings.pair(id, client: client, using: pairing, macName: macName, appVersion: appVersion,
                                          scope: preferredScope(client))
@@ -185,7 +185,7 @@ import VHNodes
         if case .scoped(let reported) = scopeReports[key] { current = reported }
         working.insert(key)
         defer { working.remove(key) }
-        let signer = try? app.cloud?.approvals.signer(for: id)
+        let signer = try? app.approvals?.signer(for: id)
         let change = await AgentScopes.set(scope, deviceID: own.deviceID, current: current, macSession: session,
                                            signer: signer, context: ApprovalKeys.context(for: node))
         switch change {
@@ -197,8 +197,8 @@ import VHNodes
         case .unchanged:
             outcomes[key] = nil
         case .needsApprovalKey:
-            outcomes[key] = Outcome(text: "Allowing more needs this Mac's approval key on \(name(id)): set up approvals "
-                + "for it first (once, in the node's web console).", tone: .warn, offersChoice: false)
+            outcomes[key] = Outcome(text: "Allowing more needs this Mac's approval key on \(name(id)). "
+                + ApprovalKeySetup.hint(node: name(id)), tone: .warn, offersChoice: false)
         case .cannotLimit:
             outcomes[key] = Outcome(text: "\(name(id)) can't limit it: update the node.", tone: .warn, offersChoice: false)
         case .failed(let why):

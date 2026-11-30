@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftUI
+import VHCloud
 import VHCore
 import VHIdentity
 import VHNodes
@@ -30,6 +31,9 @@ final class AppModel {
     /// Vaulthalla Cloud (optional, hidden until it opens): nil in previews and while neither `cloud.enabled` is set nor
     /// this Mac is linked.
     @ObservationIgnored private(set) var cloud: CloudModel?
+    /// This Mac's approval keys on every node (``ApprovalKeys``): one for the account, whether or not Vaulthalla Cloud
+    /// shows. Present whenever the app has keys (as sessions are); nil only in previews.
+    @ObservationIgnored private(set) var approvals: ApprovalKeys?
     /// AI apps' own pairings and switches (Settings → Agents, a node's Devices page).
     let agents = AgentPairingCoordinator()
     /// Linked servers across the paired nodes (All Nodes, and its Link Servers sheet).
@@ -168,7 +172,10 @@ final class AppModel {
         linkedServers.app = self
         fleet.app = self
         if let keys {
-            let cloud = CloudModel(lease: store.lease)
+            let approvals = ApprovalKeys(items: LeasedAccountItems(items: KeychainAccountItemStore.standard(),
+                                                                   lease: store.lease))
+            self.approvals = approvals
+            let cloud = CloudModel(lease: store.lease, approvals: approvals)
             if cloud.isVisible {
                 cloud.app = self
                 self.cloud = cloud

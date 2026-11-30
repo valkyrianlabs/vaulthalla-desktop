@@ -67,7 +67,7 @@ The window stays open for 10 minutes.
 
 ### Add the node in Desktop
 
-Choose **Add Node…** (⌘N). The **Add a Node** sheet lists Vaulthalla servers it finds **On This Network**. Pick one,
+Choose **Add Node…** (⌘N). The **Add Node** sheet lists Vaulthalla servers it finds **On This Network**. Pick one,
 or enter its host name or IP address under **Or Enter an Address**, for example `vh-storage.local:36972`. Without a
 port Desktop uses `36972`. A name is optional. Choose **Continue**.
 
@@ -114,8 +114,10 @@ server. The link only saves typing: you still compare the six-digit code.
 ## Pair another Mac from this one
 
 Once this Mac is paired, it can approve Vaulthalla Desktop on another Mac with **Pair Another Device…**, on the
-node's Overview or Devices section, with Touch ID, your Apple Watch or your Mac's password. A super admin can also
-pair a device into another account. See [Pair another device](/devices#pair-another-device).
+node's Overview or Devices section, with Touch ID, your Apple Watch or your Mac's password. The first time, choose
+**Set Up Approvals on This Mac…** and approve it once in the node's web console (see
+[Set up approvals on this Mac](/devices#set-up-approvals-on-this-mac)). A super admin can also pair a device into
+another account. See [Pair another device](/devices#pair-another-device).
 
 ## How Desktop reaches a node
 

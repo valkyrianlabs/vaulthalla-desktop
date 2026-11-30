@@ -249,7 +249,7 @@ private struct CloudServersPane: View {
                     Button("Use This Account's Recovery Key on \(node.displayName)") { Task { await cloud.confirmKey(on: node) } }
                         .disabled(cloud.busy)
                     if !cloud.approvals.hasKey(node.id) {
-                        Button("Set Up Approvals…") { Task { await cloud.setUpApprovals(on: node) } }
+                        Button(ApprovalKeySetup.action) { Task { await cloud.setUpApprovals(on: node) } }
                             .disabled(cloud.busy)
                     }
                 }

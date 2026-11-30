@@ -19,7 +19,9 @@ key's flows, node mapping, portal links and wording, Desktop-only vault access),
 - **Servers**: every server of the account and every paired node, mapped by the node's own `cloud.link.status`
   (the cloud's `node_id` is only a hint). On a node waiting for the account key that this Mac holds: "Use This
   Account's Recovery Key", `cloud.key.confirm` answered with this Mac's approval key (Touch ID, no digits compared);
-  "Set Up Approvals" registers that key once, approved in the node's web console.
+  "Set Up Approvals on This Mac" registers that key once, approved in the node's web console. The key is the app's
+  (`AppModel.approvals`, `VHNodes.ApprovalKeySetup`), offered on Devices › This Mac and in Pair Another Device too;
+  unlinking the cloud keeps it.
 - **Vaults**: every vault by its name (this Mac's own Desktop-only vaults by their record; others by their sealed
   label, opened with the key: "Show Names"), where it is, and whether the account key covers it.
 - **Recovery Key**: create the account's key (shown once, two groups typed back, then approved in the browser), get it
