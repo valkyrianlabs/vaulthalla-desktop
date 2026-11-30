@@ -14,8 +14,14 @@ public import VHTransport
 /// what `vh device pair` needs (a person's account that may sign in: not a system-only or deactivated one); a scoped
 /// device or a relayed session is refused them. ``availability(_:)`` only decides whether Desktop offers the action,
 /// from what the node said about the account (`auth.isAuthenticated`) and this Mac's own device (`device.list`). A
-/// refusal is shown in the node's words. The contract pairs devices to the caller's own account only: approving for
-/// another account isn't offered because the node has no command for it.
+/// refusal is shown in the node's words.
+///
+/// **Into another account.** A super admin may pair a new device into another account (device-approvals.md, "Into
+/// another account"): the node says so with `may_pair_for_others` on `device.pairing.open` and `.pending`, and only
+/// then does the sheet offer the choice. The window is opened for that account (`device.pairing.open {user_id}`), the
+/// approval names it (`device.pairing.approve {…, user_id}`, the window's `owner_id`), the step-up target ends
+/// `:user:<id>` (checked before this Mac signs), and the new device acts as that account, with its permissions,
+/// never the approver's. Nothing changes for an account without the flag.
 ///
 /// **The boundary.** The approval is a `device.trust` step-up bound to the request, its key, the chosen code and the
 /// scope; this Mac's approval key answers it (Touch ID, Apple Watch or the password, ``ApprovalKeyPrompt``). Nothing is
@@ -148,14 +154,24 @@ public enum DevicePairingApproval {
         /// The `vaulthalla://pair` link carrying the node id, its key and those addresses (transfer protocol §1.2);
         /// nil from a node that doesn't say them.
         public var link: String?
+        /// The account a device paired in this window acts as.
+        public var ownerID: Int64
+        /// That account's name, from a node that says it.
+        public var ownerName: String?
+        /// Whether this account may open a window for another account here (`may_pair_for_others`).
+        public var mayPairForOthers: Bool
 
-        public init(expiresAt: Int64, skew: TimeInterval, port: Int64, remote: Bool, addresses: [String], link: String?) {
+        public init(expiresAt: Int64, skew: TimeInterval, port: Int64, remote: Bool, addresses: [String], link: String?,
+                    ownerID: Int64 = 0, ownerName: String? = nil, mayPairForOthers: Bool = false) {
             self.expiresAt = expiresAt
             self.skew = skew
             self.port = port
             self.remote = remote
             self.addresses = addresses
             self.link = link
+            self.ownerID = ownerID
+            self.ownerName = ownerName
+            self.mayPairForOthers = mayPairForOthers
         }
 
         public init(_ answer: Ws.Device.Pairing.Open.Response, receivedAt: Date) {
@@ -172,7 +188,9 @@ public enum DevicePairingApproval {
             }
             self.init(expiresAt: answer.window.expiresAt,
                       skew: TimeInterval(answer.serverTime) - receivedAt.timeIntervalSince1970,
-                      port: answer.port, remote: answer.remote, addresses: unique.map(\.description), link: link)
+                      port: answer.port, remote: answer.remote, addresses: unique.map(\.description), link: link,
+                      ownerID: answer.window.ownerID, ownerName: answer.window.ownerName,
+                      mayPairForOthers: answer.mayPairForOthers == true)
         }
 
         /// Seconds left at `now` (this Mac's clock), never negative.
@@ -219,6 +237,8 @@ public enum DevicePairingApproval {
 
     public struct Request: Identifiable, Hashable, Sendable {
         public var id: String
+        /// The account the device would act as, from a node that says it.
+        public var ownerID: Int64?
         public var name: String
         public var platform: String
         public var appVersion: String
@@ -233,6 +253,7 @@ public enum DevicePairingApproval {
 
         public init(_ r: Ws.Device.Pairing.Pending.Response.Request) {
             id = r.requestID
+            ownerID = r.ownerID
             name = r.name
             platform = r.platform
             appVersion = r.appVersion
@@ -244,10 +265,12 @@ public enum DevicePairingApproval {
             expiresAt = r.expiresAt
         }
 
-        /// The boundary, stated before approval: who the device will act as and what it may do.
-        public func boundary(account: String, node: String) -> String {
+        /// The boundary, stated before approval: who the device will act as and what it may do. `approver`, when
+        /// the device is paired into another account than the approver's, is said too: the device never acts as them.
+        public func boundary(account: String, node: String, approver: String? = nil) -> String {
             let device = name.isEmpty ? "This device" : "“\(name)”"
-            let who = "\(device) will act as \(account) on \(node), with \(account)'s permissions"
+            let notYours = approver.map { $0 == account ? "" : ", not \($0)'s" } ?? ""
+            let who = "\(device) will act as \(account) on \(node), with \(account)'s permissions\(notYours)"
             let what: String = switch access {
             case .full: "\(who): a full device, able to do anything \(account) can."
             case .scoped(let scope): "\(who), held to \(scope.displayName.lowercased()): \(scope.explanation)"
@@ -323,11 +346,13 @@ public enum DevicePairingApproval {
         case busy(String)
     }
 
-    public static func open(via transport: any NodeTransport, name: String, now: Date = .now) async
+    /// Opens the window for the caller's own account, or with `userID` for another account (super admins).
+    public static func open(via transport: any NodeTransport, name: String, userID: Int64? = nil, now: Date = .now) async
         -> Result<Opened, Failure>
     {
         do {
-            let answer = try await transport.send(Ws.Device.Pairing.Open.self, payload: .init())
+            let answer = try await transport.send(Ws.Device.Pairing.Open.self,
+                                                  payload: .init(userID: userID.map { .value($0) }))
             return .success(.open(Window(answer, receivedAt: now)))
         } catch {
             if case .conflict(let words) = error { return .success(.busy(words)) }
@@ -340,6 +365,9 @@ public enum DevicePairingApproval {
         public var expiresAt: Int64
         public var skew: TimeInterval
         public var requests: [Request]
+        public var ownerID: Int64 = 0
+        public var ownerName: String?
+        public var mayPairForOthers = false
     }
 
     public static func pending(via transport: any NodeTransport, name: String, now: Date = .now) async
@@ -350,25 +378,36 @@ public enum DevicePairingApproval {
             guard let window = answer.window else { return .success(nil) }
             return .success(Pending(expiresAt: window.expiresAt,
                                     skew: TimeInterval(answer.serverTime) - now.timeIntervalSince1970,
-                                    requests: answer.requests.map(Request.init)))
+                                    requests: answer.requests.map(Request.init), ownerID: window.ownerID,
+                                    ownerName: window.ownerName, mayPairForOthers: answer.mayPairForOthers == true))
         } catch {
             return .failure(.from(error, name: name))
         }
     }
 
     /// Approves `request` with `code`, which must be one of its choices; the `device.trust` step-up is answered by
-    /// `signer` (one prompt). The scope shown is the scope sent.
-    public static func approve(_ request: Request, code: String, signer: (any ApprovalSigner)?,
+    /// `signer` (one prompt). The scope shown is the scope sent. `userID` approves it into another account (the
+    /// window's `owner_id`): the step-up's target must then end `:user:<id>` before this Mac signs it.
+    public static func approve(_ request: Request, code: String, userID: Int64? = nil, signer: (any ApprovalSigner)?,
                                context: ApprovalContext?, via transport: any NodeTransport, name: String) async
         -> Result<Decision, Failure>
     {
         let digits = Request.digits(code)
         guard request.codeChoices.contains(digits) else { return .failure(.notAChoice) }
+        if let userID, let owner = request.ownerID, owner != userID {
+            return .failure(.refused("That request would pair into another account than the one chosen."))
+        }
+        var expecting: (@Sendable (String) -> Bool)?
+        if let userID {
+            let suffix = ":user:\(userID)"
+            expecting = { target in target.hasSuffix(suffix) }
+        }
         do {
             let answer = try await DeviceApproval.send(
                 Ws.Device.Pairing.Approve.self,
-                payload: .init(requestID: request.id, code: digits, scope: request.access.approvedScope.map { .value($0) }),
-                signer: signer, context: context, via: transport)
+                payload: .init(requestID: request.id, code: digits, scope: request.access.approvedScope.map { .value($0) },
+                               userID: userID.map { .value($0) }),
+                signer: signer, context: context, expecting: expecting, via: transport)
             return .success(.paired(answer.device))
         } catch let error as DeviceApprovalError {
             switch error {
@@ -430,6 +469,10 @@ public final class PairAnotherDevice {
     /// The last decision, said beside the list.
     public private(set) var decision: DevicePairingApproval.Decision?
     public private(set) var problem: String?
+    /// The account the window pairs into when it isn't the approver's own (a super admin's choice); nil: their own.
+    public private(set) var forAccount: DevicePairingApproval.Account?
+    /// Whether the node lets this account pair into another account (`may_pair_for_others`), as it last said.
+    public private(set) var mayPairForOthers = false
 
     public let nodeName: String
     @ObservationIgnored private let transport: any NodeTransport
@@ -457,13 +500,14 @@ public final class PairAnotherDevice {
         polling?.cancel()
         state = .opening
         problem = nil
-        let transport = transport, name = nodeName
+        let transport = transport, name = nodeName, userID = forAccount?.id
         polling = Task { [weak self] in
-            let opened = await DevicePairingApproval.open(via: transport, name: name)
+            let opened = await DevicePairingApproval.open(via: transport, name: name, userID: userID)
             guard let self, !Task.isCancelled else { return }
             switch opened {
             case .success(.open(let window)):
                 self.owns = true
+                self.mayPairForOthers = window.mayPairForOthers || self.forAccount != nil
                 self.state = .open(window)
             case .success(.busy(let words)):
                 self.state = .busy(words)
@@ -489,6 +533,7 @@ public final class PairAnotherDevice {
                 window.skew = pending.skew
                 state = .open(window)
             }
+            mayPairForOthers = pending.mayPairForOthers || forAccount != nil
             requests = pending.requests.filter { !handled.contains($0.id) }
         case .success(nil):
             requests = []
@@ -501,10 +546,24 @@ public final class PairAnotherDevice {
 
     public func approve(_ request: DevicePairingApproval.Request, code: String) async {
         let signer = signer()
+        let userID = forAccount?.id
         await settle(request) { [transport, context, nodeName] in
-            await DevicePairingApproval.approve(request, code: code, signer: signer, context: context,
+            await DevicePairingApproval.approve(request, code: code, userID: userID, signer: signer, context: context,
                                                 via: transport, name: nodeName)
         }
+    }
+
+    /// Pairs into `account` instead (nil: the approver's own): closes this window and opens one for it. Offered only
+    /// while ``mayPairForOthers``; the node decides.
+    public func pair(for account: DevicePairingApproval.Account?) async {
+        guard account?.id != forAccount?.id, working == nil else { return }
+        await close()
+        forAccount = account
+        requests = []
+        decision = nil
+        problem = nil
+        handled = []
+        start()
     }
 
     public func deny(_ request: DevicePairingApproval.Request) async {

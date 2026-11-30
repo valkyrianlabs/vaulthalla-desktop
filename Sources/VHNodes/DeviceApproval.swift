@@ -165,11 +165,15 @@ public enum DeviceApproval {
 
     /// Sends `request`; a `step_up_required` the approval key may answer is answered (one Touch ID) and the request
     /// sent once more. Any other refusal is the caller's.
+    /// `expecting`, when given, must accept the refusal's target before anything is signed (else
+    /// ``DeviceApprovalError/payloadMismatch``): a caller that knows what the target has to name checks it.
     public static func send<R: WsRequest>(_ request: R.Type, payload: R.Payload, signer: (any ApprovalSigner)?,
-                                          context: ApprovalContext?, via transport: any NodeTransport) async throws -> R.Response {
+                                          context: ApprovalContext?, expecting: (@Sendable (String) -> Bool)? = nil,
+                                          via transport: any NodeTransport) async throws -> R.Response {
         do {
             return try await transport.send(request, payload: payload)
         } catch .stepUpRequired(let stepUp, _) {
+            if let expecting, !(stepUp.target.map(expecting) ?? false) { throw DeviceApprovalError.payloadMismatch }
             guard let signer, let context else { throw DeviceApprovalError.consoleApprovalRequired(stepUp) }
             try await approve(stepUp, signer: signer, context: context, via: transport)
             return try await transport.send(request, payload: payload)
@@ -228,59 +232,178 @@ public enum DeviceApproval {
 
 // MARK: - Replacing a key
 
-/// Replacing this Mac's approval key on a node with one that also allows Apple Watch (``ApprovalKeyPrompt``): the new
-/// key is made, registered with the node exactly as a first key is (`device.approval.key.register`, approved in the web
-/// console), and stored only once the node took it. Until then, and whenever the node refuses, the old key stays and
-/// keeps working (Touch ID or the password). Nothing but the key's public half and, later, its signatures reaches the
-/// node.
+/// Where one node's approval key lives on this Mac while ``ApprovalKeyReplacement`` moves it (the app keeps it in the
+/// account's keychain items). The order is the point: the new key is staged before the node sees a signature for it,
+/// takes the old key's place only once the node answered `replaced: true`, and is deleted on every other outcome, so
+/// the old key stays the one in use until the node retired it.
+public protocol ApprovalKeySlot {
+    /// Keeps the new key's stored representation beside the key in use; nothing signs with it yet.
+    func stage(_ stored: Data, prompt: ApprovalKeyPrompt) throws
+    /// The staged key becomes the key in use, written in place of the old one (whose stored representation is then
+    /// gone), and the stage is cleared.
+    func promote() throws
+    /// Deletes the staged key.
+    func discardStaged() throws
+}
+
+/// A newly made approval key: what signs, what is stored, and what its signatures ask for.
+public struct NewApprovalKey: Sendable {
+    public var signer: any ApprovalSigner
+    public var stored: Data
+    public var prompt: ApprovalKeyPrompt
+
+    public init(signer: any ApprovalSigner, stored: Data, prompt: ApprovalKeyPrompt) {
+        self.signer = signer
+        self.stored = stored
+        self.prompt = prompt
+    }
+}
+
+/// Replacing this Mac's approval key on a node with a new one, for instance one that also allows Apple Watch
+/// (``ApprovalKeyPrompt``), as device-approvals.md "Replacing the approval key" says: `device.approval.key.replace`
+/// with the new key alone answers a challenge whose canonical payload (family `approval_key.replace`, target
+/// `device.approval.key.replace:<device row>:<current key SPKI SHA-256>:<new key SPKI SHA-256>`) is checked byte for
+/// byte, with the current and the new key's hashes, before the **current** key signs it (the Touch ID, Watch or
+/// password prompt); the same call with the signature answers `replaced: true`, and only then is the new key stored in
+/// place of the old one.
 ///
-/// Today's nodes keep one approval key per device: `device.approval.key.register` answers `conflict` for a device that
-/// has (or had) one, and the contract has no command to replace it. That refusal is ``Outcome/nodeCannotReplace(_:)``,
-/// in the node's words, and the new key is thrown away.
+/// A node without a key for this Mac (`approval_key_unavailable`) gets the new key the way a first key is registered
+/// (``start(_:via:slot:)``, approved in the web console). Nothing but public keys and signatures reaches the node.
 public enum ApprovalKeyReplacement {
+    public static let family = Ws.Device.Approval.Key.Replace.Response.Family.approvalKeyReplace
+    public static let targetPrefix = "device.approval.key.replace:"
+
     public enum Outcome: Hashable, Sendable {
-        /// The node took the new key and it is stored: approvals now offer the Watch too.
+        /// The node took the new key and it is the one in use here; the old key is gone.
         case replaced
-        /// A person approves the new key in the web console; poll ``finish(_:key:prompt:via:store:)``.
+        /// The node has no approval key for this Mac: register the new one as a first key (``start(_:via:slot:)``).
+        case noCurrentKey
+        /// A person approves the new key in the web console; poll ``finish(_:new:via:slot:)``.
         case waitingForConsole(approvalID: String)
-        /// The node keeps the old key (its words); nothing changed on this Mac.
-        case nodeCannotReplace(String)
+        /// The node kept the old key, in its words; the new key was deleted.
+        case refused(String)
+        /// The signature went out but no answer came back, so the node may have taken the new key: it stays staged
+        /// (never in use), and the next replacement finds out which key the node holds.
+        case unconfirmed
     }
 
-    /// Asks the node to take `key` (made with `prompt`), storing it with `store` once taken.
-    public static func start(_ key: any ApprovalSigner, stored: Data, prompt: ApprovalKeyPrompt,
-                             via transport: any NodeTransport, isolation: isolated (any Actor)? = #isolation,
-                             store: (Data, ApprovalKeyPrompt) throws -> Void) async throws -> Outcome {
+    /// The hashes a replacement's target names, as 64 lowercase hex digits each.
+    struct Target: Hashable {
+        var row: Int64
+        var current: String
+        var new: String
+
+        init?(_ text: String) {
+            guard text.hasPrefix(ApprovalKeyReplacement.targetPrefix) else { return nil }
+            let parts = text.dropFirst(ApprovalKeyReplacement.targetPrefix.count).split(separator: ":",
+                                                                                         omittingEmptySubsequences: false)
+            guard parts.count == 3, let row = Int64(parts[0]), row > 0,
+                  parts[1].count == 64, parts[2].count == 64,
+                  Hex.decode(String(parts[1]), length: 32) != nil, Hex.decode(String(parts[2]), length: 32) != nil
+            else { return nil }
+            self.row = row
+            current = parts[1].lowercased()
+            new = parts[2].lowercased()
+        }
+    }
+
+    static func hash(_ signer: any ApprovalSigner) -> String {
+        Hex.encode(Data(SHA256.hash(data: signer.publicKeySPKI))).lowercased()
+    }
+
+    /// Replaces `current` with `new` on the node. `staged` is a key an earlier replacement left staged without an
+    /// answer (``Outcome/unconfirmed``): when the node names it as this Mac's key, it is promoted and nothing is
+    /// signed. Throws ``DeviceApprovalError/payloadMismatch`` before anything is signed when the node's challenge isn't
+    /// exactly for this node, this Mac, the current key and the new key; the signer's own error when the prompt was
+    /// cancelled (the new key is then deleted); a storage error from `slot`.
+    public static func replace(current: any ApprovalSigner, with new: NewApprovalKey, staged: (any ApprovalSigner)? = nil,
+                               context: ApprovalContext, via transport: any NodeTransport, slot: any ApprovalKeySlot,
+                               isolation: isolated (any Actor)? = #isolation) async throws -> Outcome {
+        typealias Replace = Ws.Device.Approval.Key.Replace
+        let spki = new.signer.publicKeySPKI.base64EncodedString()
+        let first: Replace.Response
+        do {
+            first = try await transport.send(Replace.self, payload: .init(publicKeySpkiB64: spki))
+        } catch {
+            if error.code == "approval_key_unavailable" { return .noCurrentKey }
+            return .refused(error.message)
+        }
+        guard !first.replaced, let challengeID = first.challengeID, let challenge = first.challenge.flatMap(DeviceApproval.hex),
+              let family = first.family, family == Self.family, let target = first.target,
+              let names = Target(target), names.new == hash(new.signer), let expiresAt = first.expiresAt,
+              let expected = DeviceApproval.payload(context, challenge: challenge, family: family, target: target,
+                                                    expiresAt: expiresAt),
+              first.payloadB64.flatMap({ Data(base64Encoded: $0) }) == expected
+        else { throw DeviceApprovalError.payloadMismatch }
+        // An earlier replacement's key the node took without this Mac hearing so: it is this Mac's key now.
+        if let staged, names.current == hash(staged) {
+            try slot.promote()
+            return .replaced
+        }
+        guard names.current == hash(current) else { throw DeviceApprovalError.payloadMismatch }
+
+        try slot.stage(new.stored, prompt: new.prompt)
+        let signature: Data
+        do {
+            signature = try current.sign(expected)
+        } catch {
+            try? slot.discardStaged()
+            throw error
+        }
+        let second: Replace.Response
+        do {
+            second = try await transport.send(Replace.self, payload: .init(
+                publicKeySpkiB64: spki, challengeID: .value(challengeID),
+                signatureB64: .value(signature.base64EncodedString())))
+        } catch {
+            switch error {
+            case .timeout, .disconnected, .cancelled: return .unconfirmed
+            default:
+                try? slot.discardStaged()
+                return .refused(error.message)
+            }
+        }
+        guard second.replaced else {
+            try? slot.discardStaged()
+            return .refused("The node kept the current approval key.")
+        }
+        try slot.promote()
+        return .replaced
+    }
+
+    /// A node without a key for this Mac: asks it to register `new` as a first key would be (a person approves it in
+    /// the web console), storing it once registered.
+    public static func start(_ new: NewApprovalKey, via transport: any NodeTransport, slot: any ApprovalKeySlot,
+                             isolation: isolated (any Actor)? = #isolation) async throws -> Outcome {
         do {
             switch try await DeviceApproval.register(
-                key, summary: "Replace this Mac's approval key (adds Apple Watch approval)", via: transport) {
+                new.signer, summary: "Register this Mac's approval key (allows Apple Watch)", via: transport) {
             case .registered:
-                try store(stored, prompt)
+                try slot.stage(new.stored, prompt: new.prompt)
+                try slot.promote()
                 return .replaced
             case .waitingForConsole(let id):
                 return .waitingForConsole(approvalID: id)
             }
         } catch let error as WsError {
-            if case .conflict(let words) = error { return .nodeCannotReplace(words) }
-            throw error
+            return .refused(error.message)
         }
     }
 
     /// Checks the console approval; approved, registers the key again and stores it.
-    public static func finish(_ approvalID: String, key: any ApprovalSigner, stored: Data, prompt: ApprovalKeyPrompt,
-                              via transport: any NodeTransport, isolation: isolated (any Actor)? = #isolation,
-                              store: (Data, ApprovalKeyPrompt) throws -> Void) async throws -> Outcome {
+    public static func finish(_ approvalID: String, new: NewApprovalKey, via transport: any NodeTransport,
+                              slot: any ApprovalKeySlot, isolation: isolated (any Actor)? = #isolation) async throws -> Outcome {
         do {
-            switch try await DeviceApproval.finishRegistration(approvalID, signer: key, via: transport) {
+            switch try await DeviceApproval.finishRegistration(approvalID, signer: new.signer, via: transport) {
             case .registered:
-                try store(stored, prompt)
+                try slot.stage(new.stored, prompt: new.prompt)
+                try slot.promote()
                 return .replaced
             case .waitingForConsole(let id):
                 return .waitingForConsole(approvalID: id)
             }
         } catch let error as WsError {
-            if case .conflict(let words) = error { return .nodeCannotReplace(words) }
-            throw error
+            return .refused(error.message)
         }
     }
 }

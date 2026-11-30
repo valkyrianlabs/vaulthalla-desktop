@@ -252,7 +252,8 @@ import VHCore
     @Test func devicePairingNeverReachesANode() async throws {
         defer { registry.remove() }
         let pairingTools: [JSONValue] = ["device_pair", "device_pairing_open", "devices_pairing_approve", "device_approve",
-                                         "device_deny", "device_pending", "device_approval_submit"].map {
+                                         "device_deny", "device_pending", "device_approval_submit",
+                                         "device_approval_key_replace", "devices_pairing_open_for_user"].map {
             ["name": .string($0), "description": "Device pairing.", "inputSchema": ["type": "object"],
              "annotations": Catalog.annotations("write", title: $0)]
         }
@@ -264,7 +265,9 @@ import VHCore
 
         for command in ["device pair", "vh device pair --json", "device pending", "device requests",
                         "device approve req-1 --code 123456", "DEVICE DENY req-1", "devices approve req-1",
-                        "\"device\" pair", "device.pairing.approve", "device.pair.request", "device.approval.submit"] {
+                        "\"device\" pair", "device.pairing.approve", "device.pair.request", "device.approval.submit",
+                        "device.approval.key.replace", "DEVICE.APPROVAL.KEY.REPLACE {\"public_key_spki_b64\": \"x\"}",
+                        "device.pairing.open {\"user_id\": 5}", "vh device pair --user alice"] {
             for tool in ["vh_run", "vh_read"] {
                 let reply = try await client.call(tool, ["node": "Alpha", "command": .string(command)])
                 #expect(reply["result"]?["isError"] == true, "\(tool) \(command)")
