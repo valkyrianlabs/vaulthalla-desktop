@@ -59,6 +59,8 @@ struct OnePasswordSettingsView: View {
                 Text("Vaulthalla checks every paired node every 5 minutes while it runs. Keys themselves only move when you back up or restore.")
                     .foregroundStyle(.secondary)
             }
+
+            KeyBackupSettingsSection()
         }
         .formStyle(.grouped)
         .frame(minHeight: 380)
