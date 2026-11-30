@@ -34,19 +34,17 @@ Acknowledged and silenced findings don't count toward it.
 
 ## The panel
 
-Click the icon to open the panel:
+Click the icon to open the panel. From top to bottom:
 
-- **A headline** for the fleet, when it was last checked, and **Check now**.
-- **Totals** that add up: nodes online, storage used, open sync conflicts and spend this month (when a node tracks
-  cost).
-- **Needs attention**: findings across nodes, most severe first. Each opens the place in the app where it lives,
-  and its menu offers Acknowledge, Silence and the finding's remedies.
-- **Nodes**: favorites first, then the rest, each with a status dot and one line. Clicking a node opens its
-  Overview; its **More** menu goes to Files, Sync Conflicts, Cost or Devices, and has **Add to Favorites** and
-  **Mute Notifications**.
-- **Waiting on you**, only when there is something: vault keys that need backup, a node that needs pairing again,
-  an update ready to install.
-- **Open Vaulthalla**, **Add Node…**, **Settings…** and **Quit Vaulthalla**.
+| Part | What it shows | What clicking does |
+| --- | --- | --- |
+| Headline | The fleet in one sentence, and when it was last checked. | **Check now** asks every node at once. |
+| Totals | Nodes online, storage used, open sync conflicts, and spend this month when a node tracks cost. | |
+| Needs attention | Findings across nodes, most severe first. | Opens the place in the app where the finding lives. Its menu has Acknowledge, Silence and the finding's remedies (see [Health findings](/health)). |
+| Silenced | Findings someone silenced, with who and until when. | Its menu has **Turn Back On**. |
+| Nodes | Favorites first, then the rest, each with a status dot and one line. | Opens the node's Overview. Its **More** menu goes to Files, Sync Conflicts, Cost or Devices, and has **Add to Favorites** and **Mute Notifications**. |
+| Waiting on you | Only when there is something: vault keys that need backup, a node that needs pairing again, an update ready to install. | Opens the place that needs you. |
+| Bottom row | **Open Vaulthalla**, **Add a Node…**, **Settings…** and **Quit Vaulthalla**. | |
 
 Everything in the panel is a figure a node reported or a state the app is in. Nothing is estimated.
 
@@ -79,22 +77,32 @@ How Desktop keeps them quiet:
   Notifications or from its menu in the panel.
 
 A finding's notification has two actions, **Acknowledge** and **Silence for a Day**, which run the same server
-command as the panel's menu; the server decides whether your account may do it. Clicking a notification opens the
-place it is about.
+command as the panel's menu; the server decides whether your account may do it (see [Health findings](/health)).
+Clicking a notification opens the place it is about.
 
 If macOS has notifications turned off for Vaulthalla, Settings › Notifications says so, with **Open System
 Settings…**.
 
 ## Running in the background
 
-- **Closing the window doesn't quit.** Vaulthalla keeps watching your nodes from the menu bar, and leaves the Dock
-  until you open a window again. Quit with ⌘Q or **Quit Vaulthalla** in the panel.
-- **Open at login** is on by default, set once on the first launch. A login launch opens no window, only the menu
-  bar item. Turn it off in **Settings › General › Menu Bar**, or remove Vaulthalla under **System Settings › General
-  › Login Items**; either way it stays off.
-- **Show Vaulthalla in the menu bar** in the same place turns the item off. Closing the window then quits Vaulthalla,
-  and nothing watches your nodes while it isn't open. Open at login needs the menu bar item, so it is unavailable
-  then.
+**Settings › General › Menu Bar** has two switches:
+
+| Switch | On (the default) | Off |
+| --- | --- | --- |
+| **Show Vaulthalla in the menu bar** | Closing the window doesn't quit. Vaulthalla keeps watching your nodes from the menu bar and leaves the Dock until you open a window again. | Closing the window quits Vaulthalla, and nothing watches your nodes while it isn't open. Open at login is unavailable. |
+| **Open at login** | Vaulthalla starts at login with only the menu bar item, no window. It is listed under Login Items in System Settings. | Vaulthalla starts when you open it. |
+
+Vaulthalla turns **Open at login** on once, on its first launch. If you turn it off, in the app or under **System
+Settings › General › Login Items**, it stays off. Quit with :kbd[⌘+Q] or **Quit Vaulthalla** in the panel.
+
+The line under **Open at login** says where it stands:
+
+| Line | Meaning |
+| --- | --- |
+| Starts with only the menu bar item, no window. | On. |
+| Vaulthalla starts when you open it. | Off. |
+| macOS is holding it back until you allow it under Login Items. | Turned off in System Settings. **Open Login Items…** goes there. |
+| This build can't be a login item. | A build macOS won't register, such as one built from source. In version 0.7.0 the released app said this by mistake: update to 0.7.1 or later. |
 
 Finder keeps its own background item for vaults in Finder, whatever these switches say. See
 [Vaults in Finder](/finder#with-the-app-closed).

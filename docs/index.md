@@ -19,7 +19,8 @@ server is a **node**. You pair your Mac with a node once, and from then on Deskt
 - show the vaults you choose in Finder, with files that download when you open them;
 - back up vault keys to your own 1Password and restore them from there;
 - give Claude Code, Claude and Codex an MCP server that acts as your Vaulthalla account;
-- watch your nodes from the menu bar and notify you when one needs you.
+- watch your nodes from the menu bar, notify you when one needs you, and let you acknowledge or silence what it reports;
+- pair your other Macs, link two servers and mirror vaults between them.
 
 Desktop holds no business logic. Every action it offers is an operation the server authorizes, under the same
 permissions as the web console and the `vh` CLI. The web console stays the browser surface, and the page people open
@@ -44,6 +45,8 @@ Features that depend on the server version:
 | Resumable uploads | 1.20 or later |
 | Limiting what an AI app's own pairing can do | 1.23 or later |
 | Linked servers and mirrored vaults | 1.27 or later |
+| Acknowledging and silencing health findings, reconnecting a mirror | 1.28 or later |
+| Pairing another device from Desktop, key-backup grants | Newer than 1.28.1 |
 
 An older node keeps working. Desktop shows what it can't do there instead of an error.
 
@@ -65,37 +68,75 @@ Turn a vault on in Settings, allow Vaulthalla once in System Settings, and open 
 
 :::
 
-## Using Desktop
+## Find what you need
+
+| I want to | Where in the app | Read |
+| --- | --- | --- |
+| See how all my servers are doing | **All Nodes**, or the menu bar icon | [Working with nodes](/nodes), [Menu bar](/menu-bar) |
+| Deal with a warning a server reports | The finding's menu on Overview, All Nodes or the menu bar panel | [Health findings](/health) |
+| Browse or share files | A node's **Files** and **Shares** | [Working with nodes](/nodes) |
+| Open vault files from Finder | **Settings › Finder** | [Vaults in Finder](/finder) |
+| Pair another Mac | **Pair Another Device…** on a node's Overview or Devices | [Devices and approvals](/devices) |
+| Back up vault keys | **Recovery Keys**, **Settings › 1Password** | [Recovery keys](/recovery-keys) |
+| Keep a vault on two servers | **All Nodes › Link Servers…**, then a node's **Mirrored Vaults** | [Linked servers](/linked-servers), [Mirrored vaults](/mirrors) |
+| Let Claude or Codex manage my servers | **Settings › Agents** | [AI apps](/ai-apps) |
+| Start Vaulthalla at login, or change notifications | **Settings › General**, **Settings › Notifications** | [Menu bar](/menu-bar) |
+| Sign out, or protect sensitive views with Touch ID | **Settings › General** | [Security](/security) |
+| Report or fix a problem | **Help › Report a Problem…** | [Troubleshooting](/troubleshooting) |
+
+## All pages
 
 :::cards{columns="3" cardTheme="muted"}
 
 :::card[Nodes]{href="/nodes" linkScope="title"}
-All Nodes, and each node's Overview, Files, Vaults, Credentials, Shares, Access, Cost, S3 Gateway and Devices.
+All Nodes, and each node's sections, with keyboard shortcuts.
+:::
+
+:::card[Health findings]{href="/health" linkScope="title"}
+What a node reports about itself, and how to acknowledge, silence and act on it.
+:::
+
+:::card[Devices and approvals]{href="/devices" linkScope="title"}
+This Mac's pairing, pairing another device, which approval prompt appears when, remote connections.
+:::
+
+:::card[Linked servers]{href="/linked-servers" linkScope="title"}
+Link two servers as a handshake approved on both sides.
 :::
 
 :::card[Mirrored vaults]{href="/mirrors" linkScope="title"}
-Link two servers, offer a vault to the other one, and switch, take over, detach or reconnect it.
+Offer a vault to a linked server, read each state, act on it, and reconnect a pair.
 :::
 
 :::card[Recovery keys]{href="/recovery-keys" linkScope="title"}
-Back up vault keys to your own 1Password, check what it holds, and restore keys to a node.
+Back up vault keys to your own 1Password, see this Mac's key backup, and restore keys.
 :::
 
 :::card[AI apps]{href="/ai-apps" linkScope="title"}
-Add the MCP bridge to Claude Code, Claude or Codex in one click and choose which nodes each app can use.
+Add the MCP bridge to Claude Code, Claude or Codex and choose what each app can do.
 :::
 
 :::card[Menu bar and notifications]{href="/menu-bar" linkScope="title"}
-The status icon, the panel, notifications with actions, and running in the background.
+The status icon, the panel, notifications, open at login and running in the background.
 :::
 
 :::card[Security]{href="/security" linkScope="title"}
-How pairing works, what Desktop keeps on your Mac, Touch ID for sensitive views, signing out and a lost Mac.
+How pairing works, what Desktop keeps on your Mac, Touch ID, signing out and a lost Mac.
+:::
+
+:::card[Troubleshooting]{href="/troubleshooting" linkScope="title"}
+Symptoms with their cause and fix, problem reports, and uninstalling.
+:::
+
+:::card[Glossary]{href="/glossary" linkScope="title"}
+The words the app uses, in one place.
+:::
+
+:::card[Getting started]{href="/getting-started" linkScope="title"}
+Install, open and pair, in three steps.
 :::
 
 :::
-
-When something doesn't work, start with [Troubleshooting](/troubleshooting).
 
 ## What Desktop does not do
 

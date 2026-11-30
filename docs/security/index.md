@@ -31,8 +31,11 @@ right server can answer.
   commitment that stops a machine in the middle from choosing its own. The person approving picks the matching code
   among three. A wrong pick declines the request.
 - **A device is its account.** A paired Mac acts as the Vaulthalla account that approved it, with that account's
-  permissions. There are no device-specific permissions, and a change to the account applies to the device on its
-  next request.
+  permissions. A device can be held to a narrower scope (AI apps' own pairings can), never a wider one, and a change
+  to the account applies to the device on its next request.
+- **Sensitive actions need a person.** A few actions, such as approving another device, also need your approval
+  with a separate approval key (Touch ID, your Apple Watch or your Mac's password) or a passkey in the web console.
+  Connecting, sync and file access never ask. See [Approvals](/devices#approvals-which-prompt-appears-when).
 
 For the server side, including revocation and device approvals, see the server's
 [Paired Devices](https://vaulthalla.io/docs/server/admin/devices).
@@ -42,6 +45,7 @@ For the server side, including revocation and device approvals, see the server's
 | What | Where |
 | --- | --- |
 | Device keys, one per node | The Secure Enclave, through the data protection keychain of your macOS account |
+| Approval keys, one per node where approvals are set up | The Secure Enclave, like device keys |
 | Paired nodes: names, addresses, pinned server keys, this Mac's certificates | The app's own container for your macOS account |
 | Settings, favorites, notification switches | The app's preferences |
 | Files you open from Finder | `~/Library/CloudStorage/`, for vaults you show in Finder |

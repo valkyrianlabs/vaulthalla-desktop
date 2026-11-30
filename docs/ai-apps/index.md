@@ -72,12 +72,18 @@ revoked alone. It still acts as the same account, with the same permissions: its
 the app, it never adds anything.
 
 - On nodes running Vaulthalla 1.23 or later its own pairing can also be limited, per app under **Its own pairings
-  can do**: **Read only** (the default for a new app), **Read and change** or **Everything**. Narrowing applies at
-  once; widening needs one approval. Destructive commands still ask for your approval within it.
+  can do** (see the table below). Narrowing applies at once; widening needs one approval with this Mac's approval key
+  (Touch ID, your Apple Watch or your Mac's password; see [Approvals](/devices#approvals-which-prompt-appears-when)).
 - Older nodes can't limit it, and Settings › Agents says so on the node's row.
 - Giving an app its own pairing needs this Mac's approval key on that node. Where a node can't do it (no approval
   key, an older server, offline), the row shows why, with **Try Again** and **Use This Mac's Pairing**.
 - **This Mac's pairing** is never limited. An app that uses it acts with everything the account can do.
+
+| Its own pairings can do | The app can |
+| --- | --- |
+| **Read only** (the default for a new app) | List and read. The node refuses anything that changes data. |
+| **Read and change** | Also create, edit and move. The node refuses destructive commands. |
+| **Everything** | Anything the account can, destructive commands included. They still wait for your approval. |
 
 ## Confirmations
 
@@ -98,9 +104,10 @@ Agents can never, through Desktop:
 - export or import vault keys or secrets, or update secrets;
 - set up or tear down a server;
 - move files with `vh fs get` or `vh fs put`;
-- link servers;
-- acknowledge or silence health findings;
-- approve devices or turn remote connections on or off (the node refuses these on agent paths).
+- link servers, or act on mirrored vaults (`vh mirror …` is refused);
+- acknowledge, silence or turn back on health findings;
+- pair or approve devices (`vh device pair`, `approve` and the like are refused before they reach a node);
+- turn remote connections on or off (the node refuses this on agent paths).
 
 See the server's [AI Agents And MCP](https://vaulthalla.io/docs/server/admin/mcp-and-agents) for the node side.
 

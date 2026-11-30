@@ -84,7 +84,8 @@ On the first launch:
 - Vaulthalla appears in the menu bar. Closing the window doesn't quit it: it keeps watching your nodes from there.
   See [Menu bar and notifications](/menu-bar).
 - Vaulthalla registers itself to open at login, once. It then starts with only the menu bar item and no window. If
-  you turn that off, in the app or in System Settings, it stays off.
+  you turn that off, in the app or in System Settings, it stays off. (Version 0.7.0 couldn't do this and said "This
+  build can't be a login item."; 0.7.1 fixed it and turns it on once after the update.)
 - The first time the menu bar item shows, macOS asks whether Vaulthalla may send notifications.
 
 Then [pair with a node](/getting-started/pairing).
