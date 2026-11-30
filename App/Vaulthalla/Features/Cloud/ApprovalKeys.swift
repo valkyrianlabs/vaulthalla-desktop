@@ -2,11 +2,14 @@ import AppKit
 import CryptoKit
 import Foundation
 import VHCloud
+import VHContract
 import VHCore
 import VHNodes
 
 /// This Mac's approval keys, one per node (server #361): Secure Enclave P-256 signing keys whose data representations
 /// live in the account's app-only keychain items (`approval-key.<node id>`), written only by the credential owner.
+/// Beside each, `approval-key-prompt.<node id>` records what its signatures ask for (``ApprovalKeyPrompt``): a key
+/// without that record was made before Apple Watch approval and asks for Touch ID or the password.
 @MainActor
 final class ApprovalKeys {
     private let items: LeasedAccountItems
@@ -15,6 +18,12 @@ final class ApprovalKeys {
     init(items: LeasedAccountItems) { self.items = items }
 
     private func name(_ id: NodeID) -> String { "approval-key.\(id.rawValue)" }
+    private func promptName(_ id: NodeID) -> String { "approval-key-prompt.\(id.rawValue)" }
+
+    /// What a new key asks for: Touch ID, Apple Watch or the password in a signed build.
+    private var newPrompt: ApprovalKeyPrompt {
+        AccountKeychain.accessGroup() != nil ? .touchIDWatchOrPassword : .none
+    }
 
     /// The node's approval key; `create` makes one when there is none.
     func signer(for id: NodeID, create: Bool = false) throws -> any ApprovalSigner {
@@ -23,9 +32,47 @@ final class ApprovalKeys {
         }
         guard create else { throw DeviceApprovalError.keyUnavailable }
         guard items.role == .owner else { throw CredentialOwnershipError.notOwner(operation: "make an approval key") }
-        let key = try EnclaveApprovalKey.create(userPresence: AccountKeychain.accessGroup() != nil)
-        try items.items.write(name(id), key.storedRepresentation)
+        let prompt = newPrompt
+        let key = try EnclaveApprovalKey.create(prompt: prompt)
+        try store(key.storedRepresentation, prompt: prompt, for: id)
         return key
+    }
+
+    /// What the node's approval key asks for when it signs; nil without a key.
+    func prompt(for id: NodeID) -> ApprovalKeyPrompt? {
+        guard hasKey(id) else { return nil }
+        guard let raw = (try? items.items.read(promptName(id))) ?? nil,
+              let prompt = ApprovalKeyPrompt(rawValue: String(decoding: raw, as: UTF8.self))
+        else { return .touchIDOrPassword }
+        return prompt
+    }
+
+    private func store(_ key: Data, prompt: ApprovalKeyPrompt, for id: NodeID) throws {
+        try items.items.write(name(id), key)
+        try items.items.write(promptName(id), Data(prompt.rawValue.utf8))
+    }
+
+    /// Replaces the node's approval key with one that also allows Apple Watch: the new key is stored only once the
+    /// node registered it (a person approves it in the web console). The old key keeps working until then, and for
+    /// good when the node refuses (today's nodes keep one key per device).
+    func replace(for id: NodeID, via transport: any NodeTransport,
+                 waitingForConsole: (String) -> Void) async throws -> ApprovalKeyReplacement.Outcome {
+        guard items.role == .owner else { throw CredentialOwnershipError.notOwner(operation: "replace an approval key") }
+        let prompt = newPrompt
+        let key = try EnclaveApprovalKey.create(prompt: prompt)
+        let save: (Data, ApprovalKeyPrompt) throws -> Void = { [self] data, prompt in
+            try store(data, prompt: prompt, for: id)
+        }
+        var outcome = try await ApprovalKeyReplacement.start(key, stored: key.storedRepresentation, prompt: prompt,
+                                                             via: transport, store: save)
+        while case .waitingForConsole(let approvalID) = outcome {
+            waitingForConsole(approvalID)
+            try await Task.sleep(for: .seconds(2))
+            outcome = try await ApprovalKeyReplacement.finish(approvalID, key: key, stored: key.storedRepresentation,
+                                                              prompt: prompt, via: transport, store: save)
+        }
+        if case .replaced = outcome { markRegistered(id) }
+        return outcome
     }
 
     func hasKey(_ id: NodeID) -> Bool { ((try? items.items.read(name(id))) ?? nil) != nil }

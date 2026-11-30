@@ -246,6 +246,42 @@ import VHCore
         #expect(!ToolCatalog.isServerLinking(commandLine: "vault list") && !ToolCatalog.isServerLinking(commandLine: ""))
     }
 
+    /// Pairing a device gives it an account, decided by a person comparing the codes (issue #96): no tool that pairs,
+    /// lists or settles pairing requests is listed, whatever a node offers, and no command line reaches `vh device
+    /// pair`, `pending`, `approve` or `deny` on a node. Listing devices still works.
+    @Test func devicePairingNeverReachesANode() async throws {
+        defer { registry.remove() }
+        let pairingTools: [JSONValue] = ["device_pair", "device_pairing_open", "devices_pairing_approve", "device_approve",
+                                         "device_deny", "device_pending", "device_approval_submit"].map {
+            ["name": .string($0), "description": "Device pairing.", "inputSchema": ["type": "object"],
+             "annotations": Catalog.annotations("write", title: $0)]
+        }
+        alpha.set { $0.tools = Catalog.standard + pairingTools }
+        let client = try client()
+        try await client.initialize()
+        let tools = try await client.tools()
+        #expect(JSONValue.array(tools).toolNames == ["nodes_list", "vh_read", "vh_run", "vaults_delete"])
+
+        for command in ["device pair", "vh device pair --json", "device pending", "device requests",
+                        "device approve req-1 --code 123456", "DEVICE DENY req-1", "devices approve req-1",
+                        "\"device\" pair", "device.pairing.approve", "device.pair.request", "device.approval.submit"] {
+            for tool in ["vh_run", "vh_read"] {
+                let reply = try await client.call(tool, ["node": "Alpha", "command": .string(command)])
+                #expect(reply["result"]?["isError"] == true, "\(tool) \(command)")
+                #expect(reply["result"]?.text.contains("decided by a person") == true)
+            }
+        }
+        let call = try await client.call("device_pairing_open", ["node": "Alpha"])
+        #expect(call["error"]?["code"] == -32602)
+        #expect(alpha.calls.isEmpty)
+
+        let list = try await client.call("vh_read", ["node": "Alpha", "command": "device list"])
+        #expect(list["result"]?["isError"] == false)
+        #expect(!ToolCatalog.isDevicePairing(toolName: "devices_list") && !ToolCatalog.isDevicePairing(toolName: "repair_index"))
+        #expect(!ToolCatalog.isDevicePairing(commandLine: "device list") && !ToolCatalog.isDevicePairing(commandLine: ""))
+        #expect(!ToolCatalog.isDevicePairing(commandLine: "device rename 3 laptop"))
+    }
+
     /// Whether a health finding has been dealt with is decided by a person (the server's design/health/findings.md
     /// §7): no tool that acknowledges or silences one is listed, and no command line doing it reaches a node.
     /// Reading findings still works.

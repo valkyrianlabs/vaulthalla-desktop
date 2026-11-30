@@ -1,5 +1,6 @@
 public import CryptoKit
 public import Foundation
+public import Security
 public import VHContract
 public import VHTransport
 
@@ -15,19 +16,63 @@ public protocol ApprovalSigner: Sendable {
     func sign(_ payload: Data) throws -> Data
 }
 
+/// What an approval key's signature asks the person for, fixed when the key is made (its access control).
+///
+/// Per the macOS SDK's `SecAccessControl.h`, `kSecAccessControlUserPresence` is "biometry or Passcode": no Apple Watch.
+/// Watch approval (the side-button double-click) is `kSecAccessControlCompanion` ("Paired companion device", which
+/// replaced the deprecated `kSecAccessControlWatch`), joined with `kSecAccessControlOr` ("at least one of them must be
+/// satisfied") to `BiometryAny` and `DevicePasscode`. Keys made before this have `.userPresence` and keep working as
+/// they are: Touch ID or the password. Only the signature ever reaches the node, never which of these was used.
+public enum ApprovalKeyPrompt: String, Codable, Hashable, Sendable, CaseIterable {
+    /// Touch ID, Apple Watch, or the Mac's password: every new key.
+    case touchIDWatchOrPassword
+    /// Touch ID or the Mac's password (`.userPresence`): keys made before Watch approval.
+    case touchIDOrPassword
+    /// No prompt: an unsigned process can't make a key with an explicit access control (development only).
+    case none
+
+    /// The flags a new key of this kind is made with; nil: no access control.
+    public var accessFlags: SecAccessControlCreateFlags? {
+        switch self {
+        case .touchIDWatchOrPassword: [.privateKeyUsage, .biometryAny, .or, .companion, .or, .devicePasscode]
+        case .touchIDOrPassword: [.privateKeyUsage, .userPresence]
+        case .none: nil
+        }
+    }
+
+    /// Whether the person can approve with Apple Watch.
+    public var allowsWatch: Bool { self == .touchIDWatchOrPassword }
+
+    /// What the sheet says will be asked: "Touch ID, your Apple Watch or your Mac's password".
+    public var asked: String {
+        switch self {
+        case .touchIDWatchOrPassword: "Touch ID, your Apple Watch (double-click its side button) or your Mac's password"
+        case .touchIDOrPassword: "Touch ID or your Mac's password"
+        case .none: "nothing (a development build's key asks for no confirmation)"
+        }
+    }
+}
+
 /// A Secure Enclave approval key.
 public struct EnclaveApprovalKey: ApprovalSigner {
     public let key: SecureEnclave.P256.Signing.PrivateKey
     public var publicKeySPKI: Data { key.publicKey.derRepresentation }
     public var storedRepresentation: Data { key.dataRepresentation }
 
-    /// A new key; with `userPresence` every signature asks for Touch ID or the password (a signed build only: an
-    /// unsigned process can't make a key with an explicit access control).
+    /// A new key; with `userPresence` every signature asks for Touch ID, Apple Watch or the password (a signed build
+    /// only: an unsigned process can't make a key with an explicit access control).
     public static func create(userPresence: Bool) throws -> EnclaveApprovalKey {
-        guard userPresence else { return EnclaveApprovalKey(key: try SecureEnclave.P256.Signing.PrivateKey()) }
+        try create(prompt: userPresence ? .touchIDWatchOrPassword : .none)
+    }
+
+    /// A new key whose signatures ask for `prompt`.
+    public static func create(prompt: ApprovalKeyPrompt) throws -> EnclaveApprovalKey {
+        guard let flags = prompt.accessFlags else {
+            return EnclaveApprovalKey(key: try SecureEnclave.P256.Signing.PrivateKey())
+        }
         var error: Unmanaged<CFError>?
         guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                                                           [.privateKeyUsage, .userPresence], &error)
+                                                           flags, &error)
         else { throw DeviceApprovalError.keyUnavailable }
         return EnclaveApprovalKey(key: try SecureEnclave.P256.Signing.PrivateKey(accessControl: access))
     }
@@ -178,5 +223,64 @@ public enum DeviceApproval {
             i = j
         }
         return out
+    }
+}
+
+// MARK: - Replacing a key
+
+/// Replacing this Mac's approval key on a node with one that also allows Apple Watch (``ApprovalKeyPrompt``): the new
+/// key is made, registered with the node exactly as a first key is (`device.approval.key.register`, approved in the web
+/// console), and stored only once the node took it. Until then, and whenever the node refuses, the old key stays and
+/// keeps working (Touch ID or the password). Nothing but the key's public half and, later, its signatures reaches the
+/// node.
+///
+/// Today's nodes keep one approval key per device: `device.approval.key.register` answers `conflict` for a device that
+/// has (or had) one, and the contract has no command to replace it. That refusal is ``Outcome/nodeCannotReplace(_:)``,
+/// in the node's words, and the new key is thrown away.
+public enum ApprovalKeyReplacement {
+    public enum Outcome: Hashable, Sendable {
+        /// The node took the new key and it is stored: approvals now offer the Watch too.
+        case replaced
+        /// A person approves the new key in the web console; poll ``finish(_:key:prompt:via:store:)``.
+        case waitingForConsole(approvalID: String)
+        /// The node keeps the old key (its words); nothing changed on this Mac.
+        case nodeCannotReplace(String)
+    }
+
+    /// Asks the node to take `key` (made with `prompt`), storing it with `store` once taken.
+    public static func start(_ key: any ApprovalSigner, stored: Data, prompt: ApprovalKeyPrompt,
+                             via transport: any NodeTransport, isolation: isolated (any Actor)? = #isolation,
+                             store: (Data, ApprovalKeyPrompt) throws -> Void) async throws -> Outcome {
+        do {
+            switch try await DeviceApproval.register(
+                key, summary: "Replace this Mac's approval key (adds Apple Watch approval)", via: transport) {
+            case .registered:
+                try store(stored, prompt)
+                return .replaced
+            case .waitingForConsole(let id):
+                return .waitingForConsole(approvalID: id)
+            }
+        } catch let error as WsError {
+            if case .conflict(let words) = error { return .nodeCannotReplace(words) }
+            throw error
+        }
+    }
+
+    /// Checks the console approval; approved, registers the key again and stores it.
+    public static func finish(_ approvalID: String, key: any ApprovalSigner, stored: Data, prompt: ApprovalKeyPrompt,
+                              via transport: any NodeTransport, isolation: isolated (any Actor)? = #isolation,
+                              store: (Data, ApprovalKeyPrompt) throws -> Void) async throws -> Outcome {
+        do {
+            switch try await DeviceApproval.finishRegistration(approvalID, signer: key, via: transport) {
+            case .registered:
+                try store(stored, prompt)
+                return .replaced
+            case .waitingForConsole(let id):
+                return .waitingForConsole(approvalID: id)
+            }
+        } catch let error as WsError {
+            if case .conflict(let words) = error { return .nodeCannotReplace(words) }
+            throw error
+        }
     }
 }
