@@ -1,7 +1,7 @@
 ---
 title: Back up vault keys to 1Password
 navTitle: Recovery keys
-description: Back up every vault's encryption keys to your own 1Password with Vaulthalla Desktop, read each vault's backup status, and verify, export or restore keys to a node.
+description: Back up every vault's encryption keys to your own 1Password with Vaulthalla Desktop, read each vault's backup status, see and stop this Mac's key-backup grant, and verify, export or restore keys to a node.
 order: 50
 status: published
 tags:
@@ -73,17 +73,54 @@ vault's ids, so renaming either is safe.
 States come from each node's record until you choose **Check 1Password**, which compares them with what 1Password
 actually holds, by key check. No key leaves 1Password for that comparison.
 
+## Key backup from this Mac
+
+A node can let one paired Mac back up the keys of the vaults it names to 1Password without asking, on every
+reconnect and after every key rotation. That permission is the Mac's **key-backup grant**. Without one, each key
+backup from this Mac needs an approval; to back up without asking, turn key backup on for this Mac in the node's web
+console (**Devices › My devices**). Grants need a Vaulthalla newer than 1.28.1 on the node.
+
+Each node's **Overview** has a **Key Backup From This Mac** panel:
+
+| Line | What it says |
+| --- | --- |
+| Vaults | The vaults this Mac backs up keys for, by name. |
+| From | Where the grant came from: turned on from this Mac with Touch ID, turned on in the web console, or carried over when Vaulthalla on the node was upgraded. |
+| Since, Confirmed, Last used | When the grant was made, last confirmed, and last used for a backup. |
+| State | Active, Paused or Revoked, with what brings it back. |
+
+**Settings › 1Password** sums it up across your nodes in one line, for example "Backs up keys for 5 vaults on 2
+nodes. Paused on Offsite."
+
+### What each grant state means
+
+| State | Meaning | What brings it back |
+| --- | --- | --- |
+| Active | This Mac backs up these vaults' keys without asking. | Nothing to do. |
+| Paused | More than 60 vault keys were exported in an hour, so the node paused the grant. Each backup from this Mac needs an approval meanwhile. | Confirm the grant in the node's web console (**Devices › My devices**). |
+| Revoked | The grant ended. The panel says why: key backup was turned off, this Mac was unpaired, the account was deactivated or lost the export permission, someone signed in with a recovery code, the account's multi-factor sign-in was reset, or this Mac hadn't connected for 90 days. | A new grant: turn key backup on for this Mac in the node's web console, after fixing the cause (for example, pair this Mac again). |
+| Not active | The node doesn't back up keys under this grant right now. | The node's web console shows why. |
+
+A grant that was carried over at an upgrade, and that nobody has confirmed since, says so. Confirm it in the web
+console, or stop it here. A node without key-backup grants says "*node*'s Vaulthalla has no key-backup grants"; update
+Vaulthalla on the node to see them here.
+
+### Stop backup from this Mac
+
+**Stop Backup…** on the panel stops this Mac backing up keys for that node. It asks first. Nothing already stored in
+1Password is touched, and no approval is needed. A stopped grant can't be resumed: to back up again, turn key backup
+on for this Mac in the node's web console, which makes a new grant.
+
 ## Restore keys to a node
 
-Select a vault and choose **Restore from 1Password…**. The sheet shows what 1Password stores next to what the node
-reports, and offers three things:
+Select a vault on **Recovery Keys** and choose **Restore from 1Password…**. The sheet shows what 1Password stores
+next to what the node reports:
 
-- Verify: the comparison itself, where each key version **Matches** or **Differs** from the node's key check.
-- **Export to File…** Writes the keys in the `vh vault keys export` format to a file you choose, readable only by
-  you. The file holds the vault's keys unencrypted: keep it somewhere only you can read, or encrypt it. On the
-  server it imports with `vh vault keys import <vault> --file <file>`.
-- **Restore…** Sends the versions back to the node over the paired connection. You confirm by typing the vault's
-  name. Only the node's answer calls the vault recovered.
+| Choice | What it does |
+| --- | --- |
+| Verify | The comparison itself: each key version **Matches** or **Differs** from the node's key check. Nothing is sent. |
+| **Export to File…** | Writes the keys in the `vh vault keys export` format to a file you choose, readable only by you. The file holds the vault's keys unencrypted: keep it somewhere only you can read, or encrypt it. On the server it imports with `vh vault keys import <vault> --file <file>`. |
+| **Restore…** | Sends the versions back to the node over the paired connection. You confirm by typing the vault's name. Only the node's answer calls the vault recovered. |
 
 :::callout[The node takes back only keys the vault had]{variant="info"}
 A restore is recovery, not key import. The node accepts a key version only when its own attestation proves the
@@ -94,6 +131,18 @@ and not written.
 A version the node can't prove is usable only through **Salvage…**, a separate step with its own confirmation: the
 node re-encrypts the files that key opens under a new key it creates, and reports any file it couldn't open. An
 interrupted salvage resumes when you run it again.
+
+## If it doesn't work
+
+::docs-table[Key backup problems]{kind="problems"}
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| **Check** never connects, or "1Password didn't answer in time" | 1Password is waiting for your approval, isn't running, or doesn't allow other apps. | Look for 1Password's prompt. Check that 1Password is open and signed in, and that **Integrate with other apps** is on. |
+| **Check** can't find the account | The account name doesn't match. | Enter it exactly as it appears at the top of 1Password's sidebar. |
+| A vault reads **Mismatch** | 1Password and the node disagree about a key. | Open **Restore from 1Password…** to compare by key check. Desktop never resolves this on its own; if you can't tell why, [report a problem](/troubleshooting#report-a-problem). |
+| A vault reads **Unknown** | The node didn't answer. | Check that the node is connected, then **Check 1Password** again. |
+| The grant reads **Paused** | More than 60 vault keys were exported in an hour. | Confirm the grant in the node's web console. |
+| No notification about keys that need backup | macOS doesn't allow Vaulthalla's notifications. | Turn them on in **System Settings › Notifications**. |
 
 ## What this does not do
 

@@ -1,7 +1,7 @@
 ---
 title: Working with nodes
 navTitle: Nodes
-description: The All Nodes dashboard and each node's sections in Vaulthalla Desktop, from Overview and Files to Cost, S3 Gateway and Devices, with links to the server documentation.
+description: The All Nodes dashboard and each node's sections in Vaulthalla Desktop, from Overview and Files to Cost, S3 Gateway and Devices, with keyboard shortcuts and links to the server documentation.
 order: 30
 status: published
 tags:
@@ -11,33 +11,79 @@ tags:
 
 # Working with nodes
 
-Each paired server is a node in the sidebar. Under it are the node's sections. Desktop shows a section only when the
-node supports it, and an action only when your account may use it: the server decides, as it does for the web
-console and `vh`. **Refresh** (⌘R) reloads what you're looking at. The **Node** menu jumps to **All Nodes** (⌘0) or
-to a node (⌘1, ⌘2, …).
+Each paired server is a **node** in the sidebar. Select one, and its sections appear under it. Desktop shows a
+section only when the node supports it, and an action only when your account may use it: the server decides, as it
+does for the web console and `vh`.
 
 :::toc[On this page]{depth="2" theme="compact"}
 :::
 
+## Find your way around
+
+| Section | What it's for | Notes |
+| --- | --- | --- |
+| [Overview](#overview) | Health, connection, devices and this Mac's key backup for the node. | Health needs the server's stats permission. |
+| [Files](#files) | Browse, preview, upload and download vault files. | |
+| [Vaults](#vaults) | The node's vaults; create new ones. | |
+| [Mirrored Vaults](/mirrors) | Vaults copied to or from a linked server. | Super admins; Vaulthalla 1.27 or later. |
+| [Credentials](#credentials) | Access keys for upstream S3 and R2 providers. | Can ask for Touch ID. |
+| [Shares](#shares) | Share links. | |
+| [Access](#access) | Users, groups and roles. | Can ask for Touch ID. |
+| [Sync Conflicts](#sync-conflicts) | Files whose vault and bucket copies diverged. | |
+| [Cost](#cost) | Storage and transfer cost, alerts and budgets. | |
+| [S3 Gateway](#s3-gateway) | The node's S3-compatible endpoint. | |
+| [Recovery Keys](/recovery-keys) | This node's vault keys and their 1Password backups. | Can ask for Touch ID. |
+| [Devices](/devices) | This Mac's pairing, other devices, remote connections. | |
+
+"Can ask for Touch ID" means: when **Ask for Touch ID before showing Recovery Keys, Credentials and Access** is on
+in Settings › General (see [Security](/security#touch-id-for-sensitive-views)).
+
+### Keyboard shortcuts
+
+| Shortcut | Does |
+| --- | --- |
+| :kbd[⌘+0] | All Nodes |
+| :kbd[⌘+1] to :kbd[⌘+9] | The first nine nodes in the sidebar |
+| :kbd[⌘+R] | Refresh what you're looking at |
+| :kbd[⌘+N] | Add Node… |
+| :kbd[⌥+⌘+1] to :kbd[⌥+⌘+5] | The node's Overview, then its Runtime, Filesystem, Storage and Activity pages |
+| :kbd[⌥+⌘+S] | Show or hide the sidebar |
+
+The **Node** menu also has **Go To** (every section of the selected node) and **Pair This Mac…** for a node that needs
+pairing again.
+
 ## All Nodes
 
-A live dashboard over every paired node: fleet totals, a list of what needs attention across nodes, and one card per
-node. Star a node (**Add to Favorites**) to list it first in the menu bar panel. Linked servers are managed here too:
-see [Mirrored vaults](/mirrors).
+A live dashboard over every paired node:
+
+- **Totals**: nodes and their health, storage used, vaults, open sync conflicts, S3 spend this month, and key backups.
+- **Needs attention**: findings across every node, most severe first. See [Health findings](/health).
+- **One card per node**, with its storage, vaults and activity. A card's menu has **Add to Favorites** (listed first in
+  the menu bar), **Rename…** and **Report a Problem…**.
+- **Linked servers**: each node's links to other servers, with **Link Servers…** in the header. See
+  [Link two servers](/linked-servers).
+
+A node that needs attention says why on its card: "Needs pairing again", "Not reachable from this Mac right now", or
+which side needs a newer Vaulthalla.
 
 ## Overview
 
-Health, storage and activity for the node, with pages for Runtime, Filesystem, Storage and Activity. Health
-findings come from the server, most severe first. On a node that supports it, an account with the permission to
-manage health can act on a finding:
+The node's health and what Desktop knows about it:
 
-- **Acknowledge** it;
-- **Silence** it **For 1 Hour**, **For 24 Hours**, **For 7 Days** or **Until I Turn It Back On**, and **Turn Back
-  On** later from the Silenced list;
-- open the place the server names as its remedy.
+- **Health**: the node's findings under **Needs attention**, a **Silenced** list, and the **Runtime**, **Filesystem**,
+  **Storage** and **Activity** pages from the toolbar. Acknowledge, silence and the finding's remedies are described
+  in [Health findings](/health).
+- **Connection**: how this Mac reaches the node, the round trip and live throughput, and why a better route wasn't
+  used. **Test Connection** checks every address again. **Automatic tuning** adapts upload part sizes to the link;
+  off, uploads send 64 MiB parts, two at a time.
+- **Node**: its address, server key, Vaulthalla version and how this Mac is paired. **Rename…** changes the name
+  shown here only.
+- **Devices**: how many devices are paired with your account, and **Pair Another Device…**. See
+  [Devices and approvals](/devices).
+- **Key Backup From This Mac**: the vaults whose keys this Mac backs up to 1Password without asking, and
+  **Stop Backup…**. See [Key backup from this Mac](/recovery-keys#key-backup-from-this-mac).
 
-The state is the server's, so every Mac and the web console agree. The Connection panel shows how this Mac reaches
-the node, with **Test Connection** and an **Automatic tuning** switch for uploads. Server side:
+Without the server's permission to view stats, the health part says so; the rest still shows. Server side:
 [Web Console Workflows](https://vaulthalla.io/docs/server/web-console).
 
 ## Files
@@ -51,9 +97,10 @@ quit. **Recovery History…** lists a vault's snapshots and file versions: plan 
 ## Vaults
 
 The node's vaults with their storage backend, quota, encryption and key versions. **New Vault** creates one on a
-local disk or on an S3 or R2 bucket, which Vaulthalla can create, adopt or bind by name, with a storage class.
-Server side: [Vaults](https://vaulthalla.io/docs/server/vaults) and
-[S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
+local disk or on an S3 or R2 bucket, which Vaulthalla can create, adopt or bind by name, with a storage class. A
+mirrored vault's inspector says "Mirrored with *server*"; deleting one asks what happens to its copy (see
+[Mirrored vaults](/mirrors#delete-a-mirrored-vault)). Server side: [Vaults](https://vaulthalla.io/docs/server/vaults)
+and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 
 ## Credentials
 
@@ -69,8 +116,8 @@ people can do, a label and an expiry. **Rotate Link…** and **Revoke…** manag
 
 ## Access
 
-Users, groups and roles, with an editor and an inspector for each. Server
-side: [Users, Groups, And Roles](https://vaulthalla.io/docs/server/admin/users-groups-roles).
+Users, groups and roles, with an editor and an inspector for each. Server side:
+[Users, Groups, And Roles](https://vaulthalla.io/docs/server/admin/users-groups-roles).
 
 ## Sync Conflicts
 
@@ -88,25 +135,6 @@ Storage and transfer cost by vault and backend, the ledger, cost alerts (**Ackno
 
 The node's S3-compatible endpoint: scoped keys with budgets (**Create Key…**; the secret is shown once), the buckets
 it serves, and client setup. Server side: [S3 Gateway](https://vaulthalla.io/docs/server/s3-gateway).
-
-## Recovery Keys
-
-This node's vault keys and their 1Password backups. See [Recovery keys](/recovery-keys).
-
-## Devices
-
-Devices paired with the node, including this Mac.
-
-- **This Mac** shows this Mac's device ID, where its key lives, and the server key Desktop pinned. **Rotate Key
-  Now** makes a new key signed by the current one (Desktop also rotates it every 90 days on its own). **Unpair This
-  Mac…** revokes this Mac on the node and deletes its key here. When this Mac's approval key there was made before
-  Apple Watch approvals, **Allow Apple Watch Too…** replaces it, signed by the current key.
-- **Pair a Device** approves Vaulthalla Desktop on another Mac by matching the code it shows. See
-  [Pair another Mac](/getting-started/pairing#pair-another-mac-from-this-one).
-- **Remote connections** (super admins): **Allow remote connections** switches the device listener between loopback
-  only and all interfaces.
-
-Server side: [Paired Devices](https://vaulthalla.io/docs/server/admin/devices).
 
 ## What Desktop does not replace
 

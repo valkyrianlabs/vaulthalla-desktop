@@ -41,9 +41,14 @@ other app. Vaulthalla also appears in the menu bar and, from the first launch on
 
 ### Pair with a node
 
-Choose **Add Node…** (⌘N), pick a server on this network or enter its address, and choose **Pair**. Open a pairing
-window on the server (the web console's **Devices → Pair a device**, or `vh device pair`) and click the code your
-Mac shows. See [Pair with a node](/getting-started/pairing).
+1. Open a pairing window on the server: the web console's **Devices → Pair a device**, or `vh device pair`.
+   A server on another machine must allow remote connections first (`vh device remote enable`).
+2. In Desktop, choose **Add Node…** (⌘N), pick the server on this network or enter its address, and choose
+   **Continue**, then **Pair**.
+3. The Mac shows a six-digit code. Click the same code in the web console or in `vh device pair`.
+
+**What you'll see:** "Paired with *server*", and the node appears in the sidebar. See
+[Pair with a node](/getting-started/pairing).
 
 :::
 
@@ -51,17 +56,12 @@ When the server runs on this Mac, Desktop sets it up at launch with no code: ski
 
 ## Next
 
-:::cards{columns="2" cardTheme="muted"}
-
-:::card[Install]{href="/getting-started/installation" linkScope="title"}
-The DMG, the Homebrew casks, requirements, the first launch and updates.
-:::
-
-:::card[Pair with a node]{href="/getting-started/pairing" linkScope="title"}
-This Mac's own server, remote nodes, pairing links and how Desktop picks a route.
-:::
-
-:::
-
-Once a node is paired, it appears in the sidebar with its own sections (see [Nodes](/nodes)), and
-[Settings › Finder](/finder) can show its vaults in Finder.
+| To | Read |
+| --- | --- |
+| Install with Homebrew, check the download, or set up updates | [Install](/getting-started/installation) |
+| Pair a remote node, use a pairing link, or understand routes | [Pair with a node](/getting-started/pairing) |
+| Show a vault in Finder | [Vaults in Finder](/finder) |
+| Find your way around a node | [Working with nodes](/nodes) |
+| Pair another Mac from this one | [Devices and approvals](/devices#pair-another-device) |
+| Back up vault keys | [Recovery keys](/recovery-keys) |
+| Fix something that doesn't work | [Troubleshooting](/troubleshooting) |

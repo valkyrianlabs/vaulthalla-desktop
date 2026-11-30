@@ -89,8 +89,20 @@ The code is what proves this Mac is talking to the node and not to something in 
 you didn't start, and never pick a code the Mac isn't showing.
 :::
 
-A request lasts five minutes, and closing the pairing window ends it. If the sheet says **Open a pairing window on**
-the node, open one first and try again.
+A request lasts five minutes, and closing the pairing window ends it.
+
+### If pairing doesn't finish
+
+The pairing sheet says what went wrong:
+
+::docs-table[Pairing messages]{kind="problems"}
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| "Open a pairing window on *node* first" | No pairing window is open on the node. | Open one (web console **Devices → Pair a device**, or `vh device pair`), then try again. |
+| "Can't reach *node*" | Nothing answered at the address. | Check the address, and that the node accepts devices from other machines (`vh device remote enable`). See [Troubleshooting](/troubleshooting#a-node-is-unreachable). |
+| "Pairing was declined" | The request wasn't approved, or a wrong code was picked. | Try again for a new code. |
+| "Pairing timed out" | The request expired (after five minutes) or the pairing window closed. | Try again for a new code. |
+| "Update Vaulthalla Desktop to pair" or "Update Vaulthalla on *node* to pair" | The two don't share a protocol version. Nothing was requested. | Update the side the message names. |
 
 ## Pairing links
 
@@ -101,19 +113,9 @@ server. The link only saves typing: you still compare the six-digit code.
 
 ## Pair another Mac from this one
 
-A node's **Devices** page has **Pair a Device**. It opens a pairing window and lists requests from other Macs, so
-you can approve one by clicking the code it shows, as in the web console. The new Mac pairs with the account this
-Mac acts for on that node. While the window is open, its requests also appear under **Waiting on you** in the menu
-bar panel.
-
-A super admin can choose **Pair into** another account that can sign in. The window is then opened for that account,
-and the new Mac acts as that account, with that account's permissions, never yours. The node offers this only to a
-super admin on a Mac paired directly with full access.
-
-Approving asks for Touch ID, your Apple Watch or your Mac's password. If this Mac's approval key on the node was made
-before Apple Watch approvals, **Allow Apple Watch Too…** (on the node's **Devices › This Mac**, and in the pairing
-sheet) replaces it with one that allows the Watch. You confirm the change once with the current key; until the node
-takes the new key, the current one stays in use.
+Once this Mac is paired, it can approve Vaulthalla Desktop on another Mac with **Pair Another Device…**, on the
+node's Overview or Devices section, with Touch ID, your Apple Watch or your Mac's password. A super admin can also
+pair a device into another account. See [Pair another device](/devices#pair-another-device).
 
 ## How Desktop reaches a node
 
