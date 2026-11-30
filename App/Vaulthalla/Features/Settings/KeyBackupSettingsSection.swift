@@ -25,11 +25,13 @@ struct KeyBackupSettingsSection: View {
         }
         // Keeps every connected node's grant fresh while Settings shows the line.
         .task(id: zip(paired, stores).map { "\($0.id.rawValue):\($1 != nil)" }) {
-            let live = stores.compactMap { $0 }
-            await withTaskGroup(of: Void.self) { group in
-                for queries in live {
-                    group.addTask { @MainActor in await queries.keyBackupGrants().observe() }
-                }
+            let observers = stores.compactMap { $0 }.map { queries in
+                Task { await queries.keyBackupGrants().observe() }
+            }
+            await withTaskCancellationHandler {
+                for observer in observers { await observer.value }
+            } onCancel: {
+                for observer in observers { observer.cancel() }
             }
         }
     }
