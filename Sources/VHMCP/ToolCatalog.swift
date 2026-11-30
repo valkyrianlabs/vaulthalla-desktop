@@ -204,7 +204,8 @@ struct ToolCatalog: Equatable, Sendable {
     }
 
     /// A command line about pairing devices: `device pair`, `device pending` (`requests`), `device approve`, `device
-    /// deny` (with or without a leading `vh`), or a `device.pair.*`, `device.pairing.*` or `device.approval.*` command.
+    /// deny` (with or without a leading `vh`), or a `device.pair.*`, `device.pairing.*` or `device.approval.*` command
+    /// (`device.approval.key.replace` among them: only a person at this Mac replaces its approval key).
     /// `vh device list` still runs.
     static func isDevicePairing(commandLine: String) -> Bool {
         var words = commandLine.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == "\"" || $0 == "'" })

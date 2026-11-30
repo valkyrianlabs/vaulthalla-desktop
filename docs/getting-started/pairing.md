@@ -114,7 +114,8 @@ server. The link only saves typing: you still compare the six-digit code.
 ## Pair another Mac from this one
 
 Once this Mac is paired, it can approve Vaulthalla Desktop on another Mac with **Pair Another Device…**, on the
-node's Overview or Devices section, with Touch ID, your Apple Watch or your Mac's password. See
+node's Overview or Devices section, with Touch ID, your Apple Watch or your Mac's password. A super admin can also pair a device into another account.
+See
 [Pair another device](/devices#pair-another-device).
 
 ## How Desktop reaches a node

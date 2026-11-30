@@ -45,7 +45,15 @@ final class FakePairingNode: Sendable {
         var requestsCarryApprovalKey = false
         /// A node that announces scopes but approves without applying the one asked.
         var ignoresScope = false
+        /// A super admin's session: `may_pair_for_others`, and windows opened for another account (`user_id`).
+        var mayPairForOthers = false
+        /// The account the open window pairs into (1: this Mac's own, "cooper").
+        var windowOwner: Int64 = 1
+        /// A node whose step-up target names another account than the window's.
+        var targetUser: Int64?
     }
+
+    static let accounts: [Int64: String] = [1: "cooper", 5: "alice"]
 
     let session = ScriptedNode()
     let state = Mutex(State())
@@ -65,10 +73,21 @@ final class FakePairingNode: Sendable {
 
     init(macDeviceID: String) {
         self.macDeviceID = macDeviceID
-        let window: JSONValue = ["owner_id": 1, "opened_at": 1_790_000_000, "expires_at": 1_790_000_600]
-        session.answer("device.pairing.open") { [self] _ in
+        @Sendable func window(_ state: State) -> JSONValue {
+            ["owner_id": .integer(state.windowOwner), "owner_name": .string(Self.accounts[state.windowOwner] ?? "?"),
+             "opened_by": 1, "opened_at": 1_790_000_000, "expires_at": 1_790_000_600]
+        }
+        session.answer("device.pairing.open") { [self] json in
+            if let user = json["user_id"]?.integerValue {
+                guard snapshot.mayPairForOthers else { return .refuse("only a super admin pairs for others", code: "denied") }
+                guard !snapshot.window else { return .refuse("your pairing window is open", code: "conflict") }
+                set { $0.windowOwner = user }
+            } else {
+                set { $0.windowOwner = 1 }
+            }
             set { $0.window = true }
-            return .ok(["window": window, "server_time": 1_790_000_000, "port": 36972, "remote": true])
+            return .ok(["window": window(snapshot), "server_time": 1_790_000_000, "port": 36972, "remote": true,
+                        "may_pair_for_others": .bool(snapshot.mayPairForOthers)])
         }
         session.answer("device.pairing.close") { [self] _ in
             set { $0.window = false }
@@ -81,10 +100,11 @@ final class FakePairingNode: Sendable {
                         "app_version": "test", "source_ip": "127.0.0.1", "device_id": .string(request.deviceID),
                         "code_choices": .array(choices), "approval_key_present": .bool(request.approvalKey),
                         "requested_scope": request.requestedScope.map(JSONValue.string) ?? .null,
+                        "owner_id": .integer(snapshot.windowOwner),
                         "created_at": 1_790_000_000, "expires_at": 1_790_000_600]
             }
-            return .ok(["window": snapshot.window ? window : .null, "requests": .array(requests),
-                        "server_time": 1_790_000_000])
+            return .ok(["window": snapshot.window ? window(snapshot) : .null, "requests": .array(requests),
+                        "server_time": 1_790_000_000, "may_pair_for_others": .bool(snapshot.mayPairForOthers)])
         }
         session.answer("device.pairing.deny") { [self] json in
             let id = json["request_id"]?.stringValue
@@ -124,7 +144,12 @@ final class FakePairingNode: Sendable {
             if let scope, (order.firstIndex(of: scope) ?? 9) > (order.firstIndex(of: asked) ?? 9) {
                 return .refuse("wider than asked", code: "invalid")
             }
-            let target = Self.target(request) + (scope.map { $0 == "destructive" ? "" : ":\($0)" } ?? "")
+            // Into another account: the approval names the window's account, and the target ends with it.
+            let owner = current.windowOwner
+            let named = json["user_id"]?.integerValue
+            if owner != 1 ? named != owner : named != nil { return .refuse("user_id must name the window's account", code: "invalid") }
+            let user = owner != 1 ? ":user:\(current.targetUser ?? owner)" : ""
+            let target = Self.target(request) + (scope.map { $0 == "destructive" ? "" : ":\($0)" } ?? "") + user
             guard current.granted, current.grantedTarget == target else {
                 set { $0.stepUpTarget = target }
                 let methods: [String] = current.consoleOnly ? ["console_approval"] : ["device_approval", "console_approval"]
@@ -141,7 +166,7 @@ final class FakePairingNode: Sendable {
                 state.devices[request.deviceID] = false
                 if let scope { state.deviceScopes[request.deviceID] = state.ignoresScope ? "destructive" : scope }
             }
-            return .ok(["device": device(request.deviceID, name: request.name)])
+            return .ok(["device": device(request.deviceID, name: request.name, owner: owner)])
         }
         session.answer("device.list") { [self] _ in
             .ok(["devices": .array(snapshot.devices.map { id, revoked in device(id, name: "x", revoked: revoked) })])
@@ -183,9 +208,10 @@ final class FakePairingNode: Sendable {
     static let challenge = Data(repeating: 0x42, count: 32)
     static func target(_ request: Request) -> String { "device.pairing.approve:\(request.id):\(request.deviceID):digest" }
 
-    func device(_ id: String, name: String, revoked: Bool = false) -> JSONValue {
+    func device(_ id: String, name: String, revoked: Bool = false, owner: Int64 = 1) -> JSONValue {
         let scope = snapshot.deviceScopes[id]
-        return ["id": 7, "device_id": .string(id), "user_id": 1, "user_name": "cooper", "name": .string(name),
+        return ["id": 7, "device_id": .string(id), "user_id": .integer(owner),
+                "user_name": .string(Self.accounts[owner] ?? "?"), "name": .string(name),
                 "platform": "macOS", "app_version": "test", "previous_device_id": .null, "approved_by": 1,
                 "created_at": 1_790_000_000, "last_seen_at": .null, "last_ip": .null,
                 "revoked_at": revoked ? 1_790_000_100 : .null, "revoked": .bool(revoked),
