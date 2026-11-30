@@ -5,8 +5,8 @@ import VHIdentity
 import VHNodes
 
 /// The node's health once it's connected (`HealthPages`: the summary and the Runtime, Filesystem, Storage and
-/// Activity drill-downs, switched in the toolbar), how this Mac reaches it (`ConnectionPanel`), and what Desktop itself
-/// knows about it. Without access to stats, the health part shows a calm denied state; the node's identity still shows.
+/// Activity drill-downs, switched in the toolbar), how this Mac reaches it (`ConnectionPanel`), what Desktop itself
+/// knows about it, and the vault keys this Mac backs up for it (`KeyBackupPanel`). Without access to stats, the health part shows a calm denied state; the node's identity still shows.
 struct NodeOverviewView: View {
     var node: Node
 
@@ -32,6 +32,9 @@ struct NodeOverviewView: View {
                     if let queries, node.pairing.isPaired {
                         DevicesSummaryPanel(node: node, queries: queries)
                     }
+                }
+                if node.pairing.isPaired, let queries {
+                    KeyBackupPanel(node: node, queries: queries)
                 }
             }
         }
