@@ -13,7 +13,10 @@ struct MainAppLoginItem: LoginItemService {
         case .enabled: .enabled
         case .notRegistered: .disabled
         case .requiresApproval: .requiresApproval
-        case .notFound: .unavailable
+        // macOS answers `.notFound` for a main app it has never registered (a signed 0.7.0 in /Applications got it),
+        // not only for one it cannot register. So it means "off": the switch stays usable, turning it on asks the
+        // system, and a real refusal comes back from `register()` in the system's own words.
+        case .notFound: .disabled
         @unknown default: .unavailable
         }
     }

@@ -25,7 +25,9 @@ public protocol LoginItemService {
 @MainActor
 @Observable
 public final class LoginItemController {
-    public static let defaultAppliedKey = "login.defaultApplied"
+    /// "2": 0.7.0 recorded the first key without registering, because it read macOS's `.notFound` for a never
+    /// registered app as "can't be a login item". The default is applied once more under this key.
+    public static let defaultAppliedKey = "login.defaultApplied.2"
 
     public private(set) var status: LoginItemStatus
     /// Why the last change didn't take, in the system's words.
