@@ -29,6 +29,9 @@ struct NodeOverviewView: View {
                         ConnectionPanel(node: node)
                     }
                     NodeIdentityPanel(node: node, queries: queries)
+                    if let queries, node.pairing.isPaired {
+                        DevicesSummaryPanel(node: node, queries: queries)
+                    }
                 }
             }
         }
@@ -75,6 +78,68 @@ private struct HealthPagePicker: View {
         guard let overview else { return page.title }
         let sections = overview.sections.filter { page.sectionIDs.contains($0.id) }
         return sections.contains { $0.errorCount + $0.warningCount > 0 } ? "\(page.title) ⚠︎" : page.title
+    }
+}
+
+/// The account's devices on the node, and "Pair Another Device…" when the node says this Mac's account may pair
+/// devices (``PairingOffer``; the node enforces it). Opens the pairing sheet: the window, the requests, the code.
+private struct DevicesSummaryPanel: View {
+    var node: Node
+    var queries: NodeQueries
+
+    @Environment(AppModel.self) private var model
+    @State private var pairing = false
+    @State private var account: String?
+
+    var body: some View {
+        let session = PairingOffer.session(queries)
+        let devices = PairingOffer.devices(queries)
+        let offer = PairingOffer.availability(node: node, status: model.status(for: node), queries: queries)
+        Panel(title: "Devices", subtitle: "Macs paired with your account. Each acts as your account, with its permissions.") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(summary(devices))
+                    .font(.callout)
+                    .foregroundStyle(.fgMuted)
+                if let why = PairingOffer.explanation(offer, node: node.displayName) {
+                    Text(why)
+                        .font(.caption)
+                        .foregroundStyle(.fgSubtle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } actions: {
+            HStack(spacing: 8) {
+                Button("Show Devices") { model.selectNode(node.id, section: .devices) }
+                    .controlSize(.small)
+                if case .available(let who) = offer {
+                    Button("Pair Another Device…") {
+                        account = who.name
+                        pairing = true
+                    }
+                    .controlSize(.small)
+                    .help("Open a pairing window on \(node.displayName) and approve another Mac for \(who.name)")
+                }
+            }
+        }
+        .observing(session)
+        .observing(devices)
+        .sheet(isPresented: $pairing) {
+            PairDeviceSheet(node: node, account: account ?? "your account")
+        }
+    }
+
+    private func summary(_ query: NodeQuery<Ws.Device.List>) -> String {
+        guard let devices = query.value?.devices else {
+            return query.error == nil ? "Asking…" : "The node didn't list your devices."
+        }
+        let live = devices.filter { !$0.revoked }
+        let owner = live.first?.userName ?? ""
+        let whose = owner.isEmpty ? "your account" : owner
+        return switch live.count {
+        case 0: "No device is paired with \(whose)."
+        case 1: "1 device is paired with \(whose)."
+        default: "\(live.count) devices are paired with \(whose)."
+        }
     }
 }
 

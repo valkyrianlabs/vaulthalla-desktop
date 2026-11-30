@@ -4,48 +4,25 @@ import VHCore
 import VHNodes
 import VHTransport
 
-/// Approve another Mac by number matching (pairing.md §3), as the web console's PairDeviceDialog does. Opening the
-/// sheet opens this account's pairing window on the node; requests from Vaulthalla Desktop appear with three codes,
-/// one of them the code the other Mac shows. Clicking the matching one approves it, any other declines it (the
-/// daemon decides; the real code never reaches this Mac). Closing the sheet closes the window.
+/// Pair another device with the account this Mac acts as on a node (issue #96, pairing.md §3), as the web console's
+/// Pair a Device dialog and `vh device pair` do: the node opens its pairing window, requests appear with the
+/// requesting device's name, platform, key fingerprint and three codes, and the person picks the code the other device
+/// shows. Before anything is approved the sheet states the boundary: the new device acts as that account, with that
+/// account's permissions, as a full or a scoped device. The approval is a `device.trust` step-up this Mac's approval
+/// key answers (Touch ID, Apple Watch or the password, as the key allows; the sheet says which). A wrong code declines
+/// the request (the daemon decides; the real code never reaches this Mac). Closing the sheet closes the window.
 struct PairDeviceSheet: View {
     var node: Node
-    var queries: NodeQueries
+    /// The account the node says this Mac acts as.
+    var account: String
 
-    private enum Phase {
-        case opening
-        case open
-        /// Another user's window is open.
-        case conflict(String)
-        case failed(WsError)
-    }
-
-    private struct Notice {
-        var tone: StatusTone
-        var text: String
-    }
-
-    private static let wrongCode = "That code didn't match, so the request was declined. Start pairing again on the Mac."
-    private static let expiredRequest = "That request expired before it was approved. Start pairing again on the Mac."
-
-    @State private var phase = Phase.opening
-    @State private var window: Ws.Device.Pairing.Open.Response.Window?
-    @State private var listener: (port: Int64, remote: Bool)?
-    /// The node's clock minus this Mac's when the window was opened: the countdown never trusts the local clock.
-    @State private var skew: TimeInterval = 0
-    @State private var openedAt = Date.distantPast
-    /// Whether this sheet opened the window it shows: only then does closing the sheet close it.
-    @State private var owns = false
-    @State private var paired: WsModel.Device?
-    @State private var notice: Notice?
-    @State private var busy: String?
-    /// Requests this sheet approved, declined or saw expire: hidden at once, before the next poll drops them.
-    @State private var handled: Set<String> = []
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var pairing: PairAnotherDevice?
+    @State private var keyNote: String?
+    @State private var replacingKey = false
 
     var body: some View {
-        let pending = queries.query(Ws.Device.Pairing.Pending.self)
-
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
                 Image(systemName: "laptopcomputer.and.arrow.down")
@@ -54,23 +31,31 @@ struct PairDeviceSheet: View {
                     .frame(width: 38, height: 38)
                     .background(.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Pair a Device")
+                    Text("Pair Another Device")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.fg)
-                    Text("Approve Vaulthalla Desktop on another Mac by matching the code it shows. It pairs with the account this Mac acts for on \(node.displayName).")
+                    Text("\(node.displayName) opens a window for another Mac to ask. Start pairing in Vaulthalla Desktop there; you approve it here by picking the code it shows. It pairs with \(account), the account this Mac acts as.")
                         .font(.callout)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            content(pending)
+            if let pairing {
+                content(pairing)
+            } else if model.transport(for: node.id) == nil {
+                Callout(tone: .warn, systemImage: "bolt.horizontal.circle") {
+                    Text("\(node.displayName) isn't connected.").fontWeight(.medium)
+                }
+            } else {
+                spinner("Opening a pairing window…")
+            }
 
             HStack {
-                if case .open = phase, paired == nil, let window, !isExpired(window) {
+                if let pairing, case .open(let window) = pairing.state {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Label {
-                            Text("Pairing stays open for \(Text(remaining(window, now: context.date)).monospacedDigit().foregroundStyle(.fg))")
+                            Text("Pairing stays open for \(Text(Self.clock(window.remaining(at: context.date))).monospacedDigit().foregroundStyle(.fg))")
                         } icon: {
                             Image(systemName: "clock")
                         }
@@ -79,110 +64,126 @@ struct PairDeviceSheet: View {
                     }
                 }
                 Spacer()
-                if paired == nil {
-                    Button("Close") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                } else {
-                    Button("Done") { dismiss() }
-                        .keyboardShortcut(.defaultAction)
-                        .buttonStyle(.borderedProminent)
+                if let pairing {
+                    switch pairing.state {
+                    case .busy, .failed: Button("Try Again") { pairing.start() }
+                    case .closed where !pairing.isPaired: Button("Open Again") { pairing.pairAnother() }
+                    case .closed: Button("Pair Another Device") { pairing.pairAnother() }
+                    default: EmptyView()
+                    }
                 }
+                Button(pairing?.isPaired == true ? "Done" : "Close") { dismiss() }
+                    .keyboardShortcut(pairing?.isPaired == true ? .defaultAction : .cancelAction)
+                    .buttonStyle(.borderedProminent)
             }
         }
         .padding(22)
-        .frame(width: 620)
-        .task { await open() }
-        .task(id: isPolling) {
-            guard isPolling else { return }
-            await pending.observe(polling: .seconds(2))
+        .frame(width: 640)
+        .onAppear(perform: start)
+        .onDisappear {
+            let pairing = pairing
+            Task { await pairing?.close() }
         }
-        .onChange(of: pending.updatedAt) { _, _ in
-            // The poll carries the window too: a reopen from the CLI extends it, a super admin may close it.
-            guard let answer = pending.value, let at = pending.updatedAt, at >= openedAt else { return }
-            if let live = answer.window {
-                window = .init(ownerID: live.ownerID, openedAt: live.openedAt, expiresAt: live.expiresAt)
-            } else {
-                window = nil
-            }
-            skew = TimeInterval(answer.serverTime) - at.timeIntervalSince1970
-        }
-        .onDisappear { close() }
     }
 
-    private var isPolling: Bool {
-        if case .open = phase, paired == nil { return true }
-        return false
+    private func start() {
+        guard pairing == nil, let transport = model.transport(for: node.id) else { return }
+        let id = node.id
+        let made = PairAnotherDevice(nodeName: node.displayName, transport: transport,
+                                     context: ApprovalKeys.context(for: node)) { [weak model] in
+            try? model?.cloud?.approvals.signer(for: id)
+        }
+        pairing = made
+        made.start()
     }
 
     // MARK: Content
 
     @ViewBuilder
-    private func content(_ pending: NodeQuery<Ws.Device.Pairing.Pending>) -> some View {
-        switch phase {
+    private func content(_ pairing: PairAnotherDevice) -> some View {
+        switch pairing.state {
         case .opening:
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                Text("Opening a pairing window…")
-                    .foregroundStyle(.fgSubtle)
+            spinner("Opening a pairing window…")
+        case .busy(let words):
+            Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Text("Another pairing window is open").fontWeight(.medium)
+                Text("Someone is pairing a device or a server on \(node.displayName), and only one window can be open at a time. Try again when it's done.")
+                    .foregroundStyle(.fgMuted)
+                Text(words).foregroundStyle(.fgSubtle).textSelection(.enabled)
             }
-            .frame(maxWidth: .infinity, minHeight: 140)
-        case .conflict(let detail):
-            EmptyState("Someone else is pairing a device", systemImage: "clock",
-                       message: "Another user on \(node.displayName) has pairing open, and only one window can be open at a time. Try again when they're done.\(detail.isEmpty ? "" : "\n\n\(detail)")") {
-                Button("Try Again") { Task { await open() } }
+        case .failed(let words):
+            Callout(tone: .danger, systemImage: "xmark.octagon") {
+                Text("\(node.displayName) didn't open a pairing window.").fontWeight(.medium)
+                Text(words).foregroundStyle(.fgMuted).textSelection(.enabled)
             }
-            .frame(maxWidth: .infinity)
-        case .failed(let error):
-            VStack(alignment: .leading, spacing: 12) {
-                if case .denied = error {
-                    EmptyState("You can't pair devices on \(node.displayName)", systemImage: "lock",
-                               message: "\(error.message) Pairing is managed on the node.")
-                        .frame(maxWidth: .infinity)
-                } else {
-                    MutationError(error: error)
-                    Button("Try Again") { Task { await open() } }
+        case .closed:
+            if case .paired? = pairing.decision, let decision = pairing.decision {
+                Callout(tone: .ok, systemImage: "checkmark.circle") {
+                    Text("Paired").fontWeight(.medium)
+                    Text(decision.text).foregroundStyle(.fgMuted)
                 }
-            }
-        case .open:
-            if let paired {
-                success(paired)
-            } else if let window, !isExpired(window) {
-                openWindow(pending)
             } else {
-                EmptyState("The pairing window closed", systemImage: "clock",
-                           message: "Requests that weren't approved expired with it. Open it again to keep pairing.") {
-                    Button("Open Again") {
-                        handled = []
-                        notice = nil
-                        Task { await open() }
-                    }
-                    .buttonStyle(.borderedProminent)
+                Callout(tone: .unknown, systemImage: "clock") {
+                    Text("The pairing window closed").fontWeight(.medium)
+                    Text("Requests that weren't approved expired with it. Open it again to keep waiting.")
+                        .foregroundStyle(.fgMuted)
                 }
-                .frame(maxWidth: .infinity)
             }
+        case .open(let window):
+            open(window, pairing)
         }
     }
 
-    private func openWindow(_ pending: NodeQuery<Ws.Device.Pairing.Pending>) -> some View {
-        let fresh = (pending.updatedAt ?? .distantPast) >= openedAt ? pending.value : nil
-        let requests = (fresh?.requests ?? []).filter { !handled.contains($0.requestID) }
-        return VStack(alignment: .leading, spacing: 14) {
-            instructions
-
-            if let notice {
-                Callout(tone: notice.tone, systemImage: notice.tone == .danger ? "exclamationmark.triangle" : "info.circle") {
-                    Text(notice.text)
+    private func open(_ window: DevicePairingApproval.Window, _ pairing: PairAnotherDevice) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                fact("Server") {
+                    Text((window.addresses.isEmpty ? ["\(host):\(window.port)"] : window.addresses).joined(separator: "\n"))
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.fgMuted)
+                        .textSelection(.enabled)
+                }
+                if let link = window.link {
+                    fact("Pairing link") {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(link)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.fgSubtle)
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                                .textSelection(.enabled)
+                            Button("Copy") { DeviceFormat.copy(link) }
+                                .controlSize(.small)
+                                .help("Copy the vaulthalla://pair link: opened on the other Mac, it fills in this server and its key")
+                        }
+                    }
                 }
             }
-            if fresh == nil, let error = pending.error {
-                InlineProblem(error: error, subject: "pairing requests")
+            .font(.callout)
+
+            VStack(alignment: .leading, spacing: 6) {
+                step(1, "On the other Mac, open Vaulthalla Desktop, choose Add Node and enter the server address above (or open the pairing link there), then choose Pair.")
+                step(2, "It shows a six-digit code. Check its name and key on the request below, then click the same code. A wrong code declines the request.")
+            }
+            .font(.callout)
+            .foregroundStyle(.fgMuted)
+
+            if !window.remote, !isLoopback {
+                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Text("Remote connections are off, so only Vaulthalla Desktop on the server itself can pair. A super admin can turn them on under Devices › All Devices.")
+                }
+            }
+            if let decision = pairing.decision {
+                Callout(tone: .warn, systemImage: "info.circle") { Text(decision.text) }
+            }
+            if let problem = pairing.problem {
+                Callout(tone: .danger, systemImage: "xmark.octagon") { Text(problem).textSelection(.enabled) }
             }
 
-            if requests.isEmpty {
+            if pairing.requests.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text("Waiting for a request from Vaulthalla Desktop…")
-                        .font(.callout)
+                    Text("Waiting for another device to ask…")
                         .foregroundStyle(.fgSubtle)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,81 +194,52 @@ struct PairDeviceSheet: View {
                         .strokeBorder(Color.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
             } else {
-                ForEach(requests, id: \.requestID) { request in
-                    requestCard(request)
+                ForEach(pairing.requests) { request in
+                    requestCard(request, pairing)
                 }
+                approvalNote
             }
         }
     }
 
-    private var instructions: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            step(1, "On the other Mac, add \(node.displayName) in Vaulthalla Desktop and choose Pair.",
-                 detail: listener.map { "Server: \(host):\($0.port)" })
-            step(2, "It shows a six-digit code. Click the same code on its request below.")
-            step(3, "A wrong code declines the request, so compare before you click.")
-            if let listener, !listener.remote, !isLoopback {
-                Label("Remote connections are off, so only Vaulthalla Desktop on the server itself can pair. A super admin can turn them on under All Devices.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .foregroundStyle(StatusTone.warn.color)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 4)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous).strokeBorder(.line, lineWidth: 1)
-        }
-    }
-
-    private func step(_ number: Int, _ text: String, detail: String? = nil) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(number).")
-                .foregroundStyle(.fgSubtle)
-                .monospacedDigit()
-            VStack(alignment: .leading, spacing: 2) {
-                Text(text)
-                    .foregroundStyle(number == 1 ? Color.fg : Color.fgMuted)
-                if let detail {
-                    Text(detail)
-                        .font(.callout.monospaced())
-                        .foregroundStyle(.fgMuted)
-                        .textSelection(.enabled)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.callout)
-    }
-
-    private func requestCard(_ request: Ws.Device.Pairing.Pending.Response.Request) -> some View {
+    private func requestCard(_ request: DevicePairingApproval.Request, _ pairing: PairAnotherDevice) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(request.name)
+                    Text(DeviceFormat.label(request.name))
                         .font(.headline)
                         .foregroundStyle(.fg)
                         .lineLimit(1)
-                    Text("\(DeviceFormat.platform(request.platform, appVersion: request.appVersion)) · from \(request.sourceIP) · device \(DeviceFormat.shortID(request.deviceID))")
+                    Text("\(DeviceFormat.platform(request.platform, appVersion: request.appVersion)) · from \(request.sourceIP)")
                         .font(.caption)
                         .foregroundStyle(.fgSubtle)
-                        .help(request.deviceID)
                 }
                 Spacer()
-                Button("Deny", systemImage: "xmark") { Task { await deny(request) } }
-                    .controlSize(.small)
-                    .disabled(busy != nil)
+                Text(request.access.title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(request.access == .full ? Color.fgMuted : StatusTone.info.color)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.surface2, in: Capsule())
             }
-            Text("Which code does the Mac show?")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Key").font(.caption).foregroundStyle(.fgSubtle)
+                Text(DeviceFormat.grouped(request.fingerprint))
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.fgMuted)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Callout(tone: .info, systemImage: "person.badge.shield.checkmark") {
+                Text(request.boundary(account: account, node: node.displayName))
+            }
+            Text("Which code does \(DeviceFormat.label(request.name)) show?")
                 .font(.callout)
                 .foregroundStyle(.fgMuted)
             HStack(spacing: 10) {
                 ForEach(request.codeChoices, id: \.self) { code in
                     Button {
-                        Task { await approve(request, code: code) }
+                        Task { await pairing.approve(request, code: code) }
                     } label: {
                         Text(DeviceFormat.code(code))
                             .font(.system(size: 26, weight: .medium, design: .monospaced))
@@ -277,17 +249,20 @@ struct PairDeviceSheet: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(CodeButtonStyle())
-                    .disabled(busy != nil)
+                    .help("Approve if \(DeviceFormat.label(request.name)) shows \(DeviceFormat.code(code))")
                     .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
                 }
             }
-            if busy == request.requestID {
-                HStack(spacing: 6) {
+            .disabled(pairing.working != nil)
+            HStack {
+                if pairing.working == request.id {
                     ProgressView().controlSize(.mini)
-                    Text("Checking…")
+                    Text("Waiting for your approval…").font(.caption).foregroundStyle(.fgSubtle)
                 }
-                .font(.caption)
-                .foregroundStyle(.fgSubtle)
+                Spacer()
+                Button("Decline", role: .destructive) { Task { await pairing.deny(request) } }
+                    .controlSize(.small)
+                    .disabled(pairing.working != nil)
             }
         }
         .padding(16)
@@ -297,99 +272,97 @@ struct PairDeviceSheet: View {
         }
     }
 
-    private func success(_ device: WsModel.Device) -> some View {
-        EmptyState("Paired", systemImage: "checkmark.circle",
-                   message: "“\(DeviceFormat.label(device.name))” is now paired with your account. Vaulthalla Desktop on that Mac finishes connecting on its own.") {
-            Button("Pair Another Device") { paired = nil }
+    /// What clicking a code will ask for: this Mac's approval key's prompt (Touch ID, Apple Watch or the password, or
+    /// Touch ID or the password for a key made before Watch approval), or that there's no key here yet.
+    @ViewBuilder
+    private var approvalNote: some View {
+        let approvals = model.cloud?.approvals
+        VStack(alignment: .leading, spacing: 6) {
+            if let prompt = approvals?.prompt(for: node.id) {
+                Label("Clicking a code asks for \(prompt.asked).", systemImage: prompt.allowsWatch ? "applewatch" : "touchid")
+                    .font(.callout)
+                    .foregroundStyle(.fgMuted)
+                if prompt == .touchIDOrPassword {
+                    HStack(spacing: 8) {
+                        Text("This Mac's approval key on \(node.displayName) was made before Apple Watch approval.")
+                            .font(.caption)
+                            .foregroundStyle(.fgSubtle)
+                        Button(replacingKey ? "Replacing…" : "Allow Apple Watch Too…") { Task { await replaceKey() } }
+                            .controlSize(.small)
+                            .disabled(replacingKey)
+                            .help("Make a new approval key that also accepts Apple Watch; the current key keeps working unless the node takes the new one")
+                    }
+                }
+            } else {
+                Label("This Mac has no approval key on \(node.displayName) yet, so the node will ask for an approval in its web console. Set up approvals for it under Vaulthalla Cloud first.",
+                      systemImage: "key")
+                    .font(.callout)
+                    .foregroundStyle(StatusTone.warn.color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let keyNote {
+                Text(keyNote).font(.caption).foregroundStyle(.fgMuted).textSelection(.enabled)
+            }
         }
-        .frame(maxWidth: .infinity)
     }
 
-    // MARK: Actions
-
-    private func open() async {
-        phase = .opening
-        let result = await queries.perform(Ws.Device.Pairing.Open.self, WsNoPayload())
-        switch result {
-        case .success(let opened):
-            owns = true
-            openedAt = .now
-            skew = TimeInterval(opened.serverTime) - Date.now.timeIntervalSince1970
-            listener = (opened.port, opened.remote)
-            window = opened.window
-            phase = .open
-        case .failure(.conflict(let message)):
-            phase = .conflict(message)
-        case .failure(let error):
-            phase = .failed(error)
-        case .needsConfirmation(let request):
-            phase = .failed(.error(request.message))
+    private func replaceKey() async {
+        guard let approvals = model.cloud?.approvals, let transport = model.transport(for: node.id) else { return }
+        replacingKey = true
+        defer { replacingKey = false }
+        let name = node.displayName
+        do {
+            let outcome = try await approvals.replace(for: node.id, via: transport) { _ in
+                keyNote = "Approve “Replace this Mac's approval key” in \(name)'s web console."
+            }
+            keyNote = switch outcome {
+            case .replaced: "This Mac's approval key on \(name) now accepts Apple Watch too."
+            case .nodeCannotReplace(let words):
+                "\(name) keeps the current key (\(words)). Approvals still ask for Touch ID or your Mac's password."
+            case .waitingForConsole: nil
+            }
+        } catch {
+            keyNote = "The approval key wasn't replaced: \(error.localizedDescription)"
         }
     }
 
-    private func close() {
-        guard owns else { return }
-        owns = false
-        let queries = queries
-        Task { _ = await queries.perform(Ws.Device.Pairing.Close.self, .init()) }
-    }
+    // MARK: Parts
 
-    private func approve(_ request: Ws.Device.Pairing.Pending.Response.Request, code: String) async {
-        busy = request.requestID
-        notice = nil
-        defer { busy = nil }
-        let result = await queries.perform(Ws.Device.Pairing.Approve.self, .init(requestID: request.requestID, code: code),
-                                           invalidating: ["device.list"])
-        switch result {
-        case .success(let answer):
-            handled.insert(request.requestID)
-            paired = answer.device
-        case .failure(.invalid):
-            handled.insert(request.requestID)
-            notice = Notice(tone: .danger, text: Self.wrongCode)
-        case .failure(.notFound):
-            handled.insert(request.requestID)
-            notice = Notice(tone: .danger, text: Self.expiredRequest)
-        case .failure(let error):
-            notice = Notice(tone: .danger, text: "The request was not approved: \(error.message)")
-        case .needsConfirmation(let confirmation):
-            notice = Notice(tone: .danger, text: confirmation.message)
+    private func fact(_ label: String, @ViewBuilder value: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(label)
+                .foregroundStyle(.fgSubtle)
+                .frame(width: 90, alignment: .trailing)
+            value()
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        await queries.query(Ws.Device.Pairing.Pending.self).refresh()
     }
 
-    private func deny(_ request: Ws.Device.Pairing.Pending.Response.Request) async {
-        busy = request.requestID
-        notice = nil
-        defer { busy = nil }
-        switch await queries.perform(Ws.Device.Pairing.Deny.self, .init(requestID: request.requestID)) {
-        case .success:
-            handled.insert(request.requestID)
-            notice = Notice(tone: .info, text: "Declined the request from \(request.name).")
-        case .failure(.notFound):
-            handled.insert(request.requestID)
-        case .failure(let error):
-            notice = Notice(tone: .danger, text: "The request was not declined: \(error.message)")
-        case .needsConfirmation(let confirmation):
-            notice = Notice(tone: .danger, text: confirmation.message)
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(number)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.accentText)
+                .frame(width: 18, height: 18)
+                .background(.accentSoft, in: Circle())
+            Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        await queries.query(Ws.Device.Pairing.Pending.self).refresh()
     }
 
-    // MARK: Time
-
-    private func isExpired(_ window: Ws.Device.Pairing.Open.Response.Window) -> Bool {
-        TimeInterval(window.expiresAt) <= Date.now.timeIntervalSince1970 + skew
+    private func spinner(_ text: String) -> some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text(text).foregroundStyle(.fgSubtle)
+        }
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
     }
 
-    private func remaining(_ window: Ws.Device.Pairing.Open.Response.Window, now: Date) -> String {
-        let seconds = max(0, Int(TimeInterval(window.expiresAt) - (now.timeIntervalSince1970 + skew)))
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    private static func clock(_ seconds: Int) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
-    // MARK: Address
-
-    /// The address this Mac reaches the node at: the one to type on the other Mac when it's on the same network.
+    /// The address this Mac reaches the node at, when the node advertises none.
     private var host: String {
         node.endpoint.host.contains(":") ? "[\(node.endpoint.host)]" : node.endpoint.host
     }

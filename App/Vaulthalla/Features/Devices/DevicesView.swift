@@ -7,8 +7,9 @@ import VHTransport
 
 /// The devices paired with this node: the signed-in account's own (`device.list`), with this Mac marked and its own
 /// key details on top; for super admins also every user's devices and the device listener's remote connections.
-/// Any account can open a pairing window here and approve another Mac by number matching. The daemon decides who
-/// may do what: the super-admin parts appear only once the node answers them.
+/// An account the node lets pair devices can open a pairing window here and approve another Mac by number matching
+/// (``PairingOffer``). The daemon decides who may do what: the super-admin parts appear only once the node answers
+/// them.
 struct DevicesView: View {
     var node: Node
 
@@ -36,6 +37,8 @@ private struct DevicesScreen: View {
     @Environment(AppModel.self) private var model
     @State private var scope = Scope.mine
     @State private var pairing = false
+    /// The account the node said this Mac acts as when the sheet was opened.
+    @State private var pairingAccount: String?
 
     var body: some View {
         // The listener's status is for super admins only (ops::devices requireSuperAdmin): its answer is how this
@@ -44,6 +47,9 @@ private struct DevicesScreen: View {
         let isSuperAdmin = remote.value != nil
         let shown = isSuperAdmin ? scope : .mine
         let list = queries.query(Ws.Device.List.self, .init(all: shown == .all ? true : nil))
+        let session = PairingOffer.session(queries)
+        let own = PairingOffer.devices(queries)
+        let offer = PairingOffer.availability(node: node, status: model.status(for: node), queries: queries)
 
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(eyebrow: node.displayName, title: "Devices",
@@ -51,9 +57,14 @@ private struct DevicesScreen: View {
                 HStack(spacing: 10) {
                     let status = model.status(for: node)
                     StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional)
-                    Button("Pair a Device…", systemImage: "plus") { pairing = true }
+                    if case .available(let account) = offer {
+                        Button("Pair Another Device…", systemImage: "plus") {
+                            pairingAccount = account.name
+                            pairing = true
+                        }
                         .buttonStyle(.borderedProminent)
                         .help("Open a pairing window on \(node.displayName) and approve another Mac")
+                    }
                 }
             }
             .padding([.horizontal, .top], Theme.pagePadding)
@@ -92,8 +103,10 @@ private struct DevicesScreen: View {
         }
         .observing(remote, polling: .seconds(30))
         .observing(list)
+        .observing(session)
+        .observing(own)
         .sheet(isPresented: $pairing) {
-            PairDeviceSheet(node: node, queries: queries)
+            PairDeviceSheet(node: node, account: pairingAccount ?? "your account")
         }
         #if DEBUG
         .task { await debugSetup() }
