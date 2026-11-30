@@ -37,10 +37,21 @@ added once it's on.
 
 ### Open it in Finder
 
-Each row shows its state: **Waiting for approval in System Settings**, then **In Finder**. Choose **Open in Finder**
-on the row, or look under **Locations** in Finder's sidebar.
+Each row shows its state (table below). Once it says **In Finder**, choose **Open in Finder** on the row, or look
+under **Locations** in Finder's sidebar.
 
 :::
+
+### What a vault's row says
+
+| Row says | Meaning | What to do |
+| --- | --- | --- |
+| In Finder | The vault is in Finder. | Nothing. |
+| Waiting for approval in System Settings | macOS hasn't allowed Vaulthalla's Finder extension yet. | Turn Vaulthalla on under **File Providers** in System Settings. |
+| Added once Vaulthalla is on in System Settings | Queued: only the first vault is added before you allow Vaulthalla. | The same: allow Vaulthalla, and the rest follow. |
+| Stuck waiting for approval | macOS left this vault waiting, with nothing in System Settings to approve. | Choose **Add Again** on the row. |
+| Disconnected, Hidden | macOS reports the location as disconnected, or hidden from Finder's sidebar. | Check that the node is connected; see [Troubleshooting](/troubleshooting#finder-shows-no-vault). |
+| Your account can't browse this vault, This vault is inactive | The switch can't be turned on. | Ask an admin of the node for access, or activate the vault. |
 
 ## Where vaults appear
 
