@@ -18,7 +18,9 @@ import VHCore
 /// (the server's design/peers/link.md, "Who may link servers"; the node refuses agents with `peer_forbidden` anyway).
 /// Nor any tool that acknowledges, silences or turns back on a health finding: whether a warning has been dealt with
 /// is decided by a person (the server's design/health/findings.md §7; the node excludes those commands from MCP too).
-/// Reading findings stays open.
+/// Reading findings stays open. Nor any tool that pairs a device, lists or settles pairing requests, or answers an
+/// approval (`device_pair`, `device_pairing_approve`, `device_approve`, ...): pairing gives a device an account, and only
+/// a person comparing the codes decides it (the server's MCP catalog excludes `device pair`/`approve`/`deny` too).
 struct ToolCatalog: Equatable, Sendable {
     struct Entry: Equatable, Sendable {
         /// The name the client calls.
@@ -111,7 +113,9 @@ struct ToolCatalog: Equatable, Sendable {
     static func isListable(_ tool: JSONValue) -> Bool {
         guard let name = tool["name"]?.stringValue else { return false }
         if name == nodesListName || isKeyMaterial(toolName: name) || isServerLinking(toolName: name)
-            || isFindingState(toolName: name) || isMirroring(toolName: name) { return false }
+            || isFindingState(toolName: name) || isMirroring(toolName: name) || isDevicePairing(toolName: name) {
+            return false
+        }
         if tool["inputSchema"]?["properties"]?[nodeArgument] != nil { return false }
         return true
     }
@@ -187,6 +191,29 @@ struct ToolCatalog: Equatable, Sendable {
         if words.first == "vh" { words.removeFirst() }
         guard let first = words.first else { return false }
         return first == "mirror" || first == "mirrors" || first.hasPrefix("mirror.")
+    }
+
+    private static let pairingDeviceVerbs: Set<String> = ["approve", "deny", "pending", "requests", "approval", "trust"]
+
+    /// Tool names about pairing devices: `device_pair`, `device_pairing_open`, `devices_pairing_approve`,
+    /// `device_approve`, `device_deny`, `device_pending`, `device_approval_submit`, ... Listing devices stays open.
+    static func isDevicePairing(toolName: String) -> Bool {
+        let words = Set(toolName.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
+        if words.contains("pair") || words.contains("pairing") { return true }
+        return (words.contains("device") || words.contains("devices")) && !words.isDisjoint(with: pairingDeviceVerbs)
+    }
+
+    /// A command line about pairing devices: `device pair`, `device pending` (`requests`), `device approve`, `device
+    /// deny` (with or without a leading `vh`), or a `device.pair.*`, `device.pairing.*` or `device.approval.*` command.
+    /// `vh device list` still runs.
+    static func isDevicePairing(commandLine: String) -> Bool {
+        var words = commandLine.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == "\"" || $0 == "'" })
+            .map(String.init)
+        if words.first == "vh" { words.removeFirst() }
+        guard let first = words.first else { return false }
+        if first.hasPrefix("device.pair") || first.hasPrefix("device.approval.") { return true }
+        guard first == "device" || first == "devices", words.count > 1 else { return false }
+        return ["pair", "pending", "requests", "approve", "deny"].contains(words[1])
     }
 
     // MARK: - Shaping

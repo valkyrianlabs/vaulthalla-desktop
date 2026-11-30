@@ -457,6 +457,13 @@ public actor MCPBridge {
                     + "Vaulthalla (All Nodes), or `vh peer` in a terminal on the node.",
                 isError: true))
         }
+        if let command = forwarded["command"]?.stringValue, ToolCatalog.isDevicePairing(commandLine: command) {
+            log(.warning, "refused a device pairing command for \(node.id)")
+            return .success(RPC.toolResult(
+                text: "Pairing a device gives it an account, which is decided by a person comparing the codes, never "
+                    + "through MCP: use Pair Another Device in Vaulthalla, or `vh device pair` in a terminal on the node.",
+                isError: true))
+        }
         if let command = forwarded["command"]?.stringValue, ToolCatalog.isFindingState(commandLine: command) {
             log(.warning, "refused a health finding acknowledge/silence command for \(node.id)")
             return .success(RPC.toolResult(
