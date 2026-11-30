@@ -32925,6 +32925,138 @@
     {
       "auth": "device",
       "client_timeout_ms": 15000,
+      "command": "device.approval.key.replace",
+      "confirmations": [],
+      "description": "Replace this device's approval key with a new one, authorized by a signature from the current key (a device without one registers it instead: approval_key_unavailable). Two calls on this session. First the new key alone (public_key_spki_b64: a P-256 SubjectPublicKeyInfo, 91 bytes of DER, standard base64, that no device here has or had): it answers replaced false with a challenge (single use, 120 s, this session; the limits of device.approval.challenge) and payload_b64, device.approval.challenge's payload with family \"approval_key.replace\" and target device.approval.key.replace:<device row>:<current key SPKI SHA-256>:<new key SPKI SHA-256>. Then the same key with challenge_id and signature_b64, the current key's DER signature over payload_b64: replaced true, and the new key is the device's approval key; the old one is retired and never approves or registers again. invalid: a bad signature or a challenge for another replacement; not_found: expired, used or another session's; conflict: the key is known here. Never on a scoped device (device_scope) or through the relay.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "generator": {
+            "kind": "pattern",
+            "pattern": "{A}{a}{9}{a}"
+          },
+          "name": "public_key_spki_b64",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "From the first call; with signature_b64.",
+          "name": "challenge_id",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "DER Ecdsa-Sig-Value by the current key, standard base64.",
+          "name": "signature_b64",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "conflict",
+        "not_found",
+        "unauthorized",
+        "device_unknown",
+        "device_scope",
+        "rate_limited",
+        "approval_key_unavailable"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "conflict",
+        "not_found",
+        "unauthorized",
+        "device_unknown",
+        "device_scope",
+        "rate_limited",
+        "approval_key_unavailable"
+      ],
+      "response": [
+        {
+          "name": "replaced",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "name": "challenge_id",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "64 lowercase hex digits (a SHA-256 value).",
+          "name": "challenge",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Standard base64: the exact bytes to sign.",
+          "name": "payload_b64",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "approval_key.replace"
+          ],
+          "name": "family",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "target",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Unix seconds (also in the payload).",
+          "minimum": 0,
+          "name": "expires_at",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Once replaced: the new approval key's SPKI SHA-256.",
+          "name": "key",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "device",
+      "client_timeout_ms": 15000,
       "command": "device.approval.request",
       "confirmations": [],
       "description": "Ask a person to approve a step-up in the web console (any family; the one way for families the approval key can't approve, and for a device without one). summary (1-160 characters) is shown with the family and target. The account's console sessions get auth.approval.pending; a person approves with a passkey (auth.approval.approve). Lives 5 minutes; at most 3 open and 10 per hour per device (rate_limited). Poll device.approval.status on this same session.",
@@ -34152,7 +34284,7 @@
       "client_timeout_ms": 15000,
       "command": "device.pairing.approve",
       "confirmations": [],
-      "description": "Approve a request with the code the device shows (number matching). Any other code denies the request (invalid). Creates the device for the caller's account, with the approval key the request carried. A device.trust step-up bound to the request, its key and the chosen code: in the console a passkey or password + TOTP; on an already-paired device its approval key (device.approval.challenge/submit) or a console approval; `vh device pair` on the node needs none. scope: what the device may do (default: what the request asked, else destructive); never wider than the request asked (invalid). A scope narrower than destructive is part of the step-up target, so an approval for one scope never pairs another.",
+      "description": "Approve a request with the code the device shows (number matching). Any other code denies the request (invalid). Creates the device for the caller's account, with the approval key the request carried. A device.trust step-up bound to the request, its key and the chosen code: in the console a passkey or password + TOTP; on an already-paired device its approval key (device.approval.challenge/submit) or a console approval; `vh device pair` on the node needs none. scope: what the device may do (default: what the request asked, else destructive); never wider than the request asked (invalid). A scope narrower than destructive is part of the step-up target, so an approval for one scope never pairs another. A request in a window opened for another account pairs into that account (the device acts as it, never as the approver): user_id must name it (invalid otherwise, and for naming an account on one's own request), the caller must still be a super admin acting as a person (denied, device_scope), and the step-up target ends :user:<id>. Audited device.pairing.approve with the approver and the account.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -34201,6 +34333,24 @@
             "string",
             "null"
           ]
+        },
+        {
+          "description": "The account the request pairs into, when it is not the caller's (the window's owner_id).",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "user",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 1,
+          "name": "user_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -34209,6 +34359,7 @@
         "not_found",
         "conflict",
         "unauthorized",
+        "device_scope",
         "step_up_required",
         "recovery_cooldown"
       ],
@@ -34218,6 +34369,7 @@
         "not_found",
         "conflict",
         "unauthorized",
+        "device_scope",
         "step_up_required",
         "recovery_cooldown"
       ],
@@ -34241,7 +34393,7 @@
       "client_timeout_ms": 15000,
       "command": "device.pairing.close",
       "confirmations": [],
-      "description": "Close the caller's own pairing window; its requests expire. any: whoever's window is open (super admins only).",
+      "description": "Close the pairing window the caller opened (for themselves or another account); its requests expire. any: whoever's window is open (super admins only).",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -34344,32 +34496,72 @@
       "client_timeout_ms": 15000,
       "command": "device.pairing.open",
       "confirmations": [],
-      "description": "Open a 10-minute pairing window owned by the caller (reopening extends it). One window per node: conflict while another user's is open. Also says what to type into Desktop: the listener's port and whether devices on other hosts can reach it (remote), and what the vaulthalla://pair link carries (node_id, server_spki_sha256, endpoints; transfer-protocol.md §1.2).",
+      "description": "Open a 10-minute pairing window owned by the caller (reopening extends it). user_id: open it for another account instead (one that can sign in): its devices act as that account, with its permissions, and the caller answers its requests. Super admins only (denied), as a person (device_scope: never an agent, a scoped or a relayed device; may_pair_for_others says beforehand); audited device.pairing.open with the account. One window per node: conflict while another user's is open, or the caller's own for another account. Also says what to type into Desktop: the listener's port and whether devices on other hosts can reach it (remote), and what the vaulthalla://pair link carries (node_id, server_spki_sha256, endpoints; transfer-protocol.md §1.2).",
       "effect": "write",
-      "input": "none",
+      "input": "payload",
       "operation": null,
-      "payload": [],
+      "payload": [
+        {
+          "description": "Another account to pair a device into (super admins only); absent: the caller's.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "user",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 1,
+          "name": "user_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
       "refusal_codes": [
         "denied",
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "device_scope"
       ],
       "refusal_kinds": [
         "denied",
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "device_scope"
       ],
       "response": [
         {
-          "description": "The pairing window: its owner and Unix times. Requests go to its owner.",
+          "description": "The pairing window: its account, who answers it, and Unix times.",
           "fields": [
             {
+              "description": "The account a device paired in it acts as.",
               "minimum": 0,
               "name": "owner_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "That account's name.",
+              "name": "owner_name",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "Who opened it and answers its requests: owner_id, unless a super admin opened it for another account.",
+              "minimum": 0,
+              "name": "opened_by",
               "required": true,
               "types": [
                 "integer"
@@ -34548,6 +34740,14 @@
           "types": [
             "object"
           ]
+        },
+        {
+          "description": "Whether the signed-in account, on this session, may open a window for another account (user_id) and approve its requests into it: a super admin on the host, in the console or on a full-access device connected directly; never an agent, a scoped or a relayed device.",
+          "name": "may_pair_for_others",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
         }
       ],
       "response_model": null,
@@ -34559,7 +34759,7 @@
       "client_timeout_ms": 15000,
       "command": "device.pairing.pending",
       "confirmations": [],
-      "description": "The caller's open window and its confirmed requests. Each offers three code_choices (random order): one is the code the device shows, two are decoys fixed for the request. The real code is never returned on its own. Also answered on a paired device's session (an already-paired Desktop approving a new one, design 8.4); approval_key_present says the request carries an approval key.",
+      "description": "The window the caller opened and its confirmed requests (owner_id: the account each would act as, another one's when the window was opened for it). Each offers three code_choices (random order): one is the code the device shows, two are decoys fixed for the request. The real code is never returned on its own. Also answered on a paired device's session (an already-paired Desktop approving a new one, design 8.4); approval_key_present says the request carries an approval key. may_pair_for_others: whether this account, here, may open a window for another account.",
       "effect": "read",
       "input": "none",
       "operation": null,
@@ -34580,11 +34780,30 @@
       ],
       "response": [
         {
-          "description": "The pairing window: its owner and Unix times. Requests go to its owner.",
+          "description": "The pairing window: its account, who answers it, and Unix times.",
           "fields": [
             {
+              "description": "The account a device paired in it acts as.",
               "minimum": 0,
               "name": "owner_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "That account's name.",
+              "name": "owner_name",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "Who opened it and answers its requests: owner_id, unless a super admin opened it for another account.",
+              "minimum": 0,
+              "name": "opened_by",
               "required": true,
               "types": [
                 "integer"
@@ -34621,6 +34840,15 @@
               "required": true,
               "types": [
                 "string"
+              ]
+            },
+            {
+              "description": "The account the device would act as.",
+              "minimum": 0,
+              "name": "owner_id",
+              "required": true,
+              "types": [
+                "integer"
               ]
             },
             {
@@ -34730,6 +34958,14 @@
           "required": true,
           "types": [
             "integer"
+          ]
+        },
+        {
+          "description": "Whether the signed-in account, on this session, may open a window for another account (user_id) and approve its requests into it: a super admin on the host, in the console or on a full-access device connected directly; never an agent, a scoped or a relayed device.",
+          "name": "may_pair_for_others",
+          "required": true,
+          "types": [
+            "boolean"
           ]
         }
       ],
@@ -83489,5 +83725,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "5a774ba486bbcebc71656b3bcc07380313bb3244acaf31512ebbdd4a282c1654"
+  "ws_hash": "c3591a1e2ec581a3d7b2a087a577f1b60178c841805348bda48d8ca488a38d6e"
 }

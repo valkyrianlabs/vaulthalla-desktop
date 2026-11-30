@@ -44,6 +44,8 @@ struct ThisMacPanel: View {
                     .font(.callout)
                 }
 
+                ApprovalKeyWatchOffer(node: node)
+
                 if rotated {
                     Label("The node took the new key. This Mac now connects with it.", systemImage: "checkmark.circle")
                         .font(.callout)

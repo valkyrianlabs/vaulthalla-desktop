@@ -45,7 +45,7 @@ Click the icon to open the panel:
   Overview; its **More** menu goes to Files, Sync Conflicts, Cost or Devices, and has **Add to Favorites** and
   **Mute Notifications**.
 - **Waiting on you**, only when there is something: vault keys that need backup, a node that needs pairing again,
-  an update ready to install.
+  a device asking to pair in a pairing window you opened on this Mac, an update ready to install.
 - **Open Vaulthalla**, **Add Node…**, **Settings…** and **Quit Vaulthalla**.
 
 Everything in the panel is a figure a node reported or a state the app is in. Nothing is estimated.

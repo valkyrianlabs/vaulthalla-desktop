@@ -279,51 +279,81 @@ struct DevicePairingApprovalTests {
         #expect(SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, flags, &error) != nil)
     }
 
-    @Test func replacingTheKeyKeepsTheOldOneUnlessTheNodeTakesTheNew() async throws {
-        let newKey = SoftwareApprovalKey()
-        let stored = Shared<[ApprovalKeyPrompt]>([])
-        let save: (Data, ApprovalKeyPrompt) throws -> Void = { _, prompt in stored.value.append(prompt) }
+    // MARK: Into another account
 
-        // Today's node: one key per device, so the new one is refused and nothing is stored.
-        let today = ScriptedNode()
-        today.answer("device.approval.key.register") { _ in .refuse("this device already has an approval key", code: "conflict") }
-        let refused = try await ApprovalKeyReplacement.start(newKey, stored: Data([1]), prompt: .touchIDWatchOrPassword,
-                                                             via: today, store: save)
-        #expect(refused == .nodeCannotReplace("this device already has an approval key"))
-        #expect(stored.value.isEmpty)
-        #expect(today.payloads(of: "device.approval.key.register").first?["public_key_spki_b64"]?.stringValue
-            == newKey.publicKeySPKI.base64EncodedString())
+    @Test func aSuperAdminPairsIntoTheChosenAccountAndTheTargetNamesIt() async throws {
+        let node = FakePairingNode(macDeviceID: Self.macDeviceID)
+        node.set { $0.mayPairForOthers = true }
+        let model = sheet(node, signer: node.approvalKey)
+        model.start()
+        try await waitFor { model.mayPairForOthers }
+        #expect(model.forAccount == nil)
+        #expect(node.session.payloads(of: "device.pairing.open").first?["user_id"] == nil)
 
-        // A node that takes it after a console approval: stored only once registered.
-        let later = ScriptedNode()
-        let approved = Shared(false)
-        later.answer("device.approval.key.register") { _ in
-            approved.value ? .ok(["registered": true])
-                : .fail(.stepUpRequired(WsStepUp(family: "device.trust", target: "device.approval.key.register:7:ab",
-                                                 methods: ["console_approval"]), message: "approve"))
+        // Choosing another account closes this window and opens one for it.
+        let alice = DevicePairingApproval.Account(id: 5, name: "alice", isActive: true, systemOnly: false)
+        await model.pair(for: alice)
+        #expect(node.session.count(of: "device.pairing.close") == 1)
+        try await waitFor { if case .open(let w) = model.state { w.ownerID == 5 } else { false } }
+        #expect(node.session.payloads(of: "device.pairing.open").last?["user_id"]?.integerValue == 5)
+        guard case .open(let window) = model.state else { throw TestFailure("not open") }
+        #expect(window.ownerName == "alice")
+
+        node.addRequest(deviceID: String(repeating: "cd", count: 32), name: "Alice's Air", code: "418207", scope: nil)
+        try await waitFor { model.requests.count == 1 }
+        let request = try #require(model.requests.first)
+        #expect(request.ownerID == 5)
+        let boundary = request.boundary(account: "alice", node: "nas", approver: "cooper")
+        #expect(boundary.contains("will act as alice on nas, with alice's permissions, not cooper's"))
+        #expect(!request.boundary(account: "cooper", node: "nas", approver: "cooper").contains("not cooper's"))
+
+        await model.approve(request, code: "418207")
+        guard case .paired(let device)? = model.decision else {
+            throw TestFailure("expected paired, got \(String(describing: model.decision)); \(model.problem ?? "")")
         }
-        let approval: JSONValue = ["approval_id": "a1", "state": "pending", "family": "device.trust",
-                                   "target": "device.approval.key.register:7:ab", "summary": "Replace",
-                                   "device": ["id": 7, "device_id": .string(Self.macDeviceID), "name": "Mac"],
-                                   "created_at": 1, "expires_at": 301]
-        later.answer("device.approval.request") { _ in .ok(approval) }
-        later.answer("device.approval.status") { _ in
-            guard case .object(var object) = approval else { return .ok(approval) }
-            object["state"] = approved.value ? "approved" : "pending"
-            return .ok(.object(object))
-        }
-        let waiting = try await ApprovalKeyReplacement.start(newKey, stored: Data([1]), prompt: .touchIDWatchOrPassword,
-                                                             via: later, store: save)
-        #expect(waiting == .waitingForConsole(approvalID: "a1"))
-        #expect(stored.value.isEmpty)
-        #expect(later.payloads(of: "device.approval.request").first?["summary"]?.stringValue?.contains("Apple Watch") == true)
-        let still = try await ApprovalKeyReplacement.finish("a1", key: newKey, stored: Data([1]),
-                                                            prompt: .touchIDWatchOrPassword, via: later, store: save)
-        #expect(still == .waitingForConsole(approvalID: "a1") && stored.value.isEmpty)
-        approved.value = true
-        let done = try await ApprovalKeyReplacement.finish("a1", key: newKey, stored: Data([1]),
-                                                           prompt: .touchIDWatchOrPassword, via: later, store: save)
-        #expect(done == .replaced)
-        #expect(stored.value == [.touchIDWatchOrPassword])
+        #expect(device.userID == 5 && device.userName == "alice")
+        #expect(model.decision?.text.contains("paired with alice") == true)
+        let approvals = node.session.payloads(of: "device.pairing.approve")
+        #expect(approvals.allSatisfy { $0["user_id"]?.integerValue == 5 })
+        #expect(node.snapshot.grantedTarget == nil && node.snapshot.stepUpTarget?.hasSuffix(":user:5") == true)
+        #expect(node.session.count(of: "device.approval.submit") == 1)
+    }
+
+    @Test func aStepUpForAnotherAccountThanTheChosenOneIsNeverSigned() async throws {
+        let node = FakePairingNode(macDeviceID: Self.macDeviceID)
+        node.set { $0.mayPairForOthers = true; $0.targetUser = 9 }
+        let model = sheet(node, signer: node.approvalKey)
+        await model.pair(for: .init(id: 5, name: "alice", isActive: true, systemOnly: false))
+        try await waitFor { if case .open = model.state { true } else { false } }
+        node.addRequest(deviceID: String(repeating: "cd", count: 32), name: "Air", code: "418207", scope: nil)
+        try await waitFor { model.requests.count == 1 }
+        await model.approve(try #require(model.requests.first), code: "418207")
+        #expect(model.decision == nil)
+        #expect(model.problem?.hasPrefix("Not approved") == true)
+        #expect(node.session.count(of: "device.approval.challenge") == 0)
+        #expect(node.snapshot.requests.first?.state == "pending")
+        await model.close()
+    }
+
+    @Test func withoutTheFlagNothingChanges() async throws {
+        let node = FakePairingNode(macDeviceID: Self.macDeviceID)
+        let model = sheet(node, signer: node.approvalKey)
+        model.start()
+        try await waitFor { if case .open = model.state { true } else { false } }
+        #expect(!model.mayPairForOthers)
+        node.addRequest(deviceID: String(repeating: "cd", count: 32), name: "Air", code: "418207", scope: nil)
+        try await waitFor { model.requests.count == 1 }
+        await model.approve(try #require(model.requests.first), code: "418207")
+        #expect(model.isPaired)
+        #expect(node.session.payloads(of: "device.pairing.open").allSatisfy { $0["user_id"] == nil })
+        #expect(node.session.payloads(of: "device.pairing.approve").allSatisfy { $0["user_id"] == nil })
+        #expect(node.snapshot.stepUpTarget?.contains(":user:") == false)
+
+        // A node that refuses a window for another account says so in its words.
+        let plain = FakePairingNode(macDeviceID: Self.macDeviceID)
+        let other = sheet(plain, signer: plain.approvalKey)
+        await other.pair(for: .init(id: 5, name: "alice", isActive: true, systemOnly: false))
+        try await waitFor { other.state != .opening }
+        #expect(other.state == .failed("only a super admin pairs for others"))
     }
 }

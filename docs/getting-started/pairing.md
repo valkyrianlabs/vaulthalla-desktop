@@ -103,7 +103,17 @@ server. The link only saves typing: you still compare the six-digit code.
 
 A node's **Devices** page has **Pair a Device**. It opens a pairing window and lists requests from other Macs, so
 you can approve one by clicking the code it shows, as in the web console. The new Mac pairs with the account this
-Mac acts for on that node.
+Mac acts for on that node. While the window is open, its requests also appear under **Waiting on you** in the menu
+bar panel.
+
+A super admin can choose **Pair into** another account that can sign in. The window is then opened for that account,
+and the new Mac acts as that account, with that account's permissions, never yours. The node offers this only to a
+super admin on a Mac paired directly with full access.
+
+Approving asks for Touch ID, your Apple Watch or your Mac's password. If this Mac's approval key on the node was made
+before Apple Watch approvals, **Allow Apple Watch Too…** (on the node's **Devices › This Mac**, and in the pairing
+sheet) replaces it with one that allows the Watch. You confirm the change once with the current key; until the node
+takes the new key, the current one stays in use.
 
 ## How Desktop reaches a node
 

@@ -38,7 +38,7 @@ private struct DevicesScreen: View {
     @State private var scope = Scope.mine
     @State private var pairing = false
     /// The account the node said this Mac acts as when the sheet was opened.
-    @State private var pairingAccount: String?
+    @State private var pairingAccount: DevicePairingApproval.Account?
 
     var body: some View {
         // The listener's status is for super admins only (ops::devices requireSuperAdmin): its answer is how this
@@ -59,7 +59,7 @@ private struct DevicesScreen: View {
                     StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional)
                     if case .available(let account) = offer {
                         Button("Pair Another Device…", systemImage: "plus") {
-                            pairingAccount = account.name
+                            pairingAccount = account
                             pairing = true
                         }
                         .buttonStyle(.borderedProminent)
@@ -106,7 +106,7 @@ private struct DevicesScreen: View {
         .observing(session)
         .observing(own)
         .sheet(isPresented: $pairing) {
-            PairDeviceSheet(node: node, account: pairingAccount ?? "your account")
+            PairDeviceSheet(node: node, account: pairingAccount)
         }
         #if DEBUG
         .task { await debugSetup() }

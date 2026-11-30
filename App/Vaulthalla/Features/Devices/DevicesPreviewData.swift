@@ -11,6 +11,7 @@ nonisolated enum DevicesPreviewData: PreviewFeature {
         var devices: [WsModel.Device]
         var remote = true
         var windowOpen = false
+        var windowOwner: Int64 = 1
         var requests: [Ws.Device.Pairing.Pending.Response.Request] = []
     }
 
@@ -51,19 +52,25 @@ nonisolated enum DevicesPreviewData: PreviewFeature {
                 : Ws.Device.Remote.Disable.Response(status: .init(remoteStatus)) as Any
         case .devicePairingOpen:
             let opened = Int64(Date.now.timeIntervalSince1970)
+            // A super admin may open it for another account (`user_id`); the preview names it after the id.
+            let owner = (payload as? Ws.Device.Pairing.Open.Payload)?.userID.flatMap { if case .value(let id) = $0 { id } else { nil } }
+            if owner != nil && !admin { throw denied }
             state.withLock { state in
                 state.windowOpen = true
+                state.windowOwner = owner ?? 1
                 state.requests = [request(opened)]
             }
             return Ws.Device.Pairing.Open.Response(
-                window: .init(ownerID: 1, openedAt: opened, expiresAt: opened + 600),
-                serverTime: opened, port: 36972, remote: state.withLock { $0.remote })
+                window: .init(ownerID: owner ?? 1, ownerName: owner.map { "user \($0) (preview)" }, openedBy: 1,
+                              openedAt: opened, expiresAt: opened + 600),
+                serverTime: opened, port: 36972, remote: state.withLock { $0.remote }, mayPairForOthers: admin)
         case .devicePairingPending:
             let time = Int64(Date.now.timeIntervalSince1970)
-            let (open, requests) = state.withLock { ($0.windowOpen, $0.requests) }
+            let (open, requests, owner) = state.withLock { ($0.windowOpen, $0.requests, $0.windowOwner) }
             return Ws.Device.Pairing.Pending.Response(
-                window: open ? .init(ownerID: 1, openedAt: time - 20, expiresAt: time + 580) : nil,
-                requests: requests, serverTime: time)
+                window: open ? .init(ownerID: owner, ownerName: owner == 1 ? nil : "user \(owner) (preview)", openedBy: 1,
+                                     openedAt: time - 20, expiresAt: time + 580) : nil,
+                requests: requests, serverTime: time, mayPairForOthers: admin)
         case .devicePairingApprove:
             guard let approve = payload as? Ws.Device.Pairing.Approve.Payload else { throw .invalid("Bad payload.") }
             guard let request = state.withLock({ $0.requests.first { $0.requestID == approve.requestID } }) else {

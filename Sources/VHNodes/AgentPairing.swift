@@ -202,7 +202,7 @@ public struct AgentPairing: Sendable {
     {
         // 1. The window, on this Mac's session.
         do {
-            _ = try await session.send(Ws.Device.Pairing.Open.self, payload: WsNoPayload())
+            _ = try await session.send(Ws.Device.Pairing.Open.self, payload: .init())
             progress.update { $0.openedWindow = true }
         } catch {
             return .failure(Self.failure(error))

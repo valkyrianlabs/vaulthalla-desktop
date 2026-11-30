@@ -9,7 +9,9 @@ import VHNodes
 /// This Mac's approval keys, one per node (server #361): Secure Enclave P-256 signing keys whose data representations
 /// live in the account's app-only keychain items (`approval-key.<node id>`), written only by the credential owner.
 /// Beside each, `approval-key-prompt.<node id>` records what its signatures ask for (``ApprovalKeyPrompt``): a key
-/// without that record was made before Apple Watch approval and asks for Touch ID or the password.
+/// without that record was made before Apple Watch approval and asks for Touch ID or the password. While a replacement
+/// runs, the new key waits in `approval-key-next.<node id>` (and `approval-key-next-prompt.<node id>`), never used to
+/// sign, until the node took it (``replace(for:via:waitingForConsole:)``).
 @MainActor
 final class ApprovalKeys {
     private let items: LeasedAccountItems
@@ -19,6 +21,8 @@ final class ApprovalKeys {
 
     private func name(_ id: NodeID) -> String { "approval-key.\(id.rawValue)" }
     private func promptName(_ id: NodeID) -> String { "approval-key-prompt.\(id.rawValue)" }
+    private func stagedName(_ id: NodeID) -> String { "approval-key-next.\(id.rawValue)" }
+    private func stagedPromptName(_ id: NodeID) -> String { "approval-key-next-prompt.\(id.rawValue)" }
 
     /// What a new key asks for: Touch ID, Apple Watch or the password in a signed build.
     private var newPrompt: ApprovalKeyPrompt {
@@ -52,27 +56,64 @@ final class ApprovalKeys {
         try items.items.write(promptName(id), Data(prompt.rawValue.utf8))
     }
 
-    /// Replaces the node's approval key with one that also allows Apple Watch: the new key is stored only once the
-    /// node registered it (a person approves it in the web console). The old key keeps working until then, and for
-    /// good when the node refuses (today's nodes keep one key per device).
-    func replace(for id: NodeID, via transport: any NodeTransport,
+    /// Replaces the node's approval key with a new one that also allows Apple Watch (`device.approval.key.replace`):
+    /// the current key signs the node's challenge (one Touch ID or password prompt), and the new key takes its place
+    /// only once the node answered `replaced: true`. Until then, and whenever anything fails, the old key stays the one
+    /// in use and the new one is deleted. A node with no key for this Mac registers the new one as a first key (a
+    /// person approves it in the web console). An earlier attempt whose answer never came is settled first.
+    func replace(for node: Node, via transport: any NodeTransport,
                  waitingForConsole: (String) -> Void) async throws -> ApprovalKeyReplacement.Outcome {
+        let id = node.id
         guard items.role == .owner else { throw CredentialOwnershipError.notOwner(operation: "replace an approval key") }
+        guard let context = Self.context(for: node) else { throw DeviceApprovalError.keyUnavailable }
         let prompt = newPrompt
         let key = try EnclaveApprovalKey.create(prompt: prompt)
-        let save: (Data, ApprovalKeyPrompt) throws -> Void = { [self] data, prompt in
-            try store(data, prompt: prompt, for: id)
+        let new = NewApprovalKey(signer: key, stored: key.storedRepresentation, prompt: prompt)
+        let slot = KeySlot(items: items, key: name(id), prompt: promptName(id), stagedKey: stagedName(id),
+                           stagedPrompt: stagedPromptName(id))
+        var outcome = ApprovalKeyReplacement.Outcome.noCurrentKey
+        if let stored = try items.read(name(id)) {
+            let current = try EnclaveApprovalKey(storedRepresentation: stored)
+            let staged = ((try? items.read(stagedName(id))) ?? nil).flatMap { try? EnclaveApprovalKey(storedRepresentation: $0) }
+            outcome = try await ApprovalKeyReplacement.replace(current: current, with: new, staged: staged,
+                                                               context: context, via: transport, slot: slot)
         }
-        var outcome = try await ApprovalKeyReplacement.start(key, stored: key.storedRepresentation, prompt: prompt,
-                                                             via: transport, store: save)
-        while case .waitingForConsole(let approvalID) = outcome {
-            waitingForConsole(approvalID)
-            try await Task.sleep(for: .seconds(2))
-            outcome = try await ApprovalKeyReplacement.finish(approvalID, key: key, stored: key.storedRepresentation,
-                                                              prompt: prompt, via: transport, store: save)
+        if case .noCurrentKey = outcome {
+            outcome = try await ApprovalKeyReplacement.start(new, via: transport, slot: slot)
+            while case .waitingForConsole(let approvalID) = outcome {
+                waitingForConsole(approvalID)
+                try await Task.sleep(for: .seconds(2))
+                outcome = try await ApprovalKeyReplacement.finish(approvalID, new: new, via: transport, slot: slot)
+            }
         }
         if case .replaced = outcome { markRegistered(id) }
         return outcome
+    }
+
+    /// The keychain items a replacement moves one node's key between.
+    private struct KeySlot: ApprovalKeySlot {
+        let items: LeasedAccountItems
+        let key, prompt, stagedKey, stagedPrompt: String
+        private static let operation = "replace an approval key"
+
+        func stage(_ stored: Data, prompt staged: ApprovalKeyPrompt) throws {
+            try items.write(stagedKey, stored, operation: Self.operation)
+            try items.write(stagedPrompt, Data(staged.rawValue.utf8), operation: Self.operation)
+        }
+
+        func promote() throws {
+            guard let stored = try items.read(stagedKey) else { throw DeviceApprovalError.keyUnavailable }
+            let staged = try items.read(stagedPrompt) ?? Data(ApprovalKeyPrompt.touchIDWatchOrPassword.rawValue.utf8)
+            // The new key is written over the item the old one was in: from here on it is the only one.
+            try items.write(key, stored, operation: Self.operation)
+            try items.write(prompt, staged, operation: Self.operation)
+            try discardStaged()
+        }
+
+        func discardStaged() throws {
+            try items.delete(stagedKey, operation: Self.operation)
+            try items.delete(stagedPrompt, operation: Self.operation)
+        }
     }
 
     func hasKey(_ id: NodeID) -> Bool { ((try? items.items.read(name(id))) ?? nil) != nil }

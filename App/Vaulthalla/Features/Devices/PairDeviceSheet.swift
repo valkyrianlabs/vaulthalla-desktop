@@ -11,16 +11,27 @@ import VHTransport
 /// account's permissions, as a full or a scoped device. The approval is a `device.trust` step-up this Mac's approval
 /// key answers (Touch ID, Apple Watch or the password, as the key allows; the sheet says which). A wrong code declines
 /// the request (the daemon decides; the real code never reaches this Mac). Closing the sheet closes the window.
+///
+/// A super admin (the node says `may_pair_for_others`) may choose the account the new device belongs to, their own by
+/// default: the window is then opened for that account and the boundary names it, never the approver. While the window
+/// is open its requests are also listed in the menu bar panel (``AppModel/openPairings``).
 struct PairDeviceSheet: View {
     var node: Node
-    /// The account the node says this Mac acts as.
-    var account: String
+    /// The account the node says this Mac acts as (the approver).
+    var account: DevicePairingApproval.Account?
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var pairing: PairAnotherDevice?
-    @State private var keyNote: String?
-    @State private var replacingKey = false
+
+    private var approverName: String { account?.name ?? "your account" }
+
+    /// The account the new device will act as: the chosen one, else the approver's.
+    private func targetName(_ pairing: PairAnotherDevice?) -> String {
+        guard let pairing, let chosen = pairing.forAccount else { return approverName }
+        if case .open(let window) = pairing.state, let name = window.ownerName, !name.isEmpty { return name }
+        return chosen.name
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -34,11 +45,17 @@ struct PairDeviceSheet: View {
                     Text("Pair Another Device")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.fg)
-                    Text("\(node.displayName) opens a window for another Mac to ask. Start pairing in Vaulthalla Desktop there; you approve it here by picking the code it shows. It pairs with \(account), the account this Mac acts as.")
+                    Text(pairing?.forAccount == nil
+                         ? "\(node.displayName) opens a window for another Mac to ask. Start pairing in Vaulthalla Desktop there; you approve it here by picking the code it shows. It pairs with \(approverName), the account this Mac acts as."
+                         : "\(node.displayName) opens a window for another Mac to ask. Start pairing in Vaulthalla Desktop there; you approve it here by picking the code it shows. It pairs into \(targetName(pairing))'s account, not yours.")
                         .font(.callout)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+
+            if let pairing, pairing.mayPairForOthers, let account {
+                AccountChoice(node: node, approver: account, pairing: pairing)
             }
 
             if let pairing {
@@ -82,6 +99,7 @@ struct PairDeviceSheet: View {
         .onAppear(perform: start)
         .onDisappear {
             let pairing = pairing
+            if let pairing { model.pairingClosed(pairing, on: node.id) }
             Task { await pairing?.close() }
         }
     }
@@ -94,6 +112,7 @@ struct PairDeviceSheet: View {
             try? model?.cloud?.approvals.signer(for: id)
         }
         pairing = made
+        model.pairingOpened(made, on: id)
         made.start()
     }
 
@@ -230,8 +249,9 @@ struct PairDeviceSheet: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Callout(tone: .info, systemImage: "person.badge.shield.checkmark") {
-                Text(request.boundary(account: account, node: node.displayName))
+            Callout(tone: pairing.forAccount == nil ? .info : .warn, systemImage: "person.badge.shield.checkmark") {
+                Text(request.boundary(account: targetName(pairing), node: node.displayName,
+                                      approver: pairing.forAccount == nil ? nil : approverName))
             }
             Text("Which code does \(DeviceFormat.label(request.name)) show?")
                 .font(.callout)
@@ -282,17 +302,7 @@ struct PairDeviceSheet: View {
                 Label("Clicking a code asks for \(prompt.asked).", systemImage: prompt.allowsWatch ? "applewatch" : "touchid")
                     .font(.callout)
                     .foregroundStyle(.fgMuted)
-                if prompt == .touchIDOrPassword {
-                    HStack(spacing: 8) {
-                        Text("This Mac's approval key on \(node.displayName) was made before Apple Watch approval.")
-                            .font(.caption)
-                            .foregroundStyle(.fgSubtle)
-                        Button(replacingKey ? "Replacing…" : "Allow Apple Watch Too…") { Task { await replaceKey() } }
-                            .controlSize(.small)
-                            .disabled(replacingKey)
-                            .help("Make a new approval key that also accepts Apple Watch; the current key keeps working unless the node takes the new one")
-                    }
-                }
+                ApprovalKeyWatchOffer(node: node)
             } else {
                 Label("This Mac has no approval key on \(node.displayName) yet, so the node will ask for an approval in its web console. Set up approvals for it under Vaulthalla Cloud first.",
                       systemImage: "key")
@@ -300,29 +310,6 @@ struct PairDeviceSheet: View {
                     .foregroundStyle(StatusTone.warn.color)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let keyNote {
-                Text(keyNote).font(.caption).foregroundStyle(.fgMuted).textSelection(.enabled)
-            }
-        }
-    }
-
-    private func replaceKey() async {
-        guard let approvals = model.cloud?.approvals, let transport = model.transport(for: node.id) else { return }
-        replacingKey = true
-        defer { replacingKey = false }
-        let name = node.displayName
-        do {
-            let outcome = try await approvals.replace(for: node.id, via: transport) { _ in
-                keyNote = "Approve “Replace this Mac's approval key” in \(name)'s web console."
-            }
-            keyNote = switch outcome {
-            case .replaced: "This Mac's approval key on \(name) now accepts Apple Watch too."
-            case .nodeCannotReplace(let words):
-                "\(name) keeps the current key (\(words)). Approvals still ask for Touch ID or your Mac's password."
-            case .waitingForConsole: nil
-            }
-        } catch {
-            keyNote = "The approval key wasn't replaced: \(error.localizedDescription)"
         }
     }
 
@@ -369,6 +356,53 @@ struct PairDeviceSheet: View {
 
     private var isLoopback: Bool {
         ["localhost", "127.0.0.1", "::1"].contains(node.endpoint.host.lowercased())
+    }
+}
+
+/// For a super admin: the account the new device will belong to, their own by default. Choosing another closes the
+/// window and opens one for that account (`device.pairing.open {user_id}`); the accounts offered are those that can
+/// sign in, as `auth.users.list` says. The node decides.
+private struct AccountChoice: View {
+    var node: Node
+    var approver: DevicePairingApproval.Account
+    var pairing: PairAnotherDevice
+
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let queries = model.queries(for: node.id) {
+            let users = queries.query(Ws.Auth.Users.List.self)
+            let accounts = Self.accounts(users.value?.users ?? [], approver: approver)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Picker("Pair into", selection: Binding(
+                    get: { pairing.forAccount?.id ?? approver.id },
+                    set: { id in
+                        let chosen = accounts.first { $0.id == id }
+                        Task { await pairing.pair(for: id == approver.id ? nil : chosen) }
+                    })) {
+                    ForEach(accounts, id: \.id) { account in
+                        Text(account.id == approver.id ? "\(account.name) (you)" : account.name).tag(account.id)
+                    }
+                }
+                .fixedSize()
+                .disabled(pairing.working != nil || accounts.count < 2)
+                Text("As a super admin you can pair a device into another account. It then acts as that account, with that account's permissions, not yours.")
+                    .font(.caption)
+                    .foregroundStyle(.fgSubtle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .observing(users)
+        }
+    }
+
+    /// The approver first, then every other account that can sign in, by name.
+    static func accounts(_ users: [WsModel.UserSummary], approver: DevicePairingApproval.Account)
+        -> [DevicePairingApproval.Account]
+    {
+        let others = users.filter { $0.id != approver.id && $0.isActive && !$0.systemOnly }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .map { DevicePairingApproval.Account(id: $0.id, name: $0.name, isActive: $0.isActive, systemOnly: $0.systemOnly) }
+        return [approver] + others
     }
 }
 
