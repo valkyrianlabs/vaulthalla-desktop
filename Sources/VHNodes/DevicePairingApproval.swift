@@ -327,7 +327,7 @@ public enum DevicePairingApproval {
         -> Result<Opened, Failure>
     {
         do {
-            let answer = try await transport.send(Ws.Device.Pairing.Open.self, payload: WsNoPayload())
+            let answer = try await transport.send(Ws.Device.Pairing.Open.self, payload: .init())
             return .success(.open(Window(answer, receivedAt: now)))
         } catch {
             if case .conflict(let words) = error { return .success(.busy(words)) }
