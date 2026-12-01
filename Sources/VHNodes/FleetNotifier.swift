@@ -16,6 +16,8 @@ public enum FleetNotice: String, Sendable, Hashable, Codable, CaseIterable {
     case healthWarning = "health.warning"
     case healthCleared = "health.cleared"
     case syncConflicts = "sync.conflicts"
+    /// A lockbox this Mac can open was answered (``LockboxNotice``; the app posts it, not ``FleetNotifier``).
+    case lockboxSealed = "lockbox.sealed"
 
     /// A node that doesn't say which warnings are worth it raises one during every upload: those are off by default.
     public var enabledByDefault: Bool { self != .healthWarning }
@@ -23,7 +25,8 @@ public enum FleetNotice: String, Sendable, Hashable, Codable, CaseIterable {
     public var playsSound: Bool {
         switch self {
         case .nodeUnreachable, .nodeRevoked, .healthError: true
-        case .nodeReachable, .nodeIncompatible, .healthNotableWarning, .healthWarning, .healthCleared, .syncConflicts:
+        case .nodeReachable, .nodeIncompatible, .healthNotableWarning, .healthWarning, .healthCleared, .syncConflicts,
+             .lockboxSealed:
             false
         }
     }
@@ -39,6 +42,7 @@ public enum FleetNotice: String, Sendable, Hashable, Codable, CaseIterable {
         case .healthWarning: "A node reports any other warning"
         case .healthCleared: "A node's errors have cleared"
         case .syncConflicts: "New sync conflicts"
+        case .lockboxSealed: "A lockbox is ready to open"
         }
     }
 }

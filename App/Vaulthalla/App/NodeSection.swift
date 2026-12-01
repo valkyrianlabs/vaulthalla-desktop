@@ -8,6 +8,7 @@ enum NodeSection: String, CaseIterable, Identifiable, Codable, Sendable {
     case mirroredVaults
     case credentials
     case shares
+    case lockboxes
     case access
     case syncConflicts
     case cost
@@ -25,6 +26,7 @@ enum NodeSection: String, CaseIterable, Identifiable, Codable, Sendable {
         case .mirroredVaults: "Mirrored Vaults"
         case .credentials: "Credentials"
         case .shares: "Shares"
+        case .lockboxes: "Lockboxes"
         case .access: "Access"
         case .syncConflicts: "Sync Conflicts"
         case .cost: "Cost"
@@ -42,6 +44,7 @@ enum NodeSection: String, CaseIterable, Identifiable, Codable, Sendable {
         case .mirroredVaults: "rectangle.on.rectangle"
         case .credentials: "key.2.on.ring"
         case .shares: "link"
+        case .lockboxes: "lock.shield"
         case .access: "person.2.badge.key"
         case .syncConflicts: "exclamationmark.arrow.triangle.2.circlepath"
         case .cost: "chart.bar.xaxis"
@@ -60,6 +63,7 @@ enum NodeSection: String, CaseIterable, Identifiable, Codable, Sendable {
         case .mirroredVaults: "Vaults kept on two linked servers: this server's role in each, how the copies stand and what to do next."
         case .credentials: "Access keys for upstream S3 and R2 storage that S3 vaults use to reach their bucket."
         case .shares: "Links and shares people use to reach vault content."
+        case .lockboxes: "One-time links that ask someone for a secret and seal it so only this Mac can open it."
         case .access: "Users, groups and roles, and what each of them can do."
         case .syncConflicts: "Files whose local and remote copies diverged, and how to resolve them."
         case .cost: "Storage and transfer cost by vault and backend."
