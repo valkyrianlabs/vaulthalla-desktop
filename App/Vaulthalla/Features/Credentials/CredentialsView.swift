@@ -82,6 +82,7 @@ private struct CredentialsScreen: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add Credential", systemImage: "plus") { sheet = .create }
+                    .labelStyle(.titleAndIcon)
                     .help("Add a provider credential (⇧⌘N)")
                     .keyboardShortcut("n", modifiers: [.command, .shift])
             }

@@ -134,6 +134,7 @@ private struct AccessScreen: View {
             ToolbarItem(placement: .primaryAction) {
                 if let label = newLabel, canCreate(actor) {
                     Button(label, systemImage: "plus") { createNew() }
+                        .labelStyle(.titleAndIcon)
                         .keyboardShortcut("n", modifiers: [.command, .shift])
                         .help("\(label) (⇧⌘N)")
                 }

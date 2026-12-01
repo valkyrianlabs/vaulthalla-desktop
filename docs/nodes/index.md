@@ -11,7 +11,8 @@ tags:
 
 # Working with nodes
 
-Each paired server is a **node** in the sidebar. Select one, and its sections appear under it. Desktop shows a
+Each paired server is a **node** in the sidebar. Select one, and its sections appear under it. **Add Node…** sits
+at the end of the sidebar's node list (also :kbd[⌘+N]). Desktop shows a
 section only when the node supports it, and an action only when your account may use it: the server decides, as it
 does for the web console and `vh`.
 
@@ -47,6 +48,7 @@ in Settings › General (see [Security](/security#touch-id-for-sensitive-views))
 | :kbd[⌘+1] to :kbd[⌘+9] | The first nine nodes in the sidebar |
 | :kbd[⌘+R] | Refresh what you're looking at |
 | :kbd[⌘+N] | Add Node… |
+| :kbd[⌃+⌘+1] to :kbd[⌃+⌘+9] | In Files, the first nine vaults (**Node › Vault**) |
 | :kbd[⌥+⌘+1] to :kbd[⌥+⌘+5] | The node's Overview, then its Runtime, Filesystem, Storage and Activity pages |
 | :kbd[⌥+⌘+S] | Show or hide the sidebar |
 
@@ -88,6 +90,11 @@ Without the server's permission to view stats, the health part says so; the rest
 [Web Console Workflows](https://vaulthalla.io/docs/server/web-console).
 
 ## Files
+
+The **Vault** pop-up at the left of the toolbar, beside back and forward, names the vault you're in; choose another
+vault there, or from **Node › Vault** (:kbd[⌃+⌘+1] to :kbd[⌃+⌘+9]). A node with one vault opens it, and Files
+reopens the vault you last used. With several vaults and none chosen yet, Files lists them to pick from, with
+**Open Vault by ID…** for a vault a role reaches that the list doesn't show.
 
 Browse vault files as a list or as icons, preview them with Quick Look, and drag files to and from Finder.
 **Upload**, **New Folder**, **Rename**, **Download** and **Delete** work as in the web console. The **Transfers**

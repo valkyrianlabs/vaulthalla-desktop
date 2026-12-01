@@ -246,10 +246,21 @@ public struct VaultLanes: Sendable {
     public struct UploadProgress: Sendable, Hashable {
         public var bytes: Int64
         public var files: Int
+        /// Set while the upload waits to try again (a dropped connection, a busy node, another route being sought):
+        /// why. nil once it moves again; the report after the wait clears it.
+        public var waiting: TransferError?
 
-        public init(bytes: Int64, files: Int) {
+        public init(bytes: Int64, files: Int, waiting: TransferError? = nil) {
             self.bytes = bytes
             self.files = files
+            self.waiting = waiting
+        }
+
+        /// This report, marked as waiting because of `reason`.
+        public func waiting(for reason: TransferError) -> UploadProgress {
+            var copy = self
+            copy.waiting = reason
+            return copy
         }
     }
 
@@ -314,7 +325,8 @@ public struct VaultLanes: Sendable {
                     // Roll back this attempt's progress, so a retry doesn't count twice.
                     tally.state.withLock { $0 = before }
                     progress(before)
-                    try await retry(after: error, attempt: &attempt)
+                    try await retry(after: error, attempt: &attempt) { progress(before.waiting(for: error)) }
+                    progress(before)
                 }
             }
         }
@@ -506,10 +518,12 @@ public struct VaultLanes: Sendable {
     }
 
     /// Waits before the next attempt when `error` is worth retrying and attempts remain; rethrows it otherwise.
-    func retry(after error: TransferError, attempt: inout Int) async throws(TransferError) {
+    /// `waiting` runs just before the wait (an upload reports it, so the Transfers panel says why it paused).
+    func retry(after error: TransferError, attempt: inout Int, waiting: () -> Void = {}) async throws(TransferError) {
         guard error.isRetryable, attempt < policy.retries, !Task.isCancelled else { throw error }
         let delay = policy.backoff * (1 << attempt)
         attempt += 1
+        waiting()
         do {
             try await Task.sleep(for: delay)
         } catch {

@@ -90,6 +90,7 @@ private struct VaultsScreen: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Vault", systemImage: "plus") { creating = true }
+                    .labelStyle(.titleAndIcon)
                     .help("Create a vault (⇧⌘N)")
                     .keyboardShortcut("n", modifiers: [.command, .shift])
             }

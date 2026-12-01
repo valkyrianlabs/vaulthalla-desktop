@@ -36,9 +36,6 @@ struct Sidebar: View {
             }
 
             Section("Nodes") {
-                if model.nodes.isEmpty && model.registryProblem == nil {
-                    addNodeCallToAction
-                }
                 ForEach(model.nodes) { node in
                     NodeRow(node: node, status: model.status(for: node), isCurrent: isCurrent(node),
                             incompatibility: model.incompatibility(for: node),
@@ -47,6 +44,10 @@ struct Sidebar: View {
                         .contextMenu { contextMenu(for: node) }
                 }
                 .onMove { model.moveNodes(fromOffsets: $0, toOffset: $1) }
+                // Always under the nodes: the window's one place to add a node (also ⌘N, File ▸ Add Node…).
+                if model.registryProblem == nil {
+                    addNodeRow
+                }
             }
 
             if let node = model.selectedNode {
@@ -73,7 +74,7 @@ struct Sidebar: View {
         }
     }
 
-    private var addNodeCallToAction: some View {
+    private var addNodeRow: some View {
         Button {
             model.presentAddNode()
         } label: {
@@ -82,6 +83,7 @@ struct Sidebar: View {
         }
         .buttonStyle(.plain)
         .selectionDisabled()
+        .help("Add a Vaulthalla node (⌘N)")
     }
 
     @ViewBuilder

@@ -32,7 +32,11 @@ final class TransferCenter {
         let id = UUID()
         let kind: Kind
         var title: String
-        var detail: String
+        /// Where it goes or comes from ("to Photos").
+        var target: String
+        /// Why a running upload is paused before trying again (a dropped connection, a busy node), so the panel never
+        /// shows it idle without a reason. nil while it moves.
+        var waiting: String?
         var status: Status = .queued
         var bytesDone: Int64 = 0
         var bytesTotal: Int64?
@@ -42,6 +46,12 @@ final class TransferCenter {
         var finishedAt: Date?
         /// Where a finished download is, for "Show in Finder".
         var destination: URL?
+
+        /// The row's detail line: the target, and while the upload waits to try again, why.
+        var detail: String {
+            guard status == .running, let waiting else { return target }
+            return "\(target) · Trying again shortly. \(waiting)"
+        }
 
         var fraction: Double? {
             guard let total = bytesTotal, total > 0 else { return nil }
@@ -149,7 +159,7 @@ final class TransferCenter {
 
     @discardableResult
     private func enqueue(_ job: Job, kind: Kind, title: String, detail: String, total: Int64?) -> UUID {
-        var item = Item(kind: kind, title: title, detail: detail)
+        var item = Item(kind: kind, title: title, target: detail)
         item.bytesTotal = total
         if case .download(_, _, _, let destination) = job { item.destination = destination }
         items.insert(item, at: 0)
@@ -199,6 +209,7 @@ final class TransferCenter {
               jobs[id] != nil
         else { return }
         items[index].status = .queued
+        items[index].waiting = nil
         items[index].bytesDone = 0
         items[index].filesDone = 0
         items[index].finishedAt = nil
@@ -280,11 +291,14 @@ final class TransferCenter {
                 do throws(TransferError) {
                     let touched = try await lanes.upload(files, vaultID: vaultID, into: folder, id: upload,
                                                          control: control) { progress in
-                        guard throttle.allow() || progress.files == files.count else { return }
+                        // A report that starts or ends a wait always gets through.
+                        guard throttle.allow(waiting: progress.waiting != nil) || progress.files == files.count
+                        else { return }
                         Task { @MainActor in
                             self?.update(id) {
                                 $0.bytesDone = progress.bytes
                                 $0.filesDone = progress.files
+                                $0.waiting = progress.waiting?.message
                             }
                         }
                     }
@@ -305,6 +319,7 @@ final class TransferCenter {
         controls[id] = nil
         update(id) { item in
             item.finishedAt = .now
+            item.waiting = nil
             switch outcome {
             case .success:
                 item.status = .done
@@ -350,15 +365,16 @@ final class TransferCenter {
     }
 }
 
-/// Lets a progress report through at most every 100 ms (reports arrive from the transfer's queue).
+/// Lets a progress report through at most every 100 ms (reports arrive from the transfer's queue), except one whose
+/// `waiting` differs from the last one let through: the start and end of a wait are never dropped.
 nonisolated final class ProgressThrottle: Sendable {
-    private let last = Mutex<ContinuousClock.Instant?>(nil)
+    private let last = Mutex<(at: ContinuousClock.Instant?, waiting: Bool)>((nil, false))
 
-    func allow() -> Bool {
+    func allow(waiting: Bool = false) -> Bool {
         let now = ContinuousClock.now
         return last.withLock { last in
-            if let previous = last, now - previous < .milliseconds(100) { return false }
-            last = now
+            if waiting == last.waiting, let previous = last.at, now - previous < .milliseconds(100) { return false }
+            last = (now, waiting)
             return true
         }
     }

@@ -19,6 +19,9 @@ public enum TransferError: Error, Hashable, Sendable {
     case status(Int, String)
     /// The node's key doesn't match the pinned one.
     case pinMismatch
+    /// The TLS handshake failed: this Mac couldn't verify the server, or the server refused this Mac. Not a dropped
+    /// connection: never retried, rerouted or resumed.
+    case handshake(HandshakeFailure)
     /// No connection, or it dropped.
     case connection(String)
     case timeout
@@ -84,6 +87,7 @@ public enum TransferError: Error, Hashable, Sendable {
         case .busy: "The server is busy. Try again in a moment."
         case .status(let code, let text): text.isEmpty ? "The server refused the transfer (HTTP \(code))." : text
         case .pinMismatch: "The server's identity doesn't match the one this Mac paired with."
+        case .handshake(let failure): failure.message
         case .connection(let detail): "The connection to the server failed (\(detail))."
         case .timeout: "The server stopped answering."
         case .cancelled: "Cancelled."
@@ -115,6 +119,7 @@ public enum TransferError: Error, Hashable, Sendable {
         switch error {
         case .pinMismatch: self = .pinMismatch
         case .forbidden: self = .forbidden
+        case .handshake(let failure): self = .handshake(failure)
         case .transport(let detail): self = .connection(detail)
         case .timeout: self = .timeout
         case .cancelled: self = .cancelled

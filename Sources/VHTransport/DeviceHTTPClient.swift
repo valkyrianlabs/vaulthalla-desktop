@@ -13,7 +13,11 @@ public enum DeviceHTTPError: Error, Hashable, Sendable {
     /// the device's user may not do this. URLSession doesn't hand over that response (see ``DeviceHTTPClient``), so
     /// its body isn't available; the Device session tells a revocation apart (`device_unknown` on reconnect).
     case forbidden
-    /// No connection, or it dropped (including a refused client certificate).
+    /// The TLS handshake failed before any request was sent: this Mac couldn't verify the server (the system refused
+    /// its certificate before ``TrustDelegate`` saw it, or no secure connection could be set up), or the server refused
+    /// this Mac's certificate. Trying again on the same build won't change it.
+    case handshake(HandshakeFailure)
+    /// No connection, or it dropped.
     case transport(String)
     case timeout
     case cancelled
@@ -24,10 +28,43 @@ public enum DeviceHTTPError: Error, Hashable, Sendable {
         switch self {
         case .pinMismatch: "The server's identity doesn't match the one this Mac paired with."
         case .forbidden: "The server refused the request: this Mac isn't paired with it, or the account may not do this."
+        case .handshake(let failure): failure.message
         case .transport(let detail): "The connection to the server failed (\(detail))."
         case .timeout: "The server didn't answer in time."
         case .cancelled: "Request cancelled."
         case .invalidURL: "The node's address can't be used."
+        }
+    }
+}
+
+/// Why a TLS handshake with a node failed. Neither is a network fault, so neither is retried or rerouted.
+public enum HandshakeFailure: String, Hashable, Sendable {
+    /// This Mac couldn't verify the server: the system's trust evaluation refused the node's self-signed certificate
+    /// before the pinned-key check ran (App Transport Security on a node added by host name), or TLS 1.3 with this
+    /// Mac's identity couldn't be negotiated.
+    case serverNotVerified
+    /// The server refused this Mac's certificate during the handshake.
+    case clientRefused
+
+    public var message: String {
+        switch self {
+        case .serverNotVerified:
+            "This Mac couldn't verify the server's secure connection, so nothing was sent. Update Vaulthalla on this Mac and on the node."
+        case .clientRefused:
+            "The server refused this Mac's identity, so nothing was sent. This Mac may have been unpaired from the node."
+        }
+    }
+
+    /// The URLSession errors that mean a failed handshake rather than a lost connection.
+    static func of(_ code: URLError.Code) -> HandshakeFailure? {
+        switch code {
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+             .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .appTransportSecurityRequiresSecureConnection:
+            .serverNotVerified
+        case .clientCertificateRejected, .clientCertificateRequired:
+            .clientRefused
+        default:
+            nil
         }
     }
 }
@@ -222,7 +259,12 @@ final class TrustDelegate: NSObject, URLSessionDelegate, Sendable {
         case .clientCertificateRequired where presented.withLock({ $0 }): return .forbidden
         case .timedOut: return .timeout
         case .cancelled: return .cancelled
-        default: return .transport(error.localizedDescription)
+        default:
+            if let failure = HandshakeFailure.of(error.code) {
+                log.error("TLS handshake failed: \(error.code.rawValue, privacy: .public)")
+                return .handshake(failure)
+            }
+            return .transport(error.localizedDescription)
         }
     }
 

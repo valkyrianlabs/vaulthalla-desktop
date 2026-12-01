@@ -67,7 +67,9 @@ private struct FilesScreen: View {
         .task(id: vaults.observation) { await vaults.observe() }
         .toolbar { toolbar(vaults) }
         .searchable(text: $workspace.filter, placement: .toolbar, prompt: "Search This Folder")
-        .task(id: vaults.openable.map(\.id)) { pickFirstVault(vaults) }
+        .task(id: vaults.openable.map(\.id)) { pickInitialVault(vaults) }
+        // Node ▸ Vault in the menu bar, with ⌃⌘1…⌃⌘9, while Files shows.
+        .focusedSceneValue(\.filesVaultMenu, vaultMenu(vaults))
         .sheet(isPresented: $openingByID) {
             OpenVaultSheet { id in workspace.open(vault: id, name: nil) }
         }
@@ -121,8 +123,10 @@ private struct FilesScreen: View {
                         Task { await vaults.refresh() }
                     }
                 case .loaded(let choices, _):
-                    if choices.contains(where: \.canOpen) {
+                    if initialVault(vaults) != nil {
                         LoadingPanel(subject: "files")
+                    } else if choices.contains(where: \.canOpen) {
+                        vaultChooser(vaults)
                     } else {
                         Panel {
                             EmptyState(
@@ -162,9 +166,61 @@ private struct FilesScreen: View {
             : "This account reaches \(choices.count) vaults, but its roles don't let it open their files. A vault role gives file access."
     }
 
-    private func pickFirstVault(_ vaults: VaultChoices) {
-        guard workspace.vaultID == nil, let first = vaults.openable.first else { return }
-        workspace.open(vault: first.id, name: first.name)
+    /// Several vaults and none chosen yet: each one to pick, with its shortcut, and where to switch later.
+    private func vaultChooser(_ vaults: VaultChoices) -> some View {
+        let openable = vaults.openable
+        let unopenable = vaults.unopenable.count
+        return Panel(title: "Choose a Vault",
+                     subtitle: "This node has \(openable.count) vaults you can open"
+                        + (unopenable > 0 ? " (\(unopenable) more you can't)" : "")
+                        + ". Switch any time with the Vault menu at the left of the toolbar.") {
+            VStack(spacing: 0) {
+                ForEach(Array(openable.enumerated()), id: \.element.id) { position, vault in
+                    if position > 0 { Divider().opacity(0.5) }
+                    VaultChooserRow(vault: vault, shortcut: FilesVaultMenu.shortcutText(position)) {
+                        workspace.open(vault: vault.id, name: vault.name)
+                    }
+                }
+            }
+        } actions: {
+            Button("Open Vault by ID…") { openingByID = true }
+                .controlSize(.small)
+        }
+        .frame(maxWidth: 620)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The vault Files opens by itself: the one last used here, else the only one there is. Several and no memory:
+    /// none, and the chooser asks.
+    private func initialVault(_ vaults: VaultChoices) -> VaultChoice? {
+        let openable = vaults.openable
+        if let remembered = workspace.rememberedVaultID, let match = openable.first(where: { $0.id == remembered }) {
+            return match
+        }
+        if openable.count == 1 { return openable.first }
+        #if DEBUG
+        // PREVIEW DATA: the first vault, as screenshots expect (`-VHDebugFilesChooser YES` shows the chooser).
+        if model.sessions == nil, !UserDefaults.standard.bool(forKey: "VHDebugFilesChooser") { return openable.first }
+        #endif
+        return nil
+    }
+
+    private func pickInitialVault(_ vaults: VaultChoices) {
+        guard workspace.vaultID == nil, let vault = initialVault(vaults) else { return }
+        workspace.open(vault: vault.id, name: vault.name)
+    }
+
+    /// What the menu bar's Node ▸ Vault offers: the vaults the browser can open, in the chooser's order.
+    private func vaultMenu(_ vaults: VaultChoices) -> FilesVaultMenu {
+        let workspace = workspace
+        return FilesVaultMenu(
+            entries: vaults.openable.map { .init(id: $0.id, name: $0.name) },
+            current: workspace.vaultID,
+            open: { id in
+                guard let vault = vaults.openable.first(where: { $0.id == id }) else { return }
+                workspace.open(vault: vault.id, name: vault.name)
+            },
+            openByID: { openingByID = true })
     }
 
     // MARK: Browser
@@ -523,8 +579,9 @@ private struct FilesScreen: View {
             }
             .help("Go back or forward")
         }
-        ToolbarItem(placement: .principal) {
-            vaultMenu(vaults)
+        // The vault, Finder's location spot: a titled pop-up like the other sections' Vault pickers.
+        ToolbarItem(placement: .navigation) {
+            vaultPicker(vaults)
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Picker("View", selection: $workspace.viewMode) {
@@ -561,51 +618,56 @@ private struct FilesScreen: View {
         }
     }
 
-    private func vaultMenu(_ vaults: VaultChoices) -> some View {
-        Menu {
-            let openable = vaults.choices.filter { $0.access == .browse }
-            let others = vaults.choices.filter { $0.access != .browse }
-            ForEach(openable) { vault in
-                Button {
-                    workspace.open(vault: vault.id, name: vault.name)
-                } label: {
-                    if vault.id == workspace.vaultID {
-                        Label(vault.name, systemImage: "checkmark")
-                    } else {
-                        Text(vault.name)
-                    }
-                }
-                .disabled(!vault.isActive)
-                .help(vault.reasons)
+    /// The current vault by name, and every other vault one click away. Vaults this account can't open are listed
+    /// (greyed) so they aren't a mystery; Open Vault by ID… is under More and in Node ▸ Vault.
+    private func vaultPicker(_ vaults: VaultChoices) -> some View {
+        let current = workspace.vaultID
+        let currentName = workspace.vaultName ?? current.map { "Vault #\($0)" } ?? "Choose a Vault"
+        let browsable = vaults.choices.filter { $0.access == .browse }
+        let others = vaults.choices.filter { $0.access != .browse }
+        let selection = Binding<Int64?>(
+            get: { workspace.vaultID },
+            set: { id in
+                guard let id, let vault = vaults.openable.first(where: { $0.id == id }) else { return }
+                workspace.open(vault: vault.id, name: vault.name)
+            })
+        return Picker("Vault", selection: selection) {
+            // Nothing chosen yet, or a vault opened by ID that the list doesn't show: still named in the button.
+            if current == nil || !vaults.choices.contains(where: { $0.id == current }) {
+                Label(currentName, systemImage: "externaldrive").tag(current)
+                if !vaults.choices.isEmpty { Divider() }
+            }
+            ForEach(browsable) { vault in
+                Label(vault.name, systemImage: "externaldrive")
+                    .tag(Int64?.some(vault.id))
+                    .disabled(!vault.isActive)
             }
             if !others.isEmpty {
                 Section("Can't Open Files") {
                     ForEach(others) { vault in
-                        Button {} label: {
-                            Text(vault.name)
-                            Text(vault.access == .manageOnly ? "Manage only" : "No file access")
-                        }
-                        .disabled(true)
-                        .help(vault.reasons)
+                        Text("\(vault.name) (\(vault.access == .manageOnly ? "manage only" : "no file access"))")
+                            .tag(Int64?.some(vault.id))
+                            .disabled(true)
                     }
                 }
             }
-            if !vaults.choices.isEmpty { Divider() }
-            Button("Open Vault by ID…") { openingByID = true }
-        } label: {
-            Label(workspace.vaultName ?? (workspace.vaultID.map { "Vault #\($0)" } ?? "Choose a Vault"),
-                  systemImage: "externaldrive")
         }
-        .menuIndicator(.visible)
-        .help("Choose a vault")
+        .pickerStyle(.menu)
+        .fixedSize()
+        .accessibilityValue(currentName)
+        .help(current == nil
+              ? "Choose the vault to browse (⌃⌘1 to ⌃⌘9)"
+              : "Browsing \(currentName). Choose another vault here or with ⌃⌘1 to ⌃⌘9.")
     }
 
     #if DEBUG
     /// `-VHDebugFilesPath /Photos`, `-VHDebugFilesView grid`, `-VHDebugFilesSelect <name>`, `-VHDebugTransfers YES`
-    /// (DebugSnapshot, with PREVIEW DATA).
+    /// (DebugSnapshot, with PREVIEW DATA). `-VHDebugFilesChooser YES` stays on the vault chooser instead.
     private func debugSetup() async {
         let defaults = UserDefaults.standard
-        guard defaults.string(forKey: "VHDebugSnapshot") != nil else { return }
+        guard defaults.string(forKey: "VHDebugSnapshot") != nil, !defaults.bool(forKey: "VHDebugFilesChooser") else {
+            return
+        }
         while workspace.vaultID == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         if let mode = defaults.string(forKey: "VHDebugFilesView"), let view = FilesWorkspace.ViewMode(rawValue: mode) {
             workspace.viewMode = view
