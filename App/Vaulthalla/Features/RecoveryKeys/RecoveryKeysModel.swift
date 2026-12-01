@@ -108,6 +108,12 @@ final class RecoveryKeysModel {
         return made
     }
 
+    /// Plain 1Password items (Lockboxes' "Save to 1Password…"): the same helper and account as the backups. nil for
+    /// PREVIEW DATA's stand-in store, which writes no items.
+    var itemWriter: (any OnePasswordItemWriter)? {
+        store as? any OnePasswordItemWriter
+    }
+
     // MARK: Lifecycle
 
     /// Starts change detection: a poll now and every 5 minutes while the app is active.

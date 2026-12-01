@@ -63,6 +63,10 @@ func (s *Server) handler(op string) (Handler, bool) {
 		return s.itemReveal, true
 	case "item.attest":
 		return s.itemAttest, true
+	case "vaults.list":
+		return s.vaultsList, true
+	case "item.create":
+		return s.itemCreate, true
 	}
 	h, ok := s.Extra[op]
 	return h, ok

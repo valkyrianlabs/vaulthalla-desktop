@@ -75,6 +75,26 @@ public enum LockboxCopy {
     }
     public static let nothingAnswered = "They sent the form without filling anything in."
 
+    // MARK: Save to 1Password
+
+    public static let saveToOnePassword = "Save to 1Password…"
+    public static let onePasswordNotSetUp = "1Password isn't set up"
+    public static let onePasswordNotSetUpDetail = "Choose your 1Password account in Settings → 1Password (the same "
+        + "account Recovery Keys uses), then save again."
+    public static let onePasswordConnecting = "Connecting to 1Password… approve with Touch ID if it asks."
+    public static let onePasswordNoVaults = "This 1Password account shows no vaults to save to."
+    public static let onePasswordPreviewFooter = "Values stay hidden here. 1Password gets a regular item: Vaulthalla "
+        + "adds no tag, section or note of its own."
+    public static let onePasswordReadOnlyHint = "1Password doesn't say which vaults you may write to: saving into a "
+        + "read-only vault fails and changes nothing."
+    public static func savedToOnePassword(title: String, vault: String) -> String {
+        "Saved to 1Password as “\(title)” in \(vault)."
+    }
+    public static func savedNextStep(node: String) -> String {
+        "The sealed answer is still on \(node). Delete it from the server now that 1Password has it?"
+    }
+    public static let keepOnServer = "Keep on Server"
+
     // MARK: Failures
 
     /// A flow failure in plain words: each case says one thing.

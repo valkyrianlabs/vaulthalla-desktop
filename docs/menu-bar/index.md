@@ -63,6 +63,7 @@ Settings › Notifications has a master switch, **Notify me about my nodes**, an
 | A node reports any other warning | Off |
 | A node's errors have cleared | On |
 | New sync conflicts | On |
+| A lockbox is ready to open | On, only for lockboxes this Mac can open (see [Lockboxes](/lockboxes#notifications)) |
 
 A notification about vault keys that need backup is switched on separately, in
 [Settings › 1Password](/recovery-keys#set-it-up).

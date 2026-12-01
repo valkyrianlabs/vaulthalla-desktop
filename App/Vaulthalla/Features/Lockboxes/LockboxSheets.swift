@@ -314,14 +314,15 @@ struct IssuedLockboxPanel: View {
 
 /// Opens a sealed lockbox this Mac holds the key for: Touch ID (or the password) through the coordinator, then each
 /// answer under its label, concealed until revealed, with copy (concealed, cleared after 90 seconds). The decrypted
-/// values live only in this sheet's state and are dropped when it closes. It ends by deleting the answer from the
-/// server, or by closing and leaving it there until its retention ends.
+/// values live only in this sheet's state and are dropped when it closes. "Save to 1Password…" stores them as a regular
+/// 1Password item (`SaveToOnePasswordSheet`). It ends by deleting the answer from the server, or by closing and leaving
+/// it there until its retention ends.
 struct OpenLockboxSheet: View {
     var node: Node
     var row: LockboxRow
     var flows: LockboxCoordinator
-    /// The seam for "Save to 1Password…" (a later task): when set, the sheet offers it for the opened lockbox.
-    var saveToOnePassword: (@MainActor (OpenedLockbox) async -> Void)?
+    /// "Save to 1Password…": the account and helper Recovery Keys uses. When nil the sheet doesn't offer it.
+    var onePassword: LockboxOnePasswordAccess?
     var onFinished: () -> Void
 
     private enum Phase {
@@ -337,14 +338,16 @@ struct OpenLockboxSheet: View {
     @State private var confirmingPurge = false
     @State private var finishing = false
     @State private var finishProblem: LockboxProblem?
+    @State private var savingToOnePassword: OpenedLockboxBox?
+    @State private var savedToOnePassword = false
     @Environment(\.dismiss) private var dismiss
 
     init(node: Node, row: LockboxRow, flows: LockboxCoordinator,
-         saveToOnePassword: (@MainActor (OpenedLockbox) async -> Void)? = nil, onFinished: @escaping () -> Void) {
+         onePassword: LockboxOnePasswordAccess? = nil, onFinished: @escaping () -> Void) {
         self.node = node
         self.row = row
         self.flows = flows
-        self.saveToOnePassword = saveToOnePassword
+        self.onePassword = onePassword
         self.onFinished = onFinished
     }
 
@@ -394,6 +397,14 @@ struct OpenLockboxSheet: View {
         .interactiveDismissDisabled(finishing)
         .task(id: attempt) { await open() }
         .onDisappear(perform: forget)
+        .sheet(item: $savingToOnePassword) { box in
+            if let onePassword {
+                SaveToOnePasswordSheet(opened: box.opened, nodeName: node.displayName, access: onePassword) { next in
+                    savedToOnePassword = true
+                    if next == .deleteFromServer { Task { await purge() } }
+                }
+            }
+        }
         .confirmationDialog(LockboxCopy.purgeTitle(row.title), isPresented: $confirmingPurge, titleVisibility: .visible) {
             Button(LockboxCopy.purgeConfirm, role: .destructive) { Task { await purge() } }
             Button("Cancel", role: .cancel) {}
@@ -491,15 +502,20 @@ struct OpenLockboxSheet: View {
 
     @ViewBuilder
     private var footer: some View {
-        if case .opened(let opened, _) = phase {
+        if case .opened(let opened, let layout) = phase {
             Text(LockboxCopy.keptUntil(row.deadline.date.map(LockboxDate.moment)))
                 .font(.caption)
                 .foregroundStyle(.fgSubtle)
             HStack {
                 if finishing { ProgressView().controlSize(.small) }
-                if let saveToOnePassword {
-                    Button("Save to 1Password…") { Task { await saveToOnePassword(opened) } }
+                if onePassword != nil, !layout.isEmpty {
+                    Button(LockboxCopy.saveToOnePassword) { savingToOnePassword = OpenedLockboxBox(opened: opened) }
                         .disabled(finishing)
+                    if savedToOnePassword {
+                        Label("Saved", systemImage: "checkmark.circle")
+                            .font(.caption)
+                            .foregroundStyle(StatusTone.ok.color)
+                    }
                 }
                 Spacer()
                 Button(LockboxCopy.closeWithoutDeleting) { dismiss() }
@@ -552,5 +568,12 @@ struct OpenLockboxSheet: View {
         phase = .opening
         revealed = []
         copiedID = nil
+        savingToOnePassword = nil
     }
+}
+
+/// An opened lockbox to present the save sheet for (`sheet(item:)` needs an identity; the answers have none to give).
+private struct OpenedLockboxBox: Identifiable {
+    let id = UUID()
+    let opened: OpenedLockbox
 }

@@ -1,7 +1,7 @@
 ---
 title: Security and trust
 navTitle: Security
-description: How Vaulthalla Desktop pairs and connects, what it keeps on your Mac, Touch ID for sensitive views, signing out, and what to do about a lost Mac.
+description: How Vaulthalla Desktop pairs and connects, what it keeps on your Mac, lockbox keys, Touch ID for sensitive views, signing out, and what to do about a lost Mac.
 order: 80
 status: published
 tags:
@@ -12,9 +12,10 @@ tags:
 
 # Security and trust
 
-Desktop is a client of your servers. It holds no storage, encryption or permission logic of its own: every action is
-an operation the server authorizes. What it adds is a strong identity for this Mac, and a connection that only the
-right server can answer.
+Desktop is a client of your servers. It holds no storage or permission logic of its own and doesn't encrypt your
+vaults: every action is an operation the server authorizes. What it adds is a strong identity for this Mac, a
+connection that only the right server can answer, and, for [lockboxes](/lockboxes), a key on this Mac that the server
+never sees.
 
 :::toc[On this page]{depth="2" theme="compact"}
 :::
@@ -46,22 +47,28 @@ For the server side, including revocation and device approvals, see the server's
 | --- | --- |
 | Device keys, one per node | The Secure Enclave, through the data protection keychain of your macOS account |
 | Approval keys, one per node where approvals are set up | The Secure Enclave, like device keys |
+| Lockbox keys, one per lockbox this Mac created and hasn't finished, with the exact request it sent | The Secure Enclave (every use asks for Touch ID or your Mac's password), through your account's keychain, this Mac only |
 | Paired nodes: names, addresses, pinned server keys, this Mac's certificates | The app's own container for your macOS account |
 | Settings, favorites, notification switches | The app's preferences |
 | Files you open from Finder | `~/Library/CloudStorage/`, for vaults you show in Finder |
 
 There is no password or token to steal: pairing is the sign-in. Each macOS account on a Mac has its own nodes and
-keys and can't see another account's. Vault keys you back up go to your 1Password, not to Desktop.
+keys and can't see another account's. Vault keys you back up go to your 1Password, not to Desktop. A lockbox's answers
+are never stored: they exist only while the open sheet shows them, unless you save them to 1Password.
 
 ## What the server and Desktop can read
 
-Encryption is the server's. Desktop sees your files the way the web console does, decrypted by the server and sent
-over the mutually authenticated connection. That means:
+Vault encryption is the server's. Desktop sees your files the way the web console does, decrypted by the server and
+sent over the mutually authenticated connection. That means:
 
 - whoever runs the server can read what is on it;
-- Desktop adds no encryption of its own: the TLS connection protects files in transit to this Mac, and the server's
-  vault encryption protects them at rest on the server;
+- Desktop doesn't encrypt your files: the TLS connection protects them in transit to this Mac, and the server's vault
+  encryption protects them at rest on the server;
 - files Finder downloaded are plain files on this Mac, protected by your macOS account.
+
+Lockboxes are the exception. The person you ask seals the answer in their browser to a key that exists only in this
+Mac's Secure Enclave, so the server holds it but can't read it, and only this Mac can open it. See
+[Only the Mac that created it can open it](/lockboxes#only-the-mac-that-created-it-can-open-it).
 
 ## Touch ID for sensitive views
 
@@ -97,7 +104,8 @@ already downloaded can't be revoked after the fact.
 
 ## What Desktop does not do
 
-- It doesn't encrypt vaults itself or hold their keys.
+- It doesn't encrypt vaults itself or hold their keys. The only keys it holds besides its own device and approval keys
+  are the lockbox keys described above.
 - It doesn't run in the Mac App Store sandbox. The app is signed with Developer ID, notarized and runs with the
   hardened runtime; its Finder extension is sandboxed.
 - It never sends a problem report on its own. A report stays on the Mac until you save it or copy its summary.

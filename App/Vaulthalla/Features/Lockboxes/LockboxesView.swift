@@ -150,7 +150,7 @@ private struct LockboxesScreen: View {
             }
         }
         .sheet(item: $opening) { row in
-            OpenLockboxSheet(node: node, row: row, flows: flows) {
+            OpenLockboxSheet(node: node, row: row, flows: flows, onePassword: onePasswordAccess) {
                 refreshHeld()
                 list.invalidate()
             }
@@ -179,6 +179,11 @@ private struct LockboxesScreen: View {
         #if DEBUG
         .task { await debugHooks() }
         #endif
+    }
+
+    /// "Save to 1Password…" uses Recovery Keys' account (Settings → 1Password) and helper.
+    private var onePasswordAccess: LockboxOnePasswordAccess {
+        LockboxOnePasswordAccess(account: model.recoveryKeys.settings.account, writer: model.recoveryKeys.itemWriter)
     }
 
     // MARK: Toolbar
