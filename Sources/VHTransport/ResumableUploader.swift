@@ -162,7 +162,11 @@ public struct ResumableUploader: Sendable {
                         tally.reset(job.record)
                     }
                     if Self.reroutable(error), reroutes < policy.reroutes, let reroute {
-                        if let moved = await reroute() {
+                        // Seeking another route can take a while (the session's selection): say so meanwhile.
+                        progress(tally.report().waiting(for: error))
+                        let moved = await reroute()
+                        progress(tally.report())
+                        if let moved {
                             // Another endpoint: the same session resumes there from its status, at once.
                             reroutes += 1
                             transfers = moved
@@ -178,7 +182,9 @@ public struct ResumableUploader: Sendable {
                     failures += 1
                     guard failures <= policy.sessionRetries else { throw error }
                     log.notice("upload \(record.id, privacy: .public) resumes after: \(error.message, privacy: .private)")
+                    progress(tally.report().waiting(for: error))
                     try await sleep(backoff(failures - 1))
+                    progress(tally.report())
                 }
             }
         } catch {
@@ -211,7 +217,8 @@ public struct ResumableUploader: Sendable {
         return outcome
     }
 
-    /// A failure that may mean the route is gone (worth asking ``reroute``).
+    /// A failure that may mean the route is gone (worth asking ``reroute``). A failed TLS handshake
+    /// (``TransferError/handshake(_:)``) isn't: the node answered and the trust check refused it, on any route.
     static func reroutable(_ error: TransferError) -> Bool {
         switch error {
         case .connection, .timeout: true
@@ -219,7 +226,8 @@ public struct ResumableUploader: Sendable {
         }
     }
 
-    /// A session-level failure worth resuming from the node's status.
+    /// A session-level failure worth resuming from the node's status. Never a failed handshake: it fails the same way
+    /// on every attempt, so the upload gives up at once with the reason.
     static func resumable(_ error: TransferError) -> Bool {
         switch error {
         case .connection, .timeout, .busy, .uploadExpired: true

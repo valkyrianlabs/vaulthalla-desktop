@@ -125,6 +125,10 @@ public enum FinderError: Error, Hashable, Sendable, CustomStringConvertible {
         case .tooManyEntries: self = .cannotSynchronize(error.message)
         case .busy, .connection, .timeout: self = .serverUnreachable(error.message)
         case .pinMismatch: self = .notAuthenticated(error.message)
+        // The server refused this Mac's certificate: as a refused key. This Mac couldn't verify the server: no retry
+        // helps (it isn't a network fault).
+        case .handshake(.clientRefused): self = .notAuthenticated(error.message)
+        case .handshake(.serverNotVerified): self = .cannotSynchronize(error.message)
         case .cancelled: self = .cancelled
         case .disk(let detail): self = .transient(detail)
         case .unexpectedAnswer(let detail): self = .transient(detail)
