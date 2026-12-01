@@ -2,6 +2,8 @@ import SwiftUI
 
 struct AppCommands: Commands {
     let model: AppModel
+    /// Files' vaults while Files shows: Node ▸ Vault.
+    @FocusedValue(\.filesVaultMenu) private var filesVaults
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -67,6 +69,19 @@ struct AppCommands: Commands {
                 }
             }
             .disabled(model.selectedNodeID == nil)
+
+            // Files: the vault to browse, ⌃⌘1…⌃⌘9 like ⌘1…⌘9 for nodes.
+            if let vaults = filesVaults {
+                Menu("Vault") {
+                    ForEach(Array(vaults.entries.enumerated()), id: \.element.id) { position, entry in
+                        Toggle(entry.name, isOn: Binding(get: { vaults.current == entry.id },
+                                                         set: { _ in vaults.open(entry.id) }))
+                            .keyboardShortcut(FilesVaultMenu.shortcut(position))
+                    }
+                    if !vaults.entries.isEmpty { Divider() }
+                    Button("Open Vault by ID…") { vaults.openByID() }
+                }
+            }
 
             Button("Pair This Mac…") {
                 if let id = model.selectedNodeID { model.presentPairing(for: id) }

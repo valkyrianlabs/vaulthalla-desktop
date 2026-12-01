@@ -192,6 +192,7 @@ private struct LockboxesScreen: View {
     private func toolbar(session: NodeQuery<Ws.Auth.IsAuthenticated>) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button(LockboxCopy.newLockbox, systemImage: "plus") { compose(LockboxDraft(from: signer(session))) }
+                .labelStyle(.titleAndIcon)
                 .keyboardShortcut("n", modifiers: [.command, .option])
                 .help("Ask someone for a password or key (⌥⌘N)")
         }

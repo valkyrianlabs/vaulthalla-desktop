@@ -32,7 +32,7 @@ struct AllNodesView: View {
                             // Always offered: the sheet says which nodes are too old to link servers.
                             Button("Link Servers…", systemImage: "link") { linking = .link(nil, nil) }
                                 .controlSize(.small)
-                            Button("Add Node…", systemImage: "plus") { model.presentAddNode() }
+                            Button("Add Node…", systemImage: "plus.circle") { model.presentAddNode() }
                                 .controlSize(.small)
                         }
                     }

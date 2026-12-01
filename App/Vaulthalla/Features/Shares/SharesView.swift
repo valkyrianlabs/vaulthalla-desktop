@@ -201,6 +201,7 @@ private struct SharesScreen: View {
         }
         ToolbarItem(placement: .primaryAction) {
             Button("New Share Link…", systemImage: "plus") { creating = true }
+                .labelStyle(.titleAndIcon)
                 .keyboardShortcut("n", modifiers: [.command, .option])
                 .disabled(policy.loaded && policy.modes.isEmpty)
                 .help(policy.loaded && policy.modes.isEmpty ? "Sharing is turned off on this node" : "Share a file or folder (⌥⌘N)")

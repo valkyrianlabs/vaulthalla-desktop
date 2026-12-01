@@ -71,6 +71,23 @@ final class FilesWorkspace {
         path = .root
         selection = []
         filter = ""
+        remember(id)
+    }
+
+    /// The vault last opened on this node, reopened when Files next shows it (a later launch too) so a node with
+    /// several vaults asks which one only once.
+    var rememberedVaultID: Int64? {
+        (UserDefaults.standard.object(forKey: rememberedVaultKey) as? NSNumber)?.int64Value
+    }
+
+    private var rememberedVaultKey: String { "files.lastVault.\(nodeID.rawValue)" }
+
+    private func remember(_ id: Int64?) {
+        if let id {
+            UserDefaults.standard.set(NSNumber(value: id), forKey: rememberedVaultKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: rememberedVaultKey)
+        }
     }
 
     func navigate(to folder: VaultPath, selecting child: VaultPath? = nil) {
@@ -105,7 +122,10 @@ final class FilesWorkspace {
 
     private func restore(_ location: Location) {
         let left = path
-        if location.vaultID != vaultID { vaultName = nil }
+        if location.vaultID != vaultID {
+            vaultName = nil
+            remember(location.vaultID)
+        }
         vaultID = location.vaultID
         path = location.path
         selection = location.path.contains(left) && location.path != left
@@ -114,6 +134,7 @@ final class FilesWorkspace {
 
     /// The vault is gone or unreachable: forget it.
     func closeVault() {
+        remember(nil)
         vaultID = nil
         vaultName = nil
         path = .root

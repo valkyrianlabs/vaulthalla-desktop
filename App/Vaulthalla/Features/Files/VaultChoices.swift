@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import VHContract
 import VHNodes
 import VHTransport
@@ -132,4 +133,93 @@ struct VaultChoices {
         if usesLegacy { await legacy.refresh() } else { await accessible.refresh() }
     }
 
+}
+
+// MARK: - Vaults
+
+/// Files' vaults for the menu bar's Node ▸ Vault (⌃⌘1…⌃⌘9), published while Files shows (`focusedSceneValue`).
+struct FilesVaultMenu {
+    struct Entry: Identifiable {
+        var id: Int64
+        var name: String
+    }
+
+    var entries: [Entry]
+    var current: Int64?
+    var open: (Int64) -> Void
+    var openByID: () -> Void
+
+    /// ⌃⌘1…⌃⌘9 for the first nine vaults, as ⌘1…⌘9 pick the first nine nodes.
+    static func shortcut(_ position: Int) -> KeyboardShortcut? {
+        guard (0..<9).contains(position) else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character(String(position + 1))), modifiers: [.command, .control])
+    }
+
+    static func shortcutText(_ position: Int) -> String? {
+        (0..<9).contains(position) ? "⌃⌘\(position + 1)" : nil
+    }
+}
+
+private struct FilesVaultMenuKey: FocusedValueKey {
+    typealias Value = FilesVaultMenu
+}
+
+extension FocusedValues {
+    var filesVaultMenu: FilesVaultMenu? {
+        get { self[FilesVaultMenuKey.self] }
+        set { self[FilesVaultMenuKey.self] = newValue }
+    }
+}
+
+/// One vault in the Files chooser: its name and owner, and the shortcut that opens it.
+struct VaultChooserRow: View {
+    var vault: VaultChoice
+    var shortcut: String?
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "externaldrive")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.accentText)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(vault.name)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.fg)
+                        .lineLimit(1)
+                    if let detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(.fgSubtle)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                if let shortcut {
+                    Text(shortcut)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.fgFaint)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.fgFaint)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 9)
+            .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel("Open \(vault.name)")
+        .accessibilityHint(detail ?? "")
+    }
+
+    private var detail: String? {
+        let parts = [vault.owner.map { "Owner: \($0)" }, vault.reasons.isEmpty ? nil : vault.reasons].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 }

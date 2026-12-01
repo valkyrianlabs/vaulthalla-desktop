@@ -20,13 +20,11 @@ struct RootView: View {
         .frame(minWidth: 980, minHeight: 640)
         // The background agent runs while any vault is in Finder (desktop#5).
         .task { await FinderVaults.updateAgent() }
+        // Window-wide items only. Add Node lives with the nodes (the sidebar's Nodes list, ⌘N, File ▸ Add Node…),
+        // so the toolbar's one "+" is always the section's own titled "new" action.
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 CostAlertsBell()
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Add Node", systemImage: "plus") { model.presentAddNode() }
-                    .help("Add a Vaulthalla node (⌘N)")
             }
         }
         .sheet(item: $model.sheet) { sheet in
