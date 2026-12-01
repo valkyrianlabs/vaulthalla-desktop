@@ -21,7 +21,7 @@ nonisolated final class PreviewTransport: NodeTransport {
 
     /// Feature folders' own canned answers (`PreviewFeature`), asked in order for commands answered nowhere here. All
     /// Nodes first: with `-VHDebugLinkBoth` it answers Studio's vault roles, which Access refuses for that account.
-    static let features: [any PreviewFeature.Type] = [AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, KeyBackupPreviewData.self]
+    static let features: [any PreviewFeature.Type] = [AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, LockboxesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, KeyBackupPreviewData.self]
 
     init(_ scenario: Scenario) {
         self.scenario = scenario
@@ -34,6 +34,12 @@ nonisolated final class PreviewTransport: NodeTransport {
             throw .contractMismatch("preview data has no \(R.command.rawValue) answer")
         }
         return typed
+    }
+
+    /// Only Lockbox is announced here: its flows ask the transport before every call. "Home lab" offers it, "Studio"
+    /// (a legacy node) doesn't.
+    func capabilitySupport(_ capability: WsCapability) async -> ProtocolSupport {
+        capability == .lockbox && scenario == .full ? .yes : .unknown
     }
 
     private func answer(_ command: WsCommand, _ payload: some Sendable) throws(WsError) -> Any {

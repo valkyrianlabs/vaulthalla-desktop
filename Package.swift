@@ -23,6 +23,7 @@ let package = Package(
         .library(name: "VHOnePassword", targets: ["VHOnePassword"]),
         .library(name: "VHKeyBackup", targets: ["VHKeyBackup"]),
         .library(name: "VHRecovery", targets: ["VHRecovery"]),
+        .library(name: "VHLockbox", targets: ["VHLockbox"]),
         .library(name: "VHKeykit", targets: ["VHKeykit"]),
         .library(name: "VHCloud", targets: ["VHCloud"]),
         .library(name: "VHMCP", targets: ["VHMCP"]),
@@ -48,7 +49,7 @@ let package = Package(
         ),
         .target(
             name: "VHNodes",
-            dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity"],
+            dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity", "VHLockbox", "VHVaultKeys", "VHOnePassword"],
             swiftSettings: strict
         ),
         // Problem reports (design/mac-experience.md §8): the vh-report/1 document, redaction (vh-redact/1) and the
@@ -57,6 +58,10 @@ let package = Package(
         // Vaulthalla's recovery formats in Swift (CryptoKit): KEV1 envelopes, the recovery seed, uids and the recovery
         // kit, byte for byte the server's and Vaulthalla Cloud's (vectors.json, vendored in its tests). #49.
         .target(name: "VHRecovery", dependencies: ["VHCore"], swiftSettings: strict),
+        // Lockbox, the device opener's pure half (vaulthalla-server design/core/lockbox.md): LBX1 envelopes, the
+        // template and its builder, the decrypted payload, the client link and per-lockbox P-256 keys. No UI, no
+        // transport; the app stores the keys through AccountItemStore.
+        .target(name: "VHLockbox", dependencies: ["VHCore"], swiftSettings: strict),
         // vl-keykit's C API (static, built from the pinned source by tools/keykit/build-vlkeykit.sh; never committed).
         .binaryTarget(name: "VLKeykit", path: "build/vlkeykit/VLKeykit.xcframework"),
         // The account recovery key's formats (statements, chains, KAK1, holder proofs, labels, policies, codes) through
@@ -130,6 +135,12 @@ let package = Package(
             resources: [.copy("Resources")],
             swiftSettings: strict
         ),
+        .testTarget(
+            name: "VHLockboxTests",
+            dependencies: ["VHLockbox", "VHCore"],
+            resources: [.copy("Resources")],
+            swiftSettings: strict
+        ),
         .testTarget(name: "VHTransportTests", dependencies: ["VHTransport"], swiftSettings: strict),
         .testTarget(name: "VHOnePasswordTests", dependencies: ["VHOnePassword", "VHCore"], swiftSettings: strict),
         .testTarget(
@@ -140,7 +151,9 @@ let package = Package(
         .testTarget(name: "VHReportsTests", dependencies: ["VHReports"], swiftSettings: strict),
         .testTarget(
             name: "VHNodesTests",
-            dependencies: ["VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity"],
+            dependencies: [
+                "VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity", "VHLockbox", "VHVaultKeys", "VHOnePassword",
+            ],
             resources: [.copy("Resources")],
             swiftSettings: strict
         ),

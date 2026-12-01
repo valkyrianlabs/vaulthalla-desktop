@@ -28,6 +28,7 @@ does for the web console and `vh`.
 | [Mirrored Vaults](/mirrors) | Vaults copied to or from a linked server. | Super admins; Vaulthalla 1.27 or later. |
 | [Credentials](#credentials) | Access keys for upstream S3 and R2 providers. | Can ask for Touch ID. |
 | [Shares](#shares) | Share links. | |
+| [Lockboxes](/lockboxes) | One-time links that ask someone for a secret only this Mac can open. | Vaulthalla 1.30 or later. |
 | [Access](#access) | Users, groups and roles. | Can ask for Touch ID. |
 | [Sync Conflicts](#sync-conflicts) | Files whose vault and bucket copies diverged. | |
 | [Cost](#cost) | Storage and transfer cost, alerts and budgets. | |

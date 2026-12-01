@@ -1,7 +1,7 @@
 ---
 title: Words used in Vaulthalla Desktop
 navTitle: Glossary
-description: Short definitions of the words Vaulthalla Desktop uses, from node and pairing to approval key, key-backup grant, link, core, mirror and held change.
+description: Short definitions of the words Vaulthalla Desktop uses, from node and pairing to approval key, key-backup grant, lockbox, link, core, mirror and held change.
 order: 85
 status: published
 tags:
@@ -29,6 +29,7 @@ The app, the web console and these docs use the same words. Each links to the pa
 | Favorite | A node listed first in the menu bar panel. |
 | Muted node | A node that sends no notifications and stays out of the menu bar icon's state. |
 | Recovery key backup | A copy of a vault's encryption keys in your own 1Password. See [Recovery keys](/recovery-keys). |
+| Lockbox | A one-time link that asks someone for a secret. Their browser seals the answer to a key only the Mac that created the lockbox holds, and the node keeps it in memory until it is opened there. See [Lockboxes](/lockboxes). |
 | Key-backup grant | A node's permission for this Mac to back up named vaults' keys without asking. See [Key backup from this Mac](/recovery-keys#key-backup-from-this-mac). |
 | Link | A lasting connection between exactly two servers, approved by a super admin on each. See [Link two servers](/linked-servers). |
 | Mirrored vault | A vault kept on two linked servers. See [Mirrored vaults](/mirrors). |

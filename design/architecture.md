@@ -910,6 +910,8 @@ There is no device-scoped permission system.
   - `item.upsert`, returning what 1Password holds after the write (read back)
   - `item.reveal {vault_id, item_id, versions?}`, for restore only
   - `item.attest`, adding the node's attestations to versions an item holds (metadata only, no key)
+  - `vaults.list` and `item.create`, for Lockboxes' "Save to 1Password…": a plain Login, API Credential or Secure Note
+    in a vault the user picks, with nothing of Vaulthalla's in it; values cross the pipe as base64, like keys
   - As built: `Helpers/vaulthalla-1password/README.md` (protocol, item layout, signing) and `Sources/VHOnePassword`.
 - Key bytes cross the pipe only: never argv, environment, disk or logs. The helper is launched for a sync and exits.
 - Rejected alternatives:

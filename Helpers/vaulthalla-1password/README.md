@@ -79,6 +79,9 @@ request, is answered with `"id": null` and the stream continues.
 | `item.reveal` | `vault_id, item_id, versions?` | `item_id, vault_id, node_id, vault_uuid, current_version, versions: [{version, key_check, state, attestation?, key_b64}]` (restore/export only) |
 | `item.attest` | `vault_id, item_id, node_id, vault_uuid, versions: [{version, key_check, attestation: {key_id, signature}}]` | `item_id, vault_id, written, stored, kept, stored_versions, updated_at`. Adds the node's attestations to versions the item holds, metadata only (no key in the request; keys, checks, states and `backed_up_at` unchanged, read back and verified). A version stored under another key check, a version the item lacks, or another node's or vault's item fails the whole request (`version_conflict`/`not_found`), nothing written. A well-formed stored attestation is never replaced (`kept`); a missing or malformed one is filled in (`stored`) |
 
+| `vaults.list` | (none) | `vaults: [{vault_id, title}]`, sorted by title. 1Password's SDK doesn't report the user's own permissions in a vault listing, so read-only vaults are listed too; `item.create` into one fails with `denied` |
+| `item.create` | `vault_id, title, category, fields?: [{label, type, section?, purpose?, value_b64}], websites?: [{url_b64, label?}], notes_b64?` | `item_id, vault_id, title, category`. A plain item, nothing Vaulthalla-specific (see "Plain items") |
+
 `vault_id` is always the 1Password vault; `vault_uuid` is the Vaulthalla vault's numeric id as ASCII decimal (the
 key check binds it). Keys are 32 bytes. Params are strict: unknown fields are `bad_request`.
 
@@ -125,11 +128,28 @@ writes nothing (`written: false`). Fields, tags and notes the helper doesn't own
 is read back and checked against the request (`verify_failed` otherwise), so the app confirms the export to the
 daemon only on what 1Password actually holds.
 
+## Plain items (`item.create`)
+
+For saving something the user received, such as an opened lockbox, as a regular 1Password entry. The helper adds no
+tag, section, identifier or note of its own, and never reads the item back.
+
+- `category`: `login`, `api_credential` or `secure_note` (1Password's Login, API Credential and Secure Note).
+- `fields[].type`: `text`, `concealed` or `url`. `purpose` puts a field in the category's built-in slot (no section,
+  1Password's own id): `username` (text) and `password` (concealed) on a login, `username` and `credential`
+  (concealed) on an API credential; each at most once. Every other field is a custom field: in its `section` (sections
+  are created in order of first use, ids `section_1`, `section_2`, …) or, without one, in an untitled section.
+- `websites` (login only) become the item's autofill addresses, with 1Password's default behaviour.
+- Values, website addresses and notes are base64 of UTF-8 text (`value_b64`, `url_b64`, `notes_b64`), decoded into
+  buffers the helper wipes, like keys. Limits: 128 fields, 32 websites, 64 KiB per value, 256 KiB of notes; a website
+  address is one line.
+
 ## Secrets
 
-Key bytes arrive only on stdin and leave only on stdout (`item.reveal`): never argv, environment, files or logs.
+Key bytes, and the values of `item.create`, arrive only on stdin; keys leave only on stdout (`item.reveal`): never argv,
+environment, files or logs.
 stderr carries op names, ids, error codes and timings; error details are scrubbed of every key value the request
-touched. Request lines, decoded keys and response buffers are wiped after use (own line reader instead of bufio,
+touched, and of every `item.create` value, address and note of 4 characters or more (shorter ones would scrub
+ordinary words out of 1Password's messages; the helper's own messages never quote a value). Request lines, decoded keys and response buffers are wiped after use (own line reader instead of bufio,
 JSON aliasing instead of copies, reveal results encoded into a buffer that wipes on growth). That is best effort:
 the GC may have moved a slice before it was wiped, and the SDK takes field values as Go strings, which can't be
 wiped. The helper runs for a sync and exits.
@@ -137,7 +157,7 @@ wiped. The helper runs for a sync and exits.
 ## Fake mode (tests only)
 
 `go build -tags fake` adds `VH_OP_FAKE=1`: an in-memory 1Password plus fault ops (`fake.crash`, `fake.sleep`,
-`fake.stats`, `fake.noise`); accounts `fake:<code>` fail `account.check` with the SDK's message for that
+`fake.stats`, `fake.noise`, `fake.key_check`, `fake.item`, `fake.vault`); accounts `fake:<code>` fail `account.check` with the SDK's message for that
 condition. Release builds don't contain this code and ignore the variable (`fake_off.go`, tested).
 
 ## Manual self-test (maintainer, by hand)

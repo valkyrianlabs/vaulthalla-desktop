@@ -443,6 +443,13 @@ public actor MCPBridge {
                     + "Keys in Vaulthalla, or run `vh vault keys export <vault>` in a terminal on the node.",
                 isError: true))
         }
+        if let command = forwarded["command"]?.stringValue, ToolCatalog.isLockbox(commandLine: command) {
+            log(.warning, "refused a lockbox command for \(node.id)")
+            return .success(RPC.toolResult(
+                text: "Lockboxes carry credentials sealed for a person and are never handled through MCP: use "
+                    + "Lockboxes in Vaulthalla, or the node's web console.",
+                isError: true))
+        }
         if let command = forwarded["command"]?.stringValue, ToolCatalog.isMirroring(commandLine: command) {
             log(.warning, "refused a mirrored-vaults command for \(node.id)")
             return .success(RPC.toolResult(

@@ -101,6 +101,11 @@
       "since": "1.20.0"
     },
     {
+      "description": "Lockbox, one-time sealed credential requests (design/core/lockbox.md): lockbox.create, .list, .get, .collect, .purge, .revoke and .delete in signed-in console and device sessions, the lockbox.changed push, and the /ws/lockbox socket for the public /lockbox page (lockbox.public.open and .submit only). Clients show the feature only when it is present.",
+      "name": "lockbox.v1",
+      "since": "1.30.0"
+    },
+    {
       "description": "A request frame without `payload` reads as {} (daemons before 1.16 refused it).",
       "name": "ws.envelope.optional_payload",
       "since": "1.16.0"
@@ -6016,6 +6021,161 @@
         }
       ],
       "name": "KeyBackupGrant"
+    },
+    {
+      "description": "One lockbox (a row of migration 175 without its token material): lockbox::Lockbox via protocols::ws::handler::lockbox::Lockboxes::lockboxJson. Times are Unix seconds. Never carries the token, its hash or the sealed envelope (lockbox.collect returns that beside it).",
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "User id.",
+          "minimum": 0,
+          "name": "owner_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The template's title, copied for listings.",
+          "name": "title",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The template exactly as authored; absent in lockbox.list (metadata only).",
+          "name": "template",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "64 hex digits: SHA-256 of the template's exact bytes (bound into the envelope).",
+          "name": "template_sha256",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "open",
+            "sealed",
+            "collected",
+            "revoked",
+            "expired",
+            "lost"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "device",
+            "console"
+          ],
+          "name": "opener_kind",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "device: the devices row of the session that created it.",
+          "minimum": 0,
+          "name": "opener_device_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "console: the wrapped private key, only for its owner (never in lockbox.list).",
+          "name": "opener_wrap",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "64 hex digits: SHA-256 of the 65-byte recipient key.",
+          "name": "opener_key_sha256",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "created_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "When the link stops working (while open).",
+          "name": "expires_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "sealed_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "When the node wipes an uncollected envelope (lockbox.sealed_retention_days).",
+          "name": "sealed_until",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "closed_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The client address that sealed it (the forwarded client, not the proxy).",
+          "name": "submitter_address",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "submitter_user_agent",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "Lockbox"
     },
     {
       "description": "logging.levels.* (Config.cpp to_json(LogLevelsConfig)).",
@@ -25033,7 +25193,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "fb2eb50b685f7091174b75d352410329a3ab874281197b5e75237c9eacb3def9",
+  "models_hash": "07a98e92310428fae07dc4990e19083af7dd0e1b99470b87a24eb667321b0864",
   "protocol": {
     "min": 1,
     "version": 1
@@ -38791,6 +38951,639 @@
           "required": true,
           "types": [
             "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "lockbox.collect",
+      "confirmations": [],
+      "description": "The sealed envelope (LBX1, standard base64) for its opener to decrypt locally: the owner, and for a device opener only a session of the device that created it, for a console opener only a console session. Does not wipe it (lockbox.purge does). manage_all never collects.",
+      "effect": "read",
+      "input": "payload",
+      "operation": "lockbox.collect",
+      "payload": [
+        {
+          "description": "The lockbox's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "lockbox",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_not_sealed",
+        "lockbox_lost"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_not_sealed",
+        "lockbox_lost"
+      ],
+      "response": [
+        {
+          "model": "Lockbox",
+          "name": "lockbox",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Standard base64 of the LBX1 envelope.",
+          "name": "envelope",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "lockbox.create",
+      "confirmations": [],
+      "description": "Create a lockbox: a template the client is asked, the opener that will hold its private key, and how long the link works. Whoever creates it is its opener: a device session may only create a device opener (bound to its own device), a console session only a console opener (with the wrapped key). The plaintext token is returned here once; the creator builds the link <origin>/lockbox#<token>.<base64url recipient key>. Every state change pushes {\"command\": \"lockbox.changed\", \"data\": {lockbox_id, state}} (no requestId) to every signed-in session of the owner, device sessions included.",
+      "effect": "write",
+      "input": "payload",
+      "operation": "lockbox.create",
+      "payload": [
+        {
+          "description": "The template as UTF-8 JSON text, at most 16 KiB, stored and served verbatim (its SHA-256 is bound into the envelope).",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "{\"v\":1,\"title\":\"Login\",\"from\":\"Ops\",\"message\":\"\",\"fields\":[{\"id\":\"pass\",\"label\":\"Password\",\"kind\":\"password\",\"required\":true}],\"allow_extra\":false,\"allow_note\":false}"
+            ]
+          },
+          "name": "template",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Who opens it.",
+          "fields": [
+            {
+              "enum": [
+                "device",
+                "console"
+              ],
+              "name": "kind",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "64 hex digits: SHA-256 of the 65-byte uncompressed recipient key.",
+              "name": "key_sha256",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "console only (required there): the private key wrapped in the browser, printable ASCII, at most 4096 bytes; absent for device.",
+              "name": "wrap",
+              "required": false,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "{\"kind\":\"console\",\"key_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"wrap\":\"wrapped\"}"
+            ]
+          },
+          "name": "opener",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "How long the link works; absent: lockbox.default_expiry_days. At most lockbox.max_expiry_days.",
+          "minimum": 1,
+          "name": "expires_in_seconds",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_disabled",
+        "lockbox_template_invalid",
+        "lockbox_opener_invalid",
+        "lockbox_expiry_invalid",
+        "lockbox_limit_reached"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_disabled",
+        "lockbox_template_invalid",
+        "lockbox_opener_invalid",
+        "lockbox_expiry_invalid",
+        "lockbox_limit_reached"
+      ],
+      "response": [
+        {
+          "description": "The new lockbox, with its template and (console) wrap.",
+          "model": "Lockbox",
+          "name": "lockbox",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "The plaintext token, returned only here.",
+          "name": "public_token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "/lockbox#<token>: append .<base64url recipient key> and the origin.",
+          "name": "public_url_path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "lockbox.delete",
+      "confirmations": [],
+      "description": "Removes a lockbox in a terminal state (collected, revoked, expired, lost): the owner, or admin.lockbox.manage_all. An open or sealed one is revoked first.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": "lockbox.delete",
+      "payload": [
+        {
+          "description": "The lockbox's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "lockbox",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_not_terminal"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_not_terminal"
+      ],
+      "response": [
+        {
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "deleted",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "lockbox.get",
+      "confirmations": [],
+      "description": "One lockbox with its template; opener_wrap only for its owner. Someone else's lockbox is not_found unless the caller holds admin.lockbox.manage_all.",
+      "effect": "read",
+      "input": "payload",
+      "operation": "lockbox.get",
+      "payload": [
+        {
+          "description": "The lockbox's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "lockbox",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "response": [
+        {
+          "model": "Lockbox",
+          "name": "lockbox",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "lockbox.list",
+      "confirmations": [],
+      "description": "Lockboxes, metadata only (no template, no wrap): your own, or everyone's with scope all (admin.lockbox.manage_all). Expired and lost rows are settled first.",
+      "effect": "read",
+      "input": "payload",
+      "operation": "lockbox.list",
+      "payload": [
+        {
+          "description": "Default own.",
+          "enum": [
+            "own",
+            "all"
+          ],
+          "name": "scope",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "response": [
+        {
+          "items": "object",
+          "model": "Lockbox",
+          "name": "lockboxes",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "public",
+      "client_timeout_ms": 15000,
+      "command": "lockbox.public.open",
+      "confirmations": [],
+      "description": "Open a lockbox link. Runs only on the /ws/lockbox handshake (no cookie, no session). A valid token for a closed lockbox answers its state without the template; an unknown token is not_found. Rate limited per client address and token: 20 per 5 minutes (ERROR without a code, \"Rate limit exceeded. Try again in Ns.\").",
+      "effect": "read",
+      "input": "payload",
+      "operation": "lockbox.public.open",
+      "payload": [
+        {
+          "description": "The link's token (vhl_<uuid>_<secret>), the part of the fragment before the dot.",
+          "generator": {
+            "attrs": [
+              "public_token"
+            ],
+            "entity": "lockbox",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "error",
+        "lockbox_disabled"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "error",
+        "lockbox_disabled"
+      ],
+      "response": [
+        {
+          "name": "lockbox_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "open",
+            "sealed",
+            "collected",
+            "revoked",
+            "expired",
+            "lost"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Unix seconds.",
+          "name": "expires_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The template exactly as stored; only while open.",
+          "name": "template",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "public",
+      "client_timeout_ms": 15000,
+      "command": "lockbox.public.submit",
+      "confirmations": [],
+      "description": "Seal the answer: the envelope the page sealed to the link's key. One time: open -> sealed in one atomic step; a second submit, or a lockbox no longer open, is lockbox_closed; a malformed envelope (or one for another lockbox or template) lockbox_envelope_invalid. The node validates structure only and never decrypts. Rate limited per client address and token: 6 per 15 minutes (ERROR without a code, as lockbox.public.open).",
+      "effect": "write",
+      "input": "payload",
+      "operation": "lockbox.public.submit",
+      "payload": [
+        {
+          "description": "The link's token (vhl_<uuid>_<secret>), the part of the fragment before the dot.",
+          "generator": {
+            "attrs": [
+              "public_token"
+            ],
+            "entity": "lockbox",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Standard base64 of the LBX1 envelope.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "TEJYMQ=="
+            ]
+          },
+          "name": "envelope",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "error",
+        "lockbox_disabled",
+        "lockbox_closed",
+        "lockbox_envelope_invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "error",
+        "lockbox_disabled",
+        "lockbox_closed",
+        "lockbox_envelope_invalid"
+      ],
+      "response": [
+        {
+          "description": "Unix seconds.",
+          "name": "sealed_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "lockbox.purge",
+      "confirmations": [],
+      "description": "The owner confirms collection: sealed -> collected, and the node wipes its copy of the envelope. Every state change pushes {\"command\": \"lockbox.changed\", \"data\": {lockbox_id, state}} (no requestId) to every signed-in session of the owner, device sessions included.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": "lockbox.purge",
+      "payload": [
+        {
+          "description": "The lockbox's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "lockbox",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_not_sealed"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_not_sealed"
+      ],
+      "response": [
+        {
+          "model": "Lockbox",
+          "name": "lockbox",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "lockbox.revoke",
+      "confirmations": [],
+      "description": "Open or sealed -> revoked, wiping any envelope (the owner, or admin.lockbox.manage_all). Every state change pushes {\"command\": \"lockbox.changed\", \"data\": {lockbox_id, state}} (no requestId) to every signed-in session of the owner, device sessions included.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": "lockbox.revoke",
+      "payload": [
+        {
+          "description": "The lockbox's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "lockbox",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_closed"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "lockbox_closed"
+      ],
+      "response": [
+        {
+          "model": "Lockbox",
+          "name": "lockbox",
+          "required": true,
+          "types": [
+            "object"
           ]
         }
       ],
@@ -83725,5 +84518,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "c3591a1e2ec581a3d7b2a087a577f1b60178c841805348bda48d8ca488a38d6e"
+  "ws_hash": "afedc0b242706b9167978cc4c2d70bcc9d380dc44e7134ee121f75955957fd13"
 }

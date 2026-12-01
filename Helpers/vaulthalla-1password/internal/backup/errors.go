@@ -183,6 +183,14 @@ func (r *Redactor) add(s string) {
 	}
 }
 
+// addValue registers a value the user typed (a password, a PIN): shorter than a key, so anything of 4 characters
+// or more is scrubbed. Shorter values would scrub ordinary words out of 1Password's messages.
+func (r *Redactor) addValue(s string) {
+	if r != nil && len(s) >= 4 {
+		r.secrets = append(r.secrets, s)
+	}
+}
+
 func (r *Redactor) scrub(s string) string {
 	if r == nil {
 		return s

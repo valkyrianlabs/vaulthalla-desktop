@@ -21,6 +21,9 @@ import VHCore
 /// Reading findings stays open. Nor any tool that pairs a device, lists or settles pairing requests, or answers an
 /// approval (`device_pair`, `device_pairing_approve`, `device_approve`, ...): pairing gives a device an account, and only
 /// a person comparing the codes decides it (the server's MCP catalog excludes `device pair`/`approve`/`deny` too).
+/// Nor any tool about lockboxes (`lockbox_*`), reading included: a lockbox carries credentials an outside person
+/// sealed for its opener, and agents never touch it (the server's design/core/lockbox.md, security property 7; the
+/// node excludes the whole `lockbox.*` family from MCP too).
 struct ToolCatalog: Equatable, Sendable {
     struct Entry: Equatable, Sendable {
         /// The name the client calls.
@@ -113,7 +116,8 @@ struct ToolCatalog: Equatable, Sendable {
     static func isListable(_ tool: JSONValue) -> Bool {
         guard let name = tool["name"]?.stringValue else { return false }
         if name == nodesListName || isKeyMaterial(toolName: name) || isServerLinking(toolName: name)
-            || isFindingState(toolName: name) || isMirroring(toolName: name) || isDevicePairing(toolName: name) {
+            || isFindingState(toolName: name) || isMirroring(toolName: name) || isDevicePairing(toolName: name)
+            || isLockbox(toolName: name) {
             return false
         }
         if tool["inputSchema"]?["properties"]?[nodeArgument] != nil { return false }
@@ -191,6 +195,23 @@ struct ToolCatalog: Equatable, Sendable {
         if words.first == "vh" { words.removeFirst() }
         guard let first = words.first else { return false }
         return first == "mirror" || first == "mirrors" || first.hasPrefix("mirror.")
+    }
+
+    /// Tool names about lockboxes: `lockbox_list`, `lockboxes_collect`, `lockbox_public_open`, ... All of them, reads
+    /// included.
+    static func isLockbox(toolName: String) -> Bool {
+        let words = toolName.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        return words.contains { $0 == "lockbox" || $0 == "lockboxes" }
+    }
+
+    /// A command line about lockboxes: `lockbox …` or `lockboxes …` (with or without a leading `vh`), or a `lockbox.*`
+    /// command. Refused by the bridge before it reaches a node.
+    static func isLockbox(commandLine: String) -> Bool {
+        var words = commandLine.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == "\"" || $0 == "'" })
+            .map(String.init)
+        if words.first == "vh" { words.removeFirst() }
+        guard let first = words.first else { return false }
+        return first == "lockbox" || first == "lockboxes" || first.hasPrefix("lockbox.")
     }
 
     private static let pairingDeviceVerbs: Set<String> = ["approve", "deny", "pending", "requests", "approval", "trust"]

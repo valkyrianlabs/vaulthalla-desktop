@@ -23,6 +23,8 @@ type Memory struct {
 	now     func() time.Time
 	Writes  int // creates + puts, for tests that assert "no write happened"
 	FailPut error
+	// FailCreate makes CreateItem fail with this error (tests: error mapping and redaction).
+	FailCreate error
 }
 
 func NewMemory() *Memory {
@@ -102,6 +104,9 @@ func (m *Memory) GetItem(_ context.Context, vaultID, itemID string) (Item, error
 func (m *Memory) CreateItem(_ context.Context, item Item) (Item, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.FailCreate != nil {
+		return Item{}, m.FailCreate
+	}
 	if !m.hasVault(item.VaultID) {
 		return Item{}, fmt.Errorf("vault not found")
 	}

@@ -175,6 +175,56 @@ public actor OnePasswordHelper {
         }
     }
 
+    /// Every vault the account shows (`vaults.list`), sorted by title. Read-only vaults are listed too: 1Password
+    /// doesn't say which ones the user may write to.
+    public func listVaults() async throws -> [OnePasswordVaultSummary] {
+        try await serialized {
+            let wire: WireVaults = try await exchange("vaults.list") { _ in }.value
+            return wire.vaults
+        }
+    }
+
+    /// Creates a regular item (`item.create`): no Vaulthalla tag, section or identifier. Values go from `SecretBytes`
+    /// to base64 in the request buffer, which is zeroed after it is written, the way keys go in ``upsert(_:)``.
+    public func createItem(_ item: OnePasswordNewItem) async throws -> OnePasswordCreatedItem {
+        try await serialized {
+            try await exchange("item.create", capacity: item.requestCapacity) { w in
+                w.field("vault_id", item.vaultID)
+                w.field("title", item.title)
+                w.field("category", item.category.rawValue)
+                w.key("fields")
+                w.beginArray()
+                for field in item.fields {
+                    w.beginObject()
+                    w.field("label", field.label)
+                    w.field("type", field.kind.rawValue)
+                    if let section = field.section, !section.isEmpty { w.field("section", section) }
+                    if let purpose = field.purpose { w.field("purpose", purpose.rawValue) }
+                    w.key("value_b64")
+                    w.base64(field.value)
+                    w.endObject()
+                }
+                w.endArray()
+                if !item.websites.isEmpty {
+                    w.key("websites")
+                    w.beginArray()
+                    for website in item.websites {
+                        w.beginObject()
+                        w.key("url_b64")
+                        w.base64(website.url)
+                        if let label = website.label, !label.isEmpty { w.field("label", label) }
+                        w.endObject()
+                    }
+                    w.endArray()
+                }
+                if let notes = item.notes, notes.count > 0 {
+                    w.key("notes_b64")
+                    w.base64(notes)
+                }
+            }.value
+        }
+    }
+
     /// Reads key versions back out of 1Password (restore and export only). All versions when `versions` is nil.
     public func reveal(onePasswordVaultID: String, itemID: String, versions: [Int]? = nil) async throws -> RevealedKeys {
         try await serialized {

@@ -28,6 +28,8 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
         case pairAgain(NodeID)
         case finding(NodeID, NodeDigest.Alert)
         case syncConflicts(NodeID)
+        /// The node's Lockboxes section (a lockbox this Mac can open was answered).
+        case lockboxes(NodeID)
         case recoveryKeys
         case update
     }
@@ -139,7 +141,8 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
 
     private static func thread(for route: Route) -> String {
         switch route {
-        case .node(let id), .pairAgain(let id), .finding(let id, _), .syncConflicts(let id): id.rawValue
+        case .node(let id), .pairAgain(let id), .finding(let id, _), .syncConflicts(let id), .lockboxes(let id):
+            id.rawValue
         case .recoveryKeys: "recovery-keys"
         case .update: "update"
         }
@@ -150,6 +153,7 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
         case .node(let id): ["route": "node", "node": id.rawValue]
         case .pairAgain(let id): ["route": "pair", "node": id.rawValue]
         case .syncConflicts(let id): ["route": "conflicts", "node": id.rawValue]
+        case .lockboxes(let id): ["route": "lockboxes", "node": id.rawValue]
         case .recoveryKeys: ["route": "keys"]
         case .update: ["route": "update"]
         case .finding(let id, let alert):
@@ -165,6 +169,7 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
         case ("node", let id?): return .node(id)
         case ("pair", let id?): return .pairAgain(id)
         case ("conflicts", let id?): return .syncConflicts(id)
+        case ("lockboxes", let id?): return .lockboxes(id)
         case ("keys", _): return .recoveryKeys
         case ("update", _): return .update
         case ("finding", let id?):

@@ -133,6 +133,8 @@ final class AppModel {
     @ObservationIgnored private(set) var sessions: NodeSessions?
     /// Each connected node's server data (`queries(for:)`), kept while its session lives.
     @ObservationIgnored private var queryStores: [NodeID: NodeQueries] = [:]
+    /// Each node's lockbox flows (`lockboxCoordinator(for:)`), made on first use.
+    @ObservationIgnored var lockboxCoordinators: [NodeID: LockboxCoordinator] = [:]
     /// Each node's All Nodes figures (`pulse(for:)`), on the node's current query store.
     @ObservationIgnored private var pulses: [NodeID: NodePulse] = [:]
     /// Whether the app is active with a visible window: polling runs only then (`AppActivity`).
@@ -563,6 +565,10 @@ final class AppModel {
             edit { try store.update(node) }
         case .healthChanged(let change):
             pulses[id]?.healthChanged(change)
+        case .lockboxChanged(let change):
+            // The Lockboxes table refetches if it's on screen; the notification decides on its own (LockboxParts).
+            queryStores[id]?.invalidate(prefix: "lockbox")
+            lockboxChanged(change, on: id)
         }
     }
 
@@ -657,6 +663,27 @@ final class AppModel {
         #endif
         guard let sessions, sessions.session(for: id) != nil else { return nil }
         return SessionTransport { [weak sessions] in sessions?.session(for: id) }
+    }
+
+    /// The node's lockbox flows (create, open, finish, reconcile) with this Mac as the opener: keys in the account's
+    /// keychain items (written only while this app holds the credential lease), through the node's live session (or
+    /// PREVIEW DATA, with keys in memory). Made on first use; nil while the node has no session.
+    func lockboxCoordinator(for id: NodeID) -> LockboxCoordinator? {
+        if let existing = lockboxCoordinators[id] { return existing }
+        let made: LockboxCoordinator
+        #if DEBUG
+        if let preview = previewTransports[id] {
+            made = LockboxCoordinator(node: id, transport: preview, store: LockboxesPreviewData.keyStore(for: id),
+                                      keys: LockboxKeys(preferEnclave: false))
+            lockboxCoordinators[id] = made
+            return made
+        }
+        #endif
+        guard let transport = keyTransport(for: id) else { return nil }
+        let items = LeasedAccountItems(items: KeychainAccountItemStore.standard(), lease: store.lease)
+        made = LockboxCoordinator(node: id, transport: transport, store: LockboxKeyStore(leased: items))
+        lockboxCoordinators[id] = made
+        return made
     }
 
     /// A node's live session as a transport (or PREVIEW DATA), nil while it has none: linked servers.
@@ -758,6 +785,8 @@ final class AppModel {
             if node(withID: id) != nil { open(alert, on: id) }
         case .syncConflicts(let id):
             selectNode(id, section: .syncConflicts)
+        case .lockboxes(let id):
+            selectNode(id, section: .lockboxes)
         case .recoveryKeys:
             showAllRecoveryKeys()
         case .update:

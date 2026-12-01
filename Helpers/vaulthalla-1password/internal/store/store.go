@@ -36,12 +36,15 @@ type Vault struct {
 // Category values used by the helper (1Password's SDK names).
 const (
 	CategoryAPICredentials = "ApiCredentials"
+	CategoryLogin          = "Login"
+	CategorySecureNote     = "SecureNote"
 )
 
 // Field types used by the helper (1Password's SDK names).
 const (
 	FieldText      = "Text"
 	FieldConcealed = "Concealed"
+	FieldURL       = "Url"
 )
 
 type ItemOverview struct {
@@ -66,8 +69,15 @@ type Field struct {
 	Value     string
 }
 
+// Website is one of a Login item's autofill addresses. Autofill behaviour is left to 1Password's default.
+type Website struct {
+	URL   string
+	Label string
+}
+
 // Item is a full item. Opaque carries the backend's own representation of the item as read, so that PutItem keeps
-// whatever this struct doesn't model (websites, files, field details) unchanged.
+// whatever this struct doesn't model (files, field details) unchanged. Websites are written by CreateItem only;
+// PutItem keeps the ones the item had.
 type Item struct {
 	ID        string
 	Title     string
@@ -77,6 +87,7 @@ type Item struct {
 	Fields    []Field
 	Notes     string
 	Tags      []string
+	Websites  []Website
 	Version   uint32
 	UpdatedAt time.Time
 	Opaque    any
@@ -88,6 +99,7 @@ func (it Item) Clone() Item {
 	c.Sections = append([]Section(nil), it.Sections...)
 	c.Fields = append([]Field(nil), it.Fields...)
 	c.Tags = append([]string(nil), it.Tags...)
+	c.Websites = append([]Website(nil), it.Websites...)
 	return c
 }
 

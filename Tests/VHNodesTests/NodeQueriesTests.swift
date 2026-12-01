@@ -284,6 +284,33 @@ final class ScriptedNode: NodeTransport {
         } catch {
             throw .error("\(command): payload didn't encode: \(error)")
         }
+        let data = try await respond(command, json)
+        do {
+            return try JSONDecoder().decode(R.Response.self, from: JSONEncoder().encode(data))
+        } catch {
+            throw .contractMismatch("\(command): \(error)")
+        }
+    }
+
+    /// The secret-bearing path: the payload's JSON as sent, and the answer as a whole OK frame, like the client's.
+    func sendSensitive(_ command: WsCommand, payload: SecretBytes) async throws(WsError) -> SecretBytes {
+        let name = command.rawValue
+        let json: JSONValue
+        do {
+            json = try payload.withUnsafeBytes { try JSONDecoder().decode(JSONValue.self, from: Data($0)) }
+        } catch {
+            throw .error("\(name): payload isn't JSON: \(error)")
+        }
+        let data = try await respond(name, json)
+        let frame: JSONValue = ["command": .string(name + ".response"), "status": "OK", "data": data]
+        do {
+            return SecretBytes(try JSONEncoder().encode(frame))
+        } catch {
+            throw .error("\(name): answer didn't encode")
+        }
+    }
+
+    private func respond(_ command: String, _ json: JSONValue) async throws(WsError) -> JSONValue {
         let (stopped, scripted) = state.withLock { state in
             if !state.stopped { state.sent.append((command, json)) }
             return (state.stopped, state.responders[command])
@@ -293,11 +320,7 @@ final class ScriptedNode: NodeTransport {
         if let delay { try? await Task.sleep(for: delay) }
         switch respond(json) {
         case .ok(let data):
-            do {
-                return try JSONDecoder().decode(R.Response.self, from: JSONEncoder().encode(data))
-            } catch {
-                throw .contractMismatch("\(command): \(error)")
-            }
+            return data
         case .refuse(let message, let code):
             throw WsError.classify(status: "ERROR", error: message, refusal: .init(code: code), command: command)
                 ?? .error(message)

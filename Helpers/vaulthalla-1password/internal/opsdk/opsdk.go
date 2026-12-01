@@ -95,6 +95,7 @@ func (b backend) CreateItem(ctx context.Context, item store.Item) (store.Item, e
 		Sections: sectionsToSDK(item.Sections),
 		Notes:    &notes,
 		Tags:     item.Tags,
+		Websites: websitesToSDK(item.Websites),
 	}
 	created, err := b.client.Items().Create(ctx, params)
 	if err != nil {
@@ -126,6 +127,9 @@ func (b backend) PutItem(ctx context.Context, item store.Item) (store.Item, erro
 func fromSDK(it onepassword.Item) store.Item {
 	out := store.Item{ID: it.ID, Title: it.Title, Category: string(it.Category), VaultID: it.VaultID,
 		Notes: it.Notes, Tags: it.Tags, Version: it.Version, UpdatedAt: it.UpdatedAt, Opaque: it}
+	for _, w := range it.Websites {
+		out.Websites = append(out.Websites, store.Website{URL: w.URL, Label: w.Label})
+	}
 	for _, s := range it.Sections {
 		out.Sections = append(out.Sections, store.Section{ID: s.ID, Title: s.Title})
 	}
@@ -136,6 +140,19 @@ func fromSDK(it onepassword.Item) store.Item {
 		}
 		out.Fields = append(out.Fields, store.Field{ID: f.ID, Title: f.Title, SectionID: section,
 			Type: string(f.FieldType), Value: f.Value})
+	}
+	return out
+}
+
+// websitesToSDK leaves autofill to 1Password's default for a new website (anywhere on the site).
+func websitesToSDK(websites []store.Website) []onepassword.Website {
+	if len(websites) == 0 {
+		return nil
+	}
+	out := make([]onepassword.Website, 0, len(websites))
+	for _, w := range websites {
+		out = append(out, onepassword.Website{URL: w.URL, Label: w.Label,
+			AutofillBehavior: onepassword.AutofillBehaviorAnywhereOnWebsite})
 	}
 	return out
 }

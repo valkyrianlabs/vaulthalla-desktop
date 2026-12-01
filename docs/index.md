@@ -1,7 +1,7 @@
 ---
 title: Vaulthalla Desktop
 navTitle: Home
-description: The native macOS app for Vaulthalla servers. Pair once, then manage every node, browse files, show vaults in Finder, back up vault keys to 1Password and connect AI apps.
+description: The native macOS app for Vaulthalla servers. Pair once, then manage every node, browse files, show vaults in Finder, back up vault keys to 1Password, ask people for secrets with lockboxes and connect AI apps.
 order: 1
 status: published
 tags:
@@ -18,6 +18,8 @@ server is a **node**. You pair your Mac with a node once, and from then on Deskt
 - browse vault files, preview them with Quick Look and drag them to and from Finder;
 - show the vaults you choose in Finder, with files that download when you open them;
 - back up vault keys to your own 1Password and restore them from there;
+- ask someone for a password or key with a one-time lockbox link that only this Mac can open, and save the answer to
+  1Password;
 - give Claude Code, Claude and Codex an MCP server that acts as your Vaulthalla account;
 - watch your nodes from the menu bar, notify you when one needs you, and let you acknowledge or silence what it reports;
 - pair your other Macs, link two servers and mirror vaults between them.
@@ -47,6 +49,7 @@ Features that depend on the server version:
 | Linked servers and mirrored vaults | 1.27 or later |
 | Acknowledging and silencing health findings, reconnecting a mirror | 1.28 or later |
 | Pairing another device from Desktop, key-backup grants | Newer than 1.28.1 |
+| Lockboxes | 1.30 or later |
 
 An older node keeps working. Desktop shows what it can't do there instead of an error.
 
@@ -78,6 +81,7 @@ Turn a vault on in Settings, allow Vaulthalla once in System Settings, and open 
 | Open vault files from Finder | **Settings › Finder** | [Vaults in Finder](/finder) |
 | Pair another Mac | **Pair Another Device…** on a node's Overview or Devices | [Devices and approvals](/devices) |
 | Back up vault keys | **Recovery Keys**, **Settings › 1Password** | [Recovery keys](/recovery-keys) |
+| Ask someone for a password or key | A node's **Lockboxes** | [Lockboxes](/lockboxes) |
 | Keep a vault on two servers | **All Nodes › Link Servers…**, then a node's **Mirrored Vaults** | [Linked servers](/linked-servers), [Mirrored vaults](/mirrors) |
 | Let Claude or Codex manage my servers | **Settings › Agents** | [AI apps](/ai-apps) |
 | Start Vaulthalla at login, or change notifications | **Settings › General**, **Settings › Notifications** | [Menu bar](/menu-bar) |
@@ -110,6 +114,10 @@ Offer a vault to a linked server, read each state, act on it, and reconnect a pa
 
 :::card[Recovery keys]{href="/recovery-keys" linkScope="title"}
 Back up vault keys to your own 1Password, see this Mac's key backup, and restore keys.
+:::
+
+:::card[Lockboxes]{href="/lockboxes" linkScope="title"}
+Ask someone for a secret with a one-time link, open it with Touch ID, save it to 1Password.
 :::
 
 :::card[AI apps]{href="/ai-apps" linkScope="title"}
@@ -145,9 +153,10 @@ Install, open and pair, in three steps.
 - It is a client, not a server. It doesn't store your vaults: install
   [Vaulthalla Server](https://vaulthalla.io/docs/server/getting-started/installation) for that, on this Mac or
   elsewhere.
-- It adds no encryption of its own. Vaults are encrypted by the server. Desktop sees your files the way the web
+- It doesn't encrypt your vaults. Vaults are encrypted by the server. Desktop sees your files the way the web
   console does, over a mutually authenticated TLS connection to the server, so whoever runs the server can read what
-  is on it.
+  is on it. The one thing Desktop holds a key for is a [lockbox](/lockboxes) it created: the answer is sealed to a key
+  in this Mac's Secure Enclave, and the server can't read it.
 
 Vaulthalla Desktop is free software under the GNU Affero General Public License, version 3 or later. Its source is at
 [github.com/valkyrianlabs/vaulthalla-desktop](https://github.com/valkyrianlabs/vaulthalla-desktop).

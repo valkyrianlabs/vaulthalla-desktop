@@ -39,6 +39,7 @@ struct DetailView: View {
         case .mirroredVaults: MirroredVaultsView(node: node)
         case .credentials: SensitiveGate(title: "Credentials") { CredentialsView(node: node) }
         case .shares: SharesView(node: node)
+        case .lockboxes: SensitiveGate(title: "Lockboxes") { LockboxesView(node: node) }
         case .access: SensitiveGate(title: "Access") { AccessView(node: node) }
         case .syncConflicts: SyncConflictsView(node: node)
         case .cost: CostView(node: node)
