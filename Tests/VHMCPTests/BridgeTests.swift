@@ -351,6 +351,43 @@ import VHCore
         #expect(!ToolCatalog.isMirroring(commandLine: "vault list") && !ToolCatalog.isMirroring(commandLine: ""))
     }
 
+    /// Lockboxes carry credentials an outside person sealed for their opener: agents never touch them (the server's
+    /// design/core/lockbox.md, security property 7). No lockbox tool is listed, reads included, and no command line
+    /// reaches `vh lockbox` or a `lockbox.*` command on a node.
+    @Test func lockboxesNeverReachANode() async throws {
+        defer { registry.remove() }
+        let lockboxTools: [JSONValue] = ["lockbox_list", "lockbox_get", "lockbox_collect", "lockboxes_purge",
+                                         "lockbox_public_open"].map {
+            ["name": .string($0), "description": "Lockboxes.", "inputSchema": ["type": "object"],
+             "annotations": Catalog.annotations("read", title: $0)]
+        }
+        alpha.set { $0.tools = Catalog.standard + lockboxTools }
+        let client = try client()
+        try await client.initialize()
+        let tools = try await client.tools()
+        #expect(JSONValue.array(tools).toolNames == ["nodes_list", "vh_read", "vh_run", "vaults_delete"])
+
+        for command in ["lockbox list", "vh lockbox collect 0f8e7c6a", "LOCKBOX GET 1", "lockboxes list",
+                        "\"lockbox\" purge 1", "lockbox.collect", "lockbox.list", "lockbox.public.submit"] {
+            for tool in ["vh_run", "vh_read"] {
+                let reply = try await client.call(tool, ["node": "Alpha", "command": .string(command)])
+                #expect(reply["result"]?["isError"] == true, "\(tool) \(command)")
+                #expect(reply["result"]?.text.contains("never handled through MCP") == true)
+            }
+        }
+        let call = try await client.call("lockbox_list", ["node": "Alpha"])
+        #expect(call["error"]?["code"] == -32602)
+        #expect(alpha.calls.isEmpty)
+
+        // Commands that merely mention the word elsewhere still run.
+        let other = try await client.call("vh_read", ["node": "Alpha", "command": "vault list --name lockbox"])
+        #expect(other["result"]?["isError"] == false)
+        #expect(ToolCatalog.isLockbox(toolName: "lockbox_revoke") && ToolCatalog.isLockbox(toolName: "Lockboxes-List"))
+        #expect(!ToolCatalog.isLockbox(toolName: "lockboxing") && !ToolCatalog.isLockbox(toolName: "vaults_create"))
+        #expect(!ToolCatalog.isLockbox(commandLine: "vault list") && !ToolCatalog.isLockbox(commandLine: ""))
+        #expect(!ToolCatalog.isListable(["name": "lockbox_list", "inputSchema": ["type": "object"]]))
+    }
+
     @Test func cancellationStopsTheRequestAndSuppressesTheAnswer() async throws {
         defer { registry.remove() }
         let client = try client()

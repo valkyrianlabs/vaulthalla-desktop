@@ -110,6 +110,13 @@ public struct LockboxKey: Sendable, CustomStringConvertible, CustomReflectable {
     public let storedRepresentation: Data
     public let opener: any LockboxOpenerKey
 
+    public init(kind: LockboxKeyKind, publicKey: Data, storedRepresentation: Data, opener: any LockboxOpenerKey) {
+        self.kind = kind
+        self.publicKey = publicKey
+        self.storedRepresentation = storedRepresentation
+        self.opener = opener
+    }
+
     /// SHA-256 of the public key: `opener.key_sha256` for `lockbox.create`, lowercase hex.
     public var keySHA256Hex: String { LockboxLink.keySHA256Hex(publicKey) }
 

@@ -49,7 +49,7 @@ let package = Package(
         ),
         .target(
             name: "VHNodes",
-            dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity"],
+            dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity", "VHLockbox", "VHVaultKeys"],
             swiftSettings: strict
         ),
         // Problem reports (design/mac-experience.md §8): the vh-report/1 document, redaction (vh-redact/1) and the
@@ -151,7 +151,7 @@ let package = Package(
         .testTarget(name: "VHReportsTests", dependencies: ["VHReports"], swiftSettings: strict),
         .testTarget(
             name: "VHNodesTests",
-            dependencies: ["VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity"],
+            dependencies: ["VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity", "VHLockbox", "VHVaultKeys"],
             resources: [.copy("Resources")],
             swiftSettings: strict
         ),

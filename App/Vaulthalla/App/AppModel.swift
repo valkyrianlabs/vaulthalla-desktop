@@ -563,6 +563,9 @@ final class AppModel {
             edit { try store.update(node) }
         case .healthChanged(let change):
             pulses[id]?.healthChanged(change)
+        case .lockboxChanged:
+            // Wired to the Lockboxes section when it lands; until then the push is dropped here.
+            break
         }
     }
 
