@@ -61,7 +61,7 @@ public struct AgentPairing: Sendable {
         case notOwner
         /// This Mac isn't paired with the node (or its record lacks the node id the approval names).
         case macNotPaired
-        /// This Mac has no approval key on the node: set up approvals for it once (a web console approval).
+        /// This Mac has no approval key on the node: Set Up Approvals on This Mac first (``ApprovalKeySetup``).
         case noApprovalKey
         /// The node doesn't have what this needs (an older server).
         case olderServer(String)
@@ -91,8 +91,7 @@ public struct AgentPairing: Sendable {
             case .notOwner: "Only the copy of Vaulthalla that owns this Mac's keys can do this."
             case .macNotPaired: "This Mac isn't paired with the node."
             case .noApprovalKey:
-                "This Mac can't approve devices on the node yet: set up approvals for it first (once, in the node's "
-                    + "web console)."
+                "This Mac can't approve devices on the node yet. " + ApprovalKeySetup.hint()
             case .olderServer(let what): "The node's Vaulthalla is too old for this (\(what))."
             case .windowConflict: "Another user's pairing window is open on the node. Try again when it closes."
             case .codeMismatch:

@@ -326,7 +326,7 @@ public enum DevicePairingApproval {
             case .offline(let name): "\(name) isn't connected."
             case .refused(let words): words
             case .needsApprovalKey(let name):
-                "Approving needs this Mac's approval key on \(name). Set up approvals for it first (once, in the node's web console), or approve this device in the web console."
+                "Approving needs this Mac's approval key on \(name). \(ApprovalKeySetup.hint(node: name)) Or approve this device in the web console."
             case .notApproved(let why): "Not approved: \(why)"
             case .notAChoice: "Pick one of the codes the request offers."
             }

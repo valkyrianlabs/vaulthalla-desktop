@@ -77,7 +77,7 @@ struct Sidebar: View {
         Button {
             model.presentAddNode()
         } label: {
-            Label("Add a Node…", systemImage: "plus.circle")
+            Label("Add Node…", systemImage: "plus.circle")
                 .foregroundStyle(.accentText)
         }
         .buttonStyle(.plain)

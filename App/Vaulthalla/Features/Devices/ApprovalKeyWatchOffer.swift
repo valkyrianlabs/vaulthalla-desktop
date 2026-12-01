@@ -16,7 +16,7 @@ struct ApprovalKeyWatchOffer: View {
     static let explanation = "Approvals on this Mac can then be given with Apple Watch as well as Touch ID or your password."
 
     var body: some View {
-        let prompt = model.cloud?.approvals.prompt(for: node.id)
+        let prompt = model.approvals?.prompt(for: node.id)
         if prompt == .touchIDOrPassword || note != nil {
             VStack(alignment: .leading, spacing: 4) {
                 if prompt == .touchIDOrPassword {
@@ -46,14 +46,14 @@ struct ApprovalKeyWatchOffer: View {
     }
 
     private func replace() async {
-        guard let approvals = model.cloud?.approvals, let transport = model.transport(for: node.id) else { return }
+        guard let approvals = model.approvals, let transport = model.transport(for: node.id) else { return }
         replacing = true
         defer { replacing = false }
         note = nil
         let name = node.displayName
         do {
             let outcome = try await approvals.replace(for: node, via: transport) { _ in
-                note = "Approve “Register this Mac's approval key” in \(name)'s web console."
+                note = ApprovalKeySetup.waiting(node: name)
             }
             note = switch outcome {
             case .replaced: "Done. Approvals on this Mac for \(name) can now be given with Apple Watch as well as Touch ID or your password."

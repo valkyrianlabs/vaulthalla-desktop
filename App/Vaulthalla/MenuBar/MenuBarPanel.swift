@@ -214,7 +214,7 @@ struct MenuBarPanel: View {
         let ordered = model.preferences.favoritesFirst(model.nodes)
         section("Nodes") {
             if ordered.isEmpty {
-                PanelRow(systemImage: "plus.circle", tone: .info, title: "Add a Node…",
+                PanelRow(systemImage: "plus.circle", tone: .info, title: "Add Node…",
                          subtitle: "Pair this Mac with a Vaulthalla server.") {
                     open { model.presentAddNode() }
                 }

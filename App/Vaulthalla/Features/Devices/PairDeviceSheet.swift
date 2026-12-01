@@ -109,7 +109,7 @@ struct PairDeviceSheet: View {
         let id = node.id
         let made = PairAnotherDevice(nodeName: node.displayName, transport: transport,
                                      context: ApprovalKeys.context(for: node)) { [weak model] in
-            try? model?.cloud?.approvals.signer(for: id)
+            try? model?.approvals?.signer(for: id)
         }
         pairing = made
         model.pairingOpened(made, on: id)
@@ -296,7 +296,7 @@ struct PairDeviceSheet: View {
     /// Touch ID or the password for a key made before Watch approval), or that there's no key here yet.
     @ViewBuilder
     private var approvalNote: some View {
-        let approvals = model.cloud?.approvals
+        let approvals = model.approvals
         VStack(alignment: .leading, spacing: 6) {
             if let prompt = approvals?.prompt(for: node.id) {
                 Label("Clicking a code asks for \(prompt.asked).", systemImage: prompt.allowsWatch ? "applewatch" : "touchid")
@@ -304,12 +304,13 @@ struct PairDeviceSheet: View {
                     .foregroundStyle(.fgMuted)
                 ApprovalKeyWatchOffer(node: node)
             } else {
-                Label("This Mac has no approval key on \(node.displayName) yet, so the node will ask for an approval in its web console. Set up approvals for it under Vaulthalla Cloud first.",
+                Label("This Mac has no approval key on \(node.displayName) yet, so approving here can't work: the node would ask for an approval in its web console.",
                       systemImage: "key")
                     .font(.callout)
                     .foregroundStyle(StatusTone.warn.color)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            ApprovalKeySetupOffer(node: node)
         }
     }
 

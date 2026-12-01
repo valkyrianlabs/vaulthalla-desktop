@@ -76,7 +76,9 @@ the app, it never adds anything.
   (Touch ID, your Apple Watch or your Mac's password; see [Approvals](/devices#approvals-which-prompt-appears-when)).
 - Older nodes can't limit it, and Settings › Agents says so on the node's row.
 - Giving an app its own pairing needs this Mac's approval key on that node. Where a node can't do it (no approval
-  key, an older server, offline), the row shows why, with **Try Again** and **Use This Mac's Pairing**.
+  key, an older server, offline), the row shows why, with **Try Again** and **Use This Mac's Pairing**. Without a key,
+  choose **Set Up Approvals on This Mac…** on the node's Devices › This Mac first (see
+  [Set up approvals on this Mac](/devices#set-up-approvals-on-this-mac)).
 - **This Mac's pairing** is never limited. An app that uses it acts with everything the account can do.
 
 | Its own pairings can do | The app can |
