@@ -50,6 +50,9 @@ private struct GatewayScreen: View {
     var body: some View {
         let status = queries.query(Ws.S3.Gateway.Status.self)
         let credentials = queries.query(Ws.S3.Gateway.Credentials.List.self, .init(includeDisabled: true))
+        // Buckets bound to protected vaults bypass their identity check: the warning shows above every tab.
+        let buckets = queries.query(Ws.S3.Gateway.Buckets.List.self)
+        let vaults = queries.query(Ws.Storage.Vault.List.self)
 
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(eyebrow: node.displayName, title: "S3 Gateway",
@@ -75,6 +78,13 @@ private struct GatewayScreen: View {
                 ServicePanel(query: status)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 16)
+
+                GatewayIdentityWarning(warnings: buckets.value?.warnings ?? [],
+                                       protectedVaults: GatewayIdentityWarning.protectedNames(
+                                           vaults.value?.vaults ?? [],
+                                           ids: Set((buckets.value?.buckets ?? []).map(\.vaultID))))
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.bottom, 14)
 
                 Picker("Section", selection: $tab) {
                     ForEach(Tab.allCases) { Text($0.title).tag($0) }
@@ -102,6 +112,8 @@ private struct GatewayScreen: View {
         }
         .observing(status, polling: .seconds(30))
         .observing(credentials)
+        .observing(buckets)
+        .observing(vaults)
         // The content's own minimum width must not reach the inspector's split view: a Table's column
         // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
         .frame(minWidth: 0, maxWidth: .infinity)

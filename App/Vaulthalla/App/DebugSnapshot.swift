@@ -32,6 +32,11 @@ import VHCore
 /// `-VHDebugLockScreen YES` shows the app lock's lock screen (`failed` adds a failed check's reason line) and
 /// `-VHDebugSettings security` opens Settings on the Security pane (any `SettingsPane` name works): both with
 /// throwaway preferences and a check that never really runs (`AppModel.makeGates`), so nothing prompts or changes.
+/// `-VHDebugIdentity <mode>` (with `-VHDebugPreviewData YES`) gives Family Photos (1) and Documents (2) identity checks,
+/// Family Photos unlocked and Documents locked with the S3 gateway allowed: `list` for `1:vaults` alone, `settings` with
+/// `-VHDebugVault 2` opens that vault's Identity check settings, `node` the node's Identity Checks sheet, `prompt` (or
+/// `cancelled`, with a dismissed prompt's notice) with `1:files -VHDebugFilesVault 2` shows the check in place of
+/// the locked vault's files, and `1:s3Gateway` shows the gateway's warning for the protected vault.
 /// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`), then the app exits. Glass can't be
 /// captured this way, so it shows as flat gray with its content drawn on top.
 enum DebugSnapshot {

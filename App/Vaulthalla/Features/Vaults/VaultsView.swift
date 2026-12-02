@@ -32,6 +32,7 @@ private struct VaultsScreen: View {
     @State private var editing: VaultRow?
     @State private var deleting: VaultRow?
     @State private var creating = false
+    @State private var showsIdentityChecks = false
 
     var body: some View {
         let list = queries.query(Ws.Storage.Vault.List.self)
@@ -97,10 +98,21 @@ private struct VaultsScreen: View {
                     .help("Create a vault (⇧⌘N)")
                     .keyboardShortcut("n", modifiers: [.command, .shift])
             }
+            if queries.supports(capability: .identityCheck) == .yes
+                || list.value?.vaults.contains(where: { $0.identityCheck != nil }) == true {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Identity Checks", systemImage: "lock.shield") { showsIdentityChecks = true }
+                        .help("This Mac's identity check on \(node.displayName), and the node-wide setting")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }
                     .help(showsInspector ? "Hide the inspector" : "Show the inspector")
             }
+        }
+        .sheet(isPresented: $showsIdentityChecks) {
+            NodeIdentitySheet(node: node, queries: queries)
+                .environment(queries)
         }
         .newVaultSheet(isPresented: $creating, node: node, queries: queries) { selection = $0.id }
         .sheet(item: $editing) { row in
@@ -133,6 +145,11 @@ private struct VaultsScreen: View {
                         }
                     }
                     .lineLimit(1)
+                    let lock = model.identityChecks.lockState(row.vault.identityCheck, on: node.id)
+                    if lock.isProtected {
+                        Spacer(minLength: 4)
+                        VaultLockBadge(state: lock, compact: true)
+                    }
                 }
                 .padding(.vertical, 3)
             }
@@ -193,6 +210,13 @@ private struct VaultsScreen: View {
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
                 Button("Rename…") { editing = row }
+                if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isProtected {
+                    if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isLocked {
+                        Button("Unlock…") { Task { await model.identityChecks.verify(on: node.id, vaultID: row.id) } }
+                    } else {
+                        Button("Lock Now") { model.identityChecks.lockNow(on: node.id) }
+                    }
+                }
                 Divider()
                 Button("Delete…", role: .destructive) { deleting = row }
             }
@@ -234,6 +258,7 @@ private struct VaultsScreen: View {
     #if DEBUG
     /// `-VHDebugVault <id>` selects a vault; `-VHDebugDeleteVault YES` then opens its delete sheet (DebugSnapshot).
     private func selectDebugVault() async {
+        if UserDefaults.standard.string(forKey: "VHDebugIdentity") == "node" { showsIdentityChecks = true }
         let id = Int64(UserDefaults.standard.integer(forKey: "VHDebugVault"))
         guard id > 0 else { return }
         selection = id
@@ -289,7 +314,8 @@ nonisolated struct VaultRow: Identifiable {
     }
 
     var searchText: String {
-        [vault.name, vault.description, vault.slug, vault.bucket ?? "", storageLabel, ownerName, owner?.homeNodeName ?? ""]
+        [vault.name, vault.description, vault.slug, vault.bucket ?? "", storageLabel, ownerName, owner?.homeNodeName ?? "",
+         vault.identityCheck?.required == true ? "protected identity check" : ""]
             .joined(separator: " ").lowercased()
     }
 }

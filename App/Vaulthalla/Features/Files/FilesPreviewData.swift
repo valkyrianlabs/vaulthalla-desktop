@@ -38,7 +38,8 @@ nonisolated final class FilesPreviewTransport: NodeTransport {
             // The last vault is one this account may only manage: the picker lists it without opening it.
             return Ws.Storage.Vault.Accessible.List.Response(vaults: vaults.enumerated().map { index, vault in
                 let manageOnly = index == vaults.count - 1 && vaults.count > 1
-                return Self.accessible(vault, browse: !manageOnly, manage: index != 1,
+                let locked = vault.identityCheck.map { $0.required && !$0.verified } ?? false
+                return Self.accessible(vault, browse: !manageOnly && !locked, manage: index != 1,
                                        via: manageOnly ? ["admin_policy"] : (index == 1 ? ["vault_role"] : ["owner"]))
             })
         case .fsDirList:
@@ -96,7 +97,7 @@ nonisolated final class FilesPreviewTransport: NodeTransport {
             id: vault.id, name: vault.name, slug: vault.slug, effectiveFuseName: vault.effectiveFuseName,
             type: vault.type, description: vault.description, quota: vault.quota, ownerID: vault.ownerID,
             owner: vault.owner ?? "", isActive: vault.isActive, createdAt: vault.createdAt, browse: browse,
-            manage: manage, via: via)
+            manage: manage, via: via, identityCheck: vault.identityCheck)
     }
 
     private func insert(_ entry: WsModel.FsEntry) throws(WsError) {

@@ -58,7 +58,7 @@ private struct FilesScreen: View {
         let vaults = VaultChoices(queries: queries)
         VStack(spacing: 0) {
             if let vaultID = workspace.vaultID {
-                browser(vaultID: vaultID)
+                browser(vaultID: vaultID, check: vaults.choices.first { $0.id == vaultID }?.identityCheck)
             } else {
                 chooseVault(vaults)
             }
@@ -177,7 +177,8 @@ private struct FilesScreen: View {
             VStack(spacing: 0) {
                 ForEach(Array(openable.enumerated()), id: \.element.id) { position, vault in
                     if position > 0 { Divider().opacity(0.5) }
-                    VaultChooserRow(vault: vault, shortcut: FilesVaultMenu.shortcutText(position)) {
+                    VaultChooserRow(vault: vault, shortcut: FilesVaultMenu.shortcutText(position),
+                                    lock: model.identityChecks.lockState(vault.identityCheck, on: node.id)) {
                         workspace.open(vault: vault.id, name: vault.name)
                     }
                 }
@@ -225,13 +226,29 @@ private struct FilesScreen: View {
 
     // MARK: Browser
 
+    /// The open vault. A protected vault this Mac's sign-in hasn't passed shows its identity check in place (nothing
+    /// is listed until it passed); an unlocked one shows its time left and Lock Now.
     @ViewBuilder
-    private func browser(vaultID: Int64) -> some View {
+    private func browser(vaultID: Int64, check: WsModel.VaultIdentityCheck?) -> some View {
+        let lock = model.identityChecks.lockState(check, on: node.id)
+        if lock.isLocked {
+            PathBar(vaultName: workspace.vaultName ?? "Vault #\(vaultID)", path: workspace.path,
+                    onSelect: { workspace.navigate(to: $0) }, onDrop: { _, _ in })
+            Divider().opacity(0.5)
+            VaultLockedPrompt(node: node, vaultID: vaultID, vaultName: workspace.vaultName ?? "This vault")
+        } else {
+            unlockedBrowser(vaultID: vaultID, lock: lock)
+        }
+    }
+
+    @ViewBuilder
+    private func unlockedBrowser(vaultID: Int64, lock: VaultLockState) -> some View {
         let listing = queries.query(Ws.Fs.Dir.List.self, .init(vaultID: vaultID, path: workspace.path.rawValue))
         PathBar(vaultName: workspace.vaultName ?? listing.value?.vault ?? "Vault #\(vaultID)", path: workspace.path,
                 onSelect: { workspace.navigate(to: $0) },
                 onDrop: { urls, folder in upload(urls, into: folder) })
         Divider().opacity(0.5)
+        VaultUnlockedBar(node: node, state: lock)
         if let error = listing.refreshError ?? (queries.isConnected ? nil : WsError.disconnected),
            let at = listing.updatedAt {
             StaleBanner(node: node, updatedAt: at, refreshError: error, connected: queries.isConnected)
@@ -244,6 +261,12 @@ private struct FilesScreen: View {
                 ProgressView()
                     .controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(let error) where IdentityCheck.isIdentityOutcome(error):
+                // The check was dismissed, paused or couldn't run: the vault stays locked, said quietly in place.
+                VaultLockedPrompt(node: node, vaultID: vaultID, vaultName: workspace.vaultName ?? "This vault",
+                                  reason: error.message) {
+                    Task { await listing.refresh() }
+                }
             case .failed(let error):
                 ScrollView {
                     ProblemPanel(problem: QueryProblem(error), node: node, subject: "this folder") {
@@ -669,6 +692,15 @@ private struct FilesScreen: View {
             return
         }
         while workspace.vaultID == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+        // `-VHDebugFilesVault <id>`: open that vault instead (a locked one shows its identity check in place);
+        // `-VHDebugIdentity cancelled` adds the notice a dismissed prompt leaves.
+        let vaultID = Int64(defaults.integer(forKey: "VHDebugFilesVault"))
+        if vaultID > 0 {
+            workspace.open(vault: vaultID, name: PreviewData.vaults.first { $0.id == vaultID }?.name)
+        }
+        if defaults.string(forKey: "VHDebugIdentity") == "cancelled" {
+            model.identityChecks.seed(node.id, notice: IdentityCheckCopy.cancelled)
+        }
         if let mode = defaults.string(forKey: "VHDebugFilesView"), let view = FilesWorkspace.ViewMode(rawValue: mode) {
             workspace.viewMode = view
         }

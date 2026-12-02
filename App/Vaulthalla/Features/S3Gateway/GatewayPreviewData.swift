@@ -2,6 +2,7 @@
 import Foundation
 import Synchronization
 import VHContract
+import VHNodes
 import VHTransport
 
 /// PREVIEW DATA, DEBUG only: the `s3.gateway.*` answers for `#Preview`s and `DebugSnapshot`. "Home lab (preview)"
@@ -76,7 +77,9 @@ nonisolated enum GatewayPreviewData: PreviewFeature {
             let found = try lookup((payload as? Ws.S3.Gateway.Credentials.Roles.Overrides.List.Payload)?.credentialID)
             return Ws.S3.Gateway.Credentials.Roles.Overrides.List.Response(credential: found, overrides: [])
         case .s3GatewayBucketsList:
-            return Ws.S3.Gateway.Buckets.List.Response(buckets: state.withLock { $0.buckets })
+            // `-VHDebugIdentity`: family-photos is bound to a protected vault, so the node warns.
+            return Ws.S3.Gateway.Buckets.List.Response(buckets: state.withLock { $0.buckets },
+                                                       warnings: PreviewData.identityPreview ? [IdentityCheckCopy.s3Warning] : nil)
         case .s3GatewayBucketsUnbind:
             let name = (payload as? Ws.S3.Gateway.Buckets.Unbind.Payload)?.bucketName
             state.withLock { $0.buckets.removeAll { $0.bucketName == name } }

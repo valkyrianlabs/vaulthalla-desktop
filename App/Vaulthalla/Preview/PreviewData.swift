@@ -39,7 +39,8 @@ nonisolated final class PreviewTransport: NodeTransport {
     /// Only Lockbox is announced here: its flows ask the transport before every call. "Home lab" offers it, "Studio"
     /// (a legacy node) doesn't.
     func capabilitySupport(_ capability: WsCapability) async -> ProtocolSupport {
-        capability == .lockbox && scenario == .full ? .yes : .unknown
+        if capability == .identityCheck, PreviewData.identityPreview, scenario == .full { return .yes }
+        return capability == .lockbox && scenario == .full ? .yes : .unknown
     }
 
     private func answer(_ command: WsCommand, _ payload: some Sendable) throws(WsError) -> Any {
@@ -78,6 +79,23 @@ nonisolated final class PreviewTransport: NodeTransport {
             if let description = patch.description?.wrapped { vault.description = description }
             vaults.withLock { list in list = list.map { $0.id == vault.id ? vault : $0 } }
             return Ws.Storage.Vault.Update.Response(vault: vault)
+        case .vaultIdentityStatus:
+            let vault = try find((payload as? Ws.Vault.Identity.Status.Payload)?.vaultID)
+            return PreviewData.identityAnswer(vault, changed: false)
+        case .vaultIdentitySet:
+            guard let set = payload as? Ws.Vault.Identity.Set.Payload else { throw .invalid("Bad payload.") }
+            var vault = try find(set.vaultID)
+            var check = vault.identityCheck ?? .init(required: false, allowS3: false, allowShares: false, verified: false)
+            if let required = set.required?.wrapped { check.required = required }
+            check.by = check.required ? WsModel.VaultIdentityCheck.By.vault : nil
+            if let allow = set.allowS3?.wrapped { check.allowS3 = allow }
+            if let allow = set.allowShares?.wrapped { check.allowShares = allow }
+            vault.identityCheck = check
+            vaults.withLock { list in list = list.map { $0.id == vault.id ? vault : $0 } }
+            return PreviewData.identityAnswer(vault, changed: true)
+        case .authIdentityStatus:
+            return Ws.Auth.Identity.Status.Response(verified: false, idleSeconds: 600, allVaults: false, canVerify: true,
+                                                    methods: ["device_approval", "console_approval"])
         case .storageVaultRemove:
             guard let remove = payload as? Ws.Storage.Vault.Remove.Payload else { throw .invalid("Bad payload.") }
             let vault = try find(remove.id)
@@ -126,12 +144,20 @@ nonisolated enum PreviewData {
 
     // MARK: Vaults
 
+    /// `-VHDebugIdentity <mode>` (DebugSnapshot): Family Photos and Documents ask for an identity check, Family Photos
+    /// unlocked (8 minutes left), Documents locked with the S3 gateway allowed; the node announces identity checks.
+    static let identityPreview = UserDefaults.standard.string(forKey: "VHDebugIdentity") != nil
+
     /// Documents and Offsite Backup are mirrored from "Offsite (preview)": their owner is its `admin`, a remote
     /// account here (user 21, `AccessPreviewData`), next to this node's own `admin` (user 13).
     static let vaults: [WsModel.Vault] = [
         vault(1, "Family Photos (preview)", "Phone backups and the shared albums.", quota: 200_000_000_000,
-              owner: "cooper", ownerID: 11),
-        vault(2, "Documents (preview)", "", owner: "admin", ownerID: 21),
+              owner: "cooper", ownerID: 11, identity: identityPreview ? .init(
+                  required: true, by: WsModel.VaultIdentityCheck.By.vault, allowS3: false, allowShares: false,
+                  verified: true, expiresIn: 480) : nil),
+        vault(2, "Documents (preview)", "", owner: "admin", ownerID: 21, identity: identityPreview ? .init(
+            required: true, by: WsModel.VaultIdentityCheck.By.vault, allowS3: true, allowShares: false,
+            verified: false, expiresIn: nil) : nil),
         vault(3, "Offsite Backup (preview)", "Nightly copy of Documents.", s3: "vh-offsite-backup", owner: "admin",
               ownerID: 21),
         vault(4, "Media Archive (preview)", "Finished projects.", s3: "media-archive", quota: 2_000_000_000_000,
@@ -141,15 +167,30 @@ nonisolated enum PreviewData {
 
     private static func vault(_ id: Int64, _ name: String, _ description: String, s3 bucket: String? = nil,
                               quota: Int64 = 0, owner: String, ownerID: Int64, active: Bool = true,
-                              encrypted: Bool = true) -> WsModel.Vault {
+                              encrypted: Bool = true, identity: WsModel.VaultIdentityCheck? = nil) -> WsModel.Vault {
         let slug = name.lowercased().replacingOccurrences(of: " (preview)", with: "").replacingOccurrences(of: " ", with: "-")
         return WsModel.Vault(
             id: id, name: name, slug: slug, effectiveFuseName: slug,
             type: bucket == nil ? WsModel.Vault.TypeValue.local : WsModel.Vault.TypeValue.s3,
             description: description, quota: quota, ownerID: ownerID, mountPoint: slug,
             allowFsWrite: true, isActive: active, createdAt: "2026-0\(id)-1\(id)T09:30:00Z",
-            apiKeyID: bucket == nil ? nil : 1, bucket: bucket, encryptUpstream: bucket == nil ? nil : encrypted,
+            identityCheck: identity, apiKeyID: bucket == nil ? nil : 1, bucket: bucket, encryptUpstream: bucket == nil ? nil : encrypted,
             owner: owner)
+    }
+
+    /// `vault.identity.status` / `.set` for a preview vault: what a protected vault cut off, and the S3 warning.
+    static func identityAnswer(_ vault: WsModel.Vault, changed: Bool) -> WsModel.VaultIdentityAnswer {
+        let check = vault.identityCheck ?? .init(required: false, allowS3: false, allowShares: false, verified: false)
+        var warnings: [String] = []
+        if check.required, check.allowS3 { warnings.append(IdentityCheckCopy.s3Warning) }
+        if check.required, check.allowShares {
+            warnings.append("Share links bypass the identity check and are not recommended for protected vaults.")
+        }
+        let cut = changed && check.required
+        return .init(vaultID: vault.id, identityCheck: check, changed: changed, cutOff: .init(
+            s3Credentials: cut && !check.allowS3 ? [.init(id: 3, name: "Backup job (preview)", accessKey: "VHGW7PREVIEW3",
+                                                          principalUserID: 11)] : [],
+            shareLinks: []), warnings: warnings.isEmpty ? nil : warnings)
     }
 
     static let storage = WsModel.StorageBackendStats(

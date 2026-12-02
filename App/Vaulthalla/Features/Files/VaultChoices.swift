@@ -23,6 +23,8 @@ struct VaultChoice: Identifiable, Hashable {
     /// The daemon's reasons (`owner`, `vault_role`, `group_role`, `admin_policy`, `super_admin`); empty from the
     /// older list.
     var via: [String]
+    /// Its identity check (the server's design/core/identity-gates.md); nil from a node without them.
+    var identityCheck: WsModel.VaultIdentityCheck?
 
     var canOpen: Bool { access == .browse && isActive }
 
@@ -46,8 +48,12 @@ struct VaultChoice: Identifiable, Hashable {
         name = row.name
         owner = row.owner.isEmpty ? nil : row.owner
         isActive = row.isActive
-        access = row.browse ? .browse : (row.manage ? .manageOnly : .none)
+        // A protected vault lists `browse` false until this Mac's sign-in passed its identity check: it opens to the
+        // check in place (a role that grants nothing at the root is refused after the check, as before).
+        let waitsForCheck = row.identityCheck.map { $0.required && !$0.verified } ?? false
+        access = row.browse || waitsForCheck ? .browse : (row.manage ? .manageOnly : .none)
         via = row.via
+        identityCheck = row.identityCheck
     }
 
     /// `storage.vault.list` (a daemon without the accessible list): what it lists, the account may manage; whether it
@@ -59,6 +65,7 @@ struct VaultChoice: Identifiable, Hashable {
         isActive = vault.isActive
         access = .browse
         via = []
+        identityCheck = vault.identityCheck
     }
 }
 
@@ -175,6 +182,8 @@ extension FocusedValues {
 struct VaultChooserRow: View {
     var vault: VaultChoice
     var shortcut: String?
+    /// Its identity check's state (a protected vault shows its lock).
+    var lock: VaultLockState = .unprotected
     var action: () -> Void
     @State private var hovering = false
 
@@ -198,6 +207,7 @@ struct VaultChooserRow: View {
                     }
                 }
                 Spacer(minLength: 8)
+                VaultLockBadge(state: lock)
                 if let shortcut {
                     Text(shortcut)
                         .font(.caption.monospaced())
