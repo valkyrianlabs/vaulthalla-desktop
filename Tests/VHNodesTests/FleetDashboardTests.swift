@@ -6,10 +6,12 @@ import VHCore
 @testable import VHNodes
 
 /// The All Nodes dashboard's client logic against scripted nodes: each node's digest from its stats answers, the
-/// fleet totals, and nodes that load independently (a slow or offline node never holds the others back).
+/// fleet totals, and nodes that load independently (a slow or offline node never holds the others back). A slow node
+/// is a ``HeldNode`` that answers only when the test lets it; polling runs on a ``ManualClock``.
 @Suite struct FleetDashboardTests {
     // MARK: Digest
 
+    /// Worth: alerts are ordered worst first and grouped into the dashboard's areas.
     @Test func healthSortsAlertsBySeverityAndGroupsAreas() {
         let health = NodeDigest.Health(FleetSamples.overview(status: "error", attention: [
             ("system.retention.warning", "warning", "system.retention"),
@@ -24,6 +26,7 @@ import VHCore
         #expect(health.areas == [.fuse: "error", .database: "warning", .storage: "healthy"])
     }
 
+    /// Worth: a quota total is shown only when every active vault has one (no misleading percentage).
     @Test func storageAddsQuotasOnlyWhenEveryActiveVaultHasOne() {
         let quoted = NodeDigest.Storage(FleetSamples.storage([(1, 400, 1_000, true), (2, 100, 500, true),
                                                               (3, 50, 0, false)]))
@@ -37,6 +40,7 @@ import VHCore
         #expect(open.fractionUsed == nil)
     }
 
+    /// Worth: the budget shown is the global monthly one, else the fullest; untracked spend says so.
     @Test func costPrefersTheGlobalMonthlyBudget() {
         let cost = NodeDigest.Cost(FleetSamples.budget(spend: "12.5", windows: [
             ("vault", "monthly", "9", "10", 0.9),
@@ -56,6 +60,7 @@ import VHCore
         #expect(!untracked.isTracked)
     }
 
+    /// Worth: activity rolls up across vaults, newest first, and says how many vaults it covers.
     @Test func activityRollsUpEveryVaultNewestFirst() {
         let activity = NodeDigest.Activity([
             FleetSamples.activity(vault: 1, uploads: 3, last: 1_000, events: [("upload", 900), ("delete", 1_000)]),
@@ -71,6 +76,7 @@ import VHCore
 
     // MARK: Fleet
 
+    /// Worth: fleet totals add only what nodes reported; denied, offline and unpaired nodes are counted apart.
     @Test func fleetAddsUpOnlyWhatNodesReported() {
         var healthy = NodeDigest()
         healthy.health = .value(NodeDigest.Health(FleetSamples.overview(status: "healthy")))
@@ -115,14 +121,23 @@ import VHCore
 
     // MARK: Independent loading
 
+    /// Worth: one node's slow answers never delay another node's figures.
     @MainActor @Test func aSlowNodeDoesntHoldBackTheOthers() async throws {
         let fast = FleetSamples.scriptedNode(status: "healthy")
-        let slow = FleetSamples.scriptedNode(status: "warning", delay: .seconds(30))
+        let slow = HeldNode(FleetSamples.scriptedNode(status: "warning"))
+        for command in ["stats.dashboard.overview", "stats.system.storage", "stats.pricing.budget",
+                        "sync.conflicts.summary", "stats.vault.activity"] {
+            slow.hold(command)
+        }
+        defer { slow.releaseAll() }
         let fastPulse = NodePulse(queries: NodeQueries(transport: fast))
         let slowPulse = NodePulse(queries: NodeQueries(transport: slow))
 
         let slowTask = Task { await slowPulse.refresh() }
         defer { slowTask.cancel() }
+        try await waitUntil("the slow node asked", signals: [slow.changes]) {
+            slow.held("stats.dashboard.overview") == 1
+        }
         await fastPulse.refresh()
 
         #expect(fastPulse.digest.health.value?.severity == "healthy")
@@ -132,6 +147,7 @@ import VHCore
         #expect(slowPulse.isRefreshing)
     }
 
+    /// Worth: an offline node says why while the others load and the totals leave it out.
     @MainActor @Test func anOfflineNodeReportsWhyAndTheRestStillLoad() async throws {
         let online = FleetSamples.scriptedNode(status: "healthy")
         let offline = FleetSamples.scriptedNode(status: "healthy")
@@ -153,6 +169,7 @@ import VHCore
         #expect(summary.unreachableCount == 1)
     }
 
+    /// Worth: without stats access the dashboard says so and still shows activity from the vaults the account reaches.
     @MainActor @Test func withoutStatsAccessActivityComesFromAccessibleVaults() async throws {
         let node = FleetSamples.scriptedNode(status: "healthy")
         let refusal = ScriptedNode.Reply.refuse("Permission denied: this account lacks admin.stats.view.", code: "denied")
@@ -171,6 +188,7 @@ import VHCore
         #expect(node.payloads(of: "stats.vault.activity") == [["vault_id": 7]])
     }
 
+    /// Worth: activity asks at most the vault limit (a node with hundreds of vaults isn't flooded).
     @MainActor @Test func activityAsksAtMostTheVaultLimit() async throws {
         let node = FleetSamples.scriptedNode(status: "healthy", vaults: 10)
         let pulse = NodePulse(queries: NodeQueries(transport: node), activityVaultLimit: 4)
@@ -263,17 +281,17 @@ enum FleetSamples {
     }
 
     /// A node that answers every dashboard read: one healthy 400-byte vault (or `vaults` of them), three uploads.
-    static func scriptedNode(status: String, delay: Duration? = nil, vaults: Int = 1) -> ScriptedNode {
+    static func scriptedNode(status: String, vaults: Int = 1) -> ScriptedNode {
         let node = ScriptedNode()
-        node.answer("stats.dashboard.overview", after: delay) { _ in .ok(["stats": json(overview(status: status))]) }
-        node.answer("stats.system.storage", after: delay) { _ in
+        node.answer("stats.dashboard.overview") { _ in .ok(["stats": json(overview(status: status))]) }
+        node.answer("stats.system.storage") { _ in
             .ok(["stats": json(storage((1...vaults).map { (Int64($0), 400 / Int64(vaults), 0, true) }))])
         }
-        node.answer("stats.pricing.budget", after: delay) { _ in
+        node.answer("stats.pricing.budget") { _ in
             .ok(["stats": json(budget(spend: nil, windows: [], policies: 0))])
         }
-        node.answer("sync.conflicts.summary", after: delay) { _ in .ok(["total": 0, "vaults": []]) }
-        node.answer("stats.vault.activity", after: delay) { payload in
+        node.answer("sync.conflicts.summary") { _ in .ok(["total": 0, "vaults": []]) }
+        node.answer("stats.vault.activity") { payload in
             guard case .object(let fields) = payload, case .integer(let id)? = fields["vault_id"] else {
                 return .refuse("bad payload", code: "invalid")
             }
@@ -286,18 +304,17 @@ enum FleetSamples {
 extension FleetDashboardTests {
     /// Observing loads every part once even while the app is inactive (a window in the background), like a query's
     /// first fetch; only the polling waits for the app.
+    /// Worth: a background window still shows figures once, without polling the node while inactive.
     @MainActor @Test func observingLoadsOnceWhileInactive() async throws {
         let node = FleetSamples.scriptedNode(status: "healthy")
-        let queries = NodeQueries(transport: node)
+        let queries = NodeQueries(transport: node, clock: ManualClock())
         queries.isActive = false
         let pulse = NodePulse(queries: queries)
         let observing = Task { await pulse.observe() }
         defer { observing.cancel() }
 
-        let deadline = ContinuousClock.now + .seconds(3)
-        while pulse.digest.activity.value == nil || pulse.digest.health.value == nil {
-            guard ContinuousClock.now < deadline else { throw TestFailure("pulse didn't load while inactive") }
-            try await Task.sleep(for: .milliseconds(10))
+        try await waitUntil("the pulse loaded while inactive") {
+            pulse.digest.activity.value != nil && pulse.digest.health.value != nil
         }
         #expect(node.count(of: "stats.vault.activity") == 1)
     }
