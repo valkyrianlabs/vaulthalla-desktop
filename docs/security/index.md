@@ -1,7 +1,7 @@
 ---
 title: Security and trust
 navTitle: Security
-description: How Vaulthalla Desktop pairs and connects, what it keeps on your Mac, lockbox keys, Touch ID for sensitive views, signing out, and what to do about a lost Mac.
+description: How Vaulthalla Desktop pairs and connects, what it keeps on your Mac, lockbox keys, the app lock and other identity checks on this Mac, identity checks on your nodes, signing out, and what to do about a lost Mac.
 order: 80
 status: published
 tags:
@@ -70,12 +70,93 @@ Lockboxes are the exception. The person you ask seals the answer in their browse
 Mac's Secure Enclave, so the server holds it but can't read it, and only this Mac can open it. See
 [Only the Mac that created it can open it](/lockboxes#only-the-mac-that-created-it-can-open-it).
 
-## Touch ID for sensitive views
+## Identity checks on this Mac
 
-**Settings › General › Security** has **Ask for Touch ID before showing Recovery Keys, Credentials and Access**. It
-is off by default. When on, those views ask for Touch ID or the Mac's password, and lock again when the screen
-locks, the Mac sleeps or you switch users. It guards views only: connections, key backups and Finder never wait for
-it.
+**Settings › Security** has three switches, all off by default. Each asks for Touch ID, your Apple Watch or your
+Mac's password.
+
+### When Vaulthalla opens
+
+**Require an identity check when Vaulthalla opens** locks the app: every window and the menu bar panel show a lock
+screen until you pass one check, which Vaulthalla asks for as soon as a window opens. Cancelling or failing leaves it
+locked with an **Unlock…** button; it never quits, signs you out or unpairs anything. Turning the switch on or off
+asks once too.
+
+It locks again when:
+
+- you quit Vaulthalla;
+- you close its last window (it keeps running in the menu bar, and the panel shows **Locked** with no node details);
+- Vaulthalla gets no keyboard or pointer use for the idle period: **Lock when idle for** offers 1, 5, 10 (the
+  default), 15, 30 or 60 minutes, or Never;
+- the screen locks, the Mac sleeps or you switch users;
+- you choose **Lock Vaulthalla** in the Vaulthalla menu (⌃⌘L) or **Lock Now** in Settings › Security.
+
+### Sensitive views
+
+**Ask before showing Recovery Keys, Credentials and Access** makes those views (and Lockboxes) ask before they show,
+and lock again when the screen locks, the Mac sleeps or you switch users. While the app lock is on and unlocked, they
+don't ask a second time. Turning it off asks first.
+
+### AI apps
+
+**Pause AI apps while Vaulthalla is locked** works with the app lock: while Vaulthalla is locked, and while it isn't
+running, the bridge it gives AI apps answers every tool with "Vaulthalla Desktop is locked. Unlock it to let AI apps
+work." See [AI apps](/ai-apps#while-vaulthalla-is-locked).
+
+### What these checks do not do
+
+The checks guard this app on this Mac. They are a barrier for a person at your unlocked Mac, not for software:
+
+- Files already in Finder stay readable to anything running as your macOS user, locked or not.
+- Connections, sync, key backups and Finder keep working while Vaulthalla is locked, and notifications still appear.
+- An AI app's own pairing is a device on your nodes. Pausing stops Vaulthalla's bridge, not a device. To stop one
+  for good, revoke it under **Devices**.
+- Nothing here changes what the node allows. The barrier for agents is the node's own identity check on a vault or a
+  node (next section).
+
+## Identity checks on your nodes
+
+A vault can ask a person to prove again who they are before its files open, and a node can ask that for every vault.
+Both are off by default and need the next Vaulthalla release on the node; Desktop shows nothing for them on an older
+node.
+
+- **A vault:** on the node's **Vaults** page, select the vault and choose **Identity Check Settings…** in the
+  inspector. Turn on **Require an identity check**. **Allow the S3 gateway** and **Allow share links** are separate
+  exceptions, each with a warning: neither can ask a person, so a protected vault refuses them unless you allow them.
+  The sheet lists what turning it on cuts off, and afterwards what it did cut off (gateway keys, share links).
+- **Every vault on a node:** **Vaults › Identity Checks** (super admins) has **Protect every vault** and how long one
+  check lasts unused: 1 minute to 24 hours, 10 minutes by default.
+
+On this Mac the check is this Mac's approval key: one Touch ID, Apple Watch or password prompt, set up inline the
+first time if the node takes it (otherwise **Set Up Approvals on This Mac…** on the node's Devices › This Mac). One
+check opens every protected vault on that node until it goes unused for the idle period, and it covers Finder too.
+Protected vaults show **Locked** or **Unlocked for N more minutes** in the vault list, the inspector and Files, with
+**Unlock…** and **Lock Now**. Opening a locked vault in Files shows the check in place of its files; Vaulthalla never
+asks while it is locked itself or not in front. Cancelling keeps the vault locked and says so quietly; it never signs
+you out or unpairs anything. Five wrong answers within 15 minutes pause checks for 15 minutes, and Desktop shows the
+wait.
+
+With **Require an identity check when Vaulthalla opens** on, unlocking Vaulthalla also answers every connected node
+that has a protected vault, with that one prompt, so switching between protected vaults doesn't ask again. When
+Vaulthalla locks, it ends the check on every node.
+
+In Finder, a protected vault that hasn't been unlocked doesn't look broken: Finder says it needs you to sign in and
+offers to open Vaulthalla, which runs the check, and the vault comes back once it passed. Files Finder already
+downloaded stay on this Mac: Vaulthalla doesn't remove them when it locks or the check lapses.
+
+### What each gate stops
+
+| Gate | Stops | Doesn't stop |
+| --- | --- | --- |
+| Vault or node identity check (on the node) | Every agent, however it connects (Vaulthalla's AI bridge, an AI app's own pairing, the node's `/mcp`, `vh mcp`): the node refuses it and never asks it to verify. FUSE hides the vault. The S3 gateway and share links unless the vault allows them. | Files already downloaded to Finder on a Mac. An exception you allowed. |
+| Vaulthalla's lock (this Mac) | This app's windows and menu bar panel; with **Pause AI apps**, Vaulthalla's AI bridge on this Mac. | Finder, sync, an AI app's own pairing, the node, other Macs. |
+| Sensitive views (this Mac) | A glance at Recovery Keys, Credentials, Lockboxes and Access. | Anything else in the app, or any agent. |
+
+How much a gate keeps an agent out depends on what the agent can reach. Protecting the vault on the node, allowing
+neither exception, and keeping its files out of Finder on Macs where agents run is the strongest setup. An agent that
+holds an S3 key reaching a vault that allows the gateway, or that runs as you on a Mac where Finder downloaded the
+vault's files, isn't stopped by any of these. The S3 Gateway page warns wherever a key or bucket reaches a protected
+vault.
 
 ## Signing out
 

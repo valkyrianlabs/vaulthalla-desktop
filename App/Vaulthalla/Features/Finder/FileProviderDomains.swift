@@ -55,6 +55,16 @@ nonisolated struct FileProviderDomains: DomainRegistrar {
         try await manager.signalEnumerator(for: .workingSet)
     }
 
+    /// After this Mac passed `node`'s identity check: the node's domains try again. The extension reported a protected
+    /// vault as not authenticated (Finder offered to open Vaulthalla), and the system waits for this signal; the
+    /// extension shares this Mac's sign-in on the node, so the check covers it too.
+    func signal(node: NodeID) async {
+        guard let domains = try? await NSFileProviderManager.domains() else { return }
+        for domain in domains where VaultDomainID(identifier: domain.identifier.rawValue)?.nodeID == node {
+            try? await NSFileProviderManager(for: domain)?.signalEnumerator(for: .workingSet)
+        }
+    }
+
     /// The domain's replica database in the App Group container (``ReplicaLocation``): a cache the extension rebuilds,
     /// removed with its domain. Builds without the App Group have none here.
     private static func deleteReplica(identifier: String) {

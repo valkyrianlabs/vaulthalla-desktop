@@ -1,10 +1,10 @@
 {
   "server_version": "1.30.0",
-  "server_commit": "1c32db9f",
-  "server_branch": "feat/approval-key-self-register",
+  "server_commit": "6eda388b",
+  "server_branch": "feat/identity-gates",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "dc37283d98d06b91f10f2e2ffc4aade3d9e50b52bff317dca08d3ad948ab344e",
-  "models_hash": "86b453c0bd4763f1ec11edc30e900ba4dad3e9f0fc21d9e7757ce6cf5e52ed5b",
-  "note": "server wave 2026-12-02: remote account home fields on users; a full-access Mac registers its first approval key itself"
+  "ws_hash": "b2822132647578c0e004b9526154d7a4fd9ccd756973bf15a47b5136cec573b8",
+  "models_hash": "a864a3feecff2843893c7a64002e8c95b25a35a5c8826dd6df0eb13b70ae210f",
+  "note": "server identity gates merged with the owner rule (feat/identity-gates)"
 }

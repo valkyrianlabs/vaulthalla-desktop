@@ -29,12 +29,34 @@ import VHCore
 /// `-VHDebugClicks "102,171;18,569"` left-clicks those window points (from the top left, at 1x) before the capture,
 /// through the app's own event queue, and prints the shell's state after each (`VHDebugState ...`): how the sidebar's
 /// click behaviour is checked without Accessibility permission.
+/// `-VHDebugLockScreen YES` shows the app lock's lock screen (`failed` adds a failed check's reason line) and
+/// `-VHDebugSettings security` opens Settings on the Security pane (any `SettingsPane` name works): both with
+/// throwaway preferences and a check that never really runs (`AppModel.makeGates`), so nothing prompts or changes.
+/// `-VHDebugIdentity <mode>` (with `-VHDebugPreviewData YES`) gives Family Photos (1) and Documents (2) identity checks,
+/// Family Photos unlocked and Documents locked with the S3 gateway allowed: `list` for `1:vaults` alone, `settings` with
+/// `-VHDebugVault 2` opens that vault's Identity check settings, `node` the node's Identity Checks sheet, `prompt` (or
+/// `cancelled`, with a dismissed prompt's notice) with `1:files -VHDebugFilesVault 2` shows the check in place of
+/// the locked vault's files, and `1:s3Gateway` shows the gateway's warning for the protected vault.
 /// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`), then the app exits. Glass can't be
 /// captured this way, so it shows as flat gray with its content drawn on top.
 enum DebugSnapshot {
-    static func run(model: AppModel) {
+    private static var started = false
+
+    /// From the lock screen (`-VHDebugLockScreen`): the shell never appears, so the capture starts here. With
+    /// `failed`, one stand-in check fails first, for the reason line.
+    static func runForLockScreen(model: AppModel) {
         let defaults = UserDefaults.standard
-        guard let path = defaults.string(forKey: "VHDebugSnapshot") else { return }
+        guard let mode = defaults.string(forKey: "VHDebugLockScreen") else { return }
+        if mode == "failed" { Task { await model.lock.unlock() } }
+        run(model: model)
+    }
+
+    static func run(model: AppModel, openSettings: OpenSettingsAction? = nil) {
+        let defaults = UserDefaults.standard
+        guard !started, let path = defaults.string(forKey: "VHDebugSnapshot") else { return }
+        started = true
+        let showsSettings = defaults.string(forKey: "VHDebugSettings") != nil
+        if showsSettings { openSettings?() }
 
         if let select = defaults.string(forKey: "VHDebugSelect") {
             let parts = select.split(separator: ":").map(String.init)
@@ -110,7 +132,11 @@ enum DebugSnapshot {
             let delay = defaults.double(forKey: "VHDebugSnapshotDelay")
             try? await Task.sleep(for: .seconds(delay > 0 ? delay : 2.5))
             let url = URL(filePath: path)
-            if let window = NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil && $0.contentView != nil }) {
+            let settingsWindow = showsSettings ? NSApp.windows.first(where: {
+                $0.isVisible && $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true
+            }) ?? NSApp.keyWindow : nil
+            if let window = settingsWindow
+                ?? NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil && $0.contentView != nil }) {
                 write(window, to: url)
                 if let sheet = window.attachedSheet {
                     write(sheet, to: url.deletingPathExtension().appendingPathExtension("sheet.png"))

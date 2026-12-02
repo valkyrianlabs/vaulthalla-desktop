@@ -7,6 +7,7 @@ struct RootView: View {
     @State private var restored = false
     @State private var renameText = ""
     @State private var activity: AppActivity?
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         @Bindable var model = model
@@ -18,8 +19,6 @@ struct RootView: View {
             DetailView()
         }
         .frame(minWidth: 980, minHeight: 640)
-        // The background agent runs while any vault is in Finder (desktop#5).
-        .task { await FinderVaults.updateAgent() }
         // Window-wide items only. Add Node lives with the nodes (the sidebar's Nodes list, ⌘N, File ▸ Add Node…),
         // so the toolbar's one "+" is always the section's own titled "new" action.
         .toolbar {
@@ -72,7 +71,7 @@ struct RootView: View {
             restored = true
             model.restorableSelection = storedSelection
             #if DEBUG
-            DebugSnapshot.run(model: model)
+            DebugSnapshot.run(model: model, openSettings: openSettings)
             #endif
         }
         .onChange(of: model.restorableSelection) { _, selection in

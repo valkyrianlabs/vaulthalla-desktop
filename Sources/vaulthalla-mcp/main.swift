@@ -9,6 +9,8 @@
 //   --client <claude-code|claude-desktop|codex>   the AI app this bridge serves; nodes switched off for it in
 //                            Settings → Agents (agent-access.json beside the registry) are hidden and refused.
 //                            Without it, every paired node is served (a registration made by hand).
+//                            Whatever the client, every tool is refused while app-lock.json beside the registry says
+//                            the app is locked with "Pause AI apps while Vaulthalla is locked" on.
 //
 // Environment:
 //   VAULTHALLA_MCP_TIMEOUT   seconds a tool call may take (default 600, 0 = no limit)
@@ -52,6 +54,8 @@ let registryURL = environment["VAULTHALLA_MCP_REGISTRY"].map { URL(fileURLWithPa
     ?? RegistryLocation.resolve(in: .current()).registryURL
 settings.client = client
 settings.accessURL = AgentAccess.fileURL(besideRegistry: registryURL)
+// "Pause AI apps while Vaulthalla is locked" (Settings ▸ Security): the app's lock state beside the registry.
+settings.lockURL = AppLockShare.fileURL(besideRegistry: registryURL)
 // A credential consumer (design/architecture.md §3): no lease, so the registry and the keys are read-only here.
 let registry = NodeStore(fileURL: registryURL)
 let writer = StandardIO.Writer()

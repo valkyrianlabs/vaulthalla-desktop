@@ -1,0 +1,10 @@
+{
+  "server_version": "1.30.0",
+  "server_ref": "v1.30.0",
+  "server_commit": "4f6a0c4c",
+  "source": "web/src/util/generated/wsContract.json",
+  "contract_version": 3,
+  "ws_hash": "afedc0b242706b9167978cc4c2d70bcc9d380dc44e7134ee121f75955957fd13",
+  "models_hash": "07a98e92310428fae07dc4990e19083af7dd0e1b99470b87a24eb667321b0864",
+  "note": "Latest release: response members newer than this, on commands and models it already has, are generated optional (tools/gen-contract.py). Vendor again at every server release. Vendored with: git -C <server repo> show v1.30.0:web/src/util/generated/wsContract.json"
+}

@@ -18,8 +18,24 @@ public protocol ReplicaLink: Sendable {
                                 _ body: @Sendable (VaultLanes) async throws(TransferError) -> T)
         async throws(FinderError) -> T
 
+    /// ``withLanes(during:_:)`` for `vaultID`'s contents: a 403 there that is the vault's identity check (asked over
+    /// the socket) is ``FinderError/identityCheckNeeded``, not an access refusal.
+    func withLanes<T: Sendable>(vaultID: Int64?, during operation: FinderError.Operation,
+                                _ body: @Sendable (VaultLanes) async throws(TransferError) -> T)
+        async throws(FinderError) -> T
+
     /// Closes the connections.
     func close() async
+}
+
+extension ReplicaLink {
+    /// Links that can't ask the node (test doubles) read every 403 as before.
+    public func withLanes<T: Sendable>(vaultID: Int64?, during operation: FinderError.Operation,
+                                       _ body: @Sendable (VaultLanes) async throws(TransferError) -> T)
+        async throws(FinderError) -> T
+    {
+        try await withLanes(during: operation, body)
+    }
 }
 
 /// The File Provider extension's connection to one node, as a credential consumer (design/architecture.md §3): it
@@ -200,6 +216,13 @@ public actor NodeLink: ReplicaLink {
                                        _ body: @Sendable (VaultLanes) async throws(TransferError) -> T)
         async throws(FinderError) -> T
     {
+        try await withLanes(vaultID: nil, during: operation, body)
+    }
+
+    public func withLanes<T: Sendable>(vaultID: Int64?, during operation: FinderError.Operation,
+                                       _ body: @Sendable (VaultLanes) async throws(TransferError) -> T)
+        async throws(FinderError) -> T
+    {
         let first = try await currentLanes()
         if let mismatch = await session?.nodeProtocol?.mismatch {
             // The lanes belong to a protocol this build doesn't speak with the node either: nothing is sent.
@@ -209,6 +232,11 @@ public actor NodeLink: ReplicaLink {
         do throws(TransferError) {
             return try await body(equipped(first.client, features, endpoint: first.endpoint))
         } catch .forbidden {
+            // A protected vault this Mac's sign-in hasn't passed the identity check for (URLSession drops the body
+            // that would say so; the socket says it). Not a revocation: the link stays open.
+            if let vaultID, let session, await IdentityCheck.laneRefusalIsIdentityCheck(vaultID: vaultID, via: session) {
+                throw FinderError.identityCheckNeeded
+            }
             // The owner may have rotated the key since the lanes were made: reload, and try once more.
         } catch {
             if case .connection = error { await session?.laneConnectionFailed() }

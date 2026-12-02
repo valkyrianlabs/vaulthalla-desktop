@@ -68,12 +68,17 @@ public struct WsCapability: RawRepresentable, Hashable, Sendable, ExpressibleByS
     /// Lockbox (server 1.30, the server's design/core/lockbox.md): the `lockbox.*` management commands, the
     /// `lockbox.changed` push and the device opener. Desktop shows and sends none of it without this capability.
     public static let lockbox: WsCapability = "lockbox.v1"
+    /// Identity checks before protected vaults open (the server's design/core/identity-gates.md): `auth.identity.*`,
+    /// `vault.identity.*`, `auth.stepup.cancel`, family `identity` and vaults' `identity_check`. Desktop shows no gate
+    /// on a node without it.
+    public static let identityCheck: WsCapability = "auth.identity_check"
 
     /// The capabilities this build looks for (each one is in the vendored contract's `WsContract.capabilities`, except
     /// those in ``awaitingContract``).
     public static let used: [WsCapability] = [
         .unknownCommandCode, .fsEntryMetadataVersion, .previewLane, .downloadLane, .uploadLane, .deviceMCP,
         .serverIdentity, .deviceEndpoints, .transferLane, .resumableUpload, .deviceScope, .lockbox,
+        .identityCheck,
     ]
 
     /// Capabilities the normative spec (the server's `docs/reference/transfer-protocol.md`, server 1.20.0) defines

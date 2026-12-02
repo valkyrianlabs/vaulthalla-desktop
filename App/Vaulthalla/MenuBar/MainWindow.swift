@@ -48,9 +48,14 @@ enum MainWindow {
         NSApp.activate()
     }
 
+    /// Whether any of the app's own windows is open (on screen or minimized), the item's panel aside.
+    static var hasOpenWindow: Bool {
+        NSApp.windows.contains { isRegular($0) && ($0.isVisible || $0.isMiniaturized) }
+    }
+
     /// Matches the Dock icon to what is open: none while only the menu bar item is. Called when windows come and go.
     static func updatePresence() {
-        let hasWindow = NSApp.windows.contains { isRegular($0) && ($0.isVisible || $0.isMiniaturized) }
+        let hasWindow = hasOpenWindow
         let wanted: NSApplication.ActivationPolicy = hasWindow || !MenuBarPreferences.showsItem ? .regular : .accessory
         guard NSApp.activationPolicy() != wanted else { return }
         NSApp.setActivationPolicy(wanted)

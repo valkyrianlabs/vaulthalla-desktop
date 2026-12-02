@@ -236,7 +236,7 @@ public actor VaultReplica {
         guard item.kind == .file else { throw .cannotSynchronize("\(item.name) has no contents to download.") }
         let destination = directory.appending(path: "vh-\(UUID().uuidString).download", directoryHint: .notDirectory)
         let (vaultID, path) = (vaultID, item.path)
-        let done = try await link.withLanes(during: .read) { (lanes: VaultLanes) async throws(TransferError) in
+        let done = try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
             try await lanes.downloadContent(vaultID: vaultID, path: path, to: destination)
         }
         if let etag = done.etag, etag != item.contentVersion {
@@ -276,7 +276,7 @@ public actor VaultReplica {
         }
         let bounds = Self.aligned(minimal, to: alignment, size: item.size)
         let (vaultID, path) = (vaultID, item.path)
-        let answer = try await link.withLanes(during: .read) { (lanes: VaultLanes) async throws(TransferError) in
+        let answer = try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
             try await lanes.downloadRange(vaultID: vaultID, path: path, range: bounds.lowerBound...(bounds.upperBound - 1),
                                           contentVersion: base, into: destination, acceptWhole: !strict)
         }
@@ -375,7 +375,7 @@ public actor VaultReplica {
         async throws(FinderError) -> Written
     {
         let vaultID = vaultID
-        let answer = try await link.withLanes(during: .write) { (lanes: VaultLanes) async throws(TransferError) in
+        let answer = try await link.withLanes(vaultID: vaultID, during: .write) { (lanes: VaultLanes) async throws(TransferError) in
             try await lanes.putContent(vaultID: vaultID, path: path, from: source, precondition: precondition)
         }
         switch answer {
@@ -562,7 +562,7 @@ public actor VaultReplica {
             let keys = batch.map { VaultLanes.ThumbnailItem(key: $0.id.rawValue, path: $0.item.path) }
             let statuses: [String: VaultLanes.ThumbnailStatus]
             do throws(FinderError) {
-                statuses = try await link.withLanes(during: .read) { (lanes: VaultLanes) async throws(TransferError) in
+                statuses = try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
                     try await lanes.thumbnailStatus(vaultID: vaultID, items: keys, size: size)
                 }
             } catch {
@@ -576,7 +576,7 @@ public actor VaultReplica {
                 }
                 let path = file.item.path
                 do throws(FinderError) {
-                    let data = try await link.withLanes(during: .read) { (lanes: VaultLanes) async throws(TransferError) in
+                    let data = try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
                         try await lanes.thumbnail(vaultID: vaultID, path: path, size: size)
                     }
                     each(file.id, data, nil)

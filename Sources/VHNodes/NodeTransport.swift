@@ -33,11 +33,21 @@ extension NodeTransport {
 extension NodeSession: NodeTransport {
     /// Sends on the session's current connection, fetched per request because a key rotation replaces it.
     /// `.disconnected` while there is none; `.protocolUnsupported`, unsent, on a node this build can't speak to.
+    ///
+    /// A protected vault's `step_up_required` family `identity` is answered by the session's identity responder (one
+    /// prompt, shared by every request refused meanwhile) and the request sent once more; without one, or when the
+    /// check didn't pass, the request ends with the check's outcome (``IdentityCheck``'s codes).
     public nonisolated func send<R: WsRequest>(_ request: R.Type, payload: R.Payload)
         async throws(WsError) -> R.Response
     {
         let client = try await featureClient()
-        return try await client.send(request, payload: payload)
+        do throws(WsError) {
+            return try await client.send(request, payload: payload)
+        } catch {
+            guard case .stepUpRequired(let stepUp, let message) = error, stepUp.isIdentityCheck else { throw error }
+            try await answerIdentityCheck(stepUp, message: message)
+            return try await featureClient().send(request, payload: payload)
+        }
     }
 
     public nonisolated func commandSupport(_ command: WsCommand) async -> ProtocolSupport {

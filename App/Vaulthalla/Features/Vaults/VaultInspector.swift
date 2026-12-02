@@ -62,6 +62,12 @@ struct VaultInspector: View {
                 }
 
                 InspectorSection("Access") { VaultAccessSection(vaultID: vault.id, vaultName: vault.name, queries: queries) }
+
+                if queries.supports(capability: .identityCheck) == .yes || vault.identityCheck != nil {
+                    InspectorSection("Identity check") {
+                        VaultIdentitySection(vault: detail.value?.vault ?? vault, node: node, queries: queries)
+                    }
+                }
             }
             .padding(16)
         }

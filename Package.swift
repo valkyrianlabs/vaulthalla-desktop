@@ -32,6 +32,7 @@ let package = Package(
         .library(name: "VHVaultKeys", targets: ["VHVaultKeys"]),
         .library(name: "VHVaultEngine", targets: ["VHVaultEngine"]),
         .library(name: "VHVault", targets: ["VHVault"]),
+        .library(name: "VHAppLock", targets: ["VHAppLock"]),
         .executable(name: "vaulthalla-mcp", targets: ["vaulthalla-mcp"]),
     ],
     dependencies: [
@@ -114,6 +115,10 @@ let package = Package(
             dependencies: ["VHVaultEngine", "VHCore", "VHRecovery", "VHKeykit", "VHCloud", "VHFinder"],
             swiftSettings: strict
         ),
+        // The identity gates on this Mac (Settings ▸ Security): the app lock's state machine, the sensitive views and the
+        // AI-app pause, without AppKit or LocalAuthentication (the app supplies the check, the event monitor and the
+        // Mac's events). No dependencies.
+        .target(name: "VHAppLock", swiftSettings: strict),
         .executableTarget(
             name: "vaulthalla-mcp",
             dependencies: ["VHMCP", "VHCore", "VHNodes"],
@@ -162,6 +167,7 @@ let package = Package(
             dependencies: ["VHMCP", "VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity"],
             swiftSettings: strict
         ),
+        .testTarget(name: "VHAppLockTests", dependencies: ["VHAppLock"], swiftSettings: strict),
         .testTarget(name: "VHAgentsTests", dependencies: ["VHAgents", "VHCore"], swiftSettings: strict),
         .testTarget(
             name: "VHKeyBackupTests",

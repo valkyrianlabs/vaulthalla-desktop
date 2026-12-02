@@ -34,6 +34,10 @@ public actor MCPBridge {
         public var client: AgentClient?
         /// The per-node, per-app switches (``AgentAccess``), read on every registry refresh. Only used with a client.
         public var accessURL: URL?
+        /// The app's lock as it tells the bridge (``AppLockShare``, `app-lock.json` beside the registry), read on every
+        /// tool call: while it says AI apps are paused, every tool is refused. nil, or a file that can't be read: never
+        /// paused.
+        public var lockURL: URL?
 
         public init() {}
 
@@ -400,9 +404,17 @@ public actor MCPBridge {
 
     // MARK: - tools/call
 
+    /// What every tool answers while Vaulthalla Desktop is locked with "Pause AI apps while Vaulthalla is locked" on.
+    static let lockedText = "Vaulthalla Desktop is locked. Unlock it to let AI apps work."
+
     private func callTool(_ params: JSONValue) async -> Result<JSONValue, RPCFailure> {
         guard let name = params["name"]?.stringValue else {
             return .failure(.code(RPC.invalidParams, "tools/call needs params.name"))
+        }
+        if let lockURL = settings.lockURL, AppLockShare.agentsPaused(at: lockURL) {
+            // Before anything else, nodes_list included: no node is contacted while the app is locked.
+            log(.info, "tools/call \(name) refused: Vaulthalla Desktop is locked")
+            return .success(RPC.toolResult(text: Self.lockedText, isError: true))
         }
         let arguments = params["arguments"] ?? [:]
         guard case .object(var forwarded) = arguments else {

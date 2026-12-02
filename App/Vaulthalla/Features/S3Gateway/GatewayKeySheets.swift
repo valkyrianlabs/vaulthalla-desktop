@@ -81,8 +81,16 @@ struct GatewayAccessSheet: View {
         let roleList = roles.value?.roles ?? []
         let overrideVaultID = overrideVault ?? exceptionVaults.first?.id
 
+        let identityWarnings = (selected.value?.warnings ?? []) + (assignments.value?.warnings ?? [])
+        let protectedVaults = GatewayIdentityWarning.protectedNames(exceptionVaults, ids: Set(exceptionVaults.map(\.id)))
+
         VStack(alignment: .leading, spacing: 0) {
             Form {
+                if !identityWarnings.isEmpty || !protectedVaults.isEmpty {
+                    Section {
+                        GatewayIdentityWarning(warnings: identityWarnings, protectedVaults: protectedVaults)
+                    }
+                }
                 Section {
                     Picker("Access", selection: $scope) {
                         ForEach(GatewayFormat.scopeModes, id: \.value) { Text($0.label).tag($0.value) }

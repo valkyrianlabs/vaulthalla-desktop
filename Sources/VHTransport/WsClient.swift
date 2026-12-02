@@ -594,7 +594,8 @@ private struct RefusalData: Decodable {
         if code == "step_up_required", let family = try? container?.decodeIfPresent(String.self, forKey: .family) {
             stepUp = WsStepUp(family: family, target: try? container?.decodeIfPresent(String.self, forKey: .target),
                               methods: (try? container?.decodeIfPresent([String].self, forKey: .methods)) ?? [],
-                              maxAgeSeconds: try? container?.decodeIfPresent(Int.self, forKey: .maxAgeSeconds))
+                              maxAgeSeconds: try? container?.decodeIfPresent(Int.self, forKey: .maxAgeSeconds),
+                              vaultID: try? container?.decodeIfPresent(Int64.self, forKey: .vaultID))
             return
         }
         guard code == "protocol_unsupported" else { return }
@@ -606,6 +607,7 @@ private struct RefusalData: Decodable {
     private enum Keys: String, CodingKey {
         case code, family, target, methods
         case maxAgeSeconds = "max_age_seconds"
+        case vaultID = "vault_id"
         case serverMin = "server_min"
         case serverMax = "server_max"
         case serverVersion = "server_version"
