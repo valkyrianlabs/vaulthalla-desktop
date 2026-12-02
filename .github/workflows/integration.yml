@@ -1,0 +1,63 @@
+name: Integration tests
+# The real-boundary tests (README, "Writing tests"): the TLS stack, the file keychain, the Go helper, `flock` across
+# processes, `ditto`. Pull requests' CI leaves them out so it stays seconds long and can't wait on a real service.
+# They run here once per merge instead, so a boundary that broke shows the same day. Not a required check: a failure
+# here blocks nothing, it says which boundary to look at.
+on:
+  push:
+    branches: [main]
+    paths:
+      - Sources/**
+      - Tests/**
+      - Helpers/**
+      - tools/keykit/**
+      - tools/vaultfmt/**
+      - Package.swift
+      - Package.resolved
+      - .github/actions/frameworks/**
+      - .github/workflows/integration.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer merge replaces a run still under way: only the latest tree matters.
+concurrency:
+  group: integration
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    name: Real-boundary tests
+    runs-on: ${{ fromJSON(vars.CI_MACOS_RUNNER || '"xcode-27"') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      # The 1Password boundary test builds and runs the real Go helper (Helpers/vaulthalla-1password).
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: Helpers/vaulthalla-1password/go.mod
+          cache-dependency-path: Helpers/vaulthalla-1password/go.sum
+      - uses: ./.github/actions/frameworks
+      - name: Build
+        run: swift build --build-tests
+      # The whole suite with the gated tests switched on: about half a minute. Each gated test has a one-minute limit
+      # of its own; the watchdog is for a bundle that stops answering altogether (same as ci.yml's).
+      - name: Test
+        timeout-minutes: 8
+        env:
+          VH_INTEGRATION_TESTS: "1"
+        run: |
+          ( sleep 240
+            echo "::error::swift test is still running after 4 minutes: a test bundle is hung"
+            for pid in $(pgrep -f swiftpm-testing-helper); do
+              ps -o args= -p "$pid" | cut -c1-400
+              sample "$pid" 3 2>/dev/null | head -200
+            done
+            pkill -f swiftpm-testing-helper
+            pkill -x swift-test ) &
+          watchdog=$!
+          status=0
+          swift test --skip-build --disable-xctest || status=$?
+          kill "$watchdog" 2>/dev/null || true
+          exit "$status"
