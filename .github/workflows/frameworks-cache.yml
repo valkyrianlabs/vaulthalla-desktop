@@ -1,0 +1,29 @@
+name: Frameworks cache
+# Saves main's copy of the VLKeykit and VLVaultfmt frameworks (.github/actions/frameworks). A pull request can restore
+# only its own caches and main's, and CI runs on pull requests only, so without this every pull request's first run
+# would build both frameworks, and install their build tools, in each of its Mac jobs.
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/keykit/**
+      - tools/vaultfmt/**
+      - .github/actions/frameworks/**
+      - .github/workflows/frameworks-cache.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frameworks-cache
+  cancel-in-progress: false
+
+jobs:
+  frameworks:
+    name: Build and cache the frameworks
+    runs-on: ${{ fromJSON(vars.CI_MACOS_RUNNER || '"xcode-27"') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/frameworks
