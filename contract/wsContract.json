@@ -13053,6 +13053,42 @@
           ]
         },
         {
+          "description": "Another server's person (a remote account, design/peers/identity.md): kept for attribution on mirrored vaults, never signs in here.",
+          "name": "remote",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "A remote account's home server (its node id); null on a local account.",
+          "name": "home_node",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A remote account's id on its home server; null on a local account.",
+          "minimum": 0,
+          "name": "home_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The home server's name as this server knows it (its linked server); null on a local account or an unknown server.",
+          "name": "home_node_name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
           "model": "SessionAdminRole",
           "name": "admin_role",
           "required": true,
@@ -18347,6 +18383,42 @@
           ]
         },
         {
+          "description": "Another server's person (a remote account, design/peers/identity.md): kept for attribution on mirrored vaults, never signs in here.",
+          "name": "remote",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "A remote account's home server (its node id); null on a local account.",
+          "name": "home_node",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A remote account's id on its home server; null on a local account.",
+          "minimum": 0,
+          "name": "home_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The home server's name as this server knows it (its linked server); null on a local account or an unknown server.",
+          "name": "home_node_name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
           "model": "AdminRole",
           "name": "admin_role",
           "required": true,
@@ -18498,6 +18570,42 @@
           "required": false,
           "types": [
             "integer"
+          ]
+        },
+        {
+          "description": "Another server's person (a remote account, design/peers/identity.md): kept for attribution on mirrored vaults, never signs in here.",
+          "name": "remote",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "A remote account's home server (its node id); null on a local account.",
+          "name": "home_node",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A remote account's id on its home server; null on a local account.",
+          "minimum": 0,
+          "name": "home_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The home server's name as this server knows it (its linked server); null on a local account or an unknown server.",
+          "name": "home_node_name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
           ]
         },
         {
@@ -25193,7 +25301,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "07a98e92310428fae07dc4990e19083af7dd0e1b99470b87a24eb667321b0864",
+  "models_hash": "86b453c0bd4763f1ec11edc30e900ba4dad3e9f0fc21d9e7757ce6cf5e52ed5b",
   "protocol": {
     "min": 1,
     "version": 1
@@ -29229,7 +29337,7 @@
       "client_timeout_ms": 15000,
       "command": "auth.user.get",
       "confirmations": [],
-      "description": "One user with its full roles and permissions.",
+      "description": "One user with its full roles and permissions. A remote account (another server's person) is refused as invalid: it holds no roles here, and auth.users.list shows it.",
       "effect": "read",
       "input": "payload",
       "operation": null,
@@ -84518,5 +84626,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "afedc0b242706b9167978cc4c2d70bcc9d380dc44e7134ee121f75955957fd13"
+  "ws_hash": "1d7eb9a821b89946da2ed46d632c0698f011786872665c66d8d71aa6c9ff7c64"
 }
