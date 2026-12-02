@@ -150,6 +150,20 @@ import Testing
         #expect(log.text.hasPrefix("12:30:05 line "))
     }
 
+    /// Worth: one log line longer than the cap used to be cut by bytes; when the cut landed inside a character the
+    /// whole log part came out empty, so the report lost the one line it had.
+    @Test func aLogLineOverTheCapIsCutAtAWholeCharacter() throws {
+        var input = Self.input()
+        input.log = [String(repeating: "é", count: 600)]  // 2 bytes each: an odd cap lands inside one
+        let report = ReportBuilder.build(input, id: UUID(), now: .now,
+                                         limits: ReportBuilder.Limits(maxEvidenceBytes: 1023, maxNoteLength: 50))
+        let log = try #require(report.evidence.first { $0.name == "log.txt" })
+        #expect(log.text == String(repeating: "é", count: 511))
+        #expect(ReportBuilder.cut("aé", toUTF8: 2) == "a")
+        #expect(ReportBuilder.cut("aé", toUTF8: 3) == "aé")
+        #expect(ReportBuilder.cut("é", toUTF8: 0).isEmpty)
+    }
+
     /// Worth: the service's caps must leave room for a full log part and a full note in one document; if a limit is
     /// raised past that, every long report the builder makes would be refused.
     @Test func theServiceLimitsFitOneFullReport() throws {

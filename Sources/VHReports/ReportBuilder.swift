@@ -160,6 +160,16 @@ public enum ReportBuilder {
         build(input, id: id, now: now, limits: .service)
     }
 
+    /// The start of `text`, at most `limit` UTF-8 bytes, ending on a whole character: a cut inside one would leave
+    /// bytes that are not text.
+    static func cut(_ text: String, toUTF8 limit: Int) -> String {
+        let bytes = text.utf8
+        guard bytes.count > limit else { return text }
+        var end = bytes.index(bytes.startIndex, offsetBy: max(0, limit))
+        while end > bytes.startIndex, end.samePosition(in: text.unicodeScalars) == nil { bytes.formIndex(before: &end) }
+        return String(text.unicodeScalars[..<end])
+    }
+
     static func build(_ input: Input, id: UUID, now: Date, limits: Limits) -> ReportDocument {
         var redactor = ReportRedactor()
         // The report's own node first, so it is always node-1.
@@ -225,7 +235,7 @@ public enum ReportBuilder {
                 text = lines.joined(separator: "\n")
             }
             evidence.append(.init(name: "log.txt", mediaType: "text/plain",
-                                  text: String(text.utf8.prefix(limits.maxEvidenceBytes)) ?? ""))
+                                  text: cut(text, toUTF8: limits.maxEvidenceBytes)))
         }
 
         let note = input.note.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
