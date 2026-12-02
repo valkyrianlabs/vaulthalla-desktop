@@ -13,7 +13,7 @@ import VHRecovery
 ///
 /// Worth (every test here): catches a Mac that renews late or early, keeps or uses a key it should have forgotten,
 /// asks the cloud while paused or stopped, or leaks the secret. All in memory on a hand-moved clock; the loop's own
-/// tests (``DeviceAccess/run()``) hand off through the clock and a bounded count of scheduler turns, never wall time.
+/// tests (``DeviceAccess/run()``) hand off through the clock's sleeps (``EventCount``), never wall time.
 struct DeviceAccessTests {
     struct Setup {
         let fake: FakeDeviceCloud
@@ -44,16 +44,6 @@ struct DeviceAccessTests {
         fake.base.claimAnswer = "linked"
         #expect(try await client.claimLink() == .linked)
         return Setup(fake: fake, clock: clock, client: client, memory: memory, store: BucketKeyStore(items: items), lease: lease)
-    }
-
-    /// Gives other tasks up to `turns` turns of the scheduler for `condition` to hold; false if it never does. The
-    /// loop's work between two checks is a few in-memory hops, so a working loop needs a handful of turns.
-    func eventually(turns: Int = 10_000, _ condition: () async -> Bool) async -> Bool {
-        for _ in 0 ..< turns {
-            if await condition() { return true }
-            await Task.yield()
-        }
-        return await condition()
     }
 
     func refusal(_ work: () async throws -> Void) async -> DeviceAccessError? {
@@ -176,9 +166,22 @@ struct DeviceAccessTests {
         #expect(await access.withCredentials { $0.accessKeyID } == second.id)
         #expect(!s.memory.names.contains("\(BucketKeyStore.item(uid)).\(first.id)"))
         #expect(next == s.clock.now + 30 * 60)  // the next view read comes before the new renew_after
-        // The loop itself, on the injected clock: it renews again exactly at the new renew_after.
+        // The loop itself, on the injected clock: it renews again exactly at the new renew_after. Between two steps the
+        // clock looks: once the third key was asked for, the loop is parked and the test told; a clock a day past the
+        // new renew_after without it ends the wait false (the bound comes from the clock, not from wall time).
+        let renewal = EventCount()
+        let bound = second.renewAfter + 86400
+        s.clock.beforeSleep {
+            if s.fake.credentialRequests >= 3 {
+                renewal.increment()
+                try await parkUntilCancelled()
+            } else if s.clock.now >= bound {
+                renewal.fail()
+                try await parkUntilCancelled()
+            }
+        }
         let runner = Task { await access.run() }
-        let renewed = await eventually { s.fake.credentialRequests >= 3 }
+        let renewed = await renewal.wait(for: 1)
         runner.cancel()
         _ = await runner.value
         try #require(renewed, "the loop never renewed again")
@@ -247,14 +250,12 @@ struct DeviceAccessTests {
     /// A clock that never moves: its sleep lasts until it is cancelled, and it counts the sleeps begun (so a test knows
     /// the loop is asleep without watching wall time).
     final class HeldClock: DeviceAccessClock, @unchecked Sendable {
-        private let lock = NSLock()
         private let current: Date
-        private var naps = 0
+        let sleepsBegun = EventCount()
         init(_ start: Date) { current = start }
         var now: Date { current }
-        var sleepsBegun: Int { lock.withLock { naps } }
         func sleep(until: Date) async throws {
-            lock.withLock { naps += 1 }
+            sleepsBegun.increment()
             let waiter = Waiter()
             await withTaskCancellationHandler {
                 await withCheckedContinuation { waiter.park($0) }
@@ -302,8 +303,7 @@ struct DeviceAccessTests {
         let runner = Task { await access.run() }
         defer { runner.cancel() }
         // Asleep after its first step, holding the first key.
-        let asleep = await eventually { held.sleepsBegun >= 1 }
-        try #require(asleep, "the loop never went to sleep")
+        try #require(await held.sleepsBegun.wait(for: 1), "the loop never went to sleep")
         let first = try #require(s.fake.activeKey(uid))
         // The cloud expires it (its clock ahead of this Mac's) and deletes it at the provider; this Mac's clock stays.
         s.fake.clock.set(first.expiresAt)
@@ -311,8 +311,9 @@ struct DeviceAccessTests {
         s.fake.clock.set(Self.start)
         await access.providerRefusedKey()
         // Woken, it asks for a new key and sleeps again.
-        let replaced = await eventually { held.sleepsBegun >= 2 && s.fake.activeKey(uid).map { $0.id != first.id } == true }
-        #expect(replaced, "the refusal didn't wake the loop for a new key")
+        // Woken, the loop steps (a new key) and sleeps again: the second sleep comes only after that step.
+        #expect(await held.sleepsBegun.wait(for: 2), "the refusal didn't wake the loop")
+        #expect(s.fake.activeKey(uid).map { $0.id != first.id } == true)
         #expect(held.now == Self.start)  // nothing waited for renew_after
         runner.cancel()
         _ = await runner.value

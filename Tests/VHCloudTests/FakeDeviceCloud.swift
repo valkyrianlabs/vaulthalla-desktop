@@ -4,18 +4,88 @@ import VHCore
 import VHKeykit
 import VHRecovery
 
-/// A clock tests move by hand; `sleep(until:)` moves it there at once.
+/// A clock tests move by hand; `sleep(until:)` moves it there at once, after `beforeSleep` (a test's look at the loop
+/// between two steps) if one is set.
 final class ManualClock: DeviceAccessClock, @unchecked Sendable {
     private let lock = NSLock()
     private var current: Date
+    private var hook: (@Sendable () async throws -> Void)?
     init(_ start: Date) { current = start }
     var now: Date { lock.withLock { current } }
     func advance(_ seconds: TimeInterval) { lock.withLock { current += seconds } }
     func set(_ d: Date) { lock.withLock { current = d } }
+    func beforeSleep(_ hook: @escaping @Sendable () async throws -> Void) { lock.withLock { self.hook = hook } }
     func sleep(until: Date) async throws {
         try Task.checkCancellation()
+        if let hook = lock.withLock({ hook }) { try await hook() }
         lock.withLock { if until > current { current = until } }
     }
+}
+
+/// A count of events a test waits on: each wait is handed over the moment the count reaches it. The failsafe only
+/// keeps a loop that never gets there from hanging the test (the wait is then false).
+final class EventCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    private var failed = false
+    private var waiters: [(target: Int, continuation: CheckedContinuation<Bool, Never>)] = []
+
+    var value: Int { lock.withLock { count } }
+
+    func increment() { settle { $0.count += 1 } }
+
+    /// No further count will come (the clock's own bound passed): every wait ends false.
+    func fail() { settle { $0.failed = true } }
+
+    private func settle(_ change: (EventCount) -> Void) {
+        let ready = lock.withLock { () -> [(CheckedContinuation<Bool, Never>, Bool)] in
+            change(self)
+            var out: [(CheckedContinuation<Bool, Never>, Bool)] = []
+            waiters.removeAll { waiter in
+                if waiter.target <= count { out.append((waiter.continuation, true)); return true }
+                if failed { out.append((waiter.continuation, false)); return true }
+                return false
+            }
+            return out
+        }
+        for (c, v) in ready { c.resume(returning: v) }
+    }
+
+    func wait(for target: Int, failsafe: Duration = .seconds(5)) async -> Bool {
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let now: Bool? = lock.withLock {
+                if count >= target { return true }
+                if failed { return false }
+                waiters.append((target, continuation))
+                return nil
+            }
+            if let now { return continuation.resume(returning: now) }
+            Task { [weak self] in
+                try? await Task.sleep(for: failsafe)
+                self?.timeOut(target)
+            }
+        }
+    }
+
+    private func timeOut(_ target: Int) {
+        let expired = lock.withLock { () -> [CheckedContinuation<Bool, Never>] in
+            var out: [CheckedContinuation<Bool, Never>] = []
+            waiters.removeAll { if $0.target == target { out.append($0.continuation); return true }; return false }
+            return out
+        }
+        for c in expired { c.resume(returning: false) }
+    }
+}
+
+/// Suspends until the task is cancelled, then throws: a loop parked by a test.
+func parkUntilCancelled() async throws {
+    let waiter = DeviceAccessTests.HeldClock.Waiter()
+    await withTaskCancellationHandler {
+        await withCheckedContinuation { waiter.park($0) }
+    } onCancel: {
+        waiter.wake()
+    }
+    throw CancellationError()
 }
 
 /// Vaulthalla Cloud's Desktop-only vault routes, written from the daemon's code (vaulthalla-cloud main):
