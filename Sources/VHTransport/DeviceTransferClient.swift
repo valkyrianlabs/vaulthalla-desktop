@@ -13,8 +13,13 @@ public final class DeviceTransferClient: Sendable {
     private let session: URLSession
     private let delegate: StreamingDelegate
 
-    public init(configuration: DeviceHTTPClient.Configuration) throws(DeviceHTTPError) {
-        http = try DeviceHTTPClient(configuration: configuration)
+    public convenience init(configuration: DeviceHTTPClient.Configuration) throws(DeviceHTTPError) {
+        try self.init(configuration: configuration, protocolClasses: nil)
+    }
+
+    /// `protocolClasses`: both sessions answer through these `URLProtocol`s (an in-memory node in tests).
+    init(configuration: DeviceHTTPClient.Configuration, protocolClasses: [AnyClass]?) throws(DeviceHTTPError) {
+        http = try DeviceHTTPClient(configuration: configuration, protocolClasses: protocolClasses)
         let settings = URLSessionConfiguration.ephemeral
         settings.tlsMinimumSupportedProtocolVersion = .TLSv13
         settings.urlCache = nil
@@ -28,6 +33,7 @@ public final class DeviceTransferClient: Sendable {
         settings.waitsForConnectivity = false
         settings.httpMaximumConnectionsPerHost = 6
         settings.httpAdditionalHeaders = ["User-Agent": "Vaulthalla Desktop"]
+        if let protocolClasses { settings.protocolClasses = protocolClasses }
         delegate = StreamingDelegate(trust: TrustDelegate(identity: configuration.identityBox,
                                                           pins: configuration.serverSPKIPins))
         session = URLSession(configuration: settings, delegate: delegate, delegateQueue: nil)

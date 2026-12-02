@@ -9,6 +9,8 @@ import Testing
 ///
 /// Read from the sources: Package.swift says which modules reach VHTransport, the Xcode project which targets link
 /// them and which Info.plist each target's configurations use.
+///
+/// Worth: catches a shipped bundle whose ATS settings would refuse every node added by host name.
 @Suite struct AppTransportSecurityTests {
     static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()

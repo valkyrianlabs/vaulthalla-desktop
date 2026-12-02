@@ -4,43 +4,31 @@ import VHContract
 import VHCore
 @testable import VHTransport
 
-/// A plaintext client for a loopback test server, with backoff short enough to watch a reconnect.
-private func client(for server: TestServer, tokens: TokenStore = TokenStore()) throws -> WsClient {
+/// A client whose connections go to `server` in memory and whose timeouts and backoff wait on `timer`.
+func memoryClient(for server: MemoryWsServer, timer: TestWsTimer = TestWsTimer(),
+                  tokens: TokenStore = TokenStore()) throws -> WsClient {
     try WsClient(
-        configuration: .init(endpoint: NodeEndpoint(host: "127.0.0.1", port: server.port), security: .plaintext,
+        configuration: .init(endpoint: NodeEndpoint(host: "127.0.0.1", port: 1), security: .plaintext,
                              reconnect: ReconnectPolicy(base: .milliseconds(20), cap: .milliseconds(80)),
                              connectTimeout: .seconds(2)),
-        tokens: tokens
-    )
+        tokens: tokens, link: server.makeLink, timer: timer, monitorsPath: false)
 }
 
-/// Waits (bounded) for the first element of `stream` that satisfies `predicate`.
-private func first<T: Sendable>(_ stream: AsyncStream<T>, within timeout: Duration = .seconds(2),
-                                where predicate: @escaping @Sendable (T) -> Bool) async -> T? {
-    await withTaskGroup(of: T?.self) { group in
-        group.addTask {
-            for await element in stream where predicate(element) { return element }
-            return nil
-        }
-        group.addTask {
-            try? await Task.sleep(for: timeout)
-            return nil
-        }
-        let result = await group.next() ?? nil
-        group.cancelAll()
-        return result
-    }
-}
-
-/// Runs `body` with a started server and a client for it, and tears both down.
-private func withServer(_ body: (TestServer, WsClient) async throws -> Void) async throws {
-    let server = try await TestServer.start()
-    let ws = try client(for: server)
-    defer { server.stop() }
+/// Runs `body` with an in-memory server and a client for it, and closes the client.
+private func withServer(timer: TestWsTimer = TestWsTimer(),
+                        _ body: (MemoryWsServer, WsClient) async throws -> Void) async throws {
+    let server = MemoryWsServer()
+    let ws = try memoryClient(for: server, timer: timer)
     try await body(server, ws)
     await ws.close()
 }
 
+/// The ws client's envelope, correlation, refusals, timeouts, cancellation, reconnects, notices and token, against
+/// the daemon's Router in memory (``MemoryWsServer``) on a hand-moved timer (``TestWsTimer``).
+///
+/// Worth (every test here): catches answers given to the wrong request, a refusal mapped to the wrong error, a
+/// timeout reported as a failure (or a late answer lost), a cancelled or dropped request left waiting, no reconnect
+/// after a drop, a lost server notice, and a token not carried or not rotated.
 @Suite struct WsClientTests {
     @Test func correlatesOutOfOrderAnswers() async throws {
         try await withServer { server, ws in
@@ -62,8 +50,8 @@ private func withServer(_ body: (TestServer, WsClient) async throws -> Void) asy
             contractRequest.ok(["contract_version": 2, "contract_hash": "c", "ws_hash": .string(WsContract.wsHash),
                                 "models_hash": .string(WsContract.modelsHash)])
 
-            #expect(try await group.value.group.name == "ops")
-            #expect(try await contract.value.wsHash == WsContract.wsHash)
+            #expect(try await settled(group).get().group.name == "ops")
+            #expect(try await settled(contract).get().wsHash == WsContract.wsHash)
         }
     }
 
@@ -84,7 +72,7 @@ private func withServer(_ body: (TestServer, WsClient) async throws -> Void) asy
             let request = try #require(await server.next())
             #expect(request.frame["payload"] == ["id": 2, "transfer_to": .null])
             request.refuse(message, code: code)
-            await #expect(throws: expected) { try await reply.value }
+            await #expect(throws: expected) { try await settled(reply).get() }
         }
     }
 
@@ -94,7 +82,7 @@ private func withServer(_ body: (TestServer, WsClient) async throws -> Void) asy
             try #require(await server.next()).refuse("You must be authenticated to perform this action.",
                                                      status: "UNAUTHORIZED")
             await #expect(throws: WsError.unauthorized("You must be authenticated to perform this action.")) {
-                try await reply.value
+                try await settled(reply).get()
             }
         }
     }
@@ -104,7 +92,7 @@ private func withServer(_ body: (TestServer, WsClient) async throws -> Void) asy
             let reply = Task { try await ws.send(Ws.Meta.Contract.Get.self) }
             try #require(await server.next()).ok(["contract_version": 1])
             await #expect {
-                try await reply.value
+                try await settled(reply).get()
             } throws: { error in
                 guard case WsError.contractMismatch(let detail) = error else { return false }
                 return detail.contains("meta.contract.get") && detail.contains("missing")
@@ -113,11 +101,13 @@ private func withServer(_ body: (TestServer, WsClient) async throws -> Void) asy
     }
 
     @Test func timeoutMeansNoAnswerYetAndTheLateAnswerIsUnsolicited() async throws {
-        try await withServer { server, ws in
+        let timer = TestWsTimer()
+        try await withServer(timer: timer) { server, ws in
             let unsolicited = await ws.unsolicitedMessages()
-            let reply = Task { try await ws.send(command: "stats.slow", payload: [:], timeout: .milliseconds(100)) }
+            let reply = Task { try await ws.send(command: "stats.slow", payload: [:], timeout: .seconds(100)) }
             let request = try #require(await server.next())
-            await #expect(throws: WsError.timeout) { try await reply.value }
+            timer.advance(by: .seconds(100))  // the request's own timeout, on the test's timer
+            await #expect(throws: WsError.timeout) { try await settled(reply).get() }
 
             request.ok(["late": true])
             let late = await first(unsolicited) { $0.requestId == request.requestId }
@@ -130,7 +120,7 @@ private func withServer(_ body: (TestServer, WsClient) async throws -> Void) asy
             let task = Task { try await ws.send(command: "fs.dir.list", payload: ["vault_id": 1]) }
             let request = try #require(await server.next())
             task.cancel()
-            await #expect(throws: WsError.cancelled) { try await task.value }
+            await #expect(throws: WsError.cancelled) { try await settled(task).get() }
 
             // The request is forgotten: its answer no longer resolves anything.
             let unsolicited = await ws.unsolicitedMessages()
@@ -140,24 +130,28 @@ private func withServer(_ body: (TestServer, WsClient) async throws -> Void) asy
     }
 
     @Test func connectionLossFailsPendingRequestsAndReconnects() async throws {
-        try await withServer { server, ws in
+        let timer = TestWsTimer()
+        try await withServer(timer: timer) { server, ws in
             let states = await ws.states()
             let reply = Task { try await ws.send(command: "fs.dir.list", payload: [:]) }
             _ = try #require(await server.next())
             server.dropConnections()
-            await #expect(throws: WsError.disconnected) { try await reply.value }
+            await #expect(throws: WsError.disconnected) { try await settled(reply).get() }
 
-            // Backoff, then a new connection on which requests work again.
+            // Backoff (no new connection before it passes), then a new connection on which requests work again.
             let reconnecting = await first(states) {
                 if case .reconnecting = $0 { return true }
                 return false
             }
             #expect(reconnecting != nil)
+            #expect(server.opened == 1)
+            timer.advance(by: .milliseconds(80))  // the backoff's cap
             #expect(await first(states) { $0 == .connected } != nil)
+            #expect(server.opened == 2)
 
             let again = Task { try await ws.send(command: "fs.dir.list", payload: [:]) }
             try #require(await server.next()).ok(["files": []])
-            #expect(try await again.value == ["files": []])
+            #expect(try await settled(again).get() == ["files": []])
         }
     }
 
@@ -177,26 +171,24 @@ private func withServer(_ body: (TestServer, WsClient) async throws -> Void) asy
     }
 
     @Test func closeFailsPendingRequestsAndStops() async throws {
-        let server = try await TestServer.start()
-        defer { server.stop() }
-        let ws = try client(for: server)
+        let server = MemoryWsServer()
+        let ws = try memoryClient(for: server)
         let reply = Task { try await ws.send(command: "fs.dir.list", payload: [:]) }
         _ = try #require(await server.next())
         await ws.close()
-        await #expect(throws: WsError.disconnected) { try await reply.value }
+        await #expect(throws: WsError.disconnected) { try await settled(reply).get() }
         #expect(await ws.connectionState == .idle)
     }
 
     @Test func carriesAndRotatesTheEnvelopeToken() async throws {
-        let server = try await TestServer.start()
-        defer { server.stop() }
+        let server = MemoryWsServer()
         let tokens = TokenStore(token: "first")
-        let ws = try client(for: server, tokens: tokens)
+        let ws = try memoryClient(for: server, tokens: tokens)
         let reply = Task { try await ws.send(command: "auth.refresh", payload: .null) }
         let request = try #require(await server.next())
         #expect(request.frame["token"] == "first")
         request.ok(["user": [:]], token: "second")
-        _ = try await reply.value
+        _ = try await settled(reply).get()
         #expect(tokens.token == "second")
         await ws.close()
     }

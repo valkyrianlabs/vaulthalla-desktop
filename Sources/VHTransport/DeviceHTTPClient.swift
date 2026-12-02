@@ -106,7 +106,12 @@ public final class DeviceHTTPClient: Sendable {
     private let trust: TrustDelegate
     private let baseURL: URL
 
-    public init(configuration: Configuration) throws(DeviceHTTPError) {
+    public convenience init(configuration: Configuration) throws(DeviceHTTPError) {
+        try self.init(configuration: configuration, protocolClasses: nil)
+    }
+
+    /// `protocolClasses`: the session answers through these `URLProtocol`s (an in-memory node in tests).
+    init(configuration: Configuration, protocolClasses: [AnyClass]?) throws(DeviceHTTPError) {
         let host = configuration.endpoint.host
         let authority = host.contains(":") ? "[\(host)]" : host
         guard let base = URL(string: "https://\(authority):\(configuration.endpoint.port)") else { throw .invalidURL }
@@ -123,6 +128,7 @@ public final class DeviceHTTPClient: Sendable {
         settings.timeoutIntervalForRequest = seconds
         settings.waitsForConnectivity = false
         settings.httpAdditionalHeaders = ["User-Agent": "Vaulthalla Desktop"]
+        if let protocolClasses { settings.protocolClasses = protocolClasses }
 
         self.configuration = configuration
         self.baseURL = base

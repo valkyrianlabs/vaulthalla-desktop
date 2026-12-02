@@ -15,7 +15,8 @@ final class Recorded<Value: Sendable>: Sendable {
 }
 
 /// The `.mutualTLS` path end to end against a TLS 1.3 loopback server that requires a client certificate. The
-/// identities are throwaway self-signed P-256 certificates, imported in memory (never into a keychain).
+/// identities are throwaway self-signed P-256 certificates, imported in memory (never into a keychain); the other
+/// suites use them for their configurations.
 @Suite struct WsClientTLSTests {
     // openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 ...; openssl pkcs12 -export (password "test")
     static let serverP12 = """
@@ -99,38 +100,40 @@ final class Recorded<Value: Sendable>: Sendable {
         ))
     }
 
-    @Test(arguments: [false, true])
-    func trustsOnFirstUseOrByPin(pinned: Bool) async throws {
-        let clientSPKI = Recorded<String>()
-        let server = try await TestServer.start(tls: try Self.serverTLS(clientSPKI: clientSPKI))
-        defer { server.stop() }
-        let observed = Recorded<Data>()
-        let ws = try Self.client(port: server.port, pin: pinned ? Self.data(hex: Self.serverSPKI) : nil,
-                                 observed: observed)
+    /// Worth: the real thing end to end, Network.framework's WebSocket framing over TLS 1.3 with this Mac's
+    /// certificate: a pinned server and a first-use one carry frames both ways (the first-use one reports its key),
+    /// and a server with another key is refused with its key named. A boundary no fake proves; the client's own
+    /// behaviour is `WsClientTests`' in memory.
+    @Test(.enabled(if: Integration.enabled, "set VH_INTEGRATION_TESTS=1"), .timeLimit(.minutes(1)))
+    func aPinnedWebSocketCarriesFramesAndAnotherKeyIsRefused() async throws {
+        for pinned in [true, false] {
+            let clientSPKI = Recorded<String>()
+            let server = try await TestServer.start(tls: try Self.serverTLS(clientSPKI: clientSPKI))
+            defer { server.stop() }
+            let observed = Recorded<Data>()
+            let ws = try Self.client(port: server.port, pin: pinned ? Self.data(hex: Self.serverSPKI) : nil,
+                                     observed: observed)
+            let reply = Task { try await ws.send(command: "meta.contract.get", payload: .null) }
+            try #require(await server.next()).ok(["ws_hash": "h"])
+            #expect(try await settled(reply).get() == ["ws_hash": "h"])
+            // Pairing sees the server's SPKI; a pinned connection doesn't need to report it.
+            #expect(observed.value.map(Self.hex) == (pinned ? nil : Self.serverSPKI))
+            #expect(clientSPKI.value == Self.clientSPKI)
+            await ws.close()
+        }
 
-        let reply = Task { try await ws.send(command: "meta.contract.get", payload: .null) }
-        try #require(await server.next()).ok(["ws_hash": "h"])
-        #expect(try await reply.value == ["ws_hash": "h"])
-        // Pairing sees the server's SPKI; a pinned connection doesn't need to report it.
-        #expect(observed.value.map(Self.hex) == (pinned ? nil : Self.serverSPKI))
-        #expect(clientSPKI.value == Self.clientSPKI)
-        await ws.close()
-    }
-
-    @Test func refusesAServerThatDoesNotMatchThePin() async throws {
         let server = try await TestServer.start(tls: try Self.serverTLS(clientSPKI: Recorded()))
         defer { server.stop() }
         let ws = try Self.client(port: server.port, pin: Data(repeating: 0xAB, count: 32), observed: Recorded())
         let states = await ws.states()
-
-        await #expect(throws: WsError.disconnected) {
-            try await ws.send(command: "meta.contract.get", payload: .null)
+        let refused = Task { try await ws.send(command: "meta.contract.get", payload: .null) }
+        await #expect(throws: WsError.disconnected) { try await settled(refused).get() }
+        let failure = await first(states) {
+            if case .failed = $0 { return true }
+            return false
         }
-        var failure: String?
-        for await state in states {
-            if case .failed(let reason) = state { failure = reason; break }
-        }
-        #expect(failure?.contains(Self.serverSPKI) == true)
+        guard case .failed(let reason)? = failure else { Issue.record("no failure state"); return }
+        #expect(reason.contains(Self.serverSPKI))
         #expect(await server.next(within: .milliseconds(50)) == nil)
     }
 }

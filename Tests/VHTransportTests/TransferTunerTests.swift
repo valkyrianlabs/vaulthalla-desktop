@@ -6,6 +6,9 @@ import VHCore
 
 /// ``TransferTuner`` driven through simulated links: rounds of parallel parts whose durations follow a link model
 /// (an aggregate capacity, a per-connection ceiling, a round trip, optionally a server write rate).
+///
+/// Worth: catches part sizes and concurrency that overload a slow link, starve a fast one, ignore the server's
+/// limits or bottleneck, and estimates kept for the wrong route or past their age (simulated links, injected clocks).
 @Suite struct TransferTunerTests {
     static let mib = Int64(1 << 20)
 
@@ -273,21 +276,23 @@ import VHCore
         cache.save(.init(throughput: 2.5e6, rtt: 0.08, concurrency: 1, partBytes: 8 << 20, source: .measured),
                    node: "n1", endpointClass: .wan)
         let monitor = TransferMonitor(node: "n1", endpointClass: .wan, cache: cache)
-        var updates = monitor.updates().makeAsyncIterator()
-        let first = await updates.next()
-        #expect(first?.partBytes == 64 << 20 && first?.tuningEnabled == true && first?.source == .defaults)
+        // Each change is awaited on a stream taken before it (its first element, the snapshot before, doesn't match).
+        let initial = await first(monitor.updates()) { _ in true }
+        #expect(initial?.partBytes == 64 << 20 && initial?.tuningEnabled == true && initial?.source == .defaults)
+        let seeding = monitor.updates()
         #expect(monitor.seedFromCache())
-        let seeded = await updates.next()
-        #expect(seeded?.partBytes == 8 << 20 && seeded?.concurrency == 1 && seeded?.source == .cached)
+        let seeded = await first(seeding) { $0.source == .cached }
+        #expect(seeded?.partBytes == 8 << 20 && seeded?.concurrency == 1)
+        let fixing = monitor.updates()
         monitor.setTuningEnabled(false)
-        let fixed = await updates.next()
-        #expect(fixed?.tuningEnabled == false && fixed?.partBytes == 64 << 20 && fixed?.concurrency == 2)
+        let fixed = await first(fixing) { !$0.tuningEnabled }
+        #expect(fixed?.partBytes == 64 << 20 && fixed?.concurrency == 2)
         // A route change forgets everything learned.
         monitor.setTuningEnabled(true)
-        _ = await updates.next()
+        let rerouting = monitor.updates()
         monitor.setEndpointClass(.lan)
-        let reset = await updates.next()
-        #expect(reset?.endpointClass == .lan && reset?.source == .defaults && reset?.estimatedThroughput == nil)
+        let reset = await first(rerouting) { $0.endpointClass == .lan }
+        #expect(reset?.source == .defaults && reset?.estimatedThroughput == nil)
         #expect(cache.estimate(node: "n1", endpointClass: .wan) == nil)
     }
 

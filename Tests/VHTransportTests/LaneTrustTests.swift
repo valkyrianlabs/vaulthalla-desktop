@@ -14,6 +14,9 @@ import VHCore
 /// anyway. The host-name cases show that the pin, not the system's trust or the name, decides; the shipped bundles'
 /// ATS dictionary is checked by AppTransportSecurityTests, and only a real build against a node added by host name
 /// shows the system honouring it.
+///
+/// The real TLS is one integration test; the uploader's reaction to a refused handshake or a dropped connection goes
+/// through the node in memory.
 @Suite struct LaneTrustTests {
     static let pin = WsClientTLSTests.data(hex: WsClientTLSTests.serverSPKI)
     static let wrongPin = Data(repeating: 0xAB, count: 32)
@@ -48,53 +51,91 @@ import VHCore
         return url
     }
 
-    // MARK: Pins, by IP and by host name
+    // MARK: The real trust (integration)
 
-    @Test(arguments: ["127.0.0.1", "localhost"])
-    func theRequestClientAcceptsOnlyThePinnedKey(host: String) async throws {
-        let server = try await Self.server()
-        defer { server.stop() }
-        let good = try DeviceHTTPClient(configuration: Self.configuration(host: host, port: server.port, pin: Self.pin))
-        defer { good.invalidate() }
-        let (_, response) = try await good.download(vaultID: 1, path: "/a")
-        #expect(response.statusCode == 200)
-
-        let before = server.requests.count
-        let wrong = try DeviceHTTPClient(configuration: Self.configuration(host: host, port: server.port,
-                                                                           pin: Self.wrongPin))
-        defer { wrong.invalidate() }
-        await #expect(throws: DeviceHTTPError.pinMismatch(observedSPKISHA256: Self.pin)) {
-            _ = try await wrong.download(vaultID: 1, path: "/a")
+    /// Worth: URLSession's real TLS 1.3 with this Mac's certificate, which no fake can stand in for: both lane clients
+    /// (requests and streaming) accept only the pinned key or the announced next one, by IP and by host name, and
+    /// send nothing to another; the identity is presented on every new connection; the node's 403, which URLSession
+    /// hides behind a client-certificate error, is a typed refusal after which the client still works; and a refused
+    /// handshake (a TLS 1.2-only server) is reported as a handshake failure.
+    @Test(.enabled(if: Integration.enabled, "set VH_INTEGRATION_TESTS=1"), .timeLimit(.minutes(1)))
+    func theLanesTrustOnlyThePinAndPresentThisMac() async throws {
+        let blob = Data((0..<64).map { UInt8($0) })
+        let handler: HTTPTestServer.Handler = { request in
+            if request.target.contains("secret") {
+                return .init(status: 403, headers: request.target.contains("closing") ? ["Connection": "close"] : [:],
+                             body: Data("device_unknown".utf8))
+            }
+            return .init(status: 200, headers: ["Connection": "close"], body: blob)
         }
-        #expect(server.requests.count == before)
-    }
-
-    @Test(arguments: ["127.0.0.1", "localhost"])
-    func theStreamingClientAcceptsOnlyThePinnedKey(host: String) async throws {
-        let server = try await Self.server()
+        let clientSPKI = Recorded<String>()
+        let server = try await HTTPTestServer.start(tls: try WsClientTLSTests.serverTLS(clientSPKI: clientSPKI),
+                                                    handler: handler)
         defer { server.stop() }
         let source = try Self.file()
         defer { try? FileManager.default.removeItem(at: source) }
 
-        let good = try DeviceTransferClient(configuration: Self.configuration(host: host, port: server.port, pin: Self.pin))
-        defer { good.invalidate() }
-        var request = URLRequest(url: try good.http.url(path: "/upload/content"))
-        request.httpMethod = "PUT"
-        let (_, response) = try await good.upload(request, fromFile: source) { _, _ in }
-        #expect(response.statusCode == 200)
+        for host in ["127.0.0.1", "localhost"] {
+            let good = try DeviceHTTPClient(configuration: Self.configuration(host: host, port: server.port, pin: Self.pin))
+            defer { good.invalidate() }
+            // A new connection each time (the server closes them): the identity is presented every time.
+            for _ in 0 ..< 2 {
+                clientSPKI.record(nil)
+                let (data, response) = try await good.download(vaultID: 1, path: "/a")
+                #expect(response.statusCode == 200 && data == blob)
+                #expect(clientSPKI.value == WsClientTLSTests.clientSPKI)
+            }
+            // The 403 URLSession hides, kept or closed: typed, and the client works after it.
+            for path in ["/secret", "/secret-closing"] {
+                await #expect(throws: DeviceHTTPError.forbidden) { _ = try await good.download(vaultID: 1, path: path) }
+                #expect(try await good.download(vaultID: 1, path: "/a").1.statusCode == 200)
+            }
 
-        let before = server.requests.count
-        let wrong = try DeviceTransferClient(configuration: Self.configuration(host: host, port: server.port,
+            let streaming = try DeviceTransferClient(configuration: Self.configuration(host: host, port: server.port,
+                                                                                       pin: Self.pin))
+            defer { streaming.invalidate() }
+            var request = URLRequest(url: try streaming.http.url(path: "/upload/content"))
+            request.httpMethod = "PUT"
+            #expect(try await streaming.upload(request, fromFile: source) { _, _ in }.1.statusCode == 200)
+
+            let before = server.requests.count
+            let wrong = try DeviceHTTPClient(configuration: Self.configuration(host: host, port: server.port,
                                                                                pin: Self.wrongPin))
-        defer { wrong.invalidate() }
-        await #expect(throws: TransferError.pinMismatch) {
-            _ = try await wrong.upload(request, fromFile: source) { _, _ in }
+            defer { wrong.invalidate() }
+            await #expect(throws: DeviceHTTPError.pinMismatch(observedSPKISHA256: Self.pin)) {
+                _ = try await wrong.download(vaultID: 1, path: "/a")
+            }
+            let wrongStreaming = try DeviceTransferClient(configuration: Self.configuration(host: host, port: server.port,
+                                                                                            pin: Self.wrongPin))
+            defer { wrongStreaming.invalidate() }
+            await #expect(throws: TransferError.pinMismatch) {
+                _ = try await wrongStreaming.upload(request, fromFile: source) { _, _ in }
+            }
+            #expect(server.requests.count == before)
         }
-        #expect(server.requests.count == before)
+
+        // The announced next key is taken in place of the current one.
+        let next = try DeviceHTTPClient(configuration: .init(
+            endpoint: NodeEndpoint(host: "127.0.0.1", port: server.port),
+            identity: try WsClientTLSTests.identity(WsClientTLSTests.clientP12), serverSPKIPin: Self.wrongPin,
+            nextServerSPKIPin: Self.pin, timeout: .seconds(5)))
+        defer { next.invalidate() }
+        #expect(try await next.download(vaultID: 1, path: "/a").1.statusCode == 200)
+
+        // A server at TLS 1.2 at most: the client's TLS 1.3 floor fails the handshake, reported as such.
+        let old = try await Self.server(tls12Only: true)
+        defer { old.stop() }
+        let http = try DeviceHTTPClient(configuration: Self.configuration(host: "127.0.0.1", port: old.port, pin: Self.pin))
+        defer { http.invalidate() }
+        await #expect(throws: DeviceHTTPError.handshake(.serverNotVerified)) {
+            _ = try await http.download(vaultID: 1, path: "/a")
+        }
+        #expect(old.requests.isEmpty)
     }
 
     // MARK: A failed handshake
 
+    /// Worth: catches a handshake failure classified as a dropped connection (retried, rerouted or resumed).
     @Test func handshakeErrorsAreTheirOwnFailure() {
         let delegate = TrustDelegate(identity: IdentityBox(try! WsClientTLSTests.identity(WsClientTLSTests.clientP12)),
                                      pins: [Self.pin])
@@ -119,26 +160,16 @@ import VHCore
         #expect(TransferError.handshake(.clientRefused).message.contains("refused this Mac"))
     }
 
-    @Test func aFailedHandshakeIsReportedAsSuch() async throws {
-        let server = try await Self.server(tls12Only: true)
-        defer { server.stop() }
-        let http = try DeviceHTTPClient(configuration: Self.configuration(host: "127.0.0.1", port: server.port,
-                                                                          pin: Self.pin))
-        defer { http.invalidate() }
-        await #expect(throws: DeviceHTTPError.handshake(.serverNotVerified)) {
-            _ = try await http.download(vaultID: 1, path: "/a")
-        }
-        #expect(server.requests.isEmpty)
-    }
-
     /// The reported bug's second half: the uploader used to wait for another route, back off and retry five times.
+    ///
+    /// Worth: catches the uploader retrying, rerouting or reporting a wait after a refused handshake (the node, in
+    /// memory, refuses every handshake as URLSession reports it).
     @Test func theUploaderGivesUpAtOnceOnAFailedHandshake() async throws {
-        let server = try await Self.server(tls12Only: true)
+        let server = MemoryNode.start(failing: .secureConnectionFailed)
         defer { server.stop() }
         let source = try Self.file()
         defer { try? FileManager.default.removeItem(at: source) }
-        let transfers = try DeviceTransferClient(configuration: Self.configuration(host: "127.0.0.1", port: server.port,
-                                                                                   pin: Self.pin))
+        let transfers = try server.transfers()
         defer { transfers.invalidate() }
         var uploader = ResumableUploader(transfers: transfers, monitor: TransferMonitor(node: "trust-test"))
         let reroutes = Mutex(0)
@@ -149,27 +180,28 @@ import VHCore
         let reports = Reports()
         let record = ResumableUploader.plan([.init(source: source, relativePath: "a.bin", size: 4096)], vaultID: 1,
                                             into: "/")
-        let started = ContinuousClock.now
         await #expect(throws: TransferError.handshake(.serverNotVerified)) {
             _ = try await uploader.upload(record) { reports.add($0) }
         }
-        #expect(ContinuousClock.now - started < .seconds(3))
+        #expect(server.requests.count == 1)  // asked once, never again
         #expect(reroutes.withLock { $0 } == 0)
         #expect(reports.all.allSatisfy { $0.waiting == nil })
     }
 
     /// A dropped connection is still retried, and the wait is reported with its reason, then cleared.
+    ///
+    /// Worth: catches a dropped connection given up at once, or a wait not reported (or never cleared) in the
+    /// Transfers panel (the node in memory drops every request).
     @Test func aRetryIsReportedWhileTheUploaderWaits() async throws {
-        let server = try await Self.server { _ in .init(status: 500, dropInsteadOfAnswering: true) }
+        let server = MemoryNode.start { _ in .init(status: 500, dropInsteadOfAnswering: true) }
         defer { server.stop() }
         let source = try Self.file()
         defer { try? FileManager.default.removeItem(at: source) }
-        let transfers = try DeviceTransferClient(configuration: Self.configuration(host: "127.0.0.1", port: server.port,
-                                                                                   pin: Self.pin))
+        let transfers = try server.transfers()
         defer { transfers.invalidate() }
         var policy = ResumableUploader.Policy()
         policy.sessionRetries = 1
-        policy.backoff = .milliseconds(10)
+        policy.backoff = .zero
         let uploader = ResumableUploader(transfers: transfers, monitor: TransferMonitor(node: "trust-test"), policy: policy)
         let reports = Reports()
         let record = ResumableUploader.plan([.init(source: source, relativePath: "a.bin", size: 4096)], vaultID: 1,

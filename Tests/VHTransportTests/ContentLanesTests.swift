@@ -3,24 +3,21 @@ import Testing
 import VHCore
 @testable import VHTransport
 
-/// The replica's lanes (vaulthalla/desktop#4) against the loopback mutual-TLS server: a version-guarded byte range of
-/// `/download/content` (`Range` + `If-Range`), and `PUT /upload/content` (vaulthalla/server#258) with its
-/// preconditions and every answer the daemon gives.
+/// The replica's lanes (vaulthalla/desktop#4) against the device listener in memory (``MemoryNode``): a
+/// version-guarded byte range of `/download/content` (`Range` + `If-Range`), and `PUT /upload/content`
+/// (vaulthalla/server#258) with its preconditions and every answer the daemon gives.
+///
+/// Worth: catches a range written at the wrong offset, bytes of another version kept, and a write's refusal mapped
+/// to the wrong error.
 @Suite struct ContentLanesTests {
     static let blob = VaultLanesTests.blob
     static let etag = VaultLanesTests.etag
 
-    private static func lanes(port: UInt16) throws -> VaultLanes {
-        let configuration = DeviceHTTPClient.Configuration(
-            endpoint: NodeEndpoint(host: "127.0.0.1", port: port),
-            identity: try WsClientTLSTests.identity(WsClientTLSTests.clientP12),
-            serverSPKIPin: WsClientTLSTests.data(hex: WsClientTLSTests.serverSPKI), timeout: .seconds(5))
-        return VaultLanes(transfers: try DeviceTransferClient(configuration: configuration))
+    private static func lanes(_ node: MemoryNode) throws -> VaultLanes {
+        VaultLanes(transfers: try node.transfers())
     }
 
-    private static func start(_ handler: @escaping HTTPTestServer.Handler) async throws -> HTTPTestServer {
-        try await HTTPTestServer.start(tls: try WsClientTLSTests.serverTLS(clientSPKI: Recorded()), handler: handler)
-    }
+    private static func start(_ handler: @escaping HTTPTestServer.Handler) -> MemoryNode { MemoryNode.start(handler) }
 
     private static func scratch() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "vh-content-\(UUID().uuidString)")
@@ -47,9 +44,9 @@ import VHCore
     // MARK: Ranges
 
     @Test func writesARangeAtItsOffset() async throws {
-        let server = try await Self.start { Self.serveRange($0) }
+        let server = Self.start { Self.serveRange($0) }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let lanes = try Self.lanes(server)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -71,9 +68,9 @@ import VHCore
     /// The file changed since the version asked for: the node sends it whole. Only that version would do, so nothing
     /// is kept; when any version does, the new one is written whole.
     @Test func aChangedFileIsRefusedOrFetchedWhole() async throws {
-        let server = try await Self.start { Self.serveRange($0, etag: "\"g42-newer\"") }
+        let server = Self.start { Self.serveRange($0, etag: "\"g42-newer\"") }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let lanes = try Self.lanes(server)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -101,7 +98,7 @@ import VHCore
     /// Status mapping for `/upload/content`, one scripted answer per path. The precondition semantics themselves are
     /// the server's (core/src/protocols/http/upload); this checks the client sends one and reads the answers.
     @Test func mapsTheLanesRefusals() async throws {
-        let server = try await Self.start { request in
+        let server = Self.start { request in
             if request.target.contains("toolarge") {
                 return .init(status: 413, headers: ["Content-Type": "application/json"],
                              body: Data(#"{"error":"Not enough space in the vault","code":"limit_exceeded"}"#.utf8))
@@ -115,7 +112,7 @@ import VHCore
                          body: Data(#"{"error":"Something that is not a file exists at that path","code":"conflict"}"#.utf8))
         }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let lanes = try Self.lanes(server)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }

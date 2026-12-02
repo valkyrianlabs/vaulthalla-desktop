@@ -4,6 +4,8 @@ import Security
 import Testing
 @testable import VHTransport
 
+/// Worth: catches a pin computed over anything but the DER SubjectPublicKeyInfo OpenSSL hashes (every pin the server
+/// shows would then mismatch).
 @Suite struct CertificateSPKITests {
     /// A self-signed P-256 certificate (`openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1`).
     static let certificateDER = Data(base64Encoded: """
