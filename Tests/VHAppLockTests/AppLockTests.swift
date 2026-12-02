@@ -9,12 +9,15 @@ final class FakeProof {
 }
 
 /// The identity check: answers from a queue, or holds the answer until ``release(_:)`` (a prompt that is up).
+/// A release that comes before the check is asked is kept for it, so a held check always gets its answer and a test
+/// can never wait on one forever (a check that wasn't up yet fails the test's `isHolding` expectation instead).
 @MainActor
 final class FakeChecks {
     var queued: [AppLockAuthOutcome<FakeProof>] = []
     var holds = false
     private(set) var reasons: [String] = []
     private var held: CheckedContinuation<AppLockAuthOutcome<FakeProof>, Never>?
+    private var early: AppLockAuthOutcome<FakeProof>?
     private var passes = 0
 
     var isHolding: Bool { held != nil }
@@ -22,6 +25,10 @@ final class FakeChecks {
     func authenticate(_ reason: String) async -> AppLockAuthOutcome<FakeProof> {
         reasons.append(reason)
         if holds {
+            if let early {
+                self.early = nil
+                return early
+            }
             return await withCheckedContinuation { held = $0 }
         }
         if !queued.isEmpty { return queued.removeFirst() }
@@ -30,9 +37,12 @@ final class FakeChecks {
     }
 
     func release(_ outcome: sending AppLockAuthOutcome<FakeProof>) {
-        let continuation = held
+        guard let continuation = held else {
+            early = outcome
+            return
+        }
         held = nil
-        continuation?.resume(returning: outcome)
+        continuation.resume(returning: outcome)
     }
 }
 
@@ -76,7 +86,8 @@ final class ManualClock: AppLockClock, @unchecked Sendable {
     }
 }
 
-/// Lets tasks on the main actor run (the idle timer, a held check finishing).
+/// Lets tasks on the main actor run (the idle timer, a held check finishing). Bounded: a task that hasn't got there
+/// by then shows up as a failed expectation, never as a wait.
 @MainActor
 func settle() async {
     for _ in 0..<50 { await Task.yield() }
@@ -110,6 +121,7 @@ func settle() async {
 
     // MARK: Default off
 
+    /// Worth: the app locking, asking, pausing agents or running an idle timer while the lock is off (the default).
     @Test func offByDefaultNothingLocksAndNothingAsks() async {
         defer { cleanUp() }
         let lock = AppLock<FakeProof>(defaults: defaults, clock: clock) { _ in .cancelled }
@@ -125,6 +137,7 @@ func settle() async {
 
     // MARK: Opening
 
+    /// Worth: a launch with the lock on not starting locked, asking more than once, or the unlock hook missing the proof.
     @Test func launchesLockedAndTheFirstWindowAsksOnce() async {
         defer { cleanUp() }
         let lock = makeLock()
@@ -141,6 +154,7 @@ func settle() async {
         #expect(checks.reasons.count == 1)
     }
 
+    /// Worth: a cancel shown as a failure, a window re-prompting after a cancel, or a failure reason not cleared on success.
     @Test func cancellingLeavesItLockedWithoutAReasonAndOpeningAgainDoesNotNag() async {
         defer { cleanUp() }
         let lock = makeLock()
@@ -158,6 +172,7 @@ func settle() async {
         #expect(lock.state == .unlocked && lock.problem == nil)
     }
 
+    /// Worth: two identity prompts at once (a second Unlock or sensitive-view check while one is up).
     @Test func oneCheckAtATime() async {
         defer { cleanUp() }
         let lock = makeLock(sensitive: true)
@@ -173,6 +188,7 @@ func settle() async {
         #expect(checks.reasons.count == 1)
     }
 
+    /// Worth: a check answered after the app locked again unlocking it, or the prompt not taken down on lock.
     @Test func lockingWhileACheckIsUpDiscardsItsAnswer() async {
         defer { cleanUp() }
         let lock = makeLock()
@@ -191,6 +207,7 @@ func settle() async {
         #expect(locks.isEmpty, "onLock is for an unlocked app locking")
     }
 
+    /// Worth: reopening the app not asking after Lock, or an open window asking by itself after Lock.
     @Test func reopeningAsksWhateverLockedIt() async {
         defer { cleanUp() }
         let lock = makeLock()
@@ -204,6 +221,7 @@ func settle() async {
 
     // MARK: Locking again
 
+    /// Worth: a lock trigger that leaves the app unlocked or isn't reported to onLock.
     @Test func everyTriggerLocksAnUnlockedApp() async {
         defer { cleanUp() }
         let lock = makeLock()
@@ -219,6 +237,7 @@ func settle() async {
         #expect(locks == triggers)
     }
 
+    /// Worth: the next window not asking after the last one closed while already locked.
     @Test func theLastWindowClosingMakesTheNextOpeningAsk() async {
         defer { cleanUp() }
         let lock = makeLock()
@@ -233,6 +252,7 @@ func settle() async {
         #expect(lock.state == .unlocked && checks.reasons.count == 3)
     }
 
+    /// Worth: the idle timer locking early (ignoring activity), late, or leaving a timer behind.
     @Test func idleLocksAfterThePeriodWithoutActivity() async {
         defer { cleanUp() }
         let lock = makeLock()  // the default: 10 minutes
@@ -258,6 +278,7 @@ func settle() async {
         #expect(clock.sleeperCount == 0)
     }
 
+    /// Worth: a shorter period not applied at once, or Never still locking or keeping a timer.
     @Test func idlePeriodChangesApplyNowAndNeverStopsTheTimer() async {
         defer { cleanUp() }
         let lock = makeLock(idleMinutes: 30)
@@ -279,6 +300,7 @@ func settle() async {
         #expect(defaults.integer(forKey: AppLockPreferences.idleMinutesKey) == 0)
     }
 
+    /// Worth: an unknown stored period breaking the setting instead of falling back to the default.
     @Test func anUnknownIdleSettingFallsBackToTenMinutes() {
         defer { cleanUp() }
         #expect(makeLock(idleMinutes: 7).idlePeriod == .tenMinutes)
@@ -288,6 +310,7 @@ func settle() async {
 
     // MARK: Settings
 
+    /// Worth: the app lock turned on or off without a passing identity check.
     @Test func turningTheLockOnOrOffTakesACheck() async {
         defer { cleanUp() }
         let lock = makeLock(enabled: false)
@@ -316,6 +339,7 @@ func settle() async {
 
     // MARK: Sensitive views
 
+    /// Worth: the sensitive-view gate changing behaviour with the app lock off, or turned off without a check.
     @Test func sensitiveViewsBehaveAsBeforeWithTheAppLockOff() async {
         defer { cleanUp() }
         let lock = makeLock(enabled: false, sensitive: true)
@@ -344,6 +368,7 @@ func settle() async {
         #expect(lock.sensitiveViewsRequired && !lock.sensitiveViewsOpen && checks.reasons.count == asked)
     }
 
+    /// Worth: a second prompt for sensitive views right after unlocking the app, or them staying open after a lock.
     @Test func anUnlockedAppLockOpensTheSensitiveViewsWithoutASecondCheck() async {
         defer { cleanUp() }
         let lock = makeLock(sensitive: true)
@@ -363,6 +388,7 @@ func settle() async {
 
     // MARK: AI apps
 
+    /// Worth: AI apps paused without both switches on, or left running while locked with them on.
     @Test func agentsPauseOnlyWhileLockedWithBothSwitchesOn() async {
         defer { cleanUp() }
         let lock = makeLock(enabled: false)
@@ -385,6 +411,7 @@ func settle() async {
         #expect(published.last == .off && !defaults.bool(forKey: AppLockPreferences.pauseAgentsKey))
     }
 
+    /// Worth: AI apps running between launch and the first unlock with the pause on.
     @Test func aLaunchWithThePauseOnPublishesPaused() {
         defer { cleanUp() }
         let lock = makeLock(pause: true)
