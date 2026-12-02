@@ -83,8 +83,20 @@ public enum FinderError: Error, Hashable, Sendable, CustomStringConvertible {
         case read, write, delete
     }
 
+    /// What Finder says for a protected vault this Mac's sign-in hasn't passed the identity check for (the server's
+    /// design/core/identity-gates.md): as a sign-in the system asks the person to finish in Vaulthalla, never as a
+    /// broken vault. The extension never asks a person itself.
+    public static let identityCheckNeeded = FinderError.notAuthenticated(
+        "This vault asks for an identity check. Open Vaulthalla to unlock it.")
+
     /// A ws refusal or failure.
     public init(_ error: WsError, during operation: Operation) {
+        // A protected vault's identity check (or checks paused after wrong answers): Finder offers to open
+        // Vaulthalla, which runs it; the link stays open, so the vault comes back once the check passed.
+        if IdentityCheck.isIdentityOutcome(error), error.code != IdentityCheck.personRequiredCode {
+            self = Self.identityCheckNeeded
+            return
+        }
         switch error {
         case .unauthorized(let text): self = .notAuthenticated(text)
         case .denied(let text):

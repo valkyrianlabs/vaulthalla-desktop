@@ -92,6 +92,21 @@ import VHTransport
 
     // MARK: Errors
 
+    @Test func aProtectedVaultAsksForASignInNotAFailure() {
+        let identity = WsError.stepUpRequired(WsStepUp(family: "identity", target: nil, methods: ["device_approval"],
+                                                       vaultID: 4), message: "Identity check required")
+        for operation in [FinderError.Operation.read, .write, .delete] {
+            #expect(FinderError(identity, during: operation) == .identityCheckNeeded)
+        }
+        #expect(FinderError(.refused(code: "identity_check_paused", message: "wait"), during: .read) == .identityCheckNeeded)
+        // Other step-ups stay what they were; an agent's refusal is not a sign-in to finish.
+        #expect(FinderError(.stepUpRequired(WsStepUp(family: "keys", target: "x", methods: []), message: "m"),
+                            during: .read) == .cannotSynchronize("m"))
+        #expect(FinderError(.refused(code: "identity_check_required_person", message: "p"), during: .read)
+            == .cannotSynchronize("p"))
+        if case .notAuthenticated = FinderError.identityCheckNeeded {} else { Issue.record("expected not authenticated") }
+    }
+
     @Test func mapsWsRefusals() {
         #expect(FinderError(WsError.denied("no"), during: .read) == .readNotPermitted("no"))
         #expect(FinderError(WsError.denied("no"), during: .write) == .cannotSynchronize("no"))

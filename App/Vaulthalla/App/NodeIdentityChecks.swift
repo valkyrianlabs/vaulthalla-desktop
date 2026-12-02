@@ -99,6 +99,8 @@ final class NodeIdentityChecks {
             state.verifiedUntil = expiresAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
             state.pausedUntil = nil
             notices[id] = nil
+            // Finder's protected vaults on the node come back (the extension shares this Mac's sign-in there).
+            if app?.sessions != nil { Task { await FileProviderDomains().signal(node: id) } }
         case .cancelled:
             notices[id] = IdentityCheckCopy.cancelled
         case .paused(let seconds):
