@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Observation
 import VHCloud
 import VHContract
@@ -42,6 +43,13 @@ final class ApprovalKeys {
     func signer(for id: NodeID) throws -> any ApprovalSigner {
         guard let stored = try items.items.read(name(id)) else { throw DeviceApprovalError.keyUnavailable }
         return try EnclaveApprovalKey(storedRepresentation: stored)
+    }
+
+    /// The node's approval key signing with `context`, an `LAContext` that already passed (the app lock's unlock), so
+    /// its signature asks nothing more: unlocking Vaulthalla answers the nodes' identity checks with one prompt.
+    func signer(for id: NodeID, authenticatedBy context: LAContext) throws -> any ApprovalSigner {
+        guard let stored = try items.items.read(name(id)) else { throw DeviceApprovalError.keyUnavailable }
+        return try EnclaveApprovalKey(storedRepresentation: stored, authenticationContext: context)
     }
 
     /// What the node's approval key asks for when it signs; nil without a key.

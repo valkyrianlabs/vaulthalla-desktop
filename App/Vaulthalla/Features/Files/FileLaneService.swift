@@ -125,7 +125,11 @@ actor NodeFileLanes: FileLaneService {
     /// Runs `body` on the lane, reading its failure against what the node announced. A connection failure asks the
     /// session to select again; with `retryOnNewRoute`, `body` runs once more on the new endpoint when the lanes
     /// moved (previews don't wait for that, and resumable uploads move by themselves).
-    private func on<T: Sendable>(_ lane: TransferError.Lane, retryOnNewRoute: Bool = true,
+    ///
+    /// A 403 on `vaultID` may be its identity check (the server's design/core/identity-gates.md; URLSession drops the
+    /// body that would say so): the session asks the node, runs the check when it is (one prompt, shared with every
+    /// other refusal meanwhile) and `body` runs once more; a check that didn't pass ends the transfer with its reason.
+    private func on<T: Sendable>(_ lane: TransferError.Lane, vaultID: Int64? = nil, retryOnNewRoute: Bool = true,
                                  _ body: (VaultLanes) async throws(TransferError) -> T)
         async throws(TransferError) -> T
     {
@@ -133,6 +137,13 @@ actor NodeFileLanes: FileLaneService {
         do throws(TransferError) {
             return try await body(lanes)
         } catch {
+            if case .forbidden = error, let vaultID, let session = await session(),
+               let answer = await session.identityCheckAfterLaneRefusal(vaultID: vaultID) {
+                switch answer {
+                case .success: return try await body(lanes)
+                case .failure(let refusal): throw .status(403, refusal.message)
+                }
+            }
             guard case .connection = error else { throw error.interpreted(for: lane, support: support) }
             guard retryOnNewRoute else {
                 await session()?.laneConnectionFailed()
@@ -153,20 +164,20 @@ actor NodeFileLanes: FileLaneService {
     func thumbnailStatus(vaultID: Int64, items: [VaultLanes.ThumbnailItem], size: Int)
         async throws(TransferError) -> [String: VaultLanes.ThumbnailStatus]
     {
-        try await on(.preview, retryOnNewRoute: false) { lanes throws(TransferError) in
+        try await on(.preview, vaultID: vaultID, retryOnNewRoute: false) { lanes throws(TransferError) in
             try await lanes.thumbnailStatus(vaultID: vaultID, items: items, size: size)
         }
     }
 
     func thumbnail(vaultID: Int64, path: String, size: Int) async throws(TransferError) -> Data {
-        try await on(.preview, retryOnNewRoute: false) { lanes throws(TransferError) in
+        try await on(.preview, vaultID: vaultID, retryOnNewRoute: false) { lanes throws(TransferError) in
             try await lanes.thumbnail(vaultID: vaultID, path: path, size: size)
         }
     }
 
     func download(vaultID: Int64, path: String, isDirectory: Bool, to destination: URL,
                   progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws(TransferError) -> Int64 {
-        try await on(.download) { lanes throws(TransferError) in
+        try await on(.download, vaultID: vaultID) { lanes throws(TransferError) in
             try await lanes.download(vaultID: vaultID, path: path, isDirectory: isDirectory, to: destination,
                                      progress: progress)
         }
@@ -179,7 +190,7 @@ actor NodeFileLanes: FileLaneService {
         let store = store
         // Resumable uploads follow a new route themselves (VaultLanes.reroute); the session flow runs again on it.
         let resumable = try await lanes(for: .upload).0.features.resumableUploads
-        return try await on(.upload, retryOnNewRoute: !resumable) { lanes throws(TransferError) in
+        return try await on(.upload, vaultID: vaultID, retryOnNewRoute: !resumable) { lanes throws(TransferError) in
             guard lanes.features.resumableUploads else {
                 // The session flow, exactly as before.
                 return try await lanes.uploadSessions(files, vaultID: vaultID, into: directory, progress: progress)

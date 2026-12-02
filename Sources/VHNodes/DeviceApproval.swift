@@ -1,5 +1,6 @@
 public import CryptoKit
 public import Foundation
+public import LocalAuthentication
 public import Security
 public import VHContract
 public import VHTransport
@@ -79,6 +80,13 @@ public struct EnclaveApprovalKey: ApprovalSigner {
 
     public init(storedRepresentation: Data) throws {
         key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: storedRepresentation)
+    }
+
+    /// The stored key, signing with `authenticationContext`: a context that already passed a check (the app lock's
+    /// unlock) answers the key's access control, so its signature asks nothing more while that context is valid.
+    public init(storedRepresentation: Data, authenticationContext: LAContext) throws {
+        key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: storedRepresentation,
+                                                         authenticationContext: authenticationContext)
     }
 
     init(key: SecureEnclave.P256.Signing.PrivateKey) { self.key = key }

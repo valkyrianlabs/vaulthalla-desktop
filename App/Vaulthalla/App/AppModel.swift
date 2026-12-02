@@ -150,6 +150,8 @@ final class AppModel {
     /// and pausing AI apps while locked. ``lock`` is observable itself.
     @ObservationIgnored let gates: IdentityGates
     var lock: IdentityLock { gates.lock }
+    /// The nodes' identity checks (protected vaults, node-wide gates): answered on demand, at unlock and ended at lock.
+    let identityChecks = NodeIdentityChecks()
     /// While a consumer: follows the owner's changes to the registry and takes the lease over once the owner exits.
     @ObservationIgnored private var ownerWatch: Task<Void, Never>?
     #if DEBUG
@@ -184,6 +186,9 @@ final class AppModel {
         agents.app = self
         linkedServers.app = self
         fleet.app = self
+        identityChecks.app = self
+        gates.lock.onUnlock = { [weak self] context in await self?.identityChecks.unlocked(with: context) }
+        gates.lock.onLock = { [weak self] _ in self?.identityChecks.locked() }
         if let keys {
             let approvals = ApprovalKeys(items: LeasedAccountItems(items: KeychainAccountItemStore.standard(),
                                                                    lease: store.lease))
@@ -194,6 +199,7 @@ final class AppModel {
                 self.cloud = cloud
             }
             sessions = NodeSessions(keys: keys, registry: store) { [weak self] id, event in self?.handle(event, from: id) }
+            sessions?.identityResponder = { [weak self] id in self?.identityChecks.gate(for: id) }
             syncSessions()
             recoveryKeys.start()
             if credentialRole == .consumer { watchOwner() }
