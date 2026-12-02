@@ -6,7 +6,8 @@ import VHCore
 @testable import VHNodes
 import VHTransport
 
-/// A prober that answers from a script, after a scripted delay, and records when each probe started.
+/// A prober that answers from a script, after a scripted delay on the test's clock, and records when each probe
+/// started.
 final class FakeProber: EndpointProbing {
     struct Step: Sendable {
         var delay: Duration
@@ -14,12 +15,14 @@ final class FakeProber: EndpointProbing {
     }
 
     private let script: [String: Step]
-    private let clock = ContinuousClock()
-    let origin = ContinuousClock.now
+    private let clock: ManualClock
+    let origin: ManualClock.Instant
     private let started = Mutex<[(host: String, at: Duration)]>([])
 
-    init(_ script: [String: Step]) {
+    init(_ script: [String: Step], clock: ManualClock) {
         self.script = script
+        self.clock = clock
+        origin = clock.now
     }
 
     /// The hosts probed, in the order they started, with when (since the prober was made).
@@ -27,10 +30,10 @@ final class FakeProber: EndpointProbing {
     var order: [String] { starts.map(\.host) }
 
     func probe(_ endpoint: NodeEndpoint, timeout: Duration) async -> EndpointProbeResult {
-        started.withLock { $0.append((endpoint.host, clock.now - origin)) }
+        started.withLock { $0.append((endpoint.host, origin.duration(to: clock.now))) }
         let step = script[endpoint.host] ?? Step(delay: .milliseconds(5), result: .init(outcome: .refused))
         do {
-            try await Task.sleep(for: min(step.delay, timeout))
+            try await clock.sleep(for: min(step.delay, timeout))
         } catch {
             return EndpointProbeResult(outcome: .timeout)
         }
@@ -48,7 +51,27 @@ final class FakeProber: EndpointProbing {
     }
 }
 
+/// Endpoint selection plays out in virtual time (``Simulation``): the stagger, probe delays, timeouts and the grace
+/// window happen exactly when scheduled, in microseconds, the same way on every machine.
 @Suite struct EndpointSelectorTests {
+    let sim = Simulation()
+
+    private func makeProber(_ script: [String: FakeProber.Step]) -> FakeProber { FakeProber(script, clock: sim.clock) }
+
+    private func makeSelector(_ configuration: EndpointSelector.Configuration) -> EndpointSelector {
+        var selector = EndpointSelector(configuration: configuration)
+        selector.clock = sim.clock.time
+        return selector
+    }
+
+    private func select(_ selector: EndpointSelector, _ node: Node, _ prober: FakeProber,
+                        bonjour: (@Sendable (Duration) async -> [NodeEndpoint])? = nil) async throws
+        -> EndpointSelection
+    {
+        let candidates = EndpointCandidate.candidates(for: node)
+        return try await sim.run { await selector.select(candidates, prober: prober, bonjour: bonjour) }
+    }
+
     private func node(_ host: String = "vh.example.com", port: UInt16 = 36972, advertised: [AdvertisedEndpoint] = [],
                       lastGood: LastGoodEndpoint? = nil) -> Node {
         Node(id: NodeID(rawValue: "n"), displayName: "vh", endpoint: NodeEndpoint(host: host, port: port),
@@ -60,16 +83,17 @@ final class FakeProber: EndpointProbing {
         var configuration = EndpointSelector.Configuration()
         configuration.stagger = .milliseconds(60)
         // No test on this configuration is about a timeout: every scripted probe ends on its own, and the selection
-        // ends with them. Generous bounds keep a busy machine from turning a slow schedule into a wrong answer.
+        // ends with them.
         configuration.probeTimeout = .seconds(5)
         configuration.overallTimeout = .seconds(10)
         configuration.grace = .milliseconds(150)
         configuration.bonjourBrowse = .milliseconds(50)
-        return EndpointSelector(configuration: configuration)
+        return makeSelector(configuration)
     }
 
     // MARK: Candidates
 
+    /// Worth: the candidate list: every source merged, one entry per host and port, its sources and interface kept.
     @Test func mergesSourcesAndDeduplicatesByHostAndPort() {
         let node = node("VH.Example.com", advertised: [
             AdvertisedEndpoint(host: "127.0.0.1", port: 36972, kind: .loopback, source: "interface", interface: "lo"),
@@ -89,6 +113,7 @@ final class FakeProber: EndpointProbing {
         #expect(candidates[4].estimatedClass == .passthrough)
     }
 
+    /// Worth: loopback is always tried, at the advertised listener port, not a passthrough port.
     @Test func loopbackIsAlwaysACandidateAtTheListenerPort() {
         let passthrough = node("vh.example.com", port: 443, advertised: [
             AdvertisedEndpoint(host: "::1", port: 36972, kind: .loopback),
@@ -101,23 +126,26 @@ final class FakeProber: EndpointProbing {
 
     // MARK: Ordering and choice
 
-    @Test func picksTheBestClassActuallyReached() async {
+    /// Worth: the class actually reached decides (split horizon), not the name or the order answers came in.
+    @Test func picksTheBestClassActuallyReached() async throws {
         // The configured name resolves to a LAN address (split horizon): it beats the advertised WAN one even
         // though its name alone says nothing.
         let node = node("vh.example.com", advertised: [
             AdvertisedEndpoint(host: "203.0.113.7", port: 36972, kind: .wan),
         ])
-        let prober = FakeProber([
+        let prober = makeProber([
             "vh.example.com": FakeProber.ok(after: .milliseconds(40), address: "10.0.0.11"),
             "203.0.113.7": FakeProber.ok(after: .milliseconds(10), address: "203.0.113.7"),
         ])
-        let selection = await fast().select(EndpointCandidate.candidates(for: node), prober: prober)
+        let selection = try await select(fast(), node, prober)
         #expect(selection.chosen?.candidate.endpoint.host == "vh.example.com")
         #expect(selection.chosen?.transportClass == .lan)
         #expect(selection.report(for: NodeEndpoint(host: "127.0.0.1"))?.outcome == .refused)
     }
 
-    @Test func probesInPriorityOrderStaggered() async {
+    /// Worth: at most four probes in flight, launched in priority order a stagger apart; what never started is
+    /// reported not tried.
+    @Test func probesInPriorityOrderStaggered() async throws {
         let node = node("vh.example.com", advertised: [
             AdvertisedEndpoint(host: "203.0.113.7", port: 36972, kind: .wan),
             AdvertisedEndpoint(host: "100.101.1.2", port: 36972, kind: .vpn),
@@ -125,76 +153,73 @@ final class FakeProber: EndpointProbing {
         ])
         // Every probe hangs until cancelled, so no failure frees a slot early (that rule has its own test): only the
         // stagger spaces the launches, and the in-flight cap is all that holds back the fifth. The selection is
-        // cancelled once four have started and the fifth has had several stagger intervals to start, not when a
-        // deadline passes: the deadline isn't what this checks.
+        // cancelled at 500 ms, when four have started and the fifth has had several stagger intervals to start, not
+        // when a deadline passes: the deadline isn't what this checks.
         var configuration = EndpointSelector.Configuration()
         configuration.stagger = .milliseconds(60)
         configuration.probeTimeout = .seconds(30)
         configuration.overallTimeout = .seconds(30)
         configuration.bonjourBrowse = .milliseconds(50)
         let hang = FakeProber.fail(.timeout, after: .seconds(30))
-        let prober = FakeProber(["127.0.0.1": hang, "::1": hang, "10.0.0.11": hang, "100.101.1.2": hang,
-                                 "203.0.113.7": hang, "vh.example.com": hang])
-        let selector = EndpointSelector(configuration: configuration)
+        let prober = makeProber(["127.0.0.1": hang, "::1": hang, "10.0.0.11": hang, "100.101.1.2": hang,
+                             "203.0.113.7": hang, "vh.example.com": hang])
+        let selector = makeSelector(configuration)
         let candidates = EndpointCandidate.candidates(for: node)
-        let running = Task { await selector.select(candidates, prober: prober) }
-        let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(20)
-        while prober.starts.count < 4, clock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
-        try? await Task.sleep(for: .milliseconds(300))
-        running.cancel()
-        let selection = await running.value
+        let selection = try await sim.run(cancelAt: .milliseconds(500)) {
+            await selector.select(candidates, prober: prober)
+        }
         #expect(selection.chosen == nil)
-        // The selector's own launch record: the prober sees starts later, and maybe reordered, by task-start latency.
+        #expect(prober.starts.count == 4)
+        // The selector's own launch record.
         let launches = selection.reports
             .compactMap { report in report.launchedAfter.map { (report.candidate.endpoint.host, $0) } }
             .sorted { $0.1 < $1.1 }
         // At most four in flight, in priority order: loopback, lan, vpn. The two wan candidates are never tried.
         #expect(launches.map(\.0) == ["127.0.0.1", "::1", "10.0.0.11", "100.101.1.2"])
-        for (earlier, later) in zip(launches.map(\.1), launches.map(\.1).dropFirst()) {
-            #expect(later - earlier >= .milliseconds(60))
-        }
+        #expect(launches.map(\.1) == [.zero, .milliseconds(60), .milliseconds(120), .milliseconds(180)])
         #expect(selection.reports.filter { $0.outcome == .notTried }.map(\.candidate.endpoint.host).sorted()
                 == ["203.0.113.7", "vh.example.com"])
         #expect(selection.reports.filter { $0.outcome == .timeout }.count == 4)
     }
 
+    /// Worth: a failed probe frees its slot at once instead of waiting out the stagger.
     @Test func aFailureStartsTheNextProbeAtOnce() async throws {
         let node = node("vh.example.com")
-        let prober = FakeProber([
+        let prober = makeProber([
             "127.0.0.1": FakeProber.fail(.refused, after: .milliseconds(1)),
             "::1": FakeProber.fail(.refused, after: .milliseconds(1)),
             "vh.example.com": FakeProber.ok(address: "203.0.113.7"),
         ])
         // A stagger longer than the whole selection (6 s by default): without the early start only the first probe
-        // could ever launch, so reaching the third at all is the proof, however slowly the machine schedules it.
+        // could ever launch, so reaching the third at all is the proof.
         var configuration = EndpointSelector.Configuration()
         configuration.stagger = .seconds(10)
-        let selection = await EndpointSelector(configuration: configuration)
-            .select(EndpointCandidate.candidates(for: node), prober: prober)
+        let selection = try await select(makeSelector(configuration), node, prober)
         #expect(selection.chosen?.candidate.endpoint.host == "vh.example.com")
         #expect(selection.reports.allSatisfy { $0.outcome != .notTried })
+        #expect(selection.report(for: NodeEndpoint(host: "vh.example.com"))?.launchedAfter == .milliseconds(2))
     }
 
-    @Test func waitsBrieflyForABetterProbeStillInFlight() async {
+    /// Worth: after a success the selector waits (up to the grace window) for a better route still in flight.
+    @Test func waitsBrieflyForABetterProbeStillInFlight() async throws {
         let node = node("vh.example.com", advertised: [AdvertisedEndpoint(host: "10.0.0.11", port: 36972, kind: .lan)])
         // LAN answers 80 ms after the WAN name: within the grace window, so it wins.
-        let prober = FakeProber([
+        let prober = makeProber([
             "10.0.0.11": FakeProber.ok(after: .milliseconds(140), address: "10.0.0.11"),
             "vh.example.com": FakeProber.ok(after: .milliseconds(5), address: "203.0.113.7"),
         ])
         var configuration = EndpointSelector.Configuration()
         configuration.stagger = .milliseconds(10)
         configuration.grace = .milliseconds(250)
-        let selection = await EndpointSelector(configuration: configuration)
-            .select(EndpointCandidate.candidates(for: node), prober: prober)
+        let selection = try await select(makeSelector(configuration), node, prober)
         #expect(selection.chosen?.candidate.endpoint.host == "10.0.0.11")
     }
 
-    @Test func theGraceWindowIsBounded() async {
+    /// Worth: the grace window is bounded: a better route answering later doesn't hold the selection.
+    @Test func theGraceWindowIsBounded() async throws {
         let node = node("vh.example.com", advertised: [AdvertisedEndpoint(host: "10.0.0.11", port: 36972, kind: .lan)])
         // The LAN probe would answer only after 5 s: far past the grace window, so the selector must not wait for it.
-        let prober = FakeProber([
+        let prober = makeProber([
             "10.0.0.11": FakeProber.ok(after: .seconds(5), address: "10.0.0.11"),
             "vh.example.com": FakeProber.ok(after: .milliseconds(5), address: "203.0.113.7"),
         ])
@@ -202,46 +227,48 @@ final class FakeProber: EndpointProbing {
         configuration.stagger = .milliseconds(10)
         configuration.grace = .milliseconds(100)
         configuration.probeTimeout = .seconds(6)
-        let selection = await EndpointSelector(configuration: configuration)
-            .select(EndpointCandidate.candidates(for: node), prober: prober)
+        let selection = try await select(makeSelector(configuration), node, prober)
         // Had it waited, the LAN probe would have answered within its timeout and won: still in flight at the end
-        // (a timeout) is the proof, with no wall-clock bound a busy machine can miss.
+        // (a timeout) is the proof.
         #expect(selection.chosen?.candidate.endpoint.host == "vh.example.com")
         #expect(selection.chosen?.transportClass == .wan)
         #expect(selection.report(for: NodeEndpoint(host: "10.0.0.11"))?.outcome == .timeout)
     }
 
-    @Test func lastGoodGoesFirstWithinItsClass() async {
+    /// Worth: the last good endpoint is tried first within its class and wins a tie.
+    @Test func lastGoodGoesFirstWithinItsClass() async throws {
         let node = node("vh.example.com", advertised: [
             AdvertisedEndpoint(host: "10.0.0.11", port: 36972, kind: .lan),
             AdvertisedEndpoint(host: "192.168.1.5", port: 36972, kind: .lan),
         ], lastGood: LastGoodEndpoint(endpoint: NodeEndpoint(host: "192.168.1.5"), at: .now, transportClass: .lan))
-        let prober = FakeProber([
+        let prober = makeProber([
             "10.0.0.11": FakeProber.ok(address: "10.0.0.11"),
             "192.168.1.5": FakeProber.ok(address: "192.168.1.5"),
         ])
-        let selection = await fast().select(EndpointCandidate.candidates(for: node), prober: prober)
+        let selection = try await select(fast(), node, prober)
         #expect(prober.order.prefix(3) == ["127.0.0.1", "::1", "192.168.1.5"])
         #expect(selection.chosen?.candidate.endpoint.host == "192.168.1.5")
     }
 
-    @Test func tunnelInterfacesCountAsVPN() async {
+    /// Worth: a route over a tunnel interface is classed vpn, whatever its address says.
+    @Test func tunnelInterfacesCountAsVPN() async throws {
         let node = node("10.8.0.1")
-        let prober = FakeProber(["10.8.0.1": FakeProber.ok(address: "10.8.0.1", interface: "utun3")])
-        let selection = await fast().select(EndpointCandidate.candidates(for: node), prober: prober)
+        let prober = makeProber(["10.8.0.1": FakeProber.ok(address: "10.8.0.1", interface: "utun3")])
+        let selection = try await select(fast(), node, prober)
         #expect(selection.chosen?.transportClass == .vpn)
     }
 
     // MARK: Pins
 
-    @Test func aMismatchElsewhereOnlyMarksThatCandidate() async {
+    /// Worth: another server's key on one candidate (a second Vaulthalla on loopback) is no pin failure for the node.
+    @Test func aMismatchElsewhereOnlyMarksThatCandidate() async throws {
         // Another Vaulthalla on this Mac answers on loopback with its own key.
         let node = node("vh.example.com")
-        let prober = FakeProber([
+        let prober = makeProber([
             "127.0.0.1": FakeProber.fail(.identityMismatch),
             "vh.example.com": FakeProber.ok(address: "203.0.113.7", pin: Data([2])),
         ])
-        let selection = await fast().select(EndpointCandidate.candidates(for: node), prober: prober)
+        let selection = try await select(fast(), node, prober)
         #expect(selection.chosen?.candidate.isConfigured == true)
         #expect(selection.chosen?.matchedPin == Data([2]))
         #expect(selection.report(for: NodeEndpoint(host: "127.0.0.1"))?.outcome == .identityMismatch)
@@ -250,42 +277,45 @@ final class FakeProber: EndpointProbing {
         #expect(selection.betterRoutesNotUsed.isEmpty)
     }
 
-    @Test func explainsAdvertisedBetterRoutesThatFailed() async {
+    /// Worth: the explanation of why a better advertised route wasn't used lists exactly the ones that failed.
+    @Test func explainsAdvertisedBetterRoutesThatFailed() async throws {
         let node = node("vh.example.com", advertised: [
             AdvertisedEndpoint(host: "10.0.0.11", port: 36972, kind: .lan),
             AdvertisedEndpoint(host: "127.0.0.1", port: 36972, kind: .loopback),
         ])
-        let prober = FakeProber([
+        let prober = makeProber([
             "10.0.0.11": FakeProber.fail(.timeout, after: .milliseconds(20)),
             "vh.example.com": FakeProber.ok(address: "203.0.113.7"),
         ])
-        let selection = await fast().select(EndpointCandidate.candidates(for: node), prober: prober)
+        let selection = try await select(fast(), node, prober)
         #expect(selection.chosen?.transportClass == .wan)
         #expect(selection.betterRoutesNotUsed.map(\.candidate.endpoint.host) == ["127.0.0.1", "10.0.0.11"])
     }
 
-    @Test func aMismatchOnTheConfiguredEndpointWithNoSuccessIsTheOldPinFailure() async {
+    /// Worth: only a mismatch on the configured endpoint with nothing verified is the pin failure (rotation, re-pair).
+    @Test func aMismatchOnTheConfiguredEndpointWithNoSuccessIsTheOldPinFailure() async throws {
         let node = node("vh.example.com")
-        let prober = FakeProber([
+        let prober = makeProber([
             "127.0.0.1": FakeProber.fail(.identityMismatch),
             "vh.example.com": FakeProber.fail(.identityMismatch),
         ])
-        let selection = await fast().select(EndpointCandidate.candidates(for: node), prober: prober)
+        let selection = try await select(fast(), node, prober)
         #expect(selection.chosen == nil)
         #expect(selection.configuredEndpointMismatched)
         // Only loopback mismatched and the configured one is unreachable: offline, not a pin failure.
-        let away = FakeProber(["127.0.0.1": FakeProber.fail(.identityMismatch),
-                               "vh.example.com": FakeProber.fail(.timeout)])
-        #expect(!(await fast().select(EndpointCandidate.candidates(for: node), prober: away)).configuredEndpointMismatched)
+        let away = makeProber(["127.0.0.1": FakeProber.fail(.identityMismatch),
+                           "vh.example.com": FakeProber.fail(.timeout)])
+        #expect(!(try await select(fast(), node, away)).configuredEndpointMismatched)
     }
 
     // MARK: Bonjour
 
-    @Test func bonjourIsTheLastSource() async {
+    /// Worth: Bonjour is browsed only when nothing else verified, and an address already probed isn't probed again.
+    @Test func bonjourIsTheLastSource() async throws {
         let node = node("vh-old.local")
         let browsed = Mutex(0)
-        let prober = FakeProber(["vh-storage.local": FakeProber.ok(address: "10.0.0.20")])
-        let selection = await fast().select(EndpointCandidate.candidates(for: node), prober: prober) { _ in
+        let prober = makeProber(["vh-storage.local": FakeProber.ok(address: "10.0.0.20")])
+        let selection = try await select(fast(), node, prober) { _ in
             browsed.withLock { $0 += 1 }
             return [NodeEndpoint(host: "vh-old.local"), NodeEndpoint(host: "vh-storage.local")]
         }
@@ -296,8 +326,8 @@ final class FakeProber: EndpointProbing {
         #expect(prober.order.filter { $0 == "vh-old.local" }.count == 1)
 
         // Not browsed when something else worked.
-        let reachable = FakeProber(["vh-old.local": FakeProber.ok(address: "10.0.0.20")])
-        let direct = await fast().select(EndpointCandidate.candidates(for: node), prober: reachable) { _ in
+        let reachable = makeProber(["vh-old.local": FakeProber.ok(address: "10.0.0.20")])
+        let direct = try await select(fast(), node, reachable) { _ in
             browsed.withLock { $0 += 1 }
             return []
         }
@@ -306,6 +336,7 @@ final class FakeProber: EndpointProbing {
 
     // MARK: Schedule
 
+    /// Worth: the 5 s floor between selections for every trigger.
     @Test func neverMoreOftenThanEveryFiveSeconds() {
         var schedule = RouteSchedule()
         let now = ContinuousClock.now
@@ -318,6 +349,7 @@ final class FakeProber: EndpointProbing {
         #expect(schedule.earliest(for: .manual, activeClass: .lan, now: now + .seconds(3)) == now + .seconds(5))
     }
 
+    /// Worth: one drop doesn't reselect, the second in a row does.
     @Test func dropsReselectOnlyFromTheSecondInARow() {
         let schedule = RouteSchedule()
         let now = ContinuousClock.now
@@ -326,6 +358,7 @@ final class FakeProber: EndpointProbing {
         #expect(schedule.earliest(for: .dropped(consecutive: 5), activeClass: nil, now: now) == now)
     }
 
+    /// Worth: a node that is simply down isn't probed every 5 s for hours; a success resets the backoff.
     @Test func dropsBackOffWhileNothingIsFound() {
         var schedule = RouteSchedule()
         let now = ContinuousClock.now
@@ -341,6 +374,7 @@ final class FakeProber: EndpointProbing {
         #expect(schedule.earliest(for: .dropped(consecutive: 2), activeClass: nil, now: now) == now + .seconds(5))
     }
 
+    /// Worth: the periodic look for a better route runs only below lan, every 30 minutes.
     @Test func upgradesEveryThirtyMinutesOnlyBelowLAN() {
         var schedule = RouteSchedule()
         let now = ContinuousClock.now
@@ -355,6 +389,7 @@ final class FakeProber: EndpointProbing {
 
     // MARK: Advertisement
 
+    /// Worth: hostile or malformed advertisements are dropped candidate by candidate, never the whole list.
     @Test func decodesTheSpecExampleDefensively() throws {
         let json: JSONValue = [
             "node_id": "node-1", "port": 36972, "remote": true, "listening": true, "generated_at": 1_793_453_809,
@@ -399,6 +434,7 @@ final class FakeProber: EndpointProbing {
         #expect(EndpointAdvertisement(json: ["candidates": many]).candidates.count == EndpointAdvertisement.maxCandidates)
     }
 
+    /// Worth: transfers are tuned for the class the route resolved to, not the endpoint's name.
     @Test func transfersAreTunedForTheSelectedRoutesClass() {
         // A name the heuristic can't place: the route's class (what it resolved to) wins.
         let named = NodeEndpoint(host: "vault.example.net", port: 36972)
