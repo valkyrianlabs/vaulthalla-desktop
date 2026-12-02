@@ -1,8 +1,11 @@
 name: CI
 # VaulthallaKit tests and an unsigned app build on Apple Silicon. Nothing here signs or publishes.
 # Pull requests only: main takes changes only through pull requests that passed this, so a push run would build the
-# same tree again on a hosted Mac. A pull request that changes only docs skips the Mac job (a skipped required check
-# passes). Run it by hand from Actions when needed.
+# same tree again. A pull request that changes only docs skips the Mac jobs. Run it by hand from Actions when needed.
+#
+# Built for wall time. The package tests and the app build are two jobs that run side by side, one per Mac Studio
+# runner slot (Tart VMs, the org variable CI_MACOS_RUNNER; a fresh VM per job, so every build is cold). Each compiles
+# the package once: SwiftPM for the tests, Xcode for the app. `build` is the one required check and reports both.
 on:
   pull_request:
   workflow_dispatch:
@@ -16,11 +19,12 @@ concurrency:
 
 jobs:
   changes:
-    name: Decide whether the Mac job runs
+    name: Decide which jobs run
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      optimized: ${{ steps.diff.outputs.optimized }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -29,23 +33,55 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ -z "$BASE" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$BASE" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; echo "optimized=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed=$(git diff --name-only "$BASE...HEAD")
           # Anything but Markdown, docs/ and LICENSE needs the Mac.
-          if git diff --name-only "$BASE...HEAD" | grep -qvE '(^docs/|\.md$|^LICENSE$)'; then
+          if grep -qvE '(^docs/|\.md$|^LICENSE$)' <<< "$changed"; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
+          # The optimized Recovery Keys poll test costs a whole release build of the package, so it runs only when
+          # the code it guards, the package manifest or this workflow changes.
+          if grep -qE '^(Sources/VHKeyBackup/|Tests/VHKeyBackupTests/|Package\.(swift|resolved)$|\.github/workflows/ci\.yml$)' <<< "$changed"; then
+            echo "optimized=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "optimized=false" >> "$GITHUB_OUTPUT"
+          fi
 
-  build:
+  tests:
+    name: Package tests
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    # macOS 27 hosted image (public preview, same label as the server's macOS job).
-    runs-on: xcode-27
-    timeout-minutes: 30
+    # The Mac Studio's Tart VMs when the org variable CI_MACOS_RUNNER is set (as vaulthalla-server's macOS jobs),
+    # else the hosted macOS 27 image. Forks never reach the self-hosted runners.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'xcode-27' || fromJSON(vars.CI_MACOS_RUNNER || '"xcode-27"') }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      # The app embeds the Go 1Password helper (Helpers/vaulthalla-1password), and the package tests build its fake mode.
+      # The 1Password tests build the Go helper's fake mode (Helpers/vaulthalla-1password).
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: Helpers/vaulthalla-1password/go.mod
+          cache-dependency-path: Helpers/vaulthalla-1password/go.sum
+      - uses: ./.github/actions/frameworks
+      - name: Build
+        run: swift build --build-tests
+      # Every test is a Swift Testing test: the XCTest pass would only launch each bundle a second time.
+      - name: Test
+        run: swift test --skip-build --disable-xctest
+
+  app:
+    name: App build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'xcode-27' || fromJSON(vars.CI_MACOS_RUNNER || '"xcode-27"') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      # The app embeds the Go 1Password helper (Helpers/vaulthalla-1password).
       - uses: actions/setup-go@v6
         with:
           go-version-file: Helpers/vaulthalla-1password/go.mod
@@ -55,27 +91,34 @@ jobs:
         run: go vet ./... && go vet -tags fake ./... && go test ./...
       - name: Contract is generated, not edited
         run: python3 tools/gen-contract.py --check && python3 tools/test_gen_contract.py
-      # VLKeykit.xcframework from the pinned vl-keykit source (tools/keykit/vlkeykit.pin), before SwiftPM resolves the
-      # package: Package.swift's binary target points at it. The source tarball is committed, so no token is needed.
-      - name: VLKeykit
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-        run: |
-          brew install --quiet meson ninja pkg-config openssl@3 nlohmann-json
-          tools/keykit/build-vlkeykit.sh
-      # VLVaultfmt.xcframework (the vault format and the Desktop-only engine) from the pinned vl-vaultfmt source
-      # (tools/vaultfmt/vlvaultfmt.pin), built against VLKeykit's vl-keykit source; committed, so no token is needed.
-      - name: VLVaultfmt
-        run: tools/vaultfmt/build-vlvaultfmt.sh
-      - name: Package tests
-        run: swift test
-      # Optimized code only: the Recovery Keys poll's task-group child was miscompiled at -O (KeyStatusPollTests).
-      - name: Recovery Keys poll, optimized
-        run: swift test -c release --filter KeyStatusPollTests
+      - uses: ./.github/actions/frameworks
       - name: App build (unsigned)
         run: |
           xcodebuild -project App/Vaulthalla.xcodeproj -scheme Vaulthalla -configuration Debug \
             -derivedDataPath build/DerivedData.noindex CODE_SIGNING_ALLOWED=NO -quiet build
+      # Optimized code only: the Recovery Keys poll's task-group child was miscompiled at -O (KeyStatusPollTests).
+      - name: Recovery Keys poll, optimized
+        if: needs.changes.outputs.optimized == 'true'
+        run: swift test -c release --disable-xctest --filter KeyStatusPollTests
+
+  # The required check. It passes when both Mac jobs passed, or when a docs-only change skipped them.
+  build:
+    name: build
+    needs: [changes, tests, app]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          TESTS: ${{ needs.tests.result }}
+          APP: ${{ needs.app.result }}
+        run: |
+          echo "changes=$CHANGES tests=$TESTS app=$APP"
+          [ "$CHANGES" = success ] || exit 1
+          for result in "$TESTS" "$APP"; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done
 
   # The public docs/ tree, synced to vaulthalla.io/docs/desktop by the docs workflow (docs.yml). GitHub-hosted
   # and a few seconds of work, so it runs on every pull request, whatever changed.
