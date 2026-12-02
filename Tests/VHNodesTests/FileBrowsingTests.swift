@@ -108,18 +108,19 @@ import VHContract
         #expect(FileFilter.apply(items, query: "", showHidden: true).count == 4)
     }
 
-    /// A 10k-entry folder sorts well within a frame budget's order of magnitude (it runs off the main actor anyway).
-    @Test func sortsTenThousandEntries() {
-        let entries = (0..<10_000).map { index in
-            Self.entry("IMG_\(String(index * 7919 % 10_000)).jpg", dir: index % 50 == 0, size: Int64(index * 37 % 9973))
+    /// Worth: catches the folder sort turning quadratic (2,000 entries: tens of milliseconds sorted properly,
+    /// seconds if every pair is compared) and directories no longer sorting first.
+    @Test func sortsTwoThousandEntries() {
+        let entries = (0..<2_000).map { index in
+            Self.entry("IMG_\(String(index * 7919 % 2_000)).jpg", dir: index % 50 == 0, size: Int64(index * 37 % 9973))
         }
         let items = Self.items(entries)
         let clock = ContinuousClock()
         let elapsed = clock.measure {
             let sorted = FileSort(key: .name).sorted(items)
-            #expect(sorted.count == 10_000)
+            #expect(sorted.count == 2_000)
             #expect(sorted.first?.isDirectory == true)
         }
-        #expect(elapsed < .seconds(3))
+        #expect(elapsed < .seconds(1))
     }
 }

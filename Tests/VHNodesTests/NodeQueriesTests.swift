@@ -275,7 +275,7 @@ final class ScriptedNode: NodeTransport {
     typealias Responder = @Sendable (JSONValue) -> Reply
 
     private struct State {
-        var responders: [String: (delay: Duration?, gate: Beacon?, respond: Responder)] = [:]
+        var responders: [String: (gate: Beacon?, respond: Responder)] = [:]
         var sent: [(command: String, payload: JSONValue)] = []
         var stopped = false
         var watchers: [(command: String, count: Int, beacon: Beacon)] = []
@@ -283,13 +283,13 @@ final class ScriptedNode: NodeTransport {
 
     private let state = Mutex(State())
 
-    func answer(_ command: String, after delay: Duration? = nil, _ respond: @escaping Responder) {
-        state.withLock { $0.responders[command] = (delay, nil, respond) }
+    func answer(_ command: String, _ respond: @escaping Responder) {
+        state.withLock { $0.responders[command] = (nil, respond) }
     }
 
     /// Answers `command` only once `gate` fired (or after its safety bound).
     func answer(_ command: String, gate: Beacon, _ respond: @escaping Responder) {
-        state.withLock { $0.responders[command] = (nil, gate, respond) }
+        state.withLock { $0.responders[command] = (gate, respond) }
     }
 
     /// Fires once the node has received `command` at least `count` times (at once if it has).
@@ -373,8 +373,7 @@ final class ScriptedNode: NodeTransport {
         }
         for beacon in met { beacon.fire() }
         if stopped { throw .disconnected }
-        guard let (delay, gate, respond) = scripted else { throw .error("no answer scripted for \(command)") }
-        if let delay { try? await Task.sleep(for: delay) }
+        guard let (gate, respond) = scripted else { throw .error("no answer scripted for \(command)") }
         if let gate { _ = await gate.wait() }
         switch respond(json) {
         case .ok(let data):
