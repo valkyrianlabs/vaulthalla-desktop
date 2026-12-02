@@ -76,7 +76,8 @@ struct CreateGatewayKeySheet: View {
                     TextField("Name", text: $name, prompt: Text("e.g. nightly-backup"))
                     Picker("Acts as", selection: $principal) {
                         Text("You (the account this Mac acts for)").tag(Int64?.none)
-                        ForEach(users.value?.users ?? [], id: \.id) { user in
+                        // This node's own accounts: another server's people (remote accounts) can't sign in here.
+                        ForEach((users.value?.users ?? []).filter(\.isLocalAccount), id: \.id) { user in
                             Text(user.name).tag(Int64?.some(user.id))
                         }
                     }

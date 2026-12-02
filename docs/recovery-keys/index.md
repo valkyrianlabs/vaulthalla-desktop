@@ -75,17 +75,27 @@ actually holds, by key check. No key leaves 1Password for that comparison.
 
 ## Key backup from this Mac
 
-A node can let one paired Mac back up the keys of the vaults it names to 1Password without asking, on every
-reconnect and after every key rotation. That permission is the Mac's **key-backup grant**. Without one, each key
-backup from this Mac needs an approval; to back up without asking, turn key backup on for this Mac in the node's web
-console (**Devices › My devices**). Grants need a Vaulthalla newer than 1.28.1 on the node.
+A node lets one paired Mac back up the keys of the vaults it names to 1Password without asking. That permission is
+the Mac's **key-backup grant**. Grants need a Vaulthalla newer than 1.28.1 on the node.
+
+You don't turn it on anywhere. When a backup includes vaults the grant doesn't name yet (or this Mac has no grant on
+the node), Desktop asks once on this Mac, with Touch ID, your Apple Watch or your Mac's password, and the node adds them
+all to the grant in one step. The vaults then back up, and later backups of them ask for nothing. That is one prompt
+per node per backup, and none when every vault is already covered.
+
+This Mac needs an approval key on the node to answer that prompt. If it has none, the backup sets one up first. A node
+that doesn't take a key that way says "*node* needs this Mac's approval key first" and backs up nothing that needs
+one. Update Vaulthalla on the node, or choose **Set Up Approvals on This Mac…** on the node's **Devices › This Mac**
+and approve it once in its web console, then back up again.
+
+If you cancel the prompt, that node's vaults read **Cancelled** and nothing is sent or written for them.
 
 Each node's **Overview** has a **Key Backup From This Mac** panel:
 
 | Line | What it says |
 | --- | --- |
 | Vaults | The vaults this Mac backs up keys for, by name. |
-| From | Where the grant came from: turned on from this Mac with Touch ID, turned on in the web console, or carried over when Vaulthalla on the node was upgraded. |
+| From | Where the grant came from: approved on this Mac, turned on in the web console, or carried over when Vaulthalla on the node was upgraded. |
 | Since, Confirmed, Last used | When the grant was made, last confirmed, and last used for a backup. |
 | State | Active, Paused or Revoked, with what brings it back. |
 
@@ -96,20 +106,20 @@ nodes. Paused on Offsite."
 
 | State | Meaning | What brings it back |
 | --- | --- | --- |
-| Active | This Mac backs up these vaults' keys without asking. | Nothing to do. |
-| Paused | More than 60 vault keys were exported in an hour, so the node paused the grant. Each backup from this Mac needs an approval meanwhile. | Confirm the grant in the node's web console (**Devices › My devices**). |
-| Revoked | The grant ended. The panel says why: key backup was turned off, this Mac was unpaired, the account was deactivated or lost the export permission, someone signed in with a recovery code, the account's multi-factor sign-in was reset, or this Mac hadn't connected for 90 days. | A new grant: turn key backup on for this Mac in the node's web console, after fixing the cause (for example, pair this Mac again). |
+| Active | This Mac backs up these vaults' keys without asking. | Nothing to do. A backup that includes other vaults adds them with one approval on this Mac. |
+| Paused | More than 60 vault keys were exported in an hour, so the node paused the grant. | The next backup asks once on this Mac and resumes it. If it also adds vaults, it asks a second time. |
+| Revoked | The grant ended. The panel says why: key backup was turned off, this Mac was unpaired, the account was deactivated or lost the export permission, someone signed in with a recovery code, the account's multi-factor sign-in was reset, or this Mac hadn't connected for 90 days. | Fix the cause first (for example, pair this Mac again). The next backup then makes a new grant, with one approval on this Mac. |
 | Not active | The node doesn't back up keys under this grant right now. | The node's web console shows why. |
 
-A grant that was carried over at an upgrade, and that nobody has confirmed since, says so. Confirm it in the web
-console, or stop it here. A node without key-backup grants says "*node*'s Vaulthalla has no key-backup grants"; update
-Vaulthalla on the node to see them here.
+A grant that was carried over at an upgrade says so. It keeps working as it is, and a backup that includes other vaults
+adds them with one approval on this Mac. A node without key-backup grants says "*node*'s Vaulthalla has no key-backup
+grants"; update Vaulthalla on the node to see them here and to back up with one approval.
 
 ### Stop backup from this Mac
 
 **Stop Backup…** on the panel stops this Mac backing up keys for that node. It asks first. Nothing already stored in
-1Password is touched, and no approval is needed. A stopped grant can't be resumed: to back up again, turn key backup
-on for this Mac in the node's web console, which makes a new grant.
+1Password is touched, and no approval is needed. A stopped grant can't be resumed: the next backup from this Mac asks
+once on this Mac and makes a new grant.
 
 ## Restore keys to a node
 
@@ -141,7 +151,9 @@ interrupted salvage resumes when you run it again.
 | **Check** can't find the account | The account name doesn't match. | Enter it exactly as it appears at the top of 1Password's sidebar. |
 | A vault reads **Mismatch** | 1Password and the node disagree about a key. | Open **Restore from 1Password…** to compare by key check. Desktop never resolves this on its own; if you can't tell why, [report a problem](/troubleshooting#report-a-problem). |
 | A vault reads **Unknown** | The node didn't answer. | Check that the node is connected, then **Check 1Password** again. |
-| The grant reads **Paused** | More than 60 vault keys were exported in an hour. | Confirm the grant in the node's web console. |
+| The grant reads **Paused** | More than 60 vault keys were exported in an hour. | Back up again: it asks once on this Mac and resumes the grant. |
+| "*node* needs this Mac's approval key first" | This Mac has no approval key on the node, and the node's Vaulthalla doesn't let it set one up without the web console. | Update Vaulthalla on the node, or choose **Set Up Approvals on This Mac…** on the node's **Devices › This Mac** and approve it once in its web console. Then back up again. |
+| "*node* asked for an approval for this vault's key" | The node asked for an approval on that vault's export after the run had covered it, for example because the grant was paused in the middle. | Back up again. |
 | No notification about keys that need backup | macOS doesn't allow Vaulthalla's notifications. | Turn them on in **System Settings › Notifications**. |
 
 ## What this does not do

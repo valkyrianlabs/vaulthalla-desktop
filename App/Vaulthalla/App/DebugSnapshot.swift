@@ -10,9 +10,11 @@ import VHCore
 ///
 /// `-VHDebugSelect` takes `all`, `allKeys` (Recovery Keys across nodes) or `<node position>:<section>`, and for the
 /// Overview a page or a daemon link as a third part (`1:overview:filesystem`, `1:overview:/health/filesystem#fuse`);
+/// `<node position>:collapsed` selects the node with its sidebar pages folded;
 /// `-VHDebugSheet` takes `addNode` or `pair:<position>`.
 /// `-VHDebugPreviewData YES` serves the preview nodes from PREVIEW DATA (`PreviewTransport`); with it,
-/// `-VHDebugVault <id>` selects a vault and `-VHDebugDeleteVault YES` opens its delete sheet;
+/// `-VHDebugVault <id>` selects a vault and `-VHDebugDeleteVault YES` opens its delete sheet; with `1:vaults`,
+/// `-VHDebugNewVault local|s3|adopt` opens the New Vault sheet;
 /// `-VHDebugRecoveryKeys sync|restore|restore-result|restore-salvage|settings` opens a Recovery Keys sheet;
 /// with `1:mirroredVaults`, `-VHDebugMirror <vault id>` opens a mirror's detail and `-VHDebugMirrorsEmpty YES` empties
 /// the list; `-VHDebugMirrorAction switch|takeover|resync|reconnect|detach|copy|versions|cancel` then opens that action's
@@ -24,6 +26,9 @@ import VHCore
 /// held-change or link-settings dialog (`MirrorDebugSheet`).
 /// `-VHDebugRegistry <nodes.json>` uses another node list, and `-VHDebugPairing <phase>` shows the pairing sheet in a
 /// fixed phase without contacting the node (`DebugPairing`).
+/// `-VHDebugClicks "102,171;18,569"` left-clicks those window points (from the top left, at 1x) before the capture,
+/// through the app's own event queue, and prints the shell's state after each (`VHDebugState ...`): how the sidebar's
+/// click behaviour is checked without Accessibility permission.
 /// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`), then the app exits. Glass can't be
 /// captured this way, so it shows as flat gray with its content drawn on top.
 enum DebugSnapshot {
@@ -39,7 +44,9 @@ enum DebugSnapshot {
                 model.showAllRecoveryKeys()
             } else if let position = Int(parts[0]) {
                 model.selectNode(atPosition: position)
-                if parts.count > 1, let section = NodeSection(rawValue: parts[1]) { model.select(section) }
+                if parts.count > 1, parts[1] == "collapsed", model.nodes.indices.contains(position) {
+                    model.setPagesExpanded(false, for: model.nodes[position].id)
+                } else if parts.count > 1, let section = NodeSection(rawValue: parts[1]) { model.select(section) }
                 if parts.count > 2 {
                     let target = parts[2...].joined(separator: ":")
                     if let page = HealthPage(rawValue: target) {
@@ -68,6 +75,37 @@ enum DebugSnapshot {
                                     display: true)
                 }
             }
+            // `-VHDebugClicks "102,171;102,569"`: left clicks at these window points (x from the left, y from the top,
+            // as in the snapshot at 1x), 0.7 s apart, before the capture. They go through the app's own event queue,
+            // so lists, gestures and `NSApp.currentEvent` see them as they see the mouse; no Accessibility permission.
+            if let clicks = defaults.string(forKey: "VHDebugClicks") {
+                try? await Task.sleep(for: .seconds(1.5))
+                // A click on a window that isn't key only makes it key, so make it key first.
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil })?.makeKeyAndOrderFront(nil)
+                try? await Task.sleep(for: .milliseconds(600))
+                print("VHDebugState before clicks: active=\(NSApp.isActive) key=\(NSApp.keyWindow != nil)", state(model))
+                var number = 9000
+                for point in clicks.split(separator: ";") {
+                    let xy = point.split(separator: ",").compactMap { Double($0) }
+                    guard xy.count == 2,
+                          let window = NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil }) else { continue }
+                    let height = (window.contentView?.superview ?? window.contentView)?.bounds.height ?? window.frame.height
+                    let location = NSPoint(x: xy[0], y: height - xy[1])
+                    number += 1
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        if let event = NSEvent.mouseEvent(
+                            with: type, location: location, modifierFlags: [],
+                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                            context: nil, eventNumber: number, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) {
+                            NSApp.postEvent(event, atStart: false)
+                        }
+                        try? await Task.sleep(for: .milliseconds(60))
+                    }
+                    try? await Task.sleep(for: .milliseconds(700))
+                    print("VHDebugState after click \(point):", state(model))
+                }
+            }
             // `-VHDebugSnapshotDelay <seconds>`: wait longer before the capture (a sheet that runs a few steps first).
             let delay = defaults.double(forKey: "VHDebugSnapshotDelay")
             try? await Task.sleep(for: .seconds(delay > 0 ? delay : 2.5))
@@ -81,6 +119,13 @@ enum DebugSnapshot {
             // Not `terminate`: AppKit refuses to quit while a sheet is up, and there's nothing to save.
             exit(0)
         }
+    }
+
+    /// Where the shell is, in one line, for a script to read.
+    private static func state(_ model: AppModel) -> String {
+        let position = model.selectedNodeID.flatMap { id in model.nodes.firstIndex { $0.id == id } }
+        return "all=\(model.showsAllNodes) node=\(position.map(String.init) ?? "none") "
+            + "open=\(model.nodePagesExpanded) page=\(model.selectedSection.rawValue)"
     }
 
     private static func hostingLeaves(in view: NSView) -> [NSView] {

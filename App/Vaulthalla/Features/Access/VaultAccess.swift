@@ -42,6 +42,7 @@ struct VaultAccessSection: View {
                         ForEach(rows) { row in
                             InspectorRow(systemImage: row.subject.systemImage, title: row.label,
                                          subtitle: row.subject == .group ? "Group" : nil) {
+                                if let home = row.home { AccountHomePill(home: home) }
                                 Pill(text: AccessFormat.roleLabel(row.role.name), accent: true, help: row.role.description)
                                 Menu {
                                     menu(row)
@@ -153,9 +154,14 @@ struct SubjectNames {
 
     func name(_ subject: VaultAssignment.Subject, _ id: Int64) -> String? {
         switch subject {
-        case .user: users.value?.users.first { $0.id == id }?.name
+        case .user: users.value?.users.first { $0.id == id }?.displayName
         case .group: groups.value?.groups.first { $0.id == id }?.name
         }
+    }
+
+    /// Which server a user belongs to; nil for a group or an unknown account.
+    func home(_ subject: VaultAssignment.Subject, _ id: Int64) -> AccountHome? {
+        subject == .user ? users.value?.users.first { $0.id == id }?.home : nil
     }
 }
 
@@ -177,6 +183,8 @@ struct VaultAssignment: Identifiable {
     var subject: Subject
     var subjectID: Int64
     var name: String?
+    /// A user's home server (a remote account's pill).
+    var home: AccountHome?
     var role: WsModel.VaultRole
 
     var id: String { "\(subject.rawValue)-\(subjectID)" }
@@ -186,7 +194,8 @@ struct VaultAssignment: Identifiable {
         roles.compactMap { role in
             guard let assignment = role.assignment, let subject = Subject(rawValue: assignment.subjectType),
                   let id = Int64(assignment.subjectID) else { return nil }
-            return VaultAssignment(subject: subject, subjectID: id, name: names.name(subject, id), role: role)
+            return VaultAssignment(subject: subject, subjectID: id, name: names.name(subject, id),
+                                   home: names.home(subject, id), role: role)
         }
         .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
     }
@@ -231,15 +240,16 @@ private struct AssignVaultRoleSheet: View {
         var detail: String?
     }
 
-    /// nil when this account can't list subjects of the kind: the id is typed instead.
+    /// nil when this account can't list subjects of the kind: the id is typed instead. Users are this node's own
+    /// accounts: another server's people hold no roles here.
     private var candidates: [Candidate]? {
         let taken = Set(existing.filter { $0.subject == subject }.map(\.subjectID))
         switch subject {
         case .user:
             guard let users = names.users.value?.users else { return nil }
-            return users.filter { !$0.systemOnly && !taken.contains($0.id) }
+            return users.filter { !$0.systemOnly && $0.isLocalAccount && !taken.contains($0.id) }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-                .map { Candidate(id: $0.id, name: $0.name, detail: $0.email) }
+                .map { Candidate(id: $0.id, name: $0.displayName, detail: $0.email) }
         case .group:
             guard let groups = names.groups.value?.groups else { return nil }
             return groups.filter { !taken.contains($0.id) }

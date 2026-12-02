@@ -1,7 +1,7 @@
 import Foundation
 import VHContract
 import VHCore
-import VHNodes
+public import VHNodes
 public import VHOnePassword
 public import VHTransport
 
@@ -30,6 +30,8 @@ public enum VaultSyncOutcome: Sendable, Equatable {
 }
 
 public enum VaultSyncStep: String, Sendable, Equatable {
+    /// Getting this Mac's key-backup grant to cover the vault (`device.backup.grant.*`, one approval on this Mac).
+    case approve
     /// Reading the keys from the node (`vault.keys.export`).
     case export
     /// Writing them to 1Password (`item.upsert`).
@@ -40,8 +42,47 @@ public enum VaultSyncStep: String, Sendable, Equatable {
 
 /// Progress of a sync, vault by vault.
 public enum VaultSyncEvent: Sendable {
+    /// The run is about to ask for one approval on this Mac so that `vaults` vaults on the node back up without asking.
+    case approving(nodeName: String, vaults: Int)
     case started(rowID: String)
     case finished(rowID: String, VaultSyncOutcome)
+}
+
+/// This Mac's approval keys as a backup run uses them (the app's `ApprovalKeys`): the key for a node, and setting one
+/// up inline when there is none. Keys never leave the signer.
+public struct KeyBackupApprovals: Sendable {
+    public enum Key: Sendable {
+        case ready(signer: any ApprovalSigner, context: ApprovalContext)
+        /// This Mac has no approval key for the node.
+        case none
+        /// This Mac can't answer the node's approvals, in plain words (it knows too little about the node, or another
+        /// Vaulthalla process manages this Mac's keys).
+        case unavailable(String)
+    }
+
+    public var key: @Sendable (KeyBackupNode) async -> Key
+    /// Registers a first approval key on the node without waiting for a console approval
+    /// (``ApprovalKeySetup/register(_:via:slot:waitForConsole:every:sleep:waitingForConsole:isolation:)`` with
+    /// `waitForConsole` false), stored only once the node took it.
+    public var register: @Sendable (KeyBackupNode) async -> ApprovalKeySetup.Outcome
+
+    public init(key: @escaping @Sendable (KeyBackupNode) async -> Key,
+                register: @escaping @Sendable (KeyBackupNode) async -> ApprovalKeySetup.Outcome) {
+        self.key = key
+        self.register = register
+    }
+}
+
+/// Where a run stands with one node's key-backup grant before it exports anything there.
+public enum NodeCoverage: Sendable, Equatable {
+    /// Exports go ahead. `grants` is false on a node whose Vaulthalla predates grants (an export may still ask for an
+    /// approval there, reported per vault).
+    case ready(grants: Bool)
+    /// No export goes ahead on the node; each vault that would export fails with this sentence. Vaults that need no
+    /// export (only the node's record, or attestations) still sync.
+    case blocked(String)
+    /// The person cancelled the prompt: the node's vaults end "Cancelled" and nothing more is sent to it.
+    case cancelled
 }
 
 /// Backs vault keys up to 1Password (architecture §6): for each vault that isn't backed up, `vault.keys.export` over
@@ -49,13 +90,21 @@ public enum VaultSyncEvent: Sendable {
 /// right after, then `vault.keys.export.confirm {vault_id, version, key_check}` with what 1Password read back. A
 /// vault that 1Password already holds only gets the confirmation, without moving any key, and the node's attestations
 /// 1Password lacks (`item.attest`, metadata only). Vaults are done one at a time; a failure stops only its own vault.
+///
+/// The node exports without a prompt only the vaults this Mac's key-backup grant names. With `approvals`, before a
+/// node's first export the run reads the grant and, when vaults it is about to export aren't covered, makes one
+/// request covering them all (``KeyBackupGrantRequest``), answered by this Mac's approval key: one Touch ID, Apple
+/// Watch or password prompt per node, none when nothing new needs covering. A Mac without an approval key there sets
+/// one up first when the node takes it without its web console.
 public struct KeyBackupSync: Sendable {
     public let store: any KeyBackupStore
     public let settings: OnePasswordSettings
+    public let approvals: KeyBackupApprovals?
 
-    public init(store: any KeyBackupStore, settings: OnePasswordSettings) {
+    public init(store: any KeyBackupStore, settings: OnePasswordSettings, approvals: KeyBackupApprovals? = nil) {
         self.store = store
         self.settings = settings
+        self.approvals = approvals
     }
 
     /// Connects to the account and finds (or creates) the vault. Throws `OnePasswordHelperError` with the helper's
@@ -78,12 +127,30 @@ public struct KeyBackupSync: Sendable {
         progress: @Sendable (VaultSyncEvent) async -> Void = { _ in }
     ) async -> [String: VaultSyncOutcome] {
         var outcomes: [String: VaultSyncOutcome] = [:]
+        var coverage: [NodeID: NodeCoverage] = [:]
         for row in rows {
             if Task.isCancelled { break }
+            let node = nodes.first(where: { $0.id == row.nodeID })
+            // Once per node, before anything is exported there: the vaults of this run it will export, covered.
+            if let node, let approvals, coverage[node.id] == nil {
+                let vaults = rows.filter { $0.nodeID == node.id && Self.exports($0, force: force) }.map(\.vaultID)
+                coverage[node.id] = await cover(vaults, on: node, approvals: approvals) { count in
+                    await progress(.approving(nodeName: node.name, vaults: count))
+                }
+            }
             await progress(.started(rowID: row.id))
             let outcome: VaultSyncOutcome
-            if let node = nodes.first(where: { $0.id == row.nodeID }) {
-                outcome = await backUp(row, on: node, into: vault, force: force)
+            if let node {
+                switch coverage[node.id] ?? .ready(grants: true) {
+                case .cancelled:
+                    outcome = .skipped(KeyBackupWords.cancelled)
+                case .blocked(let words) where Self.exports(row, force: force):
+                    outcome = .failed(step: .approve, message: words)
+                case .ready(let grants):
+                    outcome = await backUp(row, on: node, into: vault, force: force, grants: grants)
+                case .blocked:
+                    outcome = await backUp(row, on: node, into: vault, force: force)
+                }
             } else {
                 outcome = .skipped("The node isn't connected.")
             }
@@ -93,39 +160,122 @@ public struct KeyBackupSync: Sendable {
         return outcomes
     }
 
-    /// One vault.
-    public func backUp(
-        _ row: VaultKeyRow, on node: KeyBackupNode, into vault: OnePasswordVault, force: Bool = false
-    ) async -> VaultSyncOutcome {
-        let keys = VaultKeyCommands(node.transport)
+    /// Makes this Mac's grant on `node` cover `vaultIDs` (the vaults this run exports there): reads it, and when it
+    /// doesn't cover them all asks once (`asking` is told first, with how many vaults are new), setting up this Mac's
+    /// approval key first when it has none there and the node takes one without its web console.
+    public func cover(_ vaultIDs: [Int64], on node: KeyBackupNode, approvals: KeyBackupApprovals,
+                      asking: (Int) async -> Void = { _ in }) async -> NodeCoverage {
+        guard !vaultIDs.isEmpty else { return .ready(grants: true) }
+        if await node.transport.commandSupport(.deviceBackupGrantList) == .no { return .ready(grants: false) }
+        let grants = KeyBackupGrantCommands(node.transport)
+        let current: KeyBackupGrant?
+        do {
+            current = KeyBackupGrant.current(in: try await grants.list())
+        } catch {
+            if error.isUnknownCommand { return .ready(grants: false) }
+            return .blocked(KeyBackupGrantCopy.refused(error, node: node.name))
+        }
+        let requests = KeyBackupGrantRequest.covering(vaultIDs, grant: current)
+        guard !requests.isEmpty else { return .ready(grants: true) }
+        let covered = Set(current.flatMap { $0.isLive ? $0.vaultIDs : nil } ?? [])
+        let new = Set(vaultIDs).subtracting(covered).count
+        // A paused grant naming them all is resumed for every vault of the run.
+        await asking(new > 0 ? new : Set(vaultIDs).count)
+
+        var registered = false
+        while true {
+            switch await approvals.key(node) {
+            case .unavailable(let words):
+                return .blocked(words)
+            case .none:
+                if let blocked = await register(on: node, approvals: approvals, after: registered) { return blocked }
+                registered = true
+            case .ready(let signer, let context):
+                switch await grants.approve(requests, signer: signer, context: context, node: node.name) {
+                case .approved: return .ready(grants: true)
+                case .cancelled: return .cancelled
+                case .failed(let words): return .blocked(words)
+                case .needsApprovalKey:
+                    // The node doesn't know the key this Mac holds for it (it was reset, or never took it).
+                    if let blocked = await register(on: node, approvals: approvals, after: registered) { return blocked }
+                    registered = true
+                }
+            }
+        }
+    }
+
+    /// Sets up this Mac's approval key on the node inline; nil once the node took it. Never twice in one run.
+    private func register(on node: KeyBackupNode, approvals: KeyBackupApprovals, after registered: Bool) async
+        -> NodeCoverage?
+    {
+        guard !registered else { return .blocked(KeyBackupGrantCopy.approvalKeyNeeded(node: node.name)) }
+        switch await approvals.register(node) {
+        case .registered: return nil
+        case .consoleApprovalNeeded: return .blocked(KeyBackupGrantCopy.approvalKeyNeeded(node: node.name))
+        case .refused(let words): return .blocked("\(node.name) didn’t take this Mac’s approval key: \(words)")
+        case .notApproved(let state): return .blocked(KeyBackupGrantCopy.notApproved(state, node: node.name))
+        }
+    }
+
+    /// What a sync does for one vault, decided before anything is sent.
+    enum Plan: Equatable {
+        /// Export the keys and store them (`vault.keys.export`, the step a grant must cover).
+        case export
+        /// 1Password holds it and the checks agree: only the node's record is behind. No key moves.
+        case record(BackupItem)
+        /// Store the node's attestations 1Password lacks, if any; otherwise skipped with this reason.
+        case attest(otherwise: String)
+        case skip(String)
+    }
+
+    static func plan(_ row: VaultKeyRow, force: Bool) -> Plan {
         switch row.status {
         case .backedUp where force:
-            break
+            .export
         case .backedUp(confirmed: true):
-            return await storeAttestations(row, into: vault) ?? .skipped("Already backed up.")
+            .attest(otherwise: "Already backed up.")
         case .backedUp(confirmed: false):
-            // 1Password holds it and the checks agree: only the node's record is behind. No key moves.
-            if let item = row.item {
-                if case .failed(let step, let message)? = await storeAttestations(row, into: vault) {
-                    return .failed(step: step, message: message)
-                }
-                return await confirm(keys, vaultID: row.vaultID, version: item.currentVersion, keyCheck: item.keyCheck,
-                                     written: false)
-            }
+            row.item.map(Plan.record) ?? .export
         case .mismatch:
-            return .skipped("1Password and \(row.nodeName) disagree about this key. Check the item before syncing.")
+            .skip("1Password and \(row.nodeName) disagree about this key. Check the item before syncing.")
         case .keyUnavailable:
             // Versions the node still reads may carry attestations 1Password lacks; no key moves for those either.
-            return await storeAttestations(row, into: vault)
-                ?? .skipped("\(row.nodeName) can't read this vault's key. Restore it from 1Password instead.")
+            .attest(otherwise: "\(row.nodeName) can't read this vault's key. Restore it from 1Password instead.")
         case .unknown:
-            return .skipped("\(row.nodeName) isn't connected.")
+            .skip("\(row.nodeName) isn't connected.")
         case .rotating(let missing) where missing.isEmpty && !force:
-            return await storeAttestations(row, into: vault)
-                ?? .skipped("A key rotation is under way; 1Password already holds every key it needs.")
+            .attest(otherwise: "A key rotation is under way; 1Password already holds every key it needs.")
         case .needsBackup, .rotating:
             // The export carries the node's attestations; the upsert stores them with the keys.
+            .export
+        }
+    }
+
+    /// Whether syncing `row` exports its keys from the node.
+    public static func exports(_ row: VaultKeyRow, force: Bool) -> Bool {
+        plan(row, force: force) == .export
+    }
+
+    /// One vault. `grants` is false on a node whose Vaulthalla predates key-backup grants (only the words for an
+    /// export that asks for an approval differ).
+    public func backUp(
+        _ row: VaultKeyRow, on node: KeyBackupNode, into vault: OnePasswordVault, force: Bool = false,
+        grants: Bool = true
+    ) async -> VaultSyncOutcome {
+        let keys = VaultKeyCommands(node.transport)
+        switch Self.plan(row, force: force) {
+        case .export:
             break
+        case .record(let item):
+            if case .failed(let step, let message)? = await storeAttestations(row, into: vault) {
+                return .failed(step: step, message: message)
+            }
+            return await confirm(keys, vaultID: row.vaultID, version: item.currentVersion, keyCheck: item.keyCheck,
+                                 written: false)
+        case .attest(let otherwise):
+            return await storeAttestations(row, into: vault) ?? .skipped(otherwise)
+        case .skip(let reason):
+            return .skipped(reason)
         }
 
         let stored: BackupUpsertOutcome
@@ -140,7 +290,7 @@ public struct KeyBackupSync: Sendable {
             do {
                 exported = try await keys.export(vaultID: row.vaultID)
             } catch {
-                return .failed(step: .export, message: KeyBackupWords.export(error, node: row.nodeName))
+                return .failed(step: .export, message: KeyBackupWords.export(error, node: row.nodeName, grants: grants))
             }
             guard exported.vaultID == row.vaultID, !exported.versions.isEmpty else {
                 return .failed(step: .export, message: "\(row.nodeName) answered with another vault's keys.")
@@ -192,12 +342,21 @@ public struct KeyBackupSync: Sendable {
 
 /// Plain words for what went wrong, in the daemon's or the helper's terms where they have them.
 public enum KeyBackupWords {
-    public static func export(_ error: WsError, node: String) -> String {
+    /// A node's vaults after the person cancelled the approval prompt.
+    public static let cancelled = "Cancelled."
+
+    /// `grants` is false on a node whose Vaulthalla predates key-backup grants.
+    public static func export(_ error: WsError, node: String, grants: Bool = true) -> String {
         switch error {
         case .denied:
             "This account may not export vault keys on \(node) (it needs the encryption-key Export permission)."
         case .refused("export_requires_device", let message), .needsConfirmation("export_requires_device", let message):
             message
+        case .stepUpRequired:
+            // Never answered here: one approval covers the whole run, not each export.
+            grants
+                ? "\(node) asked for an approval for this vault’s key, so it wasn’t backed up: this Mac’s key backup there doesn’t cover it yet. Back up again to cover it."
+                : "\(node)’s Vaulthalla asks for an approval for every key it exports. Update Vaulthalla on \(node) to back up with one approval on this Mac."
         default:
             unsupported(error) ? exportUnsupported(node: node) : self.node(error)
         }

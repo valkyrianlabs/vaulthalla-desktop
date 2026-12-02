@@ -121,25 +121,32 @@ nonisolated protocol PreviewFeature: SendableMetatype {
 nonisolated enum PreviewData {
     static let now = Int64(Date.now.timeIntervalSince1970)
 
+    /// "Offsite (preview)"'s server id: the linked server "Home lab" mirrors vaults with, home of its remote accounts.
+    static let offsiteNodeID = "preview-offsite-node"
+
     // MARK: Vaults
 
+    /// Documents and Offsite Backup are mirrored from "Offsite (preview)": their owner is its `admin`, a remote
+    /// account here (user 21, `AccessPreviewData`), next to this node's own `admin` (user 13).
     static let vaults: [WsModel.Vault] = [
-        vault(1, "Family Photos (preview)", "Phone backups and the shared albums.", quota: 200_000_000_000, owner: "cooper"),
-        vault(2, "Documents (preview)", "", owner: "cooper"),
-        vault(3, "Offsite Backup (preview)", "Nightly copy of Documents.", s3: "vh-offsite-backup", owner: "admin"),
+        vault(1, "Family Photos (preview)", "Phone backups and the shared albums.", quota: 200_000_000_000,
+              owner: "cooper", ownerID: 11),
+        vault(2, "Documents (preview)", "", owner: "admin", ownerID: 21),
+        vault(3, "Offsite Backup (preview)", "Nightly copy of Documents.", s3: "vh-offsite-backup", owner: "admin",
+              ownerID: 21),
         vault(4, "Media Archive (preview)", "Finished projects.", s3: "media-archive", quota: 2_000_000_000_000,
-              owner: "studio", encrypted: false),
-        vault(5, "Scratch (preview)", "", owner: "", active: false),
+              owner: "studio", ownerID: 14, encrypted: false),
+        vault(5, "Scratch (preview)", "", owner: "", ownerID: 0, active: false),
     ]
 
     private static func vault(_ id: Int64, _ name: String, _ description: String, s3 bucket: String? = nil,
-                              quota: Int64 = 0, owner: String, active: Bool = true,
+                              quota: Int64 = 0, owner: String, ownerID: Int64, active: Bool = true,
                               encrypted: Bool = true) -> WsModel.Vault {
         let slug = name.lowercased().replacingOccurrences(of: " (preview)", with: "").replacingOccurrences(of: " ", with: "-")
         return WsModel.Vault(
             id: id, name: name, slug: slug, effectiveFuseName: slug,
             type: bucket == nil ? WsModel.Vault.TypeValue.local : WsModel.Vault.TypeValue.s3,
-            description: description, quota: quota, ownerID: owner.isEmpty ? 0 : id + 10, mountPoint: slug,
+            description: description, quota: quota, ownerID: ownerID, mountPoint: slug,
             allowFsWrite: true, isActive: active, createdAt: "2026-0\(id)-1\(id)T09:30:00Z",
             apiKeyID: bucket == nil ? nil : 1, bucket: bucket, encryptUpstream: bucket == nil ? nil : encrypted,
             owner: owner)

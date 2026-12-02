@@ -1,5 +1,6 @@
 import Foundation
 import VHContract
+import VHNodes
 
 /// The two kinds of role the daemon defines: admin roles (one per account, what it can manage across the node) and
 /// vault roles (assigned to a user or group on a vault, what it can do inside).
@@ -57,24 +58,28 @@ nonisolated struct AccountFacts: Hashable, Sendable {
     var systemOnly: Bool
     var roleName: String?
     var roleID: Int64?
+    /// Another server's person (a remote account on a mirror node): managed on its own server, never here.
+    var isRemote = false
 
     init(_ user: WsModel.UserSummary) {
         self.init(id: user.id, name: user.name, isProtected: user.isProtected, systemOnly: user.systemOnly,
-                  roleName: user.adminRole?.name, roleID: user.adminRole?.id)
+                  roleName: user.adminRole?.name, roleID: user.adminRole?.id, isRemote: !user.isLocalAccount)
     }
 
     init(_ user: WsModel.User) {
         self.init(id: user.id, name: user.name, isProtected: user.isProtected, systemOnly: user.systemOnly,
-                  roleName: user.adminRole.name, roleID: user.adminRole.id)
+                  roleName: user.adminRole.name, roleID: user.adminRole.id, isRemote: !user.isLocalAccount)
     }
 
-    init(id: Int64, name: String, isProtected: Bool, systemOnly: Bool, roleName: String?, roleID: Int64?) {
+    init(id: Int64, name: String, isProtected: Bool, systemOnly: Bool, roleName: String?, roleID: Int64?,
+         isRemote: Bool = false) {
         self.id = id
         self.name = name
         self.isProtected = isProtected
         self.systemOnly = systemOnly
         self.roleName = roleName
         self.roleID = roleID
+        self.isRemote = isRemote
     }
 }
 
@@ -164,6 +169,11 @@ nonisolated enum AccessRules {
 
     static func account(_ actor: AccessActor?, _ target: AccountFacts,
                         rolePermissions: [WsModel.Permission]?) -> AccountRules {
+        if target.isRemote {
+            let remote = Verdict.no("Another server's account, kept here for the vaults mirrored from there. It's managed on its own server.")
+            return AccountRules(isSelf: false, profile: remote, rename: remote, role: remote, active: remote,
+                                password: remote, remove: remote)
+        }
         if let actor, actor.id == target.id {
             let profile: Verdict = target.isProtected
                 ? .no("This is a protected account. It can only be changed from the server with the vh CLI.") : .ok

@@ -3,8 +3,8 @@ import SwiftUI
 import VHCore
 import VHTransport
 
-/// A sidebar row. Picking a node makes it the context for the section rows below; the highlight then sits on the
-/// section, and the node row marks itself as current.
+/// A sidebar row. Each node row discloses that node's pages beneath it, and only the current node's are ever open: the
+/// highlight then sits on the current page, or on the node row while its pages are folded.
 enum SidebarItem: Hashable {
     case allNodes
     /// Recovery Keys across every node.
@@ -12,11 +12,15 @@ enum SidebarItem: Hashable {
     /// A pane of the top-level Vaulthalla Cloud section (it spans every server, unpaired ones too).
     case cloud(CloudSection)
     case node(NodeID)
-    case section(NodeSection)
+    /// One of a node's pages, under its row.
+    case page(NodeID, NodeSection)
 }
 
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
+    /// The mouse-down (`NSEvent.eventNumber`) a node-row click was last handled for: the selection change and the
+    /// row's tap both report a click, and it must act once.
+    @State private var handledClick: Int?
 
     var body: some View {
         List(selection: selection) {
@@ -37,28 +41,32 @@ struct Sidebar: View {
 
             Section("Nodes") {
                 ForEach(model.nodes) { node in
-                    NodeRow(node: node, status: model.status(for: node), isCurrent: isCurrent(node),
-                            incompatibility: model.incompatibility(for: node),
-                            isFavorite: model.preferences.isFavorite(node.id))
-                        .tag(SidebarItem.node(node.id))
-                        .contextMenu { contextMenu(for: node) }
+                    DisclosureGroup(isExpanded: expanded(node.id)) {
+                        ForEach(model.sections(for: node)) { section in
+                            Label(section.title, systemImage: section.systemImage)
+                                .syncConflictsBadge(section: section, node: node)
+                                .healthBadge(section: section, node: node)
+                                .recoveryKeysBadge(section: section, node: node)
+                                .tag(SidebarItem.page(node.id, section))
+                        }
+                    } label: {
+                        NodeRow(node: node, status: model.status(for: node), isCurrent: model.isCurrentNode(node.id),
+                                incompatibility: model.incompatibility(for: node),
+                                isFavorite: model.preferences.isFavorite(node.id))
+                            .contentShape(Rectangle())
+                            // A click on the row the list already has selected (a folded current node) changes no
+                            // selection, so the row's own tap reopens it.
+                            .simultaneousGesture(TapGesture().onEnded { clicked(node.id) })
+                            .tag(SidebarItem.node(node.id))
+                            .contextMenu { contextMenu(for: node) }
+                    }
                 }
+                // Each element is one top-level row (its pages are nested in it), so the offsets are node indices;
+                // `moveNodes` ignores any that aren't.
                 .onMove { model.moveNodes(fromOffsets: $0, toOffset: $1) }
                 // Always under the nodes: the window's one place to add a node (also ⌘N, File ▸ Add Node…).
                 if model.registryProblem == nil {
                     addNodeRow
-                }
-            }
-
-            if let node = model.selectedNode {
-                Section(node.displayName) {
-                    ForEach(model.sections(for: node)) { section in
-                        Label(section.title, systemImage: section.systemImage)
-                            .syncConflictsBadge(section: section, node: node)
-                            .healthBadge(section: section, node: node)
-                            .recoveryKeysBadge(section: section, node: node)
-                            .tag(SidebarItem.section(section))
-                    }
                 }
             }
         }
@@ -107,9 +115,24 @@ struct Sidebar: View {
         Button("Remove…", role: .destructive) { model.nodePendingRemoval = node }
     }
 
-    private func isCurrent(_ node: Node) -> Bool {
-        model.selectedNodeID == node.id && !model.showsAllNodes
+    /// The node's disclosure: the triangle, ← and →, all through the model, so only the current node is ever open.
+    private func expanded(_ id: NodeID) -> Binding<Bool> {
+        Binding(
+            get: { model.pagesExpanded(for: id) },
+            set: { open in withAnimation { model.setPagesExpanded(open, for: id) } }
+        )
     }
+
+    /// A node row clicked: open it, or fold or reopen the current one. Acts once per click, whichever of the row's tap
+    /// and the selection change reports it.
+    private func clicked(_ id: NodeID) {
+        guard let event = NSApp.currentEvent, Self.mouseEvents.contains(event.type) else { return }
+        guard handledClick != event.eventNumber else { return }
+        handledClick = event.eventNumber
+        withAnimation { model.toggleNodePages(id) }
+    }
+
+    private static let mouseEvents: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .leftMouseDragged]
 
     private var selection: Binding<SidebarItem?> {
         Binding(
@@ -121,19 +144,33 @@ struct Sidebar: View {
                     case .overview: return .allNodes
                     }
                 }
-                return model.selectedNodeID == nil ? nil : .section(model.selectedSection)
+                guard let id = model.selectedNodeID else { return nil }
+                return model.nodePagesExpanded ? .page(id, model.selectedSection) : .node(id)
             },
             set: { item in
                 switch item {
                 case .allNodes: model.showAllNodes()
                 case .allRecoveryKeys: model.showAllRecoveryKeys()
                 case .cloud(let section): model.showCloud(section)
-                case .node(let id): model.selectNode(id)
-                case .section(let section): model.select(section)
+                case .node(let id): nodeRowSelected(id)
+                case .page(let id, let section): model.selectNode(id, section: section)
                 case nil: break
                 }
             }
         )
+    }
+
+    /// The list moved its selection onto a node row: a click there toggles the node like the row's tap; the arrow keys
+    /// fold the open node when they reach its row, and land on another node's row with its pages folded, so up and
+    /// down keep walking the rows as shown.
+    private func nodeRowSelected(_ id: NodeID) {
+        if let event = NSApp.currentEvent, Self.mouseEvents.contains(event.type) {
+            clicked(id)
+        } else if model.isCurrentNode(id) {
+            withAnimation { model.setPagesExpanded(false, for: id) }
+        } else {
+            withAnimation { model.focusNode(id) }
+        }
     }
 }
 
@@ -169,12 +206,6 @@ struct NodeRow: View {
             }
             if let incompatibility {
                 IncompatibleBadge(mismatch: incompatibility)
-            }
-            if isCurrent {
-                Image(systemName: "chevron.forward")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.accentText)
-                    .accessibilityLabel("Current node")
             }
         }
         .padding(.vertical, 2)
@@ -266,6 +297,19 @@ private struct RegistryProblemBanner: View {
         Color.canvas
     }
     .environment(PreviewSamples.model(selecting: PreviewSamples.nodes[0].id))
+    .preferredColorScheme(.dark)
+    .frame(width: 900, height: 640)
+}
+
+#Preview("Sidebar, node folded") {
+    let model = PreviewSamples.model(selecting: PreviewSamples.nodes[0].id)
+    model.setPagesExpanded(false, for: PreviewSamples.nodes[0].id)
+    return NavigationSplitView {
+        Sidebar()
+    } detail: {
+        Color.canvas
+    }
+    .environment(model)
     .preferredColorScheme(.dark)
     .frame(width: 900, height: 640)
 }

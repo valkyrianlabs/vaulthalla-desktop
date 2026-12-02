@@ -65,6 +65,9 @@ struct ApprovalKeySetupOffer: View {
             case .notApproved(let state):
                 note = "The approval in \(name)'s web console was \(state), so nothing was set up. Try again to ask once more."
                 noteIsError = true
+            case .consoleApprovalNeeded:
+                note = ApprovalKeySetup.waiting(node: name)
+                noteIsError = true
             }
         } catch is CancellationError {
             note = nil

@@ -581,6 +581,7 @@ final class CloudModel {
             case .registered: report("Approvals are set up on \(node.displayName).")
             case .refused(let words): report("\(node.displayName) didn't take this Mac's approval key: \(words)", error: true)
             case .notApproved(let state): report("The approval was \(state). Nothing was set up.", error: true)
+            case .consoleApprovalNeeded: report(ApprovalKeySetup.waiting(node: node.displayName), error: true)
             }
         }
     }

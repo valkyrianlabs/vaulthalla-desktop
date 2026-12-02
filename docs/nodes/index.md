@@ -11,7 +11,8 @@ tags:
 
 # Working with nodes
 
-Each paired server is a **node** in the sidebar. Select one, and its sections appear under it. **Add Node…** sits
+Each paired server is a **node** in the sidebar. Click one, and its sections open beneath it, closing the node open
+before; click it again to fold them away. **Add Node…** sits
 at the end of the sidebar's node list (also :kbd[⌘+N]). Desktop shows a
 section only when the node supports it, and an action only when your account may use it: the server decides, as it
 does for the web console and `vh`.
@@ -107,7 +108,9 @@ quit. **Recovery History…** lists a vault's snapshots and file versions: plan 
 The node's vaults with their storage backend, quota, encryption and key versions. **New Vault** creates one on a
 local disk or on an S3 or R2 bucket, which Vaulthalla can create, adopt or bind by name, with a storage class. A
 mirrored vault's inspector says "Mirrored with *server*"; deleting one asks what happens to its copy (see
-[Mirrored vaults](/mirrors#delete-a-mirrored-vault)). Server side: [Vaults](https://vaulthalla.io/docs/server/vaults)
+[Mirrored vaults](/mirrors#delete-a-mirrored-vault)). A mirrored vault's owner is an account of the server it is
+mirrored from: the **Owner** column and the inspector show that server's name in a small pill next to it. **New
+Vault**'s **Owner** lists only this node's own accounts besides yours. Server side: [Vaults](https://vaulthalla.io/docs/server/vaults)
 and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 
 ## Credentials
@@ -124,7 +127,10 @@ people can do, a label and an expiry. **Rotate Link…** and **Revoke…** manag
 
 ## Access
 
-Users, groups and roles, with an editor and an inspector for each. Server side:
+Users, groups and roles, with an editor and an inspector for each. On a node that mirrors another server's vaults,
+that server's people are listed too, with its name in a pill: they stand for their owners on the mirrored vaults,
+can't sign in here, and aren't offered for groups, roles or vault ownership. One the server knows only by number
+reads "User 3". Server side:
 [Users, Groups, And Roles](https://vaulthalla.io/docs/server/admin/users-groups-roles).
 
 ## Sync Conflicts

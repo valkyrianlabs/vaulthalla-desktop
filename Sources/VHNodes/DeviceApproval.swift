@@ -186,15 +186,19 @@ public enum DeviceApproval {
         case waitingForConsole(approvalID: String)
     }
 
-    /// Registers the approval key with the node: the first answer is a `device.trust` step-up a person approves in
-    /// the web console (`device.approval.request`); once approved, ``finishRegistration`` sends it again.
+    /// Registers the approval key with the node. A node that lets this paired Mac register its first key on its own
+    /// takes it at once; otherwise the answer is a `device.trust` step-up a person approves in the web console
+    /// (`device.approval.request`), and once approved ``finishRegistration`` sends it again. With
+    /// `requestingConsoleApproval` false that step-up is thrown as it came and no console approval is requested.
     public static func register(_ signer: any ApprovalSigner, summary: String = "Register this Mac's approval key",
+                                requestingConsoleApproval: Bool = true,
                                 via transport: any NodeTransport) async throws -> Registration {
         do {
             _ = try await transport.send(Ws.Device.Approval.Key.Register.self,
                                          payload: .init(publicKeySpkiB64: signer.publicKeySPKI.base64EncodedString()))
             return .registered
-        } catch .stepUpRequired(let stepUp, _) {
+        } catch .stepUpRequired(let stepUp, let message) {
+            guard requestingConsoleApproval else { throw WsError.stepUpRequired(stepUp, message: message) }
             let r = try await transport.send(Ws.Device.Approval.Request.self,
                                              payload: .init(family: .deviceTrust, target: stepUp.target.map { .value($0) },
                                                             summary: summary))

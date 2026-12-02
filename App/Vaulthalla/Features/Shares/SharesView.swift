@@ -378,13 +378,13 @@ private struct SharesScreen: View {
 
     private func userName(_ id: Int64) -> String {
         let users = queries.query(Ws.Auth.Users.List.self).value?.users ?? []
-        return users.first { $0.id == id }?.name ?? "User #\(id)"
+        return users.first { $0.id == id }?.displayName ?? "User #\(id)"
     }
 
     private func rows(list: NodeQuery<Ws.Share.Link.List>, vaults: NodeQuery<Ws.Storage.Vault.List>,
                       users: NodeQuery<Ws.Auth.Users.List>) -> [ShareRow] {
         let vaultNames = Dictionary((vaults.value?.vaults ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        let userNames = Dictionary((users.value?.users ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let userNames = Dictionary((users.value?.users ?? []).map { ($0.id, $0.displayName) }, uniquingKeysWith: { a, _ in a })
         let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
         let now = Date.now
         return (list.value?.shares ?? [])

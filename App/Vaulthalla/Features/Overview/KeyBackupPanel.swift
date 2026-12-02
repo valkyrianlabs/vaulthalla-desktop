@@ -6,8 +6,9 @@ import VHTransport
 
 /// This Mac's key-backup grant on the node (desktop#48, server #362): the vaults it backs up to 1Password without
 /// asking, where the grant came from, when it was last used and its state, in plain words with what brings it back.
-/// One action, Stop Backup, revokes it (no approval: the node needs none). Confirming or turning a grant on happens in
-/// the node's web console; Desktop asks for no approval here.
+/// One action, Stop Backup, revokes it (no approval: the node needs none). The panel asks for no approval: a backup run
+/// makes, extends or resumes the grant itself, with one approval on this Mac when new vaults need covering
+/// (`KeyBackupSync`).
 struct KeyBackupPanel: View {
     var node: Node
     var queries: NodeQueries

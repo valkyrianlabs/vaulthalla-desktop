@@ -37,7 +37,7 @@ final class ApprovalKeys {
         AccountKeychain.accessGroup() != nil ? .touchIDWatchOrPassword : .none
     }
 
-    /// The node's approval key. A new one is made only by ``setUp(on:via:waitingForConsole:)`` or
+    /// The node's approval key. A new one is made only by ``setUp(on:via:waitForConsole:waitingForConsole:)`` or
     /// ``replace(for:via:waitingForConsole:)``, and kept only once the node took it.
     func signer(for id: NodeID) throws -> any ApprovalSigner {
         guard let stored = try items.items.read(name(id)) else { throw DeviceApprovalError.keyUnavailable }
@@ -116,8 +116,10 @@ final class ApprovalKeys {
 
     /// Set Up Approvals on This Mac (``ApprovalKeySetup``): makes a key in the Secure Enclave, asks the node to register
     /// it (a person approves "Register this Mac's approval key" in its web console; `waitingForConsole` says so once)
-    /// and stores it only once the node took it. New keys ask for Touch ID, Apple Watch or the password.
-    func setUp(on node: Node, via transport: any NodeTransport,
+    /// and stores it only once the node took it. New keys ask for Touch ID, Apple Watch or the password. With
+    /// `waitForConsole` false (a key backup setting one up in passing) a node that wants its web console answers
+    /// ``ApprovalKeySetup/Outcome/consoleApprovalNeeded`` at once and nothing is stored.
+    func setUp(on node: Node, via transport: any NodeTransport, waitForConsole: Bool = true,
                waitingForConsole: (String) -> Void) async throws -> ApprovalKeySetup.Outcome {
         let id = node.id
         guard items.role == .owner else { throw CredentialOwnershipError.notOwner(operation: "make an approval key") }
@@ -126,7 +128,8 @@ final class ApprovalKeys {
         let new = NewApprovalKey(signer: key, stored: key.storedRepresentation, prompt: prompt)
         let slot = KeySlot(items: items, key: name(id), prompt: promptName(id), stagedKey: stagedName(id),
                            stagedPrompt: stagedPromptName(id), operation: "set up approvals")
-        let outcome = try await ApprovalKeySetup.register(new, via: transport, slot: slot) { _ in
+        let outcome = try await ApprovalKeySetup.register(new, via: transport, slot: slot,
+                                                          waitForConsole: waitForConsole) { _ in
             waitingForConsole(ApprovalKeySetup.waiting(node: node.displayName))
         }
         if outcome == .registered { markRegistered(id) }

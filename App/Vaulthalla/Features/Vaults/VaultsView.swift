@@ -36,7 +36,9 @@ private struct VaultsScreen: View {
     var body: some View {
         let list = queries.query(Ws.Storage.Vault.List.self)
         let storage = queries.query(Ws.Stats.System.Storage.self)
-        let rows = rows(list: list, storage: storage)
+        // Owners' accounts, for which server each belongs to (a mirrored vault's owner is the other server's).
+        let users = queries.query(Ws.Auth.Users.List.self)
+        let rows = rows(list: list, storage: storage, users: users)
 
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(eyebrow: node.displayName, title: "Vaults", subtitle: NodeSection.vaults.summary) {
@@ -78,6 +80,7 @@ private struct VaultsScreen: View {
         }
         .observing(list)
         .observing(storage, polling: .seconds(30))
+        .observing(users)
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter Vaults")
         // Nothing to inspect without vaults.
         // The content's own minimum width must not reach the inspector's split view: a Table's column
@@ -150,10 +153,19 @@ private struct VaultsScreen: View {
             .width(min: 80, ideal: 130)
 
             TableColumn("Owner", value: \.ownerName) { row in
-                Text(row.ownerName)
-                    .foregroundStyle(row.vault.ownerID == 0 ? Color.fgFaint : Color.fgMuted)
+                // The name over its server: side by side, the pill pushed the name out of a narrow column.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.ownerName)
+                        .foregroundStyle(row.vault.ownerID == 0 ? Color.fgFaint : Color.fgMuted)
+                        .lineLimit(1)
+                    if let owner = row.owner {
+                        AccountHomePill(home: owner.home, nodeName: node.displayName, truncates: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
             }
-            .width(min: 70, ideal: 110)
+            .width(min: 70, ideal: 150)
 
             TableColumn("Usage", value: \.usageSort) { row in
                 UsageCell(used: row.usedBytes, quota: row.vault.quota)
@@ -207,13 +219,14 @@ private struct VaultsScreen: View {
 
     // MARK: Rows
 
-    private func rows(list: NodeQuery<Ws.Storage.Vault.List>,
-                      storage: NodeQuery<Ws.Stats.System.Storage>) -> [VaultRow] {
+    private func rows(list: NodeQuery<Ws.Storage.Vault.List>, storage: NodeQuery<Ws.Stats.System.Storage>,
+                      users: NodeQuery<Ws.Auth.Users.List>) -> [VaultRow] {
         let backends = Dictionary((storage.value?.stats.vaults ?? []).map { ($0.vaultID, $0) },
                                   uniquingKeysWith: { first, _ in first })
+        let accounts = Dictionary((users.value?.users ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
         return (list.value?.vaults ?? [])
-            .map { VaultRow(vault: $0, backend: backends[$0.id]) }
+            .map { VaultRow(vault: $0, backend: backends[$0.id], owner: accounts[$0.ownerID]) }
             .filter { needle.isEmpty || $0.searchText.contains(needle) }
             .sorted(using: sortOrder)
     }
@@ -228,16 +241,19 @@ private struct VaultsScreen: View {
         let list = queries.query(Ws.Storage.Vault.List.self)
         while list.value == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         if let vault = list.value?.vaults.first(where: { $0.id == id }) {
-            deleting = VaultRow(vault: vault, backend: nil)
+            deleting = VaultRow(vault: vault, backend: nil, owner: nil)
         }
     }
     #endif
 }
 
-/// One row of the vault table: the list row plus its backend figures when the account may read them.
+/// One row of the vault table: the list row plus its backend figures and its owner's account when the account may
+/// read them.
 nonisolated struct VaultRow: Identifiable {
     var vault: WsModel.Vault
     var backend: WsModel.StorageVaultBackendStats?
+    /// The owner's account (`auth.users.list`), which says whether it is another server's person.
+    var owner: WsModel.UserSummary?
 
     var id: Int64 { vault.id }
     var sortName: String { vault.name.lowercased() }
@@ -252,7 +268,8 @@ nonisolated struct VaultRow: Identifiable {
     }
 
     var ownerName: String {
-        if let owner = vault.owner, !owner.isEmpty { return owner }
+        if let owner { return owner.displayName }
+        if let owner = vault.owner, !owner.isEmpty { return AccountNames.display(owner, homeNode: nil) }
         return vault.ownerID == 0 ? "No owner" : "User #\(vault.ownerID)"
     }
 
@@ -272,7 +289,7 @@ nonisolated struct VaultRow: Identifiable {
     }
 
     var searchText: String {
-        [vault.name, vault.description, vault.slug, vault.bucket ?? "", storageLabel, ownerName]
+        [vault.name, vault.description, vault.slug, vault.bucket ?? "", storageLabel, ownerName, owner?.homeNodeName ?? ""]
             .joined(separator: " ").lowercased()
     }
 }
