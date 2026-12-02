@@ -1,0 +1,32 @@
+name: VLKeykit and VLVaultfmt
+description: >
+  The two binary targets Package.swift points at (build/vlkeykit, build/vlvaultfmt), built from their pinned, committed
+  sources. Each is a static library with its dependencies linked in, so a cached copy needs none of the build tools:
+  on a cache hit the build scripts find their STAMP, say "is current" and Homebrew isn't touched.
+
+runs:
+  using: composite
+  steps:
+    # The key covers the pins, the committed source tarballs and the build scripts. A pull request restores its own
+    # cache or main's; main's is saved by the frameworks-cache workflow.
+    - name: Cached frameworks
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          build/vlkeykit
+          build/vlvaultfmt
+        key: frameworks-${{ runner.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ hashFiles('tools/keykit/**', 'tools/vaultfmt/**') }}
+    - name: Build tools
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+      run: brew install --quiet meson ninja pkg-config openssl@3 nlohmann-json
+    # VLKeykit first: VLVaultfmt builds against its vl-keykit source.
+    - name: VLKeykit
+      shell: bash
+      run: tools/keykit/build-vlkeykit.sh
+    - name: VLVaultfmt
+      shell: bash
+      run: tools/vaultfmt/build-vlvaultfmt.sh

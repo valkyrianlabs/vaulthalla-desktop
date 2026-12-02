@@ -75,6 +75,11 @@ import VHCore
         let process = Process()
         process.executableURL = Self.lockf
         process.arguments = ["-k", "-s", lease.fileURL.path] + command
+        // No inherited output: when a test kills lockf, its command (a `sleep`) lives on as an orphan, and one that
+        // holds the test runner's output pipe keeps `swift test` waiting until it exits. That was a silent minute.
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
         try process.run()
         let probe = CredentialLease(fileURL: lease.fileURL, holder: "probe")
         let deadline = ContinuousClock.now + .seconds(5)
