@@ -89,12 +89,14 @@ extension View {
     }
 }
 
-/// A two-column key/value list for detail views (the web's `DefinitionList`).
-struct DefinitionList: View {
+/// A two-column key/value list for detail views (the web's `DefinitionList`). `accessory` adds a view after a
+/// term's value (an owner's home server pill).
+struct DefinitionList<Accessory: View>: View {
     var items: [(term: String, value: String)]
     var monospacedValues: Set<String> = []
     /// A fixed term column, so stacked lists (an inspector's sections) line up.
     var termWidth: CGFloat?
+    @ViewBuilder var accessory: (String) -> Accessory
 
     var body: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 24, verticalSpacing: 10) {
@@ -104,14 +106,23 @@ struct DefinitionList: View {
                         .foregroundStyle(.fgSubtle)
                         .gridColumnAlignment(.leading)
                         .frame(width: termWidth, alignment: .leading)
-                    Text(item.value)
-                        .foregroundStyle(.fg)
-                        .fontDesign(monospacedValues.contains(item.term) ? .monospaced : .default)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(item.value)
+                            .foregroundStyle(.fg)
+                            .fontDesign(monospacedValues.contains(item.term) ? .monospaced : .default)
+                            .textSelection(.enabled)
+                        accessory(item.term)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
         .font(.callout)
+    }
+}
+
+extension DefinitionList where Accessory == EmptyView {
+    init(items: [(term: String, value: String)], monospacedValues: Set<String> = [], termWidth: CGFloat? = nil) {
+        self.init(items: items, monospacedValues: monospacedValues, termWidth: termWidth, accessory: { _ in EmptyView() })
     }
 }

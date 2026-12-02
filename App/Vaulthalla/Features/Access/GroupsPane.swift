@@ -197,9 +197,10 @@ private struct MemberStack: View {
             HStack(spacing: 8) {
                 HStack(spacing: -7) {
                     ForEach(Array(group.members.prefix(4).enumerated()), id: \.offset) { _, member in
-                        AccountAvatar(name: member.user?.name ?? "?", size: 22)
+                        let name = member.user.map { AccountNames.display($0.name, homeNode: nil) }
+                        AccountAvatar(name: name ?? "?", size: 22)
                             .background(Circle().fill(Color.canvas))
-                            .help(member.user?.name ?? "Unknown account")
+                            .help(name ?? "Unknown account")
                     }
                 }
                 Text("\(group.members.count)")
@@ -239,14 +240,26 @@ private struct GroupInspector: View {
     @State private var memberSelection: Set<Int64> = []
     @State private var removing: [WsModel.PublicUser] = []
     @State private var remove: NodeMutation<Ws.Group.Member.Remove>
+    /// The accounts, for which server each member belongs to.
+    private let users: NodeQuery<Ws.Auth.Users.List>
 
     init(group: WsModel.Group, queries: NodeQueries, actor: AccessActor?, present: @escaping (AccessSheet) -> Void) {
         self.group = group
         self.queries = queries
         self.actor = actor
         self.present = present
+        users = queries.query(Ws.Auth.Users.List.self)
         _remove = State(initialValue: NodeMutation(Ws.Group.Member.Remove.self, on: queries,
                                                    invalidating: GroupCommands.all))
+    }
+
+    private func account(_ id: Int64?) -> WsModel.UserSummary? {
+        users.value?.users.first { $0.id == id }
+    }
+
+    private func name(_ user: WsModel.PublicUser?) -> String {
+        guard let user else { return "Unknown account" }
+        return account(user.id)?.displayName ?? AccountNames.display(user.name, homeNode: nil)
     }
 
     private func can(_ permission: String) -> Bool { actor.map { $0.has(permission) } ?? true }
@@ -304,14 +317,15 @@ private struct GroupInspector: View {
                 } else {
                     List(selection: $memberSelection) {
                         ForEach(members, id: \.user?.id) { member in
-                            InspectorRow(avatar: member.user?.name ?? "?", title: member.user?.name ?? "Unknown account",
+                            InspectorRow(avatar: member.user == nil ? "?" : name(member.user), title: name(member.user),
                                          subtitle: joined(member)) {
+                                if let home = account(member.user?.id)?.home { AccountHomePill(home: home) }
                                 if can("admin.identities.groups.remove-member"), let user = member.user {
-                                    Button("Remove \(user.name)", systemImage: "xmark") { removing = [user] }
+                                    Button("Remove \(name(user))", systemImage: "xmark") { removing = [user] }
                                         .labelStyle(.iconOnly)
                                         .buttonStyle(.borderless)
                                         .foregroundStyle(.fgSubtle)
-                                        .help("Remove \(user.name) from \(group.name)")
+                                        .help("Remove \(name(user)) from \(group.name)")
                                 }
                             }
                             .listRowInsets(EdgeInsets())
@@ -339,12 +353,13 @@ private struct GroupInspector: View {
         }
         .padding(16)
         .frame(maxHeight: .infinity, alignment: .top)
+        .observing(users)
         .confirmationDialog(removalTitle, isPresented: isRemoving, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { Task { await removeMembers() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(removing.count == 1
-                 ? "\(removing[0].name) loses every vault role granted through \(group.name)."
+                 ? "\(name(removing[0])) loses every vault role granted through \(group.name)."
                  : "They lose every vault role granted through \(group.name).")
         }
     }
@@ -355,7 +370,7 @@ private struct GroupInspector: View {
     }
 
     private var removalTitle: String {
-        removing.count == 1 ? "Remove \(removing[0].name) from \(group.name)?"
+        removing.count == 1 ? "Remove \(name(removing[0])) from \(group.name)?"
             : "Remove \(removing.count) members from \(group.name)?"
     }
 
@@ -492,10 +507,13 @@ struct AddMembersSheet: View {
         _add = State(initialValue: NodeMutation(Ws.Group.Member.Add.self, on: queries, invalidating: GroupCommands.all))
     }
 
+    /// This node's own accounts: another server's people join no group here.
     private var candidates: [WsModel.UserSummary] {
         let needle = search.trimmingCharacters(in: .whitespaces).lowercased()
         return (users.value?.users ?? [])
-            .filter { user in !user.systemOnly && !group.members.contains { $0.user?.id == user.id } }
+            .filter { user in
+                !user.systemOnly && user.isLocalAccount && !group.members.contains { $0.user?.id == user.id }
+            }
             .filter { needle.isEmpty || $0.searchText.contains(needle) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }

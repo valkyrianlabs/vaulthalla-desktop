@@ -186,7 +186,8 @@ struct MirrorField<Control: View>: View {
 }
 
 /// The account that owns what an action makes (detach, detach a copy): this account by default ("You (cooper)"),
-/// or another sign-in account here. A picker when this account may list accounts, a name field otherwise.
+/// or another sign-in account here. A picker when this account may list accounts, a name field otherwise. Another
+/// server's people (remote accounts) aren't offered: the node refuses them as a vault's owner.
 struct MirrorOwnerField: View {
     var queries: NodeQueries
     var label: String
@@ -194,9 +195,12 @@ struct MirrorOwnerField: View {
     @Binding var owner: String
 
     var body: some View {
-        let me = queries.query(Ws.Auth.IsAuthenticated.self).value?.user?.name ?? ""
+        let session = queries.query(Ws.Auth.IsAuthenticated.self).value?.user
+        let me = session?.name ?? ""
         let list = queries.query(Ws.Auth.Users.List.self)
-        let others = (list.value?.users ?? []).filter { !$0.systemOnly && $0.name != me }.map(\.name)
+        let others = (list.value?.users ?? [])
+            .filter { !$0.systemOnly && $0.isLocalAccount && $0.id != session?.id && $0.name != me }
+            .map(\.name)
         MirrorField(label: label, hint: hint) {
             if list.value != nil {
                 Picker(label, selection: $owner) {

@@ -66,12 +66,12 @@ struct UsersPane: View {
         }
         .observing(list)
         .observing(roles)
-        .confirmationDialog(deactivating.map { "Deactivate \($0.name)?" } ?? "", isPresented: isDeactivating,
+        .confirmationDialog(deactivating.map { "Deactivate \($0.displayName)?" } ?? "", isPresented: isDeactivating,
                             titleVisibility: .visible, presenting: deactivating) { user in
             Button("Deactivate", role: .destructive) { Task { await setActive(user, false) } }
             Button("Cancel", role: .cancel) {}
         } message: { user in
-            Text("\(user.name) is signed out everywhere and can't sign in until reactivated. Their vaults, groups and shares stay as they are.")
+            Text("\(user.displayName) is signed out everywhere and can't sign in until reactivated. Their vaults, groups and shares stay as they are.")
         }
     }
 
@@ -81,11 +81,12 @@ struct UsersPane: View {
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.sortName) { row in
                 HStack(spacing: 10) {
-                    AccountAvatar(name: row.user.name)
-                    Text(row.user.name)
+                    AccountAvatar(name: row.user.displayName)
+                    Text(row.user.displayName)
                         .foregroundStyle(row.user.isActive ? Color.fg : Color.fgMuted)
                         .lineLimit(1)
                     AccountBadges(user: row.user, selfID: actor?.id)
+                    AccountHomePill(home: row.user.home, nodeName: node.displayName)
                 }
                 .padding(.vertical, 3)
             }
@@ -157,13 +158,15 @@ struct UsersPane: View {
             }
             Divider()
             Button("Add to Group…") { present(.addToGroup([row.user])) }
-                .disabled(!canAddMembers)
+                .disabled(!canAddMembers || !row.user.isLocalAccount)
             Divider()
             Button("Delete…", role: .destructive) { present(.deleteUser(row.user)) }
                 .disabled(!row.rules.remove.allowed)
         } else if chosen.count > 1 {
-            Button("Add \(chosen.count) Users to Group…") { present(.addToGroup(chosen.map(\.user))) }
-                .disabled(!canAddMembers)
+            // Another server's accounts join no group here.
+            let local = chosen.map(\.user).filter(\.isLocalAccount)
+            Button("Add \(local.count) Users to Group…") { present(.addToGroup(local)) }
+                .disabled(!canAddMembers || local.isEmpty)
         }
     }
 
@@ -204,7 +207,7 @@ nonisolated struct UserRow: Identifiable {
     var rules: AccountRules
 
     var id: Int64 { user.id }
-    var sortName: String { user.name.lowercased() }
+    var sortName: String { user.displayName.lowercased() }
     /// Accounts without email sort last.
     var sortEmail: String { user.email?.lowercased() ?? "\u{10FFFF}" }
     var sortRole: String { user.adminRole?.name ?? "" }
@@ -219,7 +222,8 @@ nonisolated struct UserRow: Identifiable {
 
 extension WsModel.UserSummary {
     var searchText: String {
-        [name, email ?? "", adminRole?.name ?? "", AccessFormat.roleLabel(adminRole?.name)].joined(separator: " ").lowercased()
+        [name, displayName, email ?? "", adminRole?.name ?? "", AccessFormat.roleLabel(adminRole?.name), homeNodeName ?? ""]
+            .joined(separator: " ").lowercased()
     }
 }
 
@@ -285,7 +289,8 @@ struct UsersInspector: View {
             UserInspector(id: id, node: node, queries: queries, actor: actor, present: present)
                 .id(id)
         } else if selection.count > 1 {
-            let users = queries.query(Ws.Auth.Users.List.self).value?.users.filter { selection.contains($0.id) } ?? []
+            let users = queries.query(Ws.Auth.Users.List.self).value?.users
+                .filter { selection.contains($0.id) && $0.isLocalAccount } ?? []
             EmptyState("\(selection.count) users selected", systemImage: "person.2",
                        message: "Add them to a group together, or select one to see its roles, groups and vault access.") {
                 Button("Add to Group…") { present(.addToGroup(users)) }
@@ -309,9 +314,53 @@ private struct UserInspector: View {
 
     private static let termWidth: CGFloat = 112
 
+    @Environment(AppModel.self) private var model
+
     var body: some View {
-        let detail = queries.query(Ws.Auth.User.Get.self, .init(id: id))
         let summary = queries.query(Ws.Auth.Users.List.self).value?.users.first { $0.id == id }
+        // The node answers auth.user.get only for its own accounts: another server's is shown from the list (also a
+        // placeholder from a server that doesn't say which accounts are remote).
+        if let summary, !summary.isLocalAccount {
+            remote(summary)
+        } else {
+            local(summary)
+        }
+    }
+
+    private func remote(_ user: WsModel.UserSummary) -> some View {
+        let server = model.homeServer(of: user.home) ?? "another server"
+        var items: [(term: String, value: String)] = [("Home server", server)]
+        if let homeID = user.homeID { items.append(("ID there", String(homeID))) }
+        items.append(("Created here", Format.moment(iso: user.createdAt) ?? user.createdAt))
+        items.append(("User ID", String(user.id)))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 10) {
+                    AccountAvatar(name: user.displayName, size: 34)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(user.displayName)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.fg)
+                            .lineLimit(2)
+                        AccountHomePill(home: user.home, nodeName: node.displayName)
+                    }
+                }
+                Callout(tone: .info, systemImage: "server.rack") {
+                    Text("An account of \(server)").fontWeight(.semibold)
+                    Text("It stands for a person of \(server) on the vaults mirrored from there. It can't sign in on \(node.displayName), holds no roles here and can't own a new vault; it's managed on \(server).")
+                        .foregroundStyle(.fgMuted)
+                }
+                AccessInspectorSection("Details") {
+                    DefinitionList(items: items, termWidth: Self.termWidth)
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    @ViewBuilder
+    private func local(_ summary: WsModel.UserSummary?) -> some View {
+        let detail = queries.query(Ws.Auth.User.Get.self, .init(id: id))
         let groups = queries.query(Ws.Groups.List.ByUser.self, .init(userID: id))
 
         ScrollView {
@@ -321,13 +370,13 @@ private struct UserInspector: View {
                     ProgressView().controlSize(.small)
                 case .failed(let error):
                     if let summary {
-                        header(facts: AccountFacts(summary), name: summary.name, active: summary.isActive,
+                        header(facts: AccountFacts(summary), name: summary.displayName, active: summary.isActive,
                                role: summary.adminRole?.name, summary: summary, permissions: nil)
                     }
                     InlineProblem(error: error, subject: "this account")
                 case .loaded(let response, _):
                     let user = response.user
-                    header(facts: AccountFacts(user), name: user.name, active: user.isActive, role: user.adminRole.name,
+                    header(facts: AccountFacts(user), name: user.displayName, active: user.isActive, role: user.adminRole.name,
                            summary: summary, permissions: user.adminRole.permissions)
                     notices(user)
                     AccessInspectorSection("Details") {
@@ -422,7 +471,7 @@ private struct UserInspector: View {
             ("Created", Format.moment(iso: user.createdAt) ?? user.createdAt),
         ]
         if let createdBy = user.createdBy,
-           let name = queries.query(Ws.Auth.Users.List.self).value?.users.first(where: { $0.id == createdBy })?.name {
+           let name = queries.query(Ws.Auth.Users.List.self).value?.users.first(where: { $0.id == createdBy })?.displayName {
             items.append(("Created by", name))
         }
         // Core doesn't persist password_changed_at yet; show it only when it's known.

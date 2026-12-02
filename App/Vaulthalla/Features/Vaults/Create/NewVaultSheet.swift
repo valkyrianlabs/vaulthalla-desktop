@@ -36,6 +36,7 @@ struct NewVaultSheet: View {
     private let credentials: NodeQuery<Ws.Storage.ApiKey.List>
     private let policy: NodeQuery<Ws.Settings.Policy.Get>
     private let users: NodeQuery<Ws.Auth.Users.List>
+    private let session: NodeQuery<Ws.Auth.IsAuthenticated>
 
     init(node: Node, queries: NodeQueries, onCreated: @escaping (WsModel.Vault) -> Void) {
         self.node = node
@@ -44,6 +45,7 @@ struct NewVaultSheet: View {
         credentials = queries.query(Ws.Storage.ApiKey.List.self)
         policy = queries.query(Ws.Settings.Policy.Get.self)
         users = queries.query(Ws.Auth.Users.List.self)
+        session = queries.query(Ws.Auth.IsAuthenticated.self)
         _add = State(initialValue: NodeMutation(
             Ws.Storage.Vault.Add.self, on: queries,
             invalidating: ["storage.vault", "stats.system.storage", "storage.apiKey", "upstream"]))
@@ -51,6 +53,15 @@ struct NewVaultSheet: View {
 
     private var credential: WsModel.APIKey? {
         credentials.value?.keys.first { $0.apiKeyID == draft.apiKeyID }
+    }
+
+    /// Who else may own the vault: this node's own active accounts besides the one this Mac acts for ("This Mac's
+    /// account"). Another server's people (remote accounts on a mirror node) can't own a vault here. nil until both
+    /// the accounts and the session are known.
+    private var otherOwners: [WsModel.UserSummary]? {
+        guard let users = users.value?.users, let me = session.value?.user?.id else { return nil }
+        return users.filter { $0.id != me && $0.isActive && !$0.systemOnly && $0.isLocalAccount }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// Creating or adopting a bucket needs a credential with provider administration; the daemon authorizes it.
@@ -97,6 +108,7 @@ struct NewVaultSheet: View {
         .observing(credentials)
         .observing(policy)
         .observing(users)
+        .observing(session)
         .onChange(of: policy.value, initial: true) { _, value in seedDefaults(value) }
         .onChange(of: credentials.value, initial: true) { _, value in
             // A single credential is the obvious choice.
@@ -260,10 +272,10 @@ struct NewVaultSheet: View {
                     .fixedSize()
                 }
             }
-            if let others = users.value?.users.filter({ $0.isActive && !$0.systemOnly }), others.count > 1 {
+            if let others = otherOwners, !others.isEmpty {
                 Picker("Owner", selection: $draft.ownerID) {
                     Text("This Mac's account").tag(Int64?.none)
-                    ForEach(others, id: \.id) { Text($0.name).tag(Int64?.some($0.id)) }
+                    ForEach(others, id: \.id) { Text($0.displayName).tag(Int64?.some($0.id)) }
                 }
             }
         } header: {

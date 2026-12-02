@@ -288,7 +288,9 @@ private struct RoleInspector: View {
                         } else {
                             InspectorList {
                                 ForEach(holders, id: \.id) { user in
-                                    InspectorRow(avatar: user.name, title: user.name, subtitle: user.email)
+                                    InspectorRow(avatar: user.displayName, title: user.displayName, subtitle: user.email) {
+                                        AccountHomePill(home: user.home)
+                                    }
                                     if user.id != holders.last?.id { Divider().opacity(0.4) }
                                 }
                             }
