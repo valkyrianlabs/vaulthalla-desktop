@@ -10,7 +10,8 @@ import VHCore
 ///
 /// Worth (every test here): catches a download written wrong or left partial, a resume that asks for the wrong range
 /// or keeps bytes of another version, a dropped connection not resumed, a refusal mapped to the wrong error, a
-/// cancelled download that keeps running or leaves a file, and thumbnail statuses misread.
+/// cancelled download that keeps running or leaves a file, and thumbnail statuses misread. The resume after a drop
+/// mid-body is the one integration test here (see its note).
 @Suite struct VaultLanesTests {
     static let blob = Data((0..<200_000).map { UInt8(($0 * 31 + 7) % 251) })
     static let etag = "\"g42-0123456789abcdef\""
@@ -109,9 +110,14 @@ import VHCore
     }
 
     /// The connection drops mid-body: the next attempt asks for the rest of the same file and completes it.
-    @Test func resumesAfterTheConnectionDrops() async throws {
+    ///
+    /// Worth: catches a dropped download started over (or failed) instead of resumed with the same file's validator.
+    /// Integration only: it needs URLSession to hand over the bytes that arrived before a real connection dropped,
+    /// which it doesn't do for a URLProtocol that fails after delivering them (the in-memory node can't show it).
+    @Test(.enabled(if: Integration.enabled, "set VH_INTEGRATION_TESTS=1"), .timeLimit(.minutes(1)))
+    func resumesAfterTheConnectionDrops() async throws {
         let attempts = Mutex(0)
-        let server = Self.start { request in
+        let server = try await HTTPTestServer.start(tls: try WsClientTLSTests.serverTLS(clientSPKI: Recorded())) { request in
             var response = Self.serve(request)
             if attempts.withLock({ count in defer { count += 1 }; return count == 0 }) {
                 response.truncateAfter = 50_000
@@ -119,7 +125,11 @@ import VHCore
             return response
         }
         defer { server.stop() }
-        let lanes = try Self.lanes(server)
+        let configuration = DeviceHTTPClient.Configuration(
+            endpoint: NodeEndpoint(host: "127.0.0.1", port: server.port),
+            identity: try WsClientTLSTests.identity(WsClientTLSTests.clientP12),
+            serverSPKIPin: WsClientTLSTests.data(hex: WsClientTLSTests.serverSPKI), timeout: .seconds(5))
+        let lanes = VaultLanes(transfers: try DeviceTransferClient(configuration: configuration), policy: Self.fastPolicy)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }

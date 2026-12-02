@@ -6,8 +6,9 @@ import VHCore
 /// The device listener's HTTP routes in memory, behind the lanes' own URLSessions as a local `URLProtocol`: the
 /// clients' real request building, delegates, file writing and error mapping, with no socket and no TLS (the trust
 /// path is `LaneTrustTests`' integration test). Requests go to `handler` (``HTTPTestServer``'s request and answer
-/// types) and are recorded. An answer's `truncateAfter` sends that many body bytes then drops the connection,
-/// `dropInsteadOfAnswering` drops it at once, and any `delay` holds the answer until the request is cancelled.
+/// types) and are recorded. `dropInsteadOfAnswering` drops the connection at once, and any `delay` holds the answer
+/// until the request is cancelled. A drop mid-body (`truncateAfter`) can't be shown this way: URLSession discards the
+/// bytes a URLProtocol delivered when it then fails, so that case is `VaultLanesTests`' integration test.
 final class MemoryNode: Sendable {
     typealias Request = HTTPTestServer.Request
     typealias Response = HTTPTestServer.Response
@@ -135,11 +136,7 @@ final class MemoryNodeProtocol: URLProtocol, @unchecked Sendable {
         fields["Content-Length"] = String(response.body.count)
         let head = HTTPURLResponse(url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: fields)!
         client?.urlProtocol(self, didReceive: head, cacheStoragePolicy: .notAllowed)
-        if let cut = response.truncateAfter {
-            client?.urlProtocol(self, didLoad: Data(response.body.prefix(cut)))
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
-            return
-        }
+        precondition(response.truncateAfter == nil, "a drop mid-body needs a real connection (see the type's note)")
         if !response.body.isEmpty { client?.urlProtocol(self, didLoad: Data(response.body)) }
         client?.urlProtocolDidFinishLoading(self)
     }
