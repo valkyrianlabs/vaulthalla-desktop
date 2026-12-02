@@ -1,7 +1,7 @@
 ---
 title: Security and trust
 navTitle: Security
-description: How Vaulthalla Desktop pairs and connects, what it keeps on your Mac, lockbox keys, Touch ID for sensitive views, signing out, and what to do about a lost Mac.
+description: How Vaulthalla Desktop pairs and connects, what it keeps on your Mac, lockbox keys, the app lock and other identity checks on this Mac, signing out, and what to do about a lost Mac.
 order: 80
 status: published
 tags:
@@ -70,12 +70,49 @@ Lockboxes are the exception. The person you ask seals the answer in their browse
 Mac's Secure Enclave, so the server holds it but can't read it, and only this Mac can open it. See
 [Only the Mac that created it can open it](/lockboxes#only-the-mac-that-created-it-can-open-it).
 
-## Touch ID for sensitive views
+## Identity checks on this Mac
 
-**Settings › General › Security** has **Ask for Touch ID before showing Recovery Keys, Credentials and Access**. It
-is off by default. When on, those views ask for Touch ID or the Mac's password, and lock again when the screen
-locks, the Mac sleeps or you switch users. It guards views only: connections, key backups and Finder never wait for
-it.
+**Settings › Security** has three switches, all off by default. Each asks for Touch ID, your Apple Watch or your
+Mac's password.
+
+### When Vaulthalla opens
+
+**Require an identity check when Vaulthalla opens** locks the app: every window and the menu bar panel show a lock
+screen until you pass one check, which Vaulthalla asks for as soon as a window opens. Cancelling or failing leaves it
+locked with an **Unlock…** button; it never quits, signs you out or unpairs anything. Turning the switch on or off
+asks once too.
+
+It locks again when:
+
+- you quit Vaulthalla;
+- you close its last window (it keeps running in the menu bar, and the panel shows **Locked** with no node details);
+- Vaulthalla gets no keyboard or pointer use for the idle period: **Lock when idle for** offers 1, 5, 10 (the
+  default), 15, 30 or 60 minutes, or Never;
+- the screen locks, the Mac sleeps or you switch users;
+- you choose **Lock Vaulthalla** in the Vaulthalla menu (⌃⌘L) or **Lock Now** in Settings › Security.
+
+### Sensitive views
+
+**Ask before showing Recovery Keys, Credentials and Access** makes those views (and Lockboxes) ask before they show,
+and lock again when the screen locks, the Mac sleeps or you switch users. While the app lock is on and unlocked, they
+don't ask a second time. Turning it off asks first.
+
+### AI apps
+
+**Pause AI apps while Vaulthalla is locked** works with the app lock: while Vaulthalla is locked, and while it isn't
+running, the bridge it gives AI apps answers every tool with "Vaulthalla Desktop is locked. Unlock it to let AI apps
+work." See [AI apps](/ai-apps#while-vaulthalla-is-locked).
+
+### What these checks do not do
+
+The checks guard this app on this Mac. They are a barrier for a person at your unlocked Mac, not for software:
+
+- Files already in Finder stay readable to anything running as your macOS user, locked or not.
+- Connections, sync, key backups and Finder keep working while Vaulthalla is locked, and notifications still appear.
+- An AI app's own pairing is a device on your nodes. Pausing stops Vaulthalla's bridge, not a device. To stop one
+  for good, revoke it under **Devices**.
+- Nothing here changes what the node allows. The barrier for agents is the node's own identity check on a vault or a
+  node, which requires the next Vaulthalla release on the node.
 
 ## Signing out
 

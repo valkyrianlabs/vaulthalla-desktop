@@ -165,8 +165,10 @@ the node and Desktop leaves it removed; with Keep me signed in off it isn't adde
 Pairing once is enough: Desktop stays signed in across quits, restarts and reboots, separately for each macOS account.
 Turn off **Keep me signed in on this Mac** (Settings ▸ General) on a Mac that isn't yours: quitting or logging out
 then signs this Mac out of every node, revokes it there, deletes its keys and removes its vaults from Finder. **Sign
-Out** does the same at any time. Settings ▸ General ▸ Security can ask for Touch ID before Recovery Keys,
-Credentials and Access show.
+Out** does the same at any time. Settings ▸ Security can ask for an identity check (Touch ID, an Apple Watch or
+the Mac's password) when Vaulthalla opens, locking it again on quit, when its last window closes or after an idle
+period, can pause AI apps while it is locked, and can ask before Recovery Keys, Credentials and Access show. All off
+by default.
 
 **Linked servers.** Two servers running Vaulthalla 1.27 or newer can be linked: a handshake between exactly those two,
 in which each records the other's key and a super admin on each side approves. Accounts are shared as identities only;

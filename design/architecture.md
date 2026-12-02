@@ -380,10 +380,24 @@ docs/                   this plan, the pairing protocol, release notes
     the consent gate; then every node's key is deleted and its record returns to unpaired. A node that couldn't be
     told keeps a device row nobody can use (the key is gone) and is named so it can be revoked from the web console.
     The records stay, so signing back in is pairing again.
-  - **Touch ID for sensitive views** (Settings ▸ General ▸ Security, off by default). Recovery Keys, Credentials and
-    Access then ask for Touch ID or the Mac's password (`LAPolicy.deviceOwnerAuthentication`) and lock again when the
-    screen locks, the Mac sleeps or the session switches users; turning it off asks too. It gates views only:
-    sessions, key backups, the File Provider extension and the background agent never wait for it.
+  - **Identity gates on this Mac** (Settings ▸ Security, all off by default; `VHAppLock.AppLock`, the app's
+    `IdentityGates`). One model, three switches, each an `LAPolicy.deviceOwnerAuthentication` check:
+    - *The app lock* ("Require an identity check when Vaulthalla opens"): the app starts locked; every window and the
+      menu bar panel show a lock screen until one check passes (a window coming forward asks once). It locks again on
+      quit, when the last window closes, after an idle period without keyboard or pointer events in the app (default
+      10 minutes; 1, 5, 10, 15, 30, 60 or never), on screen lock, sleep and user switch, and on Lock Vaulthalla
+      (⌃⌘L). Turning it on or off takes a check. Cancelling or failing leaves it locked; it never quits, signs out or
+      unpairs.
+    - *Sensitive views*: Recovery Keys, Credentials, Lockboxes and Access ask before they show and lock again on the
+      Mac's own events; while the app lock is on and unlocked they don't ask again. Turning it off asks unless they
+      are open.
+    - *Pause AI apps while locked*: the app writes `app-lock.json` beside the registry (`VHCore.AppLockShare`: a
+      boolean and a timestamp) and the bundled bridge refuses every tool while it says paused; a file it can't read
+      means not paused.
+    They gate views and the AI-app bridge only: sessions, key backups, the File Provider extension and the background
+    agent never wait for them. The seam for node identity checks: `AppLock.onUnlock` receives the evaluated
+    `LAContext` after every unlock (so approval-key signatures can reuse that authentication), `onLock` is called when
+    the unlocked app locks.
   - **Pairing with this Mac's own server.** When a node's address is this Mac and `vh` is installed, the pairing
     sheet offers "Pair Using Vaulthalla on This Mac…" (`VHNodes.LocalPairing`, `design/pairing.md` §3, "Pairing
     through `vh`"). After the person agrees, Desktop runs `vh` as them: it opens the window, approves this Mac's

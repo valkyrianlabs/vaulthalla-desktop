@@ -48,6 +48,9 @@ Click the icon to open the panel. From top to bottom:
 
 Everything in the panel is a figure a node reported or a state the app is in. Nothing is estimated.
 
+With the app lock on (Settings › Security) and Vaulthalla locked, the panel shows only **Locked**, **Unlock…** and
+**Quit Vaulthalla**, with no node details. See [Identity checks on this Mac](/security#identity-checks-on-this-mac).
+
 ## Notifications
 
 Settings › Notifications has a master switch, **Notify me about my nodes**, and one switch per kind:

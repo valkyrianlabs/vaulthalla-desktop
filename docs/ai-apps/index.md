@@ -87,6 +87,16 @@ the app, it never adds anything.
 | **Read and change** | Also create, edit and move. The node refuses destructive commands. |
 | **Everything** | Anything the account can, destructive commands included. They still wait for your approval. |
 
+## While Vaulthalla is locked
+
+With **Require an identity check when Vaulthalla opens** on, **Pause AI apps while Vaulthalla is locked** in
+Settings › Security stops the bridge while Vaulthalla is locked or not running: every tool, `nodes_list` included,
+answers "Vaulthalla Desktop is locked. Unlock it to let AI apps work." and no node is contacted. It is off by default.
+It pauses only Vaulthalla's bridge on this Mac. An AI app's own pairing is still a device on your nodes (revoke it
+under Devices to stop it), anything running as your macOS user can still read files already in Finder, and the node
+is unchanged. The barrier for agents is the node's own identity check on a vault or node, which requires the next
+Vaulthalla release on the node. See [Identity checks on this Mac](/security#identity-checks-on-this-mac).
+
 ## Confirmations
 
 A tool never confirms on its own. A call that needs confirmation comes back as `needs_confirmation`, and nothing
