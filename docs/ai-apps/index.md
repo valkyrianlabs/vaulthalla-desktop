@@ -94,8 +94,16 @@ Settings › Security stops the bridge while Vaulthalla is locked or not running
 answers "Vaulthalla Desktop is locked. Unlock it to let AI apps work." and no node is contacted. It is off by default.
 It pauses only Vaulthalla's bridge on this Mac. An AI app's own pairing is still a device on your nodes (revoke it
 under Devices to stop it), anything running as your macOS user can still read files already in Finder, and the node
-is unchanged. The barrier for agents is the node's own identity check on a vault or node, which requires the next
-Vaulthalla release on the node. See [Identity checks on this Mac](/security#identity-checks-on-this-mac).
+is unchanged. See [Identity checks on this Mac](/security#identity-checks-on-this-mac).
+
+## Keeping agents out of a vault
+
+The barrier for agents is the node's own identity check on a vault or on the whole node (it needs the next Vaulthalla
+release on the node; see [Identity checks on your nodes](/security#identity-checks-on-your-nodes)). A protected vault
+refuses every agent, whichever way it connects: this bridge, an AI app's own pairing, the node's `/mcp` or `vh mcp`.
+The node answers that a person must verify, records it, and never offers the agent a way to verify itself. Your own
+check in Vaulthalla doesn't open the vault to agents either. What it doesn't cover: an S3 gateway key or share link on
+a vault that allows them, and files Finder already downloaded to a Mac where the agent runs as you.
 
 ## Confirmations
 
