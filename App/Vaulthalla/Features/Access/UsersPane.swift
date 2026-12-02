@@ -82,11 +82,14 @@ struct UsersPane: View {
             TableColumn("Name", value: \.sortName) { row in
                 HStack(spacing: 10) {
                     AccountAvatar(name: row.user.displayName)
+                    // The name keeps its room: in a narrow column the server's name gives way first, never the account's.
                     Text(row.user.displayName)
                         .foregroundStyle(row.user.isActive ? Color.fg : Color.fgMuted)
                         .lineLimit(1)
+                        .layoutPriority(2)
                     AccountBadges(user: row.user, selfID: actor?.id)
-                    AccountHomePill(home: row.user.home, nodeName: node.displayName)
+                        .layoutPriority(1)
+                    AccountHomePill(home: row.user.home, nodeName: node.displayName, truncates: true)
                 }
                 .padding(.vertical, 3)
             }

@@ -9,6 +9,8 @@ struct AccountHomePill: View {
     var home: AccountHome
     /// The node the account is listed on; the selected node when nil.
     var nodeName: String?
+    /// In a narrow place (a table column), the server's name truncates rather than the pill pushing past its cell.
+    var truncates = false
 
     @Environment(AppModel.self) private var model
 
@@ -20,6 +22,7 @@ struct AccountHomePill: View {
                     .font(.system(size: 8, weight: .semibold))
                 Text(server)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
             .font(.caption2.weight(.semibold))
             .foregroundStyle(StatusTone.info.color)
@@ -27,7 +30,7 @@ struct AccountHomePill: View {
             .frame(height: 16)
             .background(StatusTone.info.soft, in: Capsule())
             .overlay { Capsule().strokeBorder(StatusTone.info.line, lineWidth: 1) }
-            .fixedSize()
+            .fixedSize(horizontal: !truncates, vertical: true)
             .help(Self.help(server: server, node: here))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Account of \(server)")

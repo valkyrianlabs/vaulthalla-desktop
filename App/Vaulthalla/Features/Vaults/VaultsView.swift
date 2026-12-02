@@ -153,12 +153,17 @@ private struct VaultsScreen: View {
             .width(min: 80, ideal: 130)
 
             TableColumn("Owner", value: \.ownerName) { row in
-                HStack(spacing: 6) {
+                // The name over its server: side by side, the pill pushed the name out of a narrow column.
+                VStack(alignment: .leading, spacing: 2) {
                     Text(row.ownerName)
                         .foregroundStyle(row.vault.ownerID == 0 ? Color.fgFaint : Color.fgMuted)
                         .lineLimit(1)
-                    if let owner = row.owner { AccountHomePill(home: owner.home, nodeName: node.displayName) }
+                    if let owner = row.owner {
+                        AccountHomePill(home: owner.home, nodeName: node.displayName, truncates: true)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
             }
             .width(min: 70, ideal: 150)
 
