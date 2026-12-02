@@ -1,10 +1,14 @@
+import AppKit
 import SwiftUI
 import VHAppLock
+import VHContract
+import VHCore
 
 /// Settings ▸ Security: the identity gates on this Mac, all off by default (IdentityGates.swift). Each section says
 /// what it protects and what it doesn't; docs/security has the longer version.
 struct SecuritySettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let lock = model.lock
@@ -55,6 +59,43 @@ struct SecuritySettingsView: View {
             }
 
             Section {
+                if model.nodes.isEmpty {
+                    Text("No nodes yet.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(model.nodes) { node in
+                    NodeGateRow(node: node) { section in
+                        model.selectNode(node.id, section: section)
+                        openWindow(id: "main")
+                        NSApp.activate()
+                    }
+                }
+            } header: {
+                Text("On your nodes")
+            } footer: {
+                caption("Off unless you turn them on. A vault can ask for an identity check before its files open "
+                        + "(Vaults, select the vault, Identity check), or a node can ask for every vault (Vaults ▸ "
+                        + "Identity Checks). One check opens every protected vault on that node for a while (10 "
+                        + "minutes unused by default); Lock Now, or Vaulthalla locking, ends it. With the identity "
+                        + "check above on, unlocking Vaulthalla answers every node's check at once. Cancelling never "
+                        + "signs you out. Needs the next Vaulthalla release on the node; older nodes show nothing here.")
+            }
+
+            Section {
+                GateTable()
+            } header: {
+                Text("What each gate stops")
+            } footer: {
+                caption("How strong this is depends on what an agent can reach. The node's gates stop every agent "
+                        + "however it connects (Vaulthalla's AI bridge, its own pairing, the node's /mcp, vh mcp): "
+                        + "the node refuses it and never asks it to verify. They don't stop the S3 gateway or share "
+                        + "links on a vault that allows them, an agent holding an S3 key that reaches the vault, or "
+                        + "anything running as you that reads files Finder already downloaded to this Mac: Vaulthalla "
+                        + "doesn't remove those copies when it locks. The strongest setup protects the vault on the "
+                        + "node, allows neither exception, and keeps the vault's files out of Finder on Macs agents run on.")
+            }
+
+            Section {
                 Toggle(isOn: Binding(get: { lock.pausesAgents }, set: { lock.setPausesAgents($0) })) {
                     Text("Pause AI apps while Vaulthalla is locked")
                     Text(lock.isEnabled
@@ -67,8 +108,7 @@ struct SecuritySettingsView: View {
             } footer: {
                 caption("Pauses the bridge Vaulthalla gives AI apps on this Mac. It doesn't stop an AI app's own "
                         + "pairing, which is a device on your nodes (revoke it under Devices), or the node itself. "
-                        + "The barrier for agents is the node's own identity check on a vault or node, which requires "
-                        + "the next Vaulthalla release on the node.")
+                        + "The barrier for agents is the node's own identity check on a vault or node (above).")
             }
         }
         .formStyle(.grouped)
@@ -88,6 +128,92 @@ struct SecuritySettingsView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One node's gates: whether it offers identity checks, how many of its vaults ask (or all of them), this Mac's check
+/// there, and where each is set.
+private struct NodeGateRow: View {
+    var node: Node
+    var open: (NodeSection) -> Void
+
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let queries = model.liveQueries(for: node)
+        let supported = queries?.supports(capability: .identityCheck) == .yes
+        let vaults = queries.map { $0.query(Ws.Storage.Vault.Accessible.List.self) }
+        LabeledContent {
+            HStack(spacing: 6) {
+                Button("Vaults…") { open(.vaults) }
+                    .disabled(queries == nil)
+            }
+        } label: {
+            Text(node.displayName)
+            Text(summary(supported: supported, vaults: vaults?.value?.vaults))
+        }
+        .task(id: supported) {
+            if supported, let vaults { await vaults.refreshIfStale() }
+        }
+    }
+
+    private func summary(supported: Bool, vaults: [WsModel.AccessibleVault]?) -> String {
+        guard model.liveQueries(for: node) != nil else { return "Not connected." }
+        guard supported else { return "No identity checks: they need the next Vaulthalla release on this node." }
+        guard let vaults else { return "Identity checks available." }
+        let protected = vaults.filter { $0.identityCheck?.required == true }
+        let state = model.identityChecks.lockState(protected.first?.identityCheck, on: node.id)
+        let lock = state.isProtected ? " \(state.label)." : ""
+        if !vaults.isEmpty, protected.count == vaults.count, protected.contains(where: { $0.identityCheck?.by == "node" }) {
+            return "Every vault asks for an identity check (node-wide).\(lock)"
+        }
+        switch protected.count {
+        case 0: return "No vault asks for an identity check."
+        case 1: return "1 vault asks for an identity check.\(lock)"
+        default: return "\(protected.count) vaults ask for an identity check.\(lock)"
+        }
+    }
+}
+
+/// What each gate stops, honestly: a short table for the Security pane.
+private struct GateTable: View {
+    private struct Row: Identifiable {
+        var gate: String
+        var stops: String
+        var doesNot: String
+        var id: String { gate }
+    }
+
+    private let rows: [Row] = [
+        Row(gate: "Vault or node identity check (on the node)",
+            stops: "Every agent, however it connects; FUSE; the S3 gateway and share links unless the vault allows them; anyone whose check lapsed.",
+            doesNot: "Files already downloaded to Finder on a Mac; an exception you allowed."),
+        Row(gate: "Vaulthalla's lock (this Mac)",
+            stops: "This app's windows and menu bar panel; with the pause switch, the AI bridge on this Mac.",
+            doesNot: "Finder, sync, an AI app's own pairing, the node, or other Macs."),
+        Row(gate: "Sensitive views (this Mac)",
+            stops: "A glance at Recovery Keys, Credentials, Lockboxes and Access.",
+            doesNot: "Anything else in the app, or any agent."),
+    ]
+
+    var body: some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 8) {
+            GridRow {
+                Text("Gate").font(.caption.weight(.semibold))
+                Text("Stops").font(.caption.weight(.semibold))
+                Text("Doesn't stop").font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.secondary)
+            ForEach(rows) { row in
+                Divider().gridCellColumns(3)
+                GridRow {
+                    Text(row.gate).font(.callout.weight(.medium))
+                    Text(row.stops).font(.callout)
+                    Text(row.doesNot).font(.callout).foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
