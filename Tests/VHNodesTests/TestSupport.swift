@@ -47,39 +47,6 @@ final class TestRegistry: Sendable {
     }
 }
 
-/// Collects a stream's elements so a test can wait for one that matches.
-final class Recorder<Element: Sendable>: Sendable {
-    private final class Storage: Sendable {
-        let items = Mutex<[Element]>([])
-    }
-
-    private let storage = Storage()
-    private let task = Mutex<Task<Void, Never>?>(nil)
-
-    init(_ stream: AsyncStream<Element>) {
-        let consumer = Task { [storage] in
-            for await item in stream { storage.items.withLock { $0.append(item) } }
-        }
-        task.withLock { $0 = consumer }
-    }
-
-    deinit { task.withLock { $0?.cancel() } }
-
-    var all: [Element] { storage.items.withLock { $0 } }
-
-    /// Waits until an element after the first `skipping` matches; returns it, or nil after `timeout`.
-    @discardableResult
-    func first(after skipping: Int = 0, within timeout: Duration = .seconds(5),
-               where predicate: @Sendable (Element) -> Bool) async -> Element? {
-        let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline {
-            if let match = all.dropFirst(skipping).first(where: predicate) { return match }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return nil
-    }
-}
-
 extension NodeSession.Event {
     var status: NodeSession.Status? {
         if case .status(let status) = self { return status }
@@ -101,7 +68,8 @@ struct TestFailure: Error, CustomStringConvertible {
     init(_ description: String) { self.description = description }
 }
 
-/// Fast settings so a suite stays well under its time budget.
+/// Session settings for tests that build a ``NodeSession`` without connecting it (it stops before any socket: a
+/// missing key, a consumer's refusal): no Bonjour or path monitoring, short bounds should one ever try.
 enum Fast {
     static func session() -> NodeSession.Configuration {
         var configuration = NodeSession.Configuration()
@@ -121,17 +89,5 @@ enum Fast {
         routes.selector.overallTimeout = .seconds(2)
         routes.schedule.minimumInterval = .milliseconds(100)
         return routes
-    }
-
-    static func pairing(port: UInt16) -> PairingClient.Configuration {
-        var configuration = PairingClient.Configuration(
-            endpoint: NodeEndpoint(host: "127.0.0.1", port: port), deviceName: "Test Mac", appVersion: "0.1.0-test")
-        configuration.statusPause = .milliseconds(50)
-        configuration.immediateReply = .milliseconds(30)
-        configuration.requestTimeout = .seconds(2)
-        configuration.statusTimeout = .seconds(3)
-        configuration.connectTimeout = .seconds(2)
-        configuration.reconnectDelay = .milliseconds(50)
-        return configuration
     }
 }
