@@ -38,12 +38,15 @@ struct IntegrationTLSTests {
             var node = TempRegistry.paired("node-a", name: "Alpha", port: listener.port, pin: server.spkiSHA256,
                                            deviceID: device.deviceID)
             try registry.writer.add(node)
+            // Real TLS: the first request selects the endpoint and handshakes, which takes seconds on a slow runner, so
+            // the answers get 40 s (within the suite's minute) instead of the in-memory tests' 5 s safety net.
             var settings = Client.settings(deadline: .seconds(10))
             settings.listTimeout = .seconds(10)
 
             // The pinned server: answered, with this Mac's key for the node as the client certificate.
             let client = Client(registry: registry.store,
-                                connector: KeychainNodeConnector(keys: keys, registry: registry.store), settings: settings)
+                                connector: KeychainNodeConnector(keys: keys, registry: registry.store), settings: settings,
+                                waitLimit: .seconds(40))
             let ran = try await client.call("vh_read", ["node": "Alpha", "command": "vault list"])
             #expect(ran["result"]?.text == "alpha ran vh_read")
             #expect(!listener.clientSPKIs.isEmpty && listener.clientSPKIs.allSatisfy { $0 == device.spkiSHA256 })
@@ -59,7 +62,8 @@ struct IntegrationTLSTests {
             node.pairing = .paired(serverSPKISHA256: Data(repeating: 9, count: 32), deviceID: device.deviceID, since: .now)
             try registry.writer.update(node)
             let wary = Client(registry: registry.store,
-                              connector: KeychainNodeConnector(keys: keys, registry: registry.store), settings: settings)
+                              connector: KeychainNodeConnector(keys: keys, registry: registry.store), settings: settings,
+                              waitLimit: .seconds(40))
             #expect(JSONValue.array(try await wary.tools()).toolNames == ["nodes_list"])
             let row = try #require(try await wary.nodeRows().first)
             #expect(row["reachable"] == false)

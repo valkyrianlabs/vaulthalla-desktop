@@ -57,7 +57,9 @@ struct ParkingLot {
 enum SafetyNet {
     static let limit: Duration = .seconds(5)
 
-    static func wait(_ what: String, _ operation: @escaping @Sendable () async -> Void) async throws {
+    static func wait(_ what: String, limit: Duration = limit, _ operation: @escaping @Sendable () async -> Void)
+        async throws
+    {
         let race = Race()
         let finished = await withCheckedContinuation { continuation in
             race.start(continuation,
@@ -123,8 +125,10 @@ final class Changes: Sendable {
         }
     }
 
-    func wait(_ what: String, until condition: @escaping @Sendable () -> Bool) async throws {
-        try await SafetyNet.wait(what) { [self] in
+    func wait(_ what: String, limit: Duration = SafetyNet.limit, until condition: @escaping @Sendable () -> Bool)
+        async throws
+    {
+        try await SafetyNet.wait(what, limit: limit) { [self] in
             while !Task.isCancelled {
                 let seen = state.withLock { $0.version }
                 if condition() { return }
@@ -511,11 +515,15 @@ final class Client: Sendable {
     let bridge: MCPBridge
     /// Moves after every message the bridge writes.
     let changes = Changes()
+    /// How long a wait for an answer may take before the test fails: the safety net for in-memory nodes, longer for
+    /// the integration test's real TLS (endpoint selection and handshakes take seconds on a slow runner).
+    let waitLimit: Duration
     private let written = Written()
     private let nextID = Mutex<Int64>(100)
 
     init(registry: NodeStore, connector: any NodeMCPConnector, settings: MCPBridge.Settings = Client.settings(),
-         log: BridgeLog = .silent) {
+         log: BridgeLog = .silent, waitLimit: Duration = SafetyNet.limit) {
+        self.waitLimit = waitLimit
         let written = self.written
         let changes = self.changes
         bridge = MCPBridge(registry: registry, connector: connector, settings: settings, log: log) { data in
@@ -559,7 +567,7 @@ final class Client: Sendable {
 
     /// The answer to `id`, waiting until the bridge writes it.
     func answer(waitingFor id: JSONValue, _ what: String = "a request") async throws -> JSONValue {
-        try await changes.wait("an answer to \(what)") { [self] in answer(to: id) != nil }
+        try await changes.wait("an answer to \(what)", limit: waitLimit) { [self] in answer(to: id) != nil }
         return try #require(answer(to: id))
     }
 
@@ -570,7 +578,7 @@ final class Client: Sendable {
 
     /// Until the bridge has written `count` messages matching `predicate`.
     func wait(_ what: String, count: Int = 1, for predicate: @escaping @Sendable (JSONValue) -> Bool) async throws {
-        try await changes.wait(what) { [self] in messages.filter(predicate).count >= count }
+        try await changes.wait(what, limit: waitLimit) { [self] in messages.filter(predicate).count >= count }
     }
 
     func initialize() async throws {
