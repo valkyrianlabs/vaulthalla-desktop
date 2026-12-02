@@ -84,7 +84,7 @@ public struct MCPBundle: Sendable {
     /// Writes `Vaulthalla Desktop.mcpb` into a new directory under `directory` (the system's temporary directory by
     /// default) and returns its URL. The staging folder is removed; only the `.mcpb` remains.
     public func build(in directory: URL = FileManager.default.temporaryDirectory,
-                      runner: ProcessRunner = ProcessRunner()) async throws(Failure) -> URL {
+                      runner: any ProgramRunner = ProcessRunner()) async throws(Failure) -> URL {
         let manager = FileManager.default
         let root = directory.appending(path: "vaulthalla-mcpb-\(UUID().uuidString)", directoryHint: .isDirectory)
         let staging = root.appending(path: "bundle", directoryHint: .isDirectory)
@@ -109,7 +109,7 @@ public struct MCPBundle: Sendable {
             zipped = try await runner.run(URL(fileURLWithPath: "/usr/bin/ditto"),
                                           ["-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl",
                                            staging.path(percentEncoded: false), output.path(percentEncoded: false)],
-                                          environment: [:], timeout: .seconds(30))
+                                          environment: [:], directory: nil, timeout: .seconds(30))
         } catch {
             try? manager.removeItem(at: root)
             throw .zip(error.description)
