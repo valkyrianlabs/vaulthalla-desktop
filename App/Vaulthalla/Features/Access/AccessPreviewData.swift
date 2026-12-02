@@ -7,7 +7,9 @@ import VHTransport
 /// PREVIEW DATA, DEBUG only: canned answers for the Access commands (users, groups, roles, permissions, vault role
 /// assignments and overrides), served by `PreviewTransport`. Groups and custom roles say "(preview)"; the accounts
 /// use example.com addresses. In the full scenario the Mac acts for "cooper", whose `admin` role lacks a few admin
-/// permissions, so the escalation ceiling shows; in the restricted one for an unprivileged account.
+/// permissions, so the escalation ceiling shows; in the restricted one for an unprivileged account. "Home lab" holds
+/// two remote accounts of "Offsite (preview)", whose vaults it mirrors: its `admin` (owner of the mirrored vaults) and
+/// a person it knows only by number (`#3@…`, no server name, so Desktop names the saved node).
 nonisolated enum AccessPreviewData: PreviewFeature {
     static func answer(_ command: WsCommand, _ payload: some Sendable, from transport: PreviewTransport)
         throws(WsError) -> Any? {
@@ -307,6 +309,8 @@ nonisolated enum AccessPreviewData: PreviewFeature {
         var linuxUid: Int64?
         var lastLogin: String?
         var ownedVaults: [String] = []
+        /// Another server's person (a remote account): its home server's node id, its id there, the server's name.
+        var home: (node: String, id: Int64, name: String?)?
     }
 
     struct PreviewGroup {
@@ -341,13 +345,17 @@ nonisolated enum AccessPreviewData: PreviewFeature {
                 isActive: user.active, createdAt: "2026-0\(user.id % 9 + 1)-1\(user.id % 9)T10:00:00Z",
                 updatedAt: "2026-10-01T10:00:00Z", lastLogin: user.lastLogin,
                 deactivatedAt: user.active ? nil : "2026-09-30T18:00:00Z", linuxUid: user.linuxUid,
-                createdBy: user.id == 13 ? nil : 13,
+                createdBy: user.id == 13 || user.home != nil ? nil : 13, remote: user.home != nil,
+                homeNode: user.home?.node, homeID: user.home?.id, homeNodeName: user.home?.name,
                 adminRole: role.map { WsModel.RoleSummary(id: $0.id, name: $0.name, description: $0.description, type: "admin") },
                 vaultRoles: [])
         }
 
         func detail(_ id: Int64?) throws(WsError) -> WsModel.User {
             guard let user = users.first(where: { $0.id == id }) else { throw .notFound("No such user.") }
+            if let home = user.home {
+                throw .invalid("user \(user.id) is a remote account (another server's person, of \(home.name ?? home.node)): it holds no roles here")
+            }
             let s = summary(user)
             let groupIDs = Set(groups.filter { $0.members.contains(user.id) }.map(\.id))
             let roles = assignments.filter {
@@ -407,7 +415,7 @@ nonisolated enum AccessPreviewData: PreviewFeature {
             PreviewUser(id: 13, name: "admin", email: "admin@example.com", roleID: 9, active: true, protected: true,
                         linuxUid: 0, lastLogin: "2026-10-18T07:12:00Z"),
             PreviewUser(id: 11, name: "cooper", email: "cooper@example.com", roleID: 8, active: true, linuxUid: 1000,
-                        lastLogin: "2026-10-20T08:02:00Z", ownedVaults: ["Family Photos (preview)", "Documents (preview)"]),
+                        lastLogin: "2026-10-20T08:02:00Z", ownedVaults: ["Family Photos (preview)"]),
             PreviewUser(id: 3, name: "maya", email: "maya@example.com", roleID: 4, active: true,
                         lastLogin: "2026-10-19T21:40:00Z"),
             PreviewUser(id: 4, name: "jonah", email: "jonah@example.com", roleID: 1, active: true,
@@ -418,6 +426,11 @@ nonisolated enum AccessPreviewData: PreviewFeature {
             PreviewUser(id: 7, name: "sam", email: "sam@example.com", roleID: 2, active: true,
                         lastLogin: "2026-10-20T06:55:00Z"),
             PreviewUser(id: 8, name: "vaulthalla", email: nil, roleID: 9, active: true, protected: true, system: true),
+            PreviewUser(id: 21, name: "admin", email: nil, roleID: 0, active: true,
+                        ownedVaults: ["Documents (preview)", "Offsite Backup (preview)"],
+                        home: (PreviewData.offsiteNodeID, 1, "Offsite (preview)")),
+            PreviewUser(id: 22, name: "#3@\(PreviewData.offsiteNodeID)", email: nil, roleID: 0, active: true,
+                        home: (PreviewData.offsiteNodeID, 3, nil)),
         ],
         groups: [
             PreviewGroup(id: 1, name: "Family (preview)", description: "Everyone at home.", members: [11, 3, 4]),

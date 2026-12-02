@@ -253,7 +253,7 @@ struct EditUserSheet: View {
         let rules = AccessRules.account(actor, AccountFacts(user), rolePermissions: permissions)
 
         VStack(alignment: .leading, spacing: 0) {
-            SheetTitle(title: "Edit \(user.name)", systemImage: "person.crop.circle")
+            SheetTitle(title: "Edit \(user.displayName)", systemImage: "person.crop.circle")
                 .padding([.horizontal, .top], 22)
 
             Form {
@@ -312,14 +312,14 @@ struct EditUserSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(roleChanged
-                 ? "\(user.name) is signed out everywhere and gets the new role's permissions at the next sign-in."
-                 : "\(user.name) is signed out everywhere and can't sign in until reactivated. Their vaults, groups and shares stay as they are.")
+                 ? "\(user.displayName) is signed out everywhere and gets the new role's permissions at the next sign-in."
+                 : "\(user.displayName) is signed out everywhere and can't sign in until reactivated. Their vaults, groups and shares stay as they are.")
         }
         .serverConfirmation(update, title: "Save the change?", confirmLabel: "Save")
     }
 
     private var signOutTitle: String {
-        roleChanged ? "Make \(user.name) \(AccessFormat.roleLabel(role))?" : "Deactivate \(user.name)?"
+        roleChanged ? "Make \(user.displayName) \(AccessFormat.roleLabel(role))?" : "Deactivate \(user.displayName)?"
     }
 
     private func save() async {
@@ -356,7 +356,7 @@ struct ResetPasswordSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetTitle(title: "Reset \(user.name)'s Password", systemImage: "key",
+            SheetTitle(title: "Reset \(user.displayName)'s Password", systemImage: "key",
                        subtitle: "Set a new password and give it to them over a trusted channel. Every session they have open ends.")
                 .padding([.horizontal, .top], 22)
 
@@ -415,16 +415,17 @@ struct DeleteUserSheet: View {
             invalidating: UserCommands.all + ["storage.vault", "stats.system.storage", "roles.vault"]))
     }
 
+    /// Who may take the vaults over: this node's own accounts (it refuses another server's as a vault owner).
     private var heirs: [WsModel.UserSummary] {
         (users.value?.users ?? [])
-            .filter { $0.id != user.id && $0.isActive && !$0.systemOnly }
+            .filter { $0.id != user.id && $0.isActive && !$0.systemOnly && $0.isLocalAccount }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     var body: some View {
         let question = remove.confirmation
         VStack(alignment: .leading, spacing: 16) {
-            SheetTitle(title: "Delete \(user.name)?", systemImage: "trash", tone: .danger)
+            SheetTitle(title: "Delete \(user.displayName)?", systemImage: "trash", tone: .danger)
 
             Group {
                 if let question {
@@ -454,7 +455,7 @@ struct DeleteUserSheet: View {
                 Picker("Their vaults", selection: $transferTo) {
                     Text("Destroy them").tag(Int64?.none)
                     ForEach(heirs, id: \.id) { heir in
-                        Text("Transfer to \(heir.name)").tag(Int64?.some(heir.id))
+                        Text("Transfer to \(heir.displayName)").tag(Int64?.some(heir.id))
                     }
                 }
                 .disabled(remove.isRunning)
@@ -515,7 +516,7 @@ struct AddToGroupSheet: View {
     }
 
     private var title: String {
-        users.count == 1 ? "Add \(users[0].name) to a Group" : "Add \(users.count) Users to a Group"
+        users.count == 1 ? "Add \(users[0].displayName) to a Group" : "Add \(users.count) Users to a Group"
     }
 
     var body: some View {
@@ -544,7 +545,7 @@ struct AddToGroupSheet: View {
                     if let group = response.groups.first(where: { $0.id == groupID }) {
                         let already = users.filter { user in group.members.contains { $0.user?.id == user.id } }
                         if !already.isEmpty {
-                            Text("Already members: \(already.map(\.name).joined(separator: ", ")).")
+                            Text("Already members: \(already.map(\.displayName).joined(separator: ", ")).")
                                 .font(.caption)
                                 .foregroundStyle(.fgSubtle)
                         }
@@ -573,7 +574,7 @@ struct AddToGroupSheet: View {
         failures = []
         for user in users where !group.members.contains(where: { $0.user?.id == user.id }) {
             if await add.run(.init(groupID: groupID, userID: user.id)) == nil, let error = add.error {
-                failures.append("\(user.name): \(error.message)")
+                failures.append("\(user.displayName): \(error.message)")
             }
         }
         running = false

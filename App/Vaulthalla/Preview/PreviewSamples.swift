@@ -23,7 +23,9 @@ enum PreviewSamples {
             id: NodeID(rawValue: "preview-offsite"),
             displayName: "Offsite (preview)",
             endpoint: NodeEndpoint(host: "vault.example.com"),
-            pairing: .revoked(at: Date(timeIntervalSince1970: 1_792_000_000))
+            pairing: .revoked(at: Date(timeIntervalSince1970: 1_792_000_000)),
+            // The server "Home lab" mirrors with: its remote accounts there name this node.
+            serverNodeID: PreviewData.offsiteNodeID
         ),
         Node(
             id: NodeID(rawValue: "preview-restricted"),
