@@ -44,6 +44,9 @@ public final class NodeSessions {
 
     private var entries: [NodeID: Entry] = [:]
     private let onEvent: EventHandler
+    /// Who answers each node's identity checks (``NodeSession/setIdentityResponder(_:)``), asked as a session starts;
+    /// nil: nobody does (the requests fail as the node refused them).
+    public var identityResponder: (@MainActor (NodeID) -> (any IdentityCheckResponder)?)?
 
     public init(keys: DeviceKeys, registry: NodeStore? = nil, configuration: NodeSession.Configuration = .init(),
                 onEvent: @escaping EventHandler) {
@@ -98,7 +101,11 @@ public final class NodeSessions {
             }
         }
         entries[id] = Entry(session: session, basis: Basis(node), role: session.role, pump: pump)
-        Task { await session.start() }
+        let responder = identityResponder?(id)
+        Task {
+            if let responder { await session.setIdentityResponder(responder) }
+            await session.start()
+        }
     }
 
     private func deliver(_ event: NodeSession.Event, from id: NodeID) {

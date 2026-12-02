@@ -144,6 +144,9 @@ public actor NodeSession {
     private var reloadedAfterRefusal = false
     /// Consumer: the server key didn't match and the record was reloaded since the last accepted connection.
     private var reloadedPins = false
+    /// Answers the identity checks this session's requests meet (``setIdentityResponder(_:)``); nil: they fail as the
+    /// node refused them (the File Provider extension and the background agent never ask a person).
+    private(set) var identityResponder: (any IdentityCheckResponder)?
 
     private var nodeTag: String { nodeID.rawValue }
 
@@ -180,6 +183,12 @@ public actor NodeSession {
 
     /// A lane (upload, download, preview, MCP) failed with a connection error: select again (throttled), and move the
     /// connection if a better or working route turns up.
+    /// Who answers the identity checks (design/core/identity-gates.md) this session's requests meet: a request refused
+    /// with `step_up_required` family `identity` waits for it and runs once more when it passed. Only the app sets one.
+    public func setIdentityResponder(_ responder: (any IdentityCheckResponder)?) {
+        identityResponder = responder
+    }
+
     public func laneConnectionFailed() {
         signals?.yield(.reselect(.laneFailure))
     }

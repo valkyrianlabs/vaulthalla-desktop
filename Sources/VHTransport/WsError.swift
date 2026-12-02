@@ -221,13 +221,20 @@ public struct WsStepUp: Hashable, Sendable {
     public var target: String?
     public var methods: [String]
     public var maxAgeSeconds: Int?
+    /// Family `identity` (design/core/identity-gates.md): the protected vault the refusal was for, when it named one.
+    public var vaultID: Int64?
 
-    public init(family: String, target: String?, methods: [String], maxAgeSeconds: Int? = nil) {
+    public init(family: String, target: String?, methods: [String], maxAgeSeconds: Int? = nil, vaultID: Int64? = nil) {
         self.family = family
         self.target = target
         self.methods = methods
         self.maxAgeSeconds = maxAgeSeconds
+        self.vaultID = vaultID
     }
+
+    /// The identity check a protected vault asks for: not target-bound, answered once for every protected vault on
+    /// the node (the approval key's `device.approval.challenge {family: identity}`, or a console approval).
+    public var isIdentityCheck: Bool { family == "identity" }
 
     /// Whether this device's approval key may answer it (server decision D6: `keys` and `device.trust` only).
     public var approvalKeyMayAnswer: Bool {

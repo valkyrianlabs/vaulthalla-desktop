@@ -124,10 +124,13 @@ public enum DeviceApproval {
     /// The payload an approval key signs, byte for byte (device-approvals.md, "Challenge and signature"):
     /// "vh-device-approval-v1" 0 node_id 0 server_spki_sha256[32] approving_device_spki_sha256[32] challenge[32]
     /// family 0 target 0 UInt64BE(expires_at). nil when a field can't be written (a NUL in a text, a wrong length).
+    /// The target is empty for family `identity` alone, which takes none (design/core/identity-gates.md, the server
+    /// signs "" there); every other family names one.
     public static func payload(_ context: ApprovalContext, challenge: Data, family: String, target: String,
                                expiresAt: Int64) -> Data? {
         let texts = [context.nodeID, family, target]
-        guard texts.allSatisfy({ !$0.utf8.contains(0) }), !context.nodeID.isEmpty, !family.isEmpty, !target.isEmpty,
+        guard texts.allSatisfy({ !$0.utf8.contains(0) }), !context.nodeID.isEmpty, !family.isEmpty,
+              target.isEmpty == (family == IdentityCheck.family),
               context.serverSPKISHA256.count == 32,
               context.deviceSPKISHA256.count == 32, challenge.count == 32, expiresAt >= 0
         else { return nil }
