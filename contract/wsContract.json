@@ -42261,7 +42261,7 @@
       "client_timeout_ms": 15000,
       "command": "mirror.detach",
       "confirmations": [],
-      "description": "Leave a mirror with its files: the held copy (live, stopped, diverged, expired or orphaned; the link up, down or gone) becomes a standalone vault here, owned by `owner` (default: the caller), without asking the core, which is told when it is reachable. One transaction: the mirror record goes (no gate, no backstop), pending changes become ordinary local changes, held changes stay listed, files whose contents never arrived stay marked missing, the linked server's role goes. Nothing is deleted on either server; no bucket is touched. The vault keeps the original's uid and keys until the re-key pass. No step-up; the console asks for the vault's name (confirm_name). Super admins, or holders of admin.mirror.detach; audited mirror.detach.",
+      "description": "Leave a mirror with its files: the held copy (live, stopped, diverged, expired or orphaned; the link up, down or gone) becomes a standalone vault here, owned by `owner` (default: the caller), without asking the core, which is told when it is reachable. One transaction: the mirror record goes (no gate, no backstop), pending changes become ordinary local changes, held changes stay listed, files whose contents never arrived stay marked missing, the linked server's role goes. Nothing is deleted on either server; no bucket is touched. The vault keeps the original's uid and keys until the re-key pass. Refused (conflict), nothing changed, when the new owner already owns a vault of the same name. No step-up; the console asks for the vault's name (confirm_name). Super admins, or holders of admin.mirror.detach; audited mirror.detach.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -47711,7 +47711,7 @@
       "client_timeout_ms": 180000,
       "command": "mirror.relink.apply",
       "confirmations": [],
-      "description": "Carries the open plan out, or with keep (this | theirs) compares again and keeps that server's tree everywhere (the hard override). The chosen server becomes the vault's core in a term above any either used, the other its mirror: the mirror first brings each entry whose chosen version is its own onto the core as its own changes (contents over the sealed lane), then starts its copy over from the core's tree. Nothing is dropped: what leaves a tree is a held change with its bytes, a conflict copy, or in the core's trash. The detach, take over and rejoin records it resolves settle. Refused when either tree changed since it was compared (mirror_relink_stale), and while either server has pending changes, a switch, a start or a copy running, or is deleting the vault. `confirm` is the vault's name, typed. Nothing changes before the other server's super admin approved the outcome: the first call proposes it (relink phase proposed, awaiting the other server's approval) and it is carried out once approved (this server's follower, or this command again); with keep, each step waits as mirror.relink.compare does. Answers mirror.relink.get; follow its progress there. Super admins; the keys step-up in the console; audited mirror.relink on both servers.",
+      "description": "Carries the open plan out, or with keep (this | theirs) compares again and keeps that server's tree everywhere (the hard override). The chosen server becomes the vault's core in a term above any either used, the other its mirror: the mirror first brings each entry whose chosen version is its own onto the core as its own changes (contents over the sealed lane), then starts its copy over from the core's tree. Nothing is dropped: what leaves a tree is a held change with its bytes, a conflict copy, or in the core's trash. The detach, take over and rejoin records it resolves settle. Refused when either tree changed since it was compared (mirror_relink_stale), and while either server has pending changes, a switch, a start or a copy running, or is deleting the vault. The server that becomes the core gives the vault an owner of its own (its owner when that is an active account there, else the person relinking there: the caller here, the approver on the other server); refused (mirror_owner_name_taken) before anything changes when that account owns a vault of the same name. `confirm` is the vault's name, typed. Nothing changes before the other server's super admin approved the outcome: the first call proposes it (relink phase proposed, awaiting the other server's approval) and it is carried out once approved (this server's follower, or this command again); with keep, each step waits as mirror.relink.compare does. Answers mirror.relink.get; follow its progress there. Super admins; the keys step-up in the console; audited mirror.relink on both servers.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -47798,6 +47798,7 @@
         "mirror_relink_asked",
         "mirror_relink_not_accepted",
         "mirror_relink_not_approved",
+        "mirror_owner_name_taken",
         "mirror_relink_mirrored",
         "mirror_relink_pending",
         "mirror_relink_switch",
@@ -47828,6 +47829,7 @@
         "mirror_relink_asked",
         "mirror_relink_not_accepted",
         "mirror_relink_not_approved",
+        "mirror_owner_name_taken",
         "mirror_relink_mirrored",
         "mirror_relink_pending",
         "mirror_relink_switch",
@@ -49158,7 +49160,7 @@
       "client_timeout_ms": 15000,
       "command": "mirror.relink.approve",
       "confirmations": [],
-      "description": "Approves the outcome a linked server proposed for its relink of the vault: which server becomes the core, the mode, and what this vault gains and loses (entries replaced or removed here, kept as held changes or conflict copies). The other server then carries it out; this server prepares only that plan (the same hash and counts, its tree unchanged): a changed plan or tree voids the approval. `confirm` is the vault's name, typed. Super admins, people only; the keys step-up in the console; audited on both servers.",
+      "description": "Approves the outcome a linked server proposed for its relink of the vault: which server becomes the core, the mode, and what this vault gains and loses (entries replaced or removed here, kept as held changes or conflict copies). The other server then carries it out; this server prepares only that plan (the same hash and counts, its tree unchanged): a changed plan or tree voids the approval. When this server becomes the core, its owner is an account of this server (its owner when that is an active account here, else the approver): refused (mirror_owner_name_taken), nothing changed, when that account owns a vault of the same name. `confirm` is the vault's name, typed. Super admins, people only; the keys step-up in the console; audited on both servers.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -49207,6 +49209,7 @@
         "mirror_relink_no_request",
         "mirror_relink_stale",
         "mirror_name_mismatch",
+        "mirror_owner_name_taken",
         "step_up_required",
         "recovery_cooldown"
       ],
@@ -49220,6 +49223,7 @@
         "mirror_relink_no_request",
         "mirror_relink_stale",
         "mirror_name_mismatch",
+        "mirror_owner_name_taken",
         "step_up_required",
         "recovery_cooldown"
       ],
@@ -55421,7 +55425,7 @@
       "client_timeout_ms": 15000,
       "command": "mirror.takeover",
       "confirmations": [],
-      "description": "On a mirror whose core is gone or cannot be reached: take over as the vault's core. This server records the next term with itself as the core, the last change it applied from the old core as the fork point and its tree as the old core last confirmed it as the fork base (kept for the old core's return); changes made here and still pending become ordinary changes, held ones stay listed. Refused while the core answers (mirror_core_reachable: use mirror.switch). Also the way out of a planned switch whose core never came back. `confirm` is the vault's name, typed. Super admins, or holders of admin.mirror.takeover (Take over as core); the data.destroy step-up in the console; audited mirror.takeover.",
+      "description": "On a mirror whose core is gone or cannot be reached: take over as the vault's core. This server records the next term with itself as the core, the last change it applied from the old core as the fork point and its tree as the old core last confirmed it as the fork base (kept for the old core's return); changes made here and still pending become ordinary changes, held ones stay listed. Refused while the core answers (mirror_core_reachable: use mirror.switch). Also the way out of a planned switch whose core never came back. `confirm` is the vault's name, typed. In the same transaction the vault becomes owned by an account of this server: `owner`, else its owner when that is an active account here already, else the caller (conflict, nothing changed, when that account owns a vault of the same name). Super admins, or holders of admin.mirror.takeover (Take over as core); the data.destroy step-up in the console; audited mirror.takeover.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -55457,6 +55461,23 @@
           "required": true,
           "types": [
             "string"
+          ]
+        },
+        {
+          "description": "The owner here: a sign-in account here, by number or name.",
+          "generator": {
+            "attrs": [
+              "name"
+            ],
+            "entity": "user",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "owner",
+          "required": false,
+          "types": [
+            "string",
+            "null"
           ]
         }
       ],
@@ -55675,6 +55696,24 @@
           "required": true,
           "types": [
             "boolean"
+          ]
+        },
+        {
+          "description": "The vault's owner here now: an account of this server.",
+          "minimum": 0,
+          "name": "owner_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Its owner before (the old core's person, a remote account here, when it changed).",
+          "name": "previous_owner",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
           ]
         }
       ],
@@ -60540,6 +60579,7 @@
         "mirror_relink_no_person",
         "mirror_relink_not_accepted",
         "mirror_relink_not_approved",
+        "mirror_owner_name_taken",
         "mirror_relink_mirrored",
         "mirror_relink_pending",
         "mirror_relink_switch",
@@ -60559,6 +60599,7 @@
         "mirror_relink_no_person",
         "mirror_relink_not_accepted",
         "mirror_relink_not_approved",
+        "mirror_owner_name_taken",
         "mirror_relink_mirrored",
         "mirror_relink_pending",
         "mirror_relink_switch",
@@ -60599,7 +60640,7 @@
       "client_timeout_ms": 15000,
       "command": "peer.mirror.relink.propose",
       "confirmations": [],
-      "description": "The other server proposes the outcome of a relink this server accepted, for a super admin here to approve: which server becomes the core and the mode (seen from this server), what each server gains and loses, both digests and the plan's hash. The same outcome again keeps an approval; another one voids it. withdraw: the proposal (and an approval) is void. Refused when this server's tree changed since it was compared.",
+      "description": "The other server proposes the outcome of a relink this server accepted, for a super admin here to approve: which server becomes the core and the mode (seen from this server), what each server gains and loses, both digests and the plan's hash. The same outcome again keeps an approval; another one voids it. withdraw: the proposal (and an approval) is void. Refused when this server's tree changed since it was compared, and (the approved outcome asked again before it is carried out) when this server becomes the core and its new owner holds a vault of the same name (mirror_owner_name_taken).",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -60893,7 +60934,8 @@
         "unauthorized",
         "peer_revoked",
         "mirror_relink_not_accepted",
-        "mirror_relink_stale"
+        "mirror_relink_stale",
+        "mirror_owner_name_taken"
       ],
       "refusal_kinds": [
         "denied",
@@ -60903,7 +60945,8 @@
         "unauthorized",
         "peer_revoked",
         "mirror_relink_not_accepted",
-        "mirror_relink_stale"
+        "mirror_relink_stale",
+        "mirror_owner_name_taken"
       ],
       "response": [
         {
@@ -62559,7 +62602,8 @@
         "mirror_pending_changes",
         "mirror_contents_missing",
         "mirror_ahead",
-        "mirror_digest_mismatch"
+        "mirror_digest_mismatch",
+        "mirror_owner_name_taken"
       ],
       "refusal_kinds": [
         "denied",
@@ -62574,7 +62618,8 @@
         "mirror_pending_changes",
         "mirror_contents_missing",
         "mirror_ahead",
-        "mirror_digest_mismatch"
+        "mirror_digest_mismatch",
+        "mirror_owner_name_taken"
       ],
       "response": [
         {
@@ -85421,5 +85466,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "3a7dc2d068e4d36e5b8933513290c2a8cb39969e94e2ec5e5915eb5beee673fd"
+  "ws_hash": "b2822132647578c0e004b9526154d7a4fd9ccd756973bf15a47b5136cec573b8"
 }

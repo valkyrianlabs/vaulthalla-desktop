@@ -1,10 +1,10 @@
 {
   "server_version": "1.30.0",
-  "server_commit": "bf16d5e7",
+  "server_commit": "6eda388b",
   "server_branch": "feat/identity-gates",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "3a7dc2d068e4d36e5b8933513290c2a8cb39969e94e2ec5e5915eb5beee673fd",
+  "ws_hash": "b2822132647578c0e004b9526154d7a4fd9ccd756973bf15a47b5136cec573b8",
   "models_hash": "a864a3feecff2843893c7a64002e8c95b25a35a5c8826dd6df0eb13b70ae210f",
-  "note": "server identity gates (feat/identity-gates): identity check family, vault identity_check, cut-off preview"
+  "note": "server identity gates merged with the owner rule (feat/identity-gates)"
 }
