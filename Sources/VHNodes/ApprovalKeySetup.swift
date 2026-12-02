@@ -1,6 +1,6 @@
-public import Foundation
-public import VHContract
-public import VHTransport
+import Foundation
+import VHContract
+import VHTransport
 
 /// **Set Up Approvals on This Mac**: registering this Mac's first approval key on a node (device-approvals.md,
 /// "Registering a key"). The node answers the registration with a `device.trust` step-up that a person approves in its
@@ -38,18 +38,26 @@ public enum ApprovalKeySetup {
         case refused(String)
         /// The console approval was denied or expired (its state); nothing was stored.
         case notApproved(String)
+        /// Only with `waitForConsole` false: the node wants a person's approval in its web console for this key (a
+        /// Vaulthalla that doesn't let a paired Mac register its first key on its own). Nothing was requested there and
+        /// nothing was stored.
+        case consoleApprovalNeeded
     }
 
     /// Registers `new` as this Mac's approval key on the node behind `transport`, polling the console approval every
     /// `interval` (`waitingForConsole` is told once, with the approval's id) until it is given, denied or expired.
-    /// `slot` stores the key once the node took it. Cancelling the task stops the polling and stores nothing.
+    /// With `waitForConsole` false (a key set up inline, in the middle of something else) a node that wants a console
+    /// approval answers ``Outcome/consoleApprovalNeeded`` at once instead. `slot` stores the key once the node took it.
+    /// Cancelling the task stops the polling and stores nothing.
     public static func register(_ new: NewApprovalKey, via transport: any NodeTransport, slot: any ApprovalKeySlot,
+                                waitForConsole: Bool = true,
                                 every interval: Duration = .seconds(2),
                                 sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                                 waitingForConsole: (_ approvalID: String) -> Void,
                                 isolation: isolated (any Actor)? = #isolation) async throws -> Outcome {
         do {
-            var state = try await DeviceApproval.register(new.signer, summary: consoleSummary, via: transport)
+            var state = try await DeviceApproval.register(new.signer, summary: consoleSummary,
+                                                          requestingConsoleApproval: waitForConsole, via: transport)
             var told = false
             while case .waitingForConsole(let id) = state {
                 if !told {
@@ -60,6 +68,7 @@ public enum ApprovalKeySetup {
                 state = try await DeviceApproval.finishRegistration(id, signer: new.signer, via: transport)
             }
         } catch let error as WsError {
+            if !waitForConsole, case .stepUpRequired = error { return .consoleApprovalNeeded }
             return .refused(error.message)
         } catch DeviceApprovalError.notApproved(let state) {
             return .notApproved(state)

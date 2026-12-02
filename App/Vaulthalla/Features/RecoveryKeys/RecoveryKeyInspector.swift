@@ -233,6 +233,9 @@ struct KeySyncSheet: View {
             case .failed(let message):
                 Callout(tone: .warn, systemImage: "exclamationmark.lock") { Text(message) }
             case .running, .finished:
+                if let asking = run.asking {
+                    Callout(tone: .info, systemImage: "touchid") { Text(asking) }
+                }
                 if run.entries.isEmpty {
                     Text("Every vault is already backed up.")
                         .foregroundStyle(.fgMuted)
@@ -251,7 +254,7 @@ struct KeySyncSheet: View {
             }
 
             HStack {
-                Text("Keys go from the node to 1Password over this Mac's paired connection; nothing is kept here.")
+                Text("Keys go from the node to 1Password over this Mac's paired connection; nothing is kept here. A node asks once on this Mac when new vaults need covering.")
                     .font(.caption)
                     .foregroundStyle(.fgFaint)
                 Spacer()
@@ -322,6 +325,7 @@ private struct SyncEntryRow: View {
         case .skipped(let reason): return "\(node) · \(reason)"
         case .failed(let step, let message):
             let stage = switch step {
+            case .approve: "getting this Mac's approval"
             case .export: "reading the key"
             case .store: "storing it in 1Password"
             case .confirm: "recording the backup"
