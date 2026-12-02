@@ -60,6 +60,8 @@ actor RemoteNode {
     private let connector: any NodeMCPConnector
     private let idleTimeout: Duration
     private let clientVersion: String
+    /// What request deadlines run on.
+    private let clock: any Clock<Duration>
 
     private var transport: (any NodeMCPTransport)?
     /// Counts transports, so an `initialize` that finished after its transport was replaced records nothing.
@@ -78,12 +80,14 @@ actor RemoteNode {
     private(set) var problem: String?
     private var fetchedAt: ContinuousClock.Instant?
 
-    init(node: Node, connector: any NodeMCPConnector, idleTimeout: Duration, clientVersion: String) {
+    init(node: Node, connector: any NodeMCPConnector, idleTimeout: Duration, clientVersion: String,
+         clock: any Clock<Duration> = ContinuousClock()) {
         self.id = node.id
         self.node = node
         self.connector = connector
         self.idleTimeout = idleTimeout
         self.clientVersion = clientVersion
+        self.clock = clock
     }
 
     /// Takes a newer registry record. A changed address, pairing or pin drops the transport and the MCP session.
@@ -246,7 +250,7 @@ actor RemoteNode {
                       timeout: Duration?) async throws(NodeRequestFailure) -> (Int, JSONValue?)
     {
         do {
-            return try await Deadline.run(timeout) { () async throws(DeviceHTTPError) -> (Int, JSONValue?) in
+            return try await Deadline.run(timeout, clock: clock) { () async throws(DeviceHTTPError) -> (Int, JSONValue?) in
                 let (status, body) = try await transport.post(message, protocolVersion: version)
                 return (status, body)
             }
@@ -341,7 +345,7 @@ actor RemoteNode {
     }
 }
 
-/// Runs work against a deadline; past it, the work is cancelled (a URLSession request stops).
+/// Runs work against a deadline on `clock`; past it, the work is cancelled (a URLSession request stops).
 enum Deadline {
     enum Outcome<Failure: Error>: Error {
         case failed(Failure)
@@ -350,7 +354,8 @@ enum Deadline {
     }
 
     static func run<T: Sendable, Failure: Error>(
-        _ limit: Duration?, _ work: @escaping @Sendable () async throws(Failure) -> T
+        _ limit: Duration?, clock: any Clock<Duration> = ContinuousClock(),
+        _ work: @escaping @Sendable () async throws(Failure) -> T
     ) async throws(Outcome<Failure>) -> T {
         let result: Result<T, Outcome<Failure>> = await withTaskGroup(of: Result<T, Outcome<Failure>>?.self) { group in
             group.addTask {
@@ -364,7 +369,7 @@ enum Deadline {
             if let limit {
                 group.addTask {
                     do {
-                        try await Task.sleep(for: limit)
+                        try await clock.sleep(for: limit)
                     } catch {
                         return nil  // cancelled: the work finished first, or the caller was cancelled
                     }

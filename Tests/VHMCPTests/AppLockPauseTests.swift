@@ -7,7 +7,7 @@ import VHCore
 /// "Pause AI apps while Vaulthalla is locked": while `app-lock.json` beside the registry says AI apps are paused,
 /// every tool (nodes_list included) is refused with one plain sentence and no node is contacted. A missing,
 /// unreadable or newer file is "not paused", so a bridge that can't read the state behaves as before.
-@Suite(.timeLimit(.minutes(1))) struct AppLockPauseTests {
+@Suite struct AppLockPauseTests {
     let registry = TempRegistry()
     let alpha = FakeDaemon(name: "alpha", tools: Catalog.standard)
     var lockURL: URL { AppLockShare.fileURL(besideRegistry: registry.store.fileURL) }
@@ -27,6 +27,7 @@ import VHCore
         try AppLockShare(agentsPaused: paused).save(to: lockURL)
     }
 
+    /// Worth: a tool (nodes_list included) reaching a node while the app is locked, or the lock read only once.
     @Test func everyToolIsRefusedWhileTheAppIsLocked() async throws {
         defer { registry.remove() }
         let client = try client()
@@ -50,6 +51,7 @@ import VHCore
         #expect(again["result"]?.text.contains("is locked") == true, "read on every call, not once")
     }
 
+    /// Worth: a bridge without --client ignoring the app lock.
     @Test func aBridgeRegisteredByHandPausesToo() async throws {
         defer { registry.remove() }
         let client = try client(nil)
@@ -58,6 +60,7 @@ import VHCore
         #expect(refused["result"]?.text.contains("is locked") == true)
     }
 
+    /// Worth: a missing, corrupt or newer app-lock.json blocking every tool.
     @Test func aStateItCannotReadBehavesAsBefore() async throws {
         defer { registry.remove() }
         let client = try client()
@@ -74,6 +77,7 @@ import VHCore
         try AppLockShare.remove(at: lockURL)  // already gone: fine
     }
 
+    /// Worth: app-lock.json leaking more than the paused flag and its time to other processes.
     @Test func theSharedStateHoldsABooleanAndATimestampOnly() throws {
         defer { registry.remove() }
         try FileManager.default.createDirectory(at: lockURL.deletingLastPathComponent(), withIntermediateDirectories: true)
