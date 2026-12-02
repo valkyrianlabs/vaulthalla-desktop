@@ -87,6 +87,35 @@ public struct LocalNodeAutopair: Sendable {
     public var timeout: Duration
     /// The new node's local id (tests fix it to find its key).
     var newNodeID: @Sendable () -> NodeID = { .local() }
+    /// What ``timeout`` runs on (tests: a clock of their own).
+    var clock = ClockTime(ContinuousClock())
+    /// How this Mac's key is made and paired, and deleted again (tests: in memory).
+    var pairer = Pairer.live
+
+    /// The attempt's pairing: this Mac's key for the new node, a ``PairingClient`` with it, and deleting the key when the
+    /// attempt fails.
+    struct Pairer: Sendable {
+        struct Started: Sendable {
+            /// This Mac's device id toward the node (its key's).
+            var deviceID: String
+            var states: AsyncStream<PairingClient.State>
+            var cancel: @Sendable () -> Void
+        }
+
+        /// Makes (or reuses) the key for `nodeTag` and starts pairing; throws when the key can't be made.
+        var start: @Sendable (_ keys: DeviceKeys, _ nodeTag: String, _ configuration: PairingClient.Configuration)
+            async throws -> Started
+        var deleteKey: @Sendable (_ keys: DeviceKeys, _ nodeTag: String) async -> Void
+
+        static let live = Pairer(
+            start: { keys, nodeTag, configuration in
+                let identity = try await keys.identityForPairing(nodeTag: nodeTag, deviceName: configuration.deviceName,
+                                                                 replacingExisting: false)
+                let client = PairingClient(identity: identity, configuration: configuration)
+                return Started(deviceID: identity.deviceID, states: client.start(), cancel: { client.cancel() })
+            },
+            deleteKey: { keys, nodeTag in try? await keys.deleteIdentity(for: nodeTag) })
+    }
 
     public init(local: LocalPairing, deviceName: String, appVersion: String, host: String = Self.loopbackHost,
                 isThisMac: @escaping @Sendable (String) -> Bool = { LocalPairing.isThisMac($0) },
@@ -125,7 +154,7 @@ public struct LocalNodeAutopair: Sendable {
         return await withTaskGroup(of: Outcome.self) { group in
             group.addTask { await attempt.attempt(store: store, keys: keys) }
             group.addTask {
-                try? await Task.sleep(for: attempt.timeout)
+                try? await attempt.clock.sleep(attempt.timeout)
                 return .failed("this Mac's server didn't finish pairing in time.")
             }
             let first = await group.next() ?? .failed("pairing stopped.")
@@ -169,35 +198,33 @@ public struct LocalNodeAutopair: Sendable {
         }
         let outcome = await approve(&node, pinnedTo: window.serverSPKISHA256, store: store, keys: keys)
         if case .paired = outcome { return outcome }
-        let id = node.id
+        let id = node.id, pairer = pairer
         await Task.detached {
             _ = try? store.remove(id)
-            try? await keys.deleteIdentity(for: id.rawValue)
+            await pairer.deleteKey(keys, id.rawValue)
         }.value
         return outcome
     }
 
     private func approve(_ node: inout Node, pinnedTo serverSPKI: Data?, store: NodeStore,
                          keys: DeviceKeys) async -> Outcome {
-        let identity: DeviceIdentity
-        do {
-            identity = try await keys.identityForPairing(nodeTag: node.id.rawValue, deviceName: deviceName,
-                                                         replacingExisting: false)
-        } catch {
-            return .failed("this Mac couldn't create its key: \(error)")
-        }
         var configuration = PairingClient.Configuration(endpoint: node.endpoint, deviceName: deviceName,
                                                         appVersion: appVersion)
         configuration.expectedServerSPKI = serverSPKI
-        let client = PairingClient(identity: identity, configuration: configuration)
-        defer { client.cancel() }
-        for await state in client.start() {
+        let pairing: Pairer.Started
+        do {
+            pairing = try await pairer.start(keys, node.id.rawValue, configuration)
+        } catch {
+            return .failed("this Mac couldn't create its key: \(error)")
+        }
+        defer { pairing.cancel() }
+        for await state in pairing.states {
             switch state {
             case .connecting, .negotiated:
                 continue
             case .awaitingApproval(let code):
                 do throws(LocalPairing.Failure) {
-                    try await local.approve(deviceID: identity.deviceID, code: code.digits)
+                    try await local.approve(deviceID: pairing.deviceID, code: code.digits)
                 } catch {
                     return .failed(error.description)
                 }
