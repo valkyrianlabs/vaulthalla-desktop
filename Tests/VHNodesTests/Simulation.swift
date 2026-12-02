@@ -254,7 +254,7 @@ struct Simulation {
             box.value.withLock { $0 = result }
         }
         var cancelled = false
-        while true {
+        for _ in 0..<10_000 {
             try await waitUntil("the simulated tasks to settle", signals: [executor.idle]) { executor.pending == 0 }
             if let result = box.value.withLock({ $0 }) { return result }
             if let cancelAt, !cancelled {
@@ -272,6 +272,8 @@ struct Simulation {
                 throw TestFailure("the simulated tasks wait on something other than the clock")
             }
         }
+        task.cancel()
+        throw TestFailure("the simulated tasks never finished (10 000 deadlines)")
     }
 }
 
