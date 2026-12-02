@@ -1,6 +1,7 @@
 import Testing
 import VHOnePassword
 
+/// `BackupStatus.evaluate`: what the app shows for a vault's key backup. Pure function.
 @Suite struct BackupStatusTests {
     private static let vault = "vault-uuid-1"
 
@@ -81,11 +82,13 @@ import VHOnePassword
              item: item(current: 3, versions: [3, 2], checks: [3: "other"]), expected: .mismatch(.keyCheckDiffers(version: 3))),
     ]
 
+    /// Worth: catches any listed (daemon, item) pair getting the wrong status (a key shown as backed up when it isn't).
     @Test(arguments: cases)
     func evaluates(_ c: Case) {
         #expect(BackupStatus.evaluate(daemon: c.daemon, item: c.item) == c.expected)
     }
 
+    /// Worth: catches a status that needs the user (or a confirmed backup that doesn't) badged wrongly.
     @Test func needsAttention() {
         #expect(!BackupStatus.backedUp(confirmed: true).needsAttention)
         #expect(!BackupStatus.backedUp(confirmed: false).needsAttention)
@@ -97,6 +100,7 @@ import VHOnePassword
         #expect(BackupStatus.keyUnavailable(.init(reason: "key_missing", detail: nil, versions: [1], backup: .none)).needsAttention)
     }
 
+    /// Worth: catches automatic sync running over a mismatch or an unavailable key, or skipping a missing backup.
     @Test func wantsSync() {
         #expect(BackupStatus.needsBackup(.neverBackedUp).wantsSync)
         #expect(BackupStatus.rotating(missingVersions: [4]).wantsSync)
@@ -169,11 +173,13 @@ import VHOnePassword
             expected: .init(reason: "tpm_gone", detail: "The key doesn't unseal on this host.", versions: [1], backup: .complete)),
     ]
 
+    /// Worth: catches a key the daemon can't use reporting the wrong versions or a wrong restore coverage.
     @Test(arguments: unavailableCases)
     func unavailableKeys(_ c: UnavailableCase) {
         #expect(BackupStatus.evaluate(daemon: c.daemon, item: c.item) == .keyUnavailable(c.expected))
     }
 
+    /// Worth: catches an unusable key hidden behind a rotation, mismatch or unconfirmed state.
     @Test func unavailableWinsOverEveryOtherState() {
         // A rotation, a mismatching item, an unconfirmed export: the vault doesn't run, so that is what shows.
         var d = Self.unavailable(3, check: "c3", missing: [2], needed: [2])
@@ -185,6 +191,7 @@ import VHOnePassword
         #expect(BackupStatus.evaluate(daemon: nil, item: Self.item(current: 1, versions: [1])) == .unknown)
     }
 
+    /// Worth: catches a needed old version stored under another key check passing as backed up.
     @Test func aDifferingCheckOnANeededVersionIsAMismatch() {
         let d = DaemonKeyStatus(vaultUUID: Self.vault, version: 3, keyCheck: "c3", neededVersions: [2],
                                 neededKeyChecks: [2: "c2"])
@@ -195,6 +202,7 @@ import VHOnePassword
 
     /// Invariants over every combination of a small state space: the daemon's version, the needed versions, rotation,
     /// whether the current check matches, and every item from "none" to each subset of versions with each current.
+    /// Worth: catches a state the listed cases miss where `backedUp` is reported without every needed version held.
     @Test func invariantsOverTheStateSpace() {
         var checked = 0
         for version in 1...3 {

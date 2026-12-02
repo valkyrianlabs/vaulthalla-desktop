@@ -9,6 +9,31 @@ enum HelperOutput: Sendable {
     case oversize
 }
 
+/// One running helper as `OnePasswordHelper` sees it: response lines out, request bytes in, an exit status and a way
+/// to stop it. `HelperProcess` is the real one; tests substitute an in-memory helper speaking the same lines.
+protocol HelperConnection: AnyObject, Sendable {
+    /// Lines from the helper's stdout; finishes when the helper exits or is terminated.
+    var output: AsyncStream<HelperOutput> { get }
+    /// The exit status once the helper has exited.
+    var exitStatus: Int32? { get }
+    /// The last lines the helper wrote to stderr (redacted diagnostics).
+    var diagnostics: [String] { get }
+    /// Writes all of `bytes` to the helper's stdin; `.exited` when it is gone, `.closed` after `terminate()`.
+    func write(_ bytes: UnsafeRawBufferPointer) throws(OnePasswordHelperError)
+    /// Closes stdin and terminates the helper if it is still running.
+    func terminate()
+}
+
+/// Starts a helper: executable, environment, longest response line. The default launches a `HelperProcess`.
+typealias HelperLauncher = @Sendable (_ executableURL: URL, _ environment: [String: String], _ maxLineBytes: Int) throws
+    -> any HelperConnection
+
+extension HelperProcess: HelperConnection {
+    static let launcher: HelperLauncher = { url, environment, maxLineBytes in
+        try HelperProcess(executableURL: url, environment: environment, maxLineBytes: maxLineBytes)
+    }
+}
+
 /// One running helper process: pipes, a reader thread splitting stdout into lines, and stderr kept as a short
 /// in-memory tail (the helper's stderr is redacted diagnostics; it is not logged).
 final class HelperProcess: @unchecked Sendable {

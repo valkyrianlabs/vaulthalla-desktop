@@ -3,6 +3,7 @@ import Testing
 import VHCore
 @testable import VHOnePassword
 
+/// The JSON-lines framing on the Swift side: request writing, base64, redaction of response keys. Pure functions.
 @Suite struct WireFormatTests {
     private func line(_ build: (inout RequestLineWriter) -> Void) -> [UInt8] {
         var writer = RequestLineWriter(id: 7, op: "item.upsert", capacity: 16)
@@ -11,6 +12,7 @@ import VHCore
         return buffer.withUnsafeBytes { Array($0) }
     }
 
+    /// Worth: catches a request line that isn't one valid JSON object on one line (bad escaping, a stray newline, wrong commas), which the helper would refuse.
     @Test func requestLineIsOneJSONObjectWithEscapedStrings() throws {
         let tricky = "a\"b\\c\nd\t\u{1}é · 🔑"
         let key = SecretBytes([0, 1, 2, 250, 251, 252, 253])
@@ -52,6 +54,7 @@ import VHCore
         #expect(versions[1]["version"] as? Int == 2)
     }
 
+    /// Worth: catches an off-by-one in the hand-written base64 (padding, tail bytes) that would corrupt keys going in or coming out.
     @Test func base64MatchesFoundationForEveryLength() {
         var generator = SystemRandomNumberGenerator()
         for length in 0...70 {
@@ -67,12 +70,14 @@ import VHCore
         }
     }
 
+    /// Worth: catches malformed base64 decoding to some key instead of being refused.
     @Test(arguments: ["", "abc", "a===", "ab$=", "=AAA", "AA=A", "AAAA====", "ab\"c"])
     func base64RejectsMalformedText(_ text: String) {
         let decoded = Array(text.utf8).withUnsafeBytes { Base64.decodeSecret($0) }
         #expect(decoded == nil)
     }
 
+    /// Worth: catches a wipe that leaves key bytes in the request buffer.
     @Test func secureBufferWipes() {
         var buffer = SecureByteBuffer(capacity: 4)
         buffer.append("secret material that forces the buffer to grow")
@@ -82,6 +87,7 @@ import VHCore
         #expect(empty && capacity >= 4)
     }
 
+    /// Worth: catches revealed keys reaching JSONDecoder (or staying in the raw line) instead of going straight into SecretBytes.
     @Test func responseSecretsAreLiftedOutAndRedacted() throws {
         let k1 = Data(repeating: 1, count: 32).base64EncodedString()
         let k2 = Data((0..<17).map { UInt8($0) }).base64EncodedString()
@@ -101,6 +107,7 @@ import VHCore
         #expect(object["ok"] as? Bool == true)
     }
 
+    /// Worth: catches a damaged key value in a response being accepted, or the raw line not zeroed when it is refused.
     @Test func malformedSecretIsRejected() {
         var unterminated = Array(#"{"id":1,"result":{"key_b64":"QUFB"#.utf8)
         #expect(throws: ResponseLine.Failure.malformedSecret) { try ResponseLine.take(&unterminated) }
@@ -109,6 +116,7 @@ import VHCore
         #expect(bad.allSatisfy { $0 == 0 })
     }
 
+    /// Worth: catches one hand-edited timestamp or unknown version state breaking the whole items list.
     @Test func backupItemDecodingIsLenientAboutTimestamps() throws {
         let json = #"""
         {"items":[{"item_id":"i","vault_id":"v","title":"t","node_id":"n","node_name":"N","vault_uuid":"u",
