@@ -61,16 +61,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      # The 1Password tests build the Go helper's fake mode (Helpers/vaulthalla-1password).
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: Helpers/vaulthalla-1password/go.mod
-          cache-dependency-path: Helpers/vaulthalla-1password/go.sum
       - uses: ./.github/actions/frameworks
       - name: Build
         run: swift build --build-tests
       # Every test is a Swift Testing test: the XCTest pass would only launch each bundle a second time.
-      # The whole suite takes about a minute. A hung bundle used to burn the job's 20 minutes in silence, so after
+      # The default suite needs no Go, processes, sockets or Keychain and takes seconds (README, "Writing tests");
+      # the real-boundary tests behind VH_INTEGRATION_TESTS=1 don't run here. A hung bundle used to burn the job's 20 minutes in silence, so after
       # four minutes a watchdog says which bundle is running and where it is stuck, then stops the run.
       - name: Test
         timeout-minutes: 8

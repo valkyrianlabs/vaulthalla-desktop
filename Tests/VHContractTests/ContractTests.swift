@@ -52,12 +52,36 @@ func roundTrip<T: Codable>(_ type: T.Type, _ json: String) throws -> (sent: JSON
     return (try decoder.decode(JSONValue.self, from: data), try decoder.decode(JSONValue.self, from: encoded))
 }
 
-/// The vendored contract, read from the repository (the tests run from a checkout).
-private func vendoredContract() throws -> JSONValue {
+/// The vendored contract, read from the repository (the tests run from a checkout). It is 2 MB: parsed once with
+/// JSONSerialization and converted, because `JSONValue`'s Codable path (a cascade of failing `try?` decodes per
+/// value) took most of a second for it in a debug build, and both tests below read it. `JSONValue`'s own decoding is
+/// tested in JSONValueTests.
+private let parsedContract = Result { () throws -> JSONValue in
     let url = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "contract/wsContract.json")
-    return try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url))
+    return try json(JSONSerialization.jsonObject(with: Data(contentsOf: url), options: [.fragmentsAllowed]))
+}
+
+private func vendoredContract() throws -> JSONValue { try parsedContract.get() }
+
+private struct UnexpectedJSON: Error {}
+
+/// Foundation's parse as a ``JSONValue``: integers stay exact (`.integer`), booleans are told apart from numbers.
+private func json(_ value: Any) throws -> JSONValue {
+    switch value {
+    case is NSNull: return .null
+    case let string as String: return .string(string)
+    case let number as NSNumber:
+        if CFGetTypeID(number) == CFBooleanGetTypeID() { return .bool(number.boolValue) }
+        switch String(cString: number.objCType) {
+        case "d", "f": return .number(number.doubleValue)
+        default: return .integer(number.int64Value)
+        }
+    case let array as [Any]: return .array(try array.map(json))
+    case let object as [String: Any]: return .object(try object.mapValues(json))
+    default: throw UnexpectedJSON()
+    }
 }
 
 @Suite struct GeneratedContractTests {
@@ -87,6 +111,7 @@ private func vendoredContract() throws -> JSONValue {
         #expect(full.decoded == full.sent)
     }
 
+    /// Worth: catches generated models drifting from the vendored contract (a model without a sample, a stale hash).
     @Test func modelsMatchTheVendoredContract() throws {
         let contract = try vendoredContract()
         let models = try #require(contract["models"]?.arrayValue).compactMap { $0["name"]?.stringValue }
@@ -102,6 +127,8 @@ private func vendoredContract() throws -> JSONValue {
         })
     }
 
+    /// Worth: catches generated commands drifting from the vendored contract (auth, timeout, refusal codes,
+    /// confirmations, a command with no samples).
     @Test func commandsMatchTheVendoredContract() throws {
         let contract = try vendoredContract()
         let entries = try #require(contract["ws"]?.arrayValue)
