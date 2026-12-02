@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Synchronization
 import Testing
 import VHContract
@@ -163,6 +164,16 @@ import VHTransport
 
     // MARK: Cancelling, and a step-up on an export
 
+    @Test func aSignatureThatFailsIsSaidAsAFailureNotACancel() async {
+        let node = GrantNode(context: Self.context)
+        let signer = FailingSigner()
+        node.register(signer)
+        let (approvals, _) = Self.approvals(signer, node: node)
+        #expect(await Self.sync.cover([1, 2], on: Self.target(node: node), approvals: approvals)
+            == .blocked(KeyBackupGrantCopy.couldNotSign(node: "Home lab")))
+        #expect(node.count(of: "device.approval.submit") == 0 && node.grant == nil)
+    }
+
     @Test func cancellingThePromptEndsTheNodeWithNothingSent() async {
         let node = GrantNode(context: Self.context)
         let signer = CancellingSigner()
@@ -238,11 +249,17 @@ final class CountingSigner: ApprovalSigner {
     }
 }
 
-/// The person cancels the prompt.
+/// The person cancels the prompt: what a dismissed Touch ID sheet raises.
 struct CancellingSigner: ApprovalSigner {
-    struct Cancelled: Error {}
     let publicKeySPKI = SoftwareApprovalKey().publicKeySPKI
-    func sign(_ payload: Data) throws -> Data { throw Cancelled() }
+    func sign(_ payload: Data) throws -> Data { throw LAError(.userCancel) }
+}
+
+/// The key fails to sign for a reason that isn't the person's choice.
+struct FailingSigner: ApprovalSigner {
+    struct Broken: Error {}
+    let publicKeySPKI = SoftwareApprovalKey().publicKeySPKI
+    func sign(_ payload: Data) throws -> Data { throw Broken() }
 }
 
 /// 1Password, never reached by these tests.

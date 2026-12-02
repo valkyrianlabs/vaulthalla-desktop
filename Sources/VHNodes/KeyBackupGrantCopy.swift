@@ -150,6 +150,11 @@ public enum KeyBackupGrantCopy {
         "\(node)’s approval request didn’t name these vaults, so nothing was approved."
     }
 
+    /// This Mac's approval key failed to sign (not a dismissed prompt).
+    public static func couldNotSign(node: String) -> String {
+        "This Mac couldn’t sign the approval for \(node), so nothing was approved. Try again."
+    }
+
     public static func notApproved(_ state: String, node: String) -> String {
         "\(node) didn’t take this Mac’s approval (\(state))."
     }

@@ -134,8 +134,10 @@ public struct KeyBackupGrantCommands: Sendable {
                 if case .conflict = error, case .extend = request { continue }
                 return .failed(KeyBackupGrantCopy.refused(error, node: node))
             } catch {
-                // The signer's own error: the prompt was cancelled or not passed (or the task was cancelled).
-                return .cancelled
+                // The signer's own error. A dismissed prompt (or a cancelled task) is a cancel; any other failure to
+                // sign is said as one, never passed off as the person's choice.
+                if error is CancellationError || PresenceAwareOpener.isUserCancel(error) { return .cancelled }
+                return .failed(KeyBackupGrantCopy.couldNotSign(node: node))
             }
         }
         return .approved
