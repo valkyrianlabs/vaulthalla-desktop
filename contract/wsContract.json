@@ -1,6 +1,11 @@
 {
   "capabilities": [
     {
+      "description": "Identity checks before protected vaults open (design/core/identity-gates.md): a vault's contents may answer step_up_required {family: identity, vault_id}; a web session answers with auth.stepup.begin/finish family identity, a paired device with device.approval.challenge or .request family identity, and the whole sign-in is verified for auth.identity_check.idle_seconds. auth.identity.status, auth.identity.lock, auth.stepup.cancel, vault.identity.status and vault.identity.set; vaults carry identity_check. Agents are refused (identity_check_required_person).",
+      "name": "auth.identity_check",
+      "since": "1.31.0"
+    },
+    {
       "description": "Sensitive commands (their contract entries carry step_up: <family>) may answer ERROR step_up_required {family, target, methods, max_age_seconds}; a web session confirms with auth.stepup.begin and auth.stepup.finish and resends the request. Paired devices and agents can't step up; routine device commands never ask (#359).",
       "name": "auth.step_up",
       "since": "1.22.0"
@@ -599,6 +604,15 @@
             "string",
             "null"
           ]
+        },
+        {
+          "description": "A protected vault is listed whatever its lock state; browse is false until the session passed the identity check (and for agents always).",
+          "model": "VaultIdentityCheck",
+          "name": "identity_check",
+          "required": true,
+          "types": [
+            "object"
+          ]
         }
       ],
       "name": "AccessibleVault"
@@ -1143,6 +1157,14 @@
         {
           "model": "MfaConfig",
           "name": "mfa",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "model": "IdentityCheckConfig",
+          "name": "identity_check",
           "required": false,
           "types": [
             "object"
@@ -5884,6 +5906,30 @@
         }
       ],
       "name": "HttpPreviewServerConfig"
+    },
+    {
+      "description": "auth.identity_check.* (Config.cpp to_json(AuthConfig); design/core/identity-gates.md): identity checks before protected vaults open. Turning all_vaults off needs the caller's session to be identity verified.",
+      "fields": [
+        {
+          "description": "How long one identity check lasts on a session without using a protected vault (sliding).",
+          "maximum": 86400,
+          "minimum": 60,
+          "name": "idle_seconds",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Every vault's contents need an identity check, not only the vaults that ask for one (vault.identity.set).",
+          "name": "all_vaults",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "name": "IdentityCheckConfig"
     },
     {
       "description": "A paired device's key-backup grant (#362, migration 130; MFA design note section 6.4): ops::backup_grants::toJson, core/src/ops/BackupGrants.cpp.",
@@ -18745,6 +18791,14 @@
           ]
         },
         {
+          "model": "VaultIdentityCheck",
+          "name": "identity_check",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
           "description": "S3 vaults.",
           "minimum": 0,
           "name": "api_key_id",
@@ -19463,6 +19517,193 @@
         }
       ],
       "name": "VaultDeletion"
+    },
+    {
+      "description": "vault.identity.set and vault.identity.status (ops::vault_identity::toJson, core/src/ops/VaultIdentity.cpp).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "model": "VaultIdentityCheck",
+          "name": "identity_check",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "set: the change was applied (false: it was already so); status: false.",
+          "name": "changed",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "description": "Enabled S3 gateway credentials that reached the vault through a bucket bound to it and no longer do.",
+              "items": "object",
+              "model": "VaultIdentityCutOffCredential",
+              "name": "s3_credentials",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "Live share links on the vault that no longer work.",
+              "items": "object",
+              "model": "VaultIdentityCutOffLink",
+              "name": "share_links",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "cut_off",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Present when S3 or share links are allowed on the protected vault: they bypass the identity check.",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "VaultIdentityAnswer"
+    },
+    {
+      "description": "Whether the vault's contents need an identity check (design/core/identity-gates.md; auth::identity::describe, core/src/auth/identity/Gate.cpp), and the calling session's state. Listing, reading or writing a protected vault's contents without it answers step_up_required {family: identity, vault_id}; an agent gets identity_check_required_person, the local CLI identity_check_required_console.",
+      "fields": [
+        {
+          "description": "The contents need an identity check (by the vault's setting or the node-wide one).",
+          "name": "required",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "vault: vault.identity.set; node: auth.identity_check.all_vaults; null: not protected.",
+          "enum": [
+            "vault",
+            "node"
+          ],
+          "name": "by",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The S3 gateway may still reach it while protected.",
+          "name": "allow_s3",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Share links may still be made for and used on it while protected.",
+          "name": "allow_shares",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The calling session is identity verified on this node (false for anyone who can't be: agents, the local CLI).",
+          "name": "verified",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Seconds the calling session's check lasts without use (sliding); null when not verified.",
+          "minimum": 0,
+          "name": "expires_in",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "name": "VaultIdentityCheck"
+    },
+    {
+      "description": "An S3 gateway credential a change cut off.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The access key id (never the secret).",
+          "name": "access_key",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "principal_user_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "VaultIdentityCutOffCredential"
+    },
+    {
+      "description": "A share link a change cut off.",
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "VaultIdentityCutOffLink"
     },
     {
       "description": "This node's Ed25519 signature over one key version (vault/KeyAttestation.hpp): \"vh-key-attest-v1\" ‖ node_id ‖ UInt64BE(vault_id) ‖ UInt32BE(version) ‖ key_check (16 bytes). `vh vault keys import` restores a version as canonical only when it verifies under one of this node's attestation keys.",
@@ -25301,7 +25542,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "86b453c0bd4763f1ec11edc30e900ba4dad3e9f0fc21d9e7757ce6cf5e52ed5b",
+  "models_hash": "a864a3feecff2843893c7a64002e8c95b25a35a5c8826dd6df0eb13b70ae210f",
   "protocol": {
     "min": 1,
     "version": 1
@@ -25754,7 +25995,8 @@
                 "secrets",
                 "settings",
                 "data.destroy",
-                "connector.trust"
+                "connector.trust",
+                "identity"
               ],
               "name": "family",
               "required": true,
@@ -25995,7 +26237,8 @@
                 "secrets",
                 "settings",
                 "data.destroy",
-                "connector.trust"
+                "connector.trust",
+                "identity"
               ],
               "name": "family",
               "required": true,
@@ -26129,7 +26372,8 @@
                 "secrets",
                 "settings",
                 "data.destroy",
-                "connector.trust"
+                "connector.trust",
+                "identity"
               ],
               "name": "family",
               "required": true,
@@ -26204,6 +26448,140 @@
           ],
           "items": "object",
           "name": "approvals",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "auth.identity.lock",
+      "confirmations": [],
+      "description": "End this sign-in's identity check now (Vaulthalla Desktop calls it when the Mac locks): every protected vault needs a new check. Audited auth.identity.lock. Nothing is signed out.",
+      "effect": "write",
+      "input": "none",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "name": "locked",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "name": "was_verified",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "auth.identity.status",
+      "confirmations": [],
+      "description": "This session's identity check on this node: whether its sign-in is verified (every protected vault opens) and for how long without use, whether checks are paused after wrong answers, and what it can answer one with (web: webauthn, password_totp, password; a paired device: device_approval with device.approval.challenge {family: identity}, console_approval with device.approval.request). Agents and share sessions can never be verified (can_verify false).",
+      "effect": "read",
+      "input": "none",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "name": "verified",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Seconds left without using a protected vault (sliding).",
+          "minimum": 0,
+          "name": "expires_in",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "auth.identity_check.idle_seconds.",
+          "minimum": 0,
+          "name": "idle_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "auth.identity_check.all_vaults: every vault is protected.",
+          "name": "all_vaults",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Seconds until checks may be tried again after five wrong answers; null when not paused.",
+          "minimum": 0,
+          "name": "paused_for",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "A person's web or paired-device session (not an agent's).",
+          "name": "can_verify",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "items": "string",
+          "name": "methods",
           "required": true,
           "types": [
             "array"
@@ -27178,7 +27556,8 @@
                 "secrets",
                 "settings",
                 "data.destroy",
-                "connector.trust"
+                "connector.trust",
+                "identity"
               ],
               "name": "family",
               "required": true,
@@ -28728,7 +29107,7 @@
       "client_timeout_ms": 15000,
       "command": "auth.stepup.begin",
       "confirmations": [],
-      "description": "Start confirming a sensitive change that answered step_up_required: name its family and, for keys, device.trust, data.destroy and connector.trust, the target the refusal named. Answers the methods the account can use (webauthn: pass webauthn.publicKey to navigator.credentials.get(); password_totp: the password and an authenticator code together; password: only for an account that need not have MFA and has no factor, never for a target-bound family: keys, device.trust, data.destroy, connector.trust) and a ceremony id valid for 120 s. A new begin replaces the open ceremony. step_up_unavailable: the account has nothing that can confirm this family (add a passkey or an authenticator app). Web sessions only: a paired device is denied.",
+      "description": "Start confirming a sensitive change that answered step_up_required: name its family and, for keys, device.trust, data.destroy and connector.trust, the target the refusal named. Answers the methods the account can use (webauthn: pass webauthn.publicKey to navigator.credentials.get(); password_totp: the password and an authenticator code together; password: only for an account that need not have MFA and has no factor, never for a target-bound family: keys, device.trust, data.destroy, connector.trust) and a ceremony id valid for 120 s. A new begin replaces the open ceremony. step_up_unavailable: the account has nothing that can confirm this family (add a passkey or an authenticator app). Web sessions only: a paired device is denied. Family identity (design/core/identity-gates.md) answers a protected vault's step_up_required: pass the refusal's vault_id; while five wrong answers paused it, identity_check_paused {retry_after_seconds}.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -28742,7 +29121,8 @@
             "secrets",
             "settings",
             "data.destroy",
-            "connector.trust"
+            "connector.trust",
+            "identity"
           ],
           "name": "family",
           "required": true,
@@ -28758,6 +29138,16 @@
             "string",
             "null"
           ]
+        },
+        {
+          "description": "identity: the protected vault the refusal named (audited with the answer).",
+          "minimum": 0,
+          "name": "vault_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -28765,14 +29155,16 @@
         "invalid",
         "unauthorized",
         "rate_limited",
-        "step_up_unavailable"
+        "step_up_unavailable",
+        "identity_check_paused"
       ],
       "refusal_kinds": [
         "denied",
         "invalid",
         "unauthorized",
         "rate_limited",
-        "step_up_unavailable"
+        "step_up_unavailable",
+        "identity_check_paused"
       ],
       "response": [
         {
@@ -28791,7 +29183,8 @@
             "secrets",
             "settings",
             "data.destroy",
-            "connector.trust"
+            "connector.trust",
+            "identity"
           ],
           "name": "family",
           "required": true,
@@ -28916,7 +29309,7 @@
           ]
         },
         {
-          "description": "How long the grant will last (auth.mfa.step_up_ttl_seconds).",
+          "description": "How long the grant will last (auth.mfa.step_up_ttl_seconds; identity: auth.identity_check.idle_seconds without use).",
           "minimum": 0,
           "name": "max_age_seconds",
           "required": true,
@@ -28931,10 +29324,72 @@
     },
     {
       "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "auth.stepup.cancel",
+      "confirmations": [],
+      "description": "Say the person dismissed a step-up prompt: drops this session's open ceremony of the family and records it (identity: auth.identity.cancel, with the vault id when given; others: auth.stepup.cancel). Never signs anything out. Web and device sessions.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "enum": [
+            "keys",
+            "device.trust",
+            "account.credentials",
+            "identity.admin",
+            "secrets",
+            "settings",
+            "data.destroy",
+            "connector.trust",
+            "identity"
+          ],
+          "name": "family",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "identity: the protected vault the prompt was for.",
+          "minimum": 0,
+          "name": "vault_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "name": "cancelled",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
       "client_timeout_ms": 20000,
       "command": "auth.stepup.finish",
       "confirmations": [],
-      "description": "Answer the ceremony: {method: webauthn, credential} (a UV assertion over its challenge), {method: password_totp, password, code} or {method: password, password}. On success this session holds a grant for the family (and target): family grants last max_age_seconds, target-bound ones are spent by one use. Then resend the refused request. step_up_failed {attempts_remaining}: the answer didn't hold; the fifth failure within 15 minutes signs this session out. not_found: the ceremony expired or was used (begin again). Recovery codes, refresh tokens and Desktop mTLS never satisfy a step-up.",
+      "description": "Answer the ceremony: {method: webauthn, credential} (a UV assertion over its challenge), {method: password_totp, password, code} or {method: password, password}. On success this session holds a grant for the family (and target): family grants last max_age_seconds, target-bound ones are spent by one use. Then resend the refused request. step_up_failed {attempts_remaining}: the answer didn't hold; the fifth failure within 15 minutes signs this session out. not_found: the ceremony expired or was used (begin again). Recovery codes, refresh tokens and Desktop mTLS never satisfy a step-up. Family identity: no grant is kept; the whole sign-in (its sockets and HTTP lanes) is identity verified on this node for auth.identity_check.idle_seconds after its last use of a protected vault; a wrong answer never signs out, the fifth within 15 minutes pauses identity checks for this sign-in for 15 minutes (identity_check_paused {retry_after_seconds}).",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -29105,7 +29560,8 @@
         "not_found",
         "unauthorized",
         "error",
-        "step_up_failed"
+        "step_up_failed",
+        "identity_check_paused"
       ],
       "refusal_kinds": [
         "denied",
@@ -29113,7 +29569,8 @@
         "not_found",
         "unauthorized",
         "error",
-        "step_up_failed"
+        "step_up_failed",
+        "identity_check_paused"
       ],
       "response": [
         {
@@ -29125,7 +29582,8 @@
             "secrets",
             "settings",
             "data.destroy",
-            "connector.trust"
+            "connector.trust",
+            "identity"
           ],
           "name": "family",
           "required": true,
@@ -33035,7 +33493,7 @@
       "client_timeout_ms": 15000,
       "command": "device.approval.challenge",
       "confirmations": [],
-      "description": "Start approving a step-up with this device's approval key: name the family and the target the step_up_required refusal named. Only keys and device.trust (console_approval_required otherwise: use device.approval.request); approval_key_unavailable without a live approval key. Answers a challenge (single use, 120 s, bound to this session, the family and the target) and payload_b64, the exact bytes to sign: \"vh-device-approval-v1\" 0x00 node_id 0x00 server_spki_sha256[32] approving_device_spki_sha256[32] challenge[32] family 0x00 target 0x00 UInt64BE(expires_at). The device checks them against what it knows before asking for Touch ID. At most 4 open per session (a new one replaces the oldest).",
+      "description": "Start approving a step-up with this device's approval key: name the family and the target the step_up_required refusal named. Only keys, device.trust and identity (console_approval_required otherwise: use device.approval.request; identity takes no target, and its answer verifies this device's sign-in for every protected vault, design/core/identity-gates.md); approval_key_unavailable without a live approval key. Answers a challenge (single use, 120 s, bound to this session, the family and the target) and payload_b64, the exact bytes to sign: \"vh-device-approval-v1\" 0x00 node_id 0x00 server_spki_sha256[32] approving_device_spki_sha256[32] challenge[32] family 0x00 target 0x00 UInt64BE(expires_at). The device checks them against what it knows before asking for Touch ID. At most 4 open per session (a new one replaces the oldest).",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -33043,7 +33501,8 @@
         {
           "enum": [
             "keys",
-            "device.trust"
+            "device.trust",
+            "identity"
           ],
           "name": "family",
           "required": true,
@@ -33052,13 +33511,13 @@
           ]
         },
         {
-          "description": "The refusal's target (at most 256 printable ASCII characters).",
+          "description": "The refusal's target (at most 256 printable ASCII characters); keys and device.trust need it, identity takes none.",
           "generator": {
             "kind": "pattern",
             "pattern": "vault.keys.import:{9}"
           },
           "name": "target",
-          "required": true,
+          "required": false,
           "types": [
             "string"
           ]
@@ -33071,7 +33530,8 @@
         "rate_limited",
         "console_approval_required",
         "approval_key_unavailable",
-        "recovery_cooldown"
+        "recovery_cooldown",
+        "identity_check_paused"
       ],
       "refusal_kinds": [
         "invalid",
@@ -33080,7 +33540,8 @@
         "rate_limited",
         "console_approval_required",
         "approval_key_unavailable",
-        "recovery_cooldown"
+        "recovery_cooldown",
+        "identity_check_paused"
       ],
       "response": [
         {
@@ -33109,7 +33570,8 @@
         {
           "enum": [
             "keys",
-            "device.trust"
+            "device.trust",
+            "identity"
           ],
           "name": "family",
           "required": true,
@@ -33341,7 +33803,8 @@
             "secrets",
             "settings",
             "data.destroy",
-            "connector.trust"
+            "connector.trust",
+            "identity"
           ],
           "name": "family",
           "required": true,
@@ -33375,14 +33838,16 @@
         "unauthorized",
         "device_unknown",
         "rate_limited",
-        "recovery_cooldown"
+        "recovery_cooldown",
+        "identity_check_paused"
       ],
       "refusal_kinds": [
         "invalid",
         "unauthorized",
         "device_unknown",
         "rate_limited",
-        "recovery_cooldown"
+        "recovery_cooldown",
+        "identity_check_paused"
       ],
       "response": [
         {
@@ -33650,7 +34115,8 @@
         "unauthorized",
         "device_unknown",
         "approval_key_unavailable",
-        "recovery_cooldown"
+        "recovery_cooldown",
+        "identity_check_paused"
       ],
       "refusal_kinds": [
         "invalid",
@@ -33658,13 +34124,15 @@
         "unauthorized",
         "device_unknown",
         "approval_key_unavailable",
-        "recovery_cooldown"
+        "recovery_cooldown",
+        "identity_check_paused"
       ],
       "response": [
         {
           "enum": [
             "keys",
-            "device.trust"
+            "device.trust",
+            "identity"
           ],
           "name": "family",
           "required": true,
@@ -33680,7 +34148,7 @@
           ]
         },
         {
-          "description": "Unix seconds: the grant's end.",
+          "description": "Unix seconds: the grant's end (identity: the check's, without use).",
           "name": "expires_at",
           "required": true,
           "types": [
@@ -67976,6 +68444,15 @@
           "types": [
             "boolean"
           ]
+        },
+        {
+          "description": "A vault that needs an identity check (design/core/identity-gates.md): \"The S3 gateway bypasses the identity check and is not recommended for protected vaults.\"",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
+          "types": [
+            "array"
+          ]
         }
       ],
       "response_model": null,
@@ -68239,6 +68716,15 @@
           "model": "S3GatewayBucket",
           "name": "buckets",
           "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "A vault that needs an identity check (design/core/identity-gates.md): \"The S3 gateway bypasses the identity check and is not recommended for protected vaults.\"",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
           "types": [
             "array"
           ]
@@ -70343,6 +70829,15 @@
           "types": [
             "object"
           ]
+        },
+        {
+          "description": "A vault that needs an identity check (design/core/identity-gates.md): \"The S3 gateway bypasses the identity check and is not recommended for protected vaults.\"",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
+          "types": [
+            "array"
+          ]
         }
       ],
       "response_model": null,
@@ -70456,6 +70951,15 @@
           "model": "S3GatewayRoleAssignment",
           "name": "assignments",
           "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "A vault that needs an identity check (design/core/identity-gates.md): \"The S3 gateway bypasses the identity check and is not recommended for protected vaults.\"",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
           "types": [
             "array"
           ]
@@ -71787,6 +72291,15 @@
           "types": [
             "object"
           ]
+        },
+        {
+          "description": "A vault that needs an identity check (design/core/identity-gates.md): \"The S3 gateway bypasses the identity check and is not recommended for protected vaults.\"",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
+          "types": [
+            "array"
+          ]
         }
       ],
       "response_model": null,
@@ -71899,6 +72412,15 @@
           "model": "S3GatewaySelectedVault",
           "name": "vaults",
           "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "A vault that needs an identity check (design/core/identity-gates.md): \"The S3 gateway bypasses the identity check and is not recommended for protected vaults.\"",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
           "types": [
             "array"
           ]
@@ -72304,6 +72826,15 @@
           "model": "S3GatewaySelectedVault",
           "name": "vaults",
           "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "A vault that needs an identity check (design/core/identity-gates.md): \"The S3 gateway bypasses the identity check and is not recommended for protected vaults.\"",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
           "types": [
             "array"
           ]
@@ -74696,14 +75227,16 @@
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "identity_check_shares_not_allowed"
       ],
       "refusal_kinds": [
         "denied",
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "identity_check_shares_not_allowed"
       ],
       "response": [
         {
@@ -74726,6 +75259,15 @@
           "required": true,
           "types": [
             "string"
+          ]
+        },
+        {
+          "description": "A vault that needs an identity check and allows share links (design/core/identity-gates.md): \"Share links bypass the identity check and are not recommended for protected vaults.\"",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
+          "types": [
+            "array"
           ]
         }
       ],
@@ -74889,6 +75431,15 @@
           "model": "ShareLink",
           "name": "shares",
           "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "vault_id names a vault that needs an identity check (design/core/identity-gates.md): \"Share links bypass the identity check and are not recommended for protected vaults.\"",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
           "types": [
             "array"
           ]
@@ -80553,6 +81104,250 @@
     {
       "auth": "human",
       "client_timeout_ms": 15000,
+      "command": "vault.identity.set",
+      "confirmations": [],
+      "description": "Turn the vault's identity check on or off and say whether the S3 gateway and share links may still reach it while it is protected (all default off). While protected, listing, reading or writing its contents answers step_up_required {family: identity, vault_id} until the session passed an identity check; agents get identity_check_required_person; FUSE hides it. The vault's admin Edit permission. Turning it on needs nothing more; turning it off, or allowing the S3 gateway or share links on a protected vault, needs this session to be identity verified (step_up_required identity otherwise). The answer lists the gateway credentials and share links the change cut off, and warnings when S3 or share links are allowed on the protected vault. read_only on a vault held as another server's copy (the core's setting, carried by the mirror).",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "required",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "name": "allow_s3",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "name": "allow_shares",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized",
+        "identity_check_paused",
+        "identity_check_required_person"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized",
+        "identity_check_paused",
+        "identity_check_required_person"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "model": "VaultIdentityCheck",
+          "name": "identity_check",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "set: the change was applied (false: it was already so); status: false.",
+          "name": "changed",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "description": "Enabled S3 gateway credentials that reached the vault through a bucket bound to it and no longer do.",
+              "items": "object",
+              "model": "VaultIdentityCutOffCredential",
+              "name": "s3_credentials",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "Live share links on the vault that no longer work.",
+              "items": "object",
+              "model": "VaultIdentityCutOffLink",
+              "name": "share_links",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "cut_off",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Present when S3 or share links are allowed on the protected vault: they bypass the identity check.",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": "VaultIdentityAnswer",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "vault.identity.status",
+      "confirmations": [],
+      "description": "Whether the vault's contents need an identity check and whether the S3 gateway and share links may still reach it. The vault's admin View permission.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "model": "VaultIdentityCheck",
+          "name": "identity_check",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "set: the change was applied (false: it was already so); status: false.",
+          "name": "changed",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "description": "Enabled S3 gateway credentials that reached the vault through a bucket bound to it and no longer do.",
+              "items": "object",
+              "model": "VaultIdentityCutOffCredential",
+              "name": "s3_credentials",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "Live share links on the vault that no longer work.",
+              "items": "object",
+              "model": "VaultIdentityCutOffLink",
+              "name": "share_links",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "cut_off",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Present when S3 or share links are allowed on the protected vault: they bypass the identity check.",
+          "items": "string",
+          "name": "warnings",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": "VaultIdentityAnswer",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
       "command": "vault.keys.export",
       "confirmations": [],
       "description": "The vault's keys in `vh vault keys export`'s JSON shape plus every needed version with its key_check. Paired devices only: any other session is refused with export_requires_device (D4). Needs the encryption-key Export permission. Not recorded as exported: confirm with vault.keys.export.confirm once the key is stored.",
@@ -84626,5 +85421,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "dc37283d98d06b91f10f2e2ffc4aade3d9e50b52bff317dca08d3ad948ab344e"
+  "ws_hash": "4bc2fb72cd703334e074023effba61d6c70319551806865d6d79bfb1ce0f02ec"
 }
