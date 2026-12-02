@@ -11,7 +11,8 @@ tags:
 
 # Working with nodes
 
-Each paired server is a **node** in the sidebar. Select one, and its sections appear under it. **Add Node…** sits
+Each paired server is a **node** in the sidebar. Click one, and its sections open beneath it, closing the node open
+before; click it again to fold them away. **Add Node…** sits
 at the end of the sidebar's node list (also :kbd[⌘+N]). Desktop shows a
 section only when the node supports it, and an action only when your account may use it: the server decides, as it
 does for the web console and `vh`.

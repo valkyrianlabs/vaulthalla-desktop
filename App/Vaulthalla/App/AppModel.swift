@@ -46,6 +46,9 @@ final class AppModel {
     let loginItem: LoginItemController
     var selectedNodeID: NodeID?
     var selectedSection: NodeSection = .overview
+    /// Whether the current node's pages show beneath its sidebar row. Only the current node's ever do; picking a node
+    /// or one of its pages from anywhere opens them, and the sidebar folds them away (``setPagesExpanded(_:for:)``).
+    var nodePagesExpanded = true
     /// Which page of the Overview shows, and the panel and metric a followed warning points at.
     var healthPage: HealthPage = .summary
     var healthTarget: HealthFocus?
@@ -394,8 +397,11 @@ final class AppModel {
         setup.start(model: self)
     }
 
-    /// Sidebar drag-to-reorder.
+    /// Sidebar drag-to-reorder. Offsets outside the node list (a drop SwiftUI reports against some other row) are
+    /// ignored rather than applied as a wrong move.
     func moveNodes(fromOffsets source: IndexSet, toOffset destination: Int) {
+        guard !source.isEmpty, source.allSatisfy(nodes.indices.contains), (0...nodes.count).contains(destination)
+        else { return }
         var reordered = nodes
         reordered.move(fromOffsets: source, toOffset: destination)
         edit { try store.reorder(reordered.map(\.id)) }
@@ -826,6 +832,41 @@ final class AppModel {
         selectedNodeID = id
         if let section { selectedSection = section }
         showsAllNodes = false
+        nodePagesExpanded = true
+    }
+
+    /// Whether the node is the current one (the window shows one of its pages, not All Nodes).
+    func isCurrentNode(_ id: NodeID) -> Bool {
+        !showsAllNodes && selectedNodeID == id
+    }
+
+    /// Whether the node's pages show beneath its sidebar row.
+    func pagesExpanded(for id: NodeID) -> Bool {
+        isCurrentNode(id) && nodePagesExpanded
+    }
+
+    /// The sidebar's disclosure: opening a node makes it current (folding the one open before); folding the current
+    /// node leaves it current, its row highlighted. Folding any other node changes nothing.
+    func setPagesExpanded(_ expanded: Bool, for id: NodeID) {
+        if expanded {
+            selectNode(id)
+        } else if isCurrentNode(id) {
+            nodePagesExpanded = false
+        }
+    }
+
+    /// A click on a node's sidebar row: opens it, or folds or reopens it when it's already current.
+    func toggleNodePages(_ id: NodeID) {
+        setPagesExpanded(!pagesExpanded(for: id), for: id)
+    }
+
+    /// A node's sidebar row reached from the keyboard: the node becomes current with its pages folded, so the arrow
+    /// keys keep walking the rows as shown (→ opens it).
+    func focusNode(_ id: NodeID) {
+        guard node(withID: id) != nil else { return }
+        selectedNodeID = id
+        showsAllNodes = false
+        nodePagesExpanded = false
     }
 
     /// ⌘1…⌘9.
@@ -852,6 +893,7 @@ final class AppModel {
         guard selectedNodeID != nil else { return }
         selectedSection = section
         showsAllNodes = false
+        nodePagesExpanded = true
     }
 
     func presentAddNode() {
@@ -907,6 +949,7 @@ final class AppModel {
         }
         set {
             selectedSection = newValue.section
+            nodePagesExpanded = true
             if let raw = newValue.node, node(withID: NodeID(rawValue: raw)) != nil {
                 selectedNodeID = NodeID(rawValue: raw)
                 showsAllNodes = newValue.allNodes
