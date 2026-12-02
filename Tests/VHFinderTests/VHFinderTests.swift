@@ -7,6 +7,9 @@ import VHIdentity
 import VHNodes
 
 /// Domain identity and naming: `<node id>.<vault id>`, never `/` or `:`, and `<vault> · <node>`.
+///
+/// Worth (pure values): catches a domain identifier the extension can't parse back, or that collides or carries a
+/// character the File Provider refuses, and a Finder sidebar name in the wrong form.
 @Suite struct VaultDomainTests {
     private func node(_ id: String, _ name: String) -> Node {
         Node(id: NodeID(rawValue: id), displayName: name, endpoint: NodeEndpoint(host: "h.local"))
@@ -50,6 +53,9 @@ import VHNodes
 }
 
 /// Domain management against a fake `NSFileProviderManager`: list, add, remove, reconcile, and the approval state.
+///
+/// Worth (the system's domain list faked in memory; the File Provider itself is never asked): catches domains added
+/// twice, removed when they weren't Desktop's, added behind the approval switch, or left after the node said no.
 @Suite struct DomainRegistryTests {
     /// Records calls; domains start disallowed, as the system's do until the operator turns the provider on.
     final class FakeRegistrar: DomainRegistrar {
@@ -197,8 +203,10 @@ import VHNodes
         #expect(plan.remove.first?.displayName == "Docs · lab")
     }
 
+    /// Worth: catches the Finder tab's removal list growing without bound, dropping the newest instead of the oldest,
+    /// or surviving a clear. Kept in a dictionary: UserDefaults' own storage is Apple's, not this code's.
     @Test func removalLogKeepsTheNewestTwenty() throws {
-        let defaults = try #require(UserDefaults(suiteName: "vh-test-removals-\(UUID().uuidString)"))
+        let defaults = MemoryDefaults()
         #expect(RemovalLog.read(defaults).isEmpty)
         let removals = (0..<25).map {
             RemovedDomain(identifier: "n1.\($0)", displayName: "V\($0)", reason: "revoked",
@@ -211,6 +219,7 @@ import VHNodes
         #expect(RemovalLog.read(defaults).isEmpty)
     }
 
+    /// Worth: catches a Settings link that no longer opens the File Provider or Login Items pane.
     @Test func settingsLinksOpenSystemSettings() {
         #expect(FileProviderSettings.fileProvidersURL.scheme == "x-apple.systempreferences")
         #expect(FileProviderSettings.fileProvidersURL.absoluteString.contains("com.apple.fileprovider-nonui"))
@@ -218,8 +227,20 @@ import VHNodes
     }
 }
 
+/// ``RemovalLogDefaults`` in memory.
+final class MemoryDefaults: RemovalLogDefaults {
+    private var values: [String: Any] = [:]
+    func data(forKey defaultName: String) -> Data? { values[defaultName] as? Data }
+    func set(_ value: Any?, forKey defaultName: String) { values[defaultName] = value }
+    func removeObject(forKey defaultName: String) { values[defaultName] = nil }
+}
+
 /// The extension's readiness as a read-only consumer: what it reports for each registry state, without the Keychain
 /// for the cases the registry decides.
+///
+/// Worth: catches the extension reporting a domain ready (or the wrong failure) for an unpaired, revoked or unknown
+/// node, or a consumer writing the registry. The cases stop before any Keychain read; the lease is a non-blocking
+/// `flock` on a temporary file.
 @Suite struct ExtensionReadinessTests {
     private let directory = FileManager.default.temporaryDirectory
         .appending(path: "ExtensionReadinessTests-\(UUID().uuidString)", directoryHint: .isDirectory)

@@ -76,24 +76,34 @@ public struct RemovedDomain: Codable, Hashable, Sendable, Identifiable {
     public var id: String { "\(identifier)@\(at.timeIntervalSince1970)" }
 }
 
+/// Where ``RemovalLog`` keeps its list: the App Group's `UserDefaults` in the app and the agent, a dictionary in tests
+/// (which then never reach `cfprefsd` or leave a defaults domain behind).
+public protocol RemovalLogDefaults {
+    func data(forKey defaultName: String) -> Data?
+    func set(_ value: Any?, forKey defaultName: String)
+    func removeObject(forKey defaultName: String)
+}
+
+extension UserDefaults: RemovalLogDefaults {}
+
 public enum RemovalLog {
     static let key = "finder.agentRemovals"
     static let limit = 20
 
-    public static func read(_ defaults: UserDefaults) -> [RemovedDomain] {
+    public static func read(_ defaults: some RemovalLogDefaults) -> [RemovedDomain] {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([RemovedDomain].self, from: $0) } ?? []
     }
 
-    public static func append(_ removals: [RemovedDomain], to defaults: UserDefaults) {
+    public static func append(_ removals: [RemovedDomain], to defaults: some RemovalLogDefaults) {
         guard !removals.isEmpty else { return }
         write(Array((read(defaults) + removals).suffix(limit)), to: defaults)
     }
 
-    public static func clear(_ defaults: UserDefaults) {
+    public static func clear(_ defaults: some RemovalLogDefaults) {
         defaults.removeObject(forKey: key)
     }
 
-    private static func write(_ removals: [RemovedDomain], to defaults: UserDefaults) {
+    private static func write(_ removals: [RemovedDomain], to defaults: some RemovalLogDefaults) {
         defaults.set(try? JSONEncoder().encode(removals), forKey: key)
     }
 }
