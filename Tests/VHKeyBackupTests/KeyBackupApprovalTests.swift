@@ -13,6 +13,10 @@ import VHTransport
 /// A backup run's one approval (server ops/BackupGrants.cpp; Desktop key backup, 2026-12-02): before a node's exports
 /// the run reads this Mac's key-backup grant and, when vaults it is about to export aren't covered, makes one
 /// request covering them all, answered by this Mac's approval key. No prompt when nothing new needs covering.
+///
+/// Worth (every test here, all in memory through fake node transports and a software signer): catches a backup run
+/// that prompts more than once, sends a grant request it didn't need, exports a vault the grant doesn't cover, or
+/// reports a cancel, a lost key or a refusal as something else.
 @Suite struct KeyBackupApprovalTests {
     static let context = ApprovalContext(nodeID: "node-1", serverSPKISHA256: Data(repeating: 0xA1, count: 32),
                                          deviceSPKISHA256: Data(repeating: 0xB2, count: 32))
