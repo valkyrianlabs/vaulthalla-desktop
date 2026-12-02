@@ -15,6 +15,8 @@ public actor DesktopVaultSession {
         public var refreshInterval: TimeInterval = 60
         /// The sync loop runs by itself; tests drive ``syncNow()`` instead.
         public var automatic = true
+        /// How the engine writes its state file: durably in the app; tests skip the flushes.
+        public var stateWrites: VaultStateWrites = .durable
 
         public init() {}
     }
@@ -333,7 +335,8 @@ public actor DesktopVaultSession {
         let creating = record.map { !$0.published } ?? false
         do throws(VaultError) {
             let (v, info) = try await Vault.open(uid: wire, store: store, keys: keys, stateURL: registry.stateURL(uid),
-                                                 nodeID: nodeID, createName: creating ? (record?.name ?? name) : nil)
+                                                 nodeID: nodeID, createName: creating ? (record?.name ?? name) : nil,
+                                                 stateWrites: settings.stateWrites)
             if info.anchor == .created || (joining && info.anchor == .reanchored) {
                 try await addCurrentKey(v, created: info.anchor == .created)
             }

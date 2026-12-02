@@ -23,7 +23,8 @@ import VHRecovery
         #expect(await session.openedVault() == nil)
         // The state is free for the extension's engine.
         let other = try await Vault.open(uid: Uid(base32: uid)!, store: mac.bucket, keys: KeychainVaultKeys(store: VaultKeyStore(items: mac.items), uid: uid),
-                                   stateURL: mac.vaults.registry.stateURL(uid), nodeID: mac.fake.mac)
+                                   stateURL: mac.vaults.registry.stateURL(uid), nodeID: mac.fake.mac,
+                                   stateWrites: .unflushed)
         #expect(other.info.anchor == .state)
         // The bucket key is still renewed here, into the store the extension reads.
         mac.clock.advance(13 * 3600)

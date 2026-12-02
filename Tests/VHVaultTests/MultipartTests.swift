@@ -321,7 +321,7 @@ struct WireFixture {
         let at = now
         let store = f.store(now: { at })
         let (vault, _) = try await Vault.open(uid: fx.uid, store: store, keys: fx.keys, stateURL: fx.stateURL, nodeID: "mac-a",
-                                              createName: "Cleanup")
+                                              createName: "Cleanup", stateWrites: .unflushed)
         _ = vault
         #expect(Set(f.bucket.multipartUploads().map(\.uploadID)) == [fresh, foreign])
         #expect(!f.bucket.multipartUploads().contains { $0.uploadID == ours })
@@ -375,7 +375,7 @@ struct WireFixture {
         defer { fx.cleanUp() }
         let store = f.store()
         var vault: Vault? = try await Vault.open(uid: fx.uid, store: store, keys: fx.keys, stateURL: fx.stateURL, nodeID: "mac-a",
-                                           createName: "Big").vault
+                                           createName: "Big", stateWrites: .unflushed).vault
         let report = content(20_000, seed: 9)
         let envelope = try fx.envelope()
         let (root, file) = try await vault!.perform { v throws(VaultError) in
@@ -411,7 +411,8 @@ struct WireFixture {
         // Re-anchored from the bucket: both read back through the engine.
         vault = nil
         try FileManager.default.removeItem(at: fx.stateURL)
-        let reopened = try await Vault.open(uid: fx.uid, store: f.store(), keys: fx.keys, stateURL: fx.stateURL, nodeID: "mac-a").vault
+        let reopened = try await Vault.open(uid: fx.uid, store: f.store(), keys: fx.keys, stateURL: fx.stateURL, nodeID: "mac-a",
+                                            stateWrites: .unflushed).vault
         try await reopened.perform { v throws(VaultError) in
             #expect(try v.readData(file.uid) == report)
             #expect(try v.readData(written.uid) == second)

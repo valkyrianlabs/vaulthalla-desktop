@@ -197,7 +197,7 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
                                              hold: .holding, nodeID: "mac-a"))
         let file: String = try {
             let (v, _) = try Vault.open(uid: f.uid, store: f.bucket, keys: f.keys, stateURL: registry.stateURL(uid), nodeID: "mac-a",
-                                        createName: "Taxes")
+                                        createName: "Taxes", stateWrites: .unflushed)
             try v.addKey(version: 1, key: f.key, envelopes: [try f.envelope()])
             let e = try v.write(Data("return".utf8), parent: try v.rootUID(), name: "a.txt").entry
             _ = try v.publish()

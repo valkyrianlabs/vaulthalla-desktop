@@ -144,7 +144,8 @@ import VHRecovery
         let otherEnvelope = try KEV1.wrap(vaultKey: otherKey, suite: .x25519, keyVersion: 1, vaultUid: otherUid,
                                           recipientPublicKey: RecoverySeed.generate().x25519PublicKey())
         let other = try await Vault.open(uid: otherUid, store: another, keys: MemoryVaultKeys([1: otherKey], current: 1),
-                                         stateURL: mac.container.appending(path: "other.state"), nodeID: "other", createName: "Other")
+                                         stateURL: mac.container.appending(path: "other.state"), nodeID: "other", createName: "Other",
+                                         stateWrites: .unflushed)
         try await other.vault.perform { v throws(VaultError) in
             try v.addKey(version: 1, key: otherKey, envelopes: [otherEnvelope])
             _ = try v.publish()
@@ -260,7 +261,8 @@ import VHRecovery
         #expect(await access.phase == .ownStorage)
         let bucket = KeyedBucket(mac.bucket, credentials: access, policy: mac.policy)
         let (vault, _) = try await Vault.open(uid: Uid(base32: uid)!, store: bucket, keys: keys,
-                                              stateURL: mac.vaults.registry.stateURL(uid), nodeID: me)
+                                              stateURL: mac.vaults.registry.stateURL(uid), nodeID: me,
+                                              stateWrites: .unflushed)
         try await vault.perform { v throws(VaultError) in
             #expect(try v.readData(file) == Data("2025 return".utf8))
             _ = try v.write(Data("offline".utf8), parent: try v.rootUID(), name: "offline.txt")

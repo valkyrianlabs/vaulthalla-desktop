@@ -121,6 +121,7 @@ final class KeyedBucket: VaultStore, @unchecked Sendable {
         func makeVaults(client other: CloudClient? = nil) -> DesktopVaults {
             var sync = DesktopVaultSession.Settings()
             sync.automatic = false
+            sync.stateWrites = .unflushed  // the same state file without F_FULLFSYNC: power loss isn't tested here
             let bucket = bucket
             let policy = policy
             let client = other ?? client
