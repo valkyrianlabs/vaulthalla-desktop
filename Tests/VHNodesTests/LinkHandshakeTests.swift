@@ -7,8 +7,11 @@ import VHTransport
 
 /// The handshake around linking: which pairs All Nodes suggests, what the sheet offers when this Mac is a super admin
 /// on one side only, the request and acceptance on each side, and the default roles chosen per direction.
-@Suite(.timeLimit(.minutes(1))) struct LinkHandshakeTests {
+/// Everything runs against ``FakeLinkLab``; the one full link runs on a ``ManualClock`` that never moves (it needs no
+/// waiting), so nothing here can wait on the wall clock.
+@Suite struct LinkHandshakeTests {
     let lab = FakeLinkLab()
+    let clock = ManualClock()
 
     var linking: ServerLinking {
         var linking = ServerLinking()
@@ -17,6 +20,7 @@ import VHTransport
         linking.dialWaitPerEndpoint = .milliseconds(300)
         linking.recordWait = .milliseconds(400)
         linking.timeout = .seconds(10)
+        linking.clock = clock.time
         return linking
     }
 
@@ -32,6 +36,7 @@ import VHTransport
 
     // MARK: - Suggestions
 
+    /// Worth: All Nodes suggests each unlinked pair once, never linked, one-sided, older or unpaired ones.
     @Test func twoUnlinkedNodesAreSuggestedOnceAndNothingElse() {
         let a = Self.node(0, pin: 0xA0), b = Self.node(1, pin: 0xB0), c = Self.node(2, pin: 0xC0)
         let older = Self.node(3, pin: 0xD0)
@@ -62,6 +67,7 @@ import VHTransport
         #expect(LinkedServers.suggestions(nodes: nodes, availability: availability).map(\.id) == ["n0|n1"])
     }
 
+    /// Worth: with only one side readable, the suggestion follows what that side records.
     @Test func aOneSidedPairIsSuggestedOnlyWhenTheReadableSideHasNoLink() {
         let a = Self.node(0, pin: 0xA0), b = Self.node(1, pin: 0xB0)
         let refused = ServerLinking.Failure.notSuperAdmin("server 1", "only super admins may link servers")
@@ -76,6 +82,7 @@ import VHTransport
                                                                          b.id: .notPermitted(refused)]).isEmpty)
     }
 
+    /// Worth: the sheet's plan: handshake with both, a request from the side this Mac administers, nothing otherwise.
     @Test func thePlanFollowsWhereThisMacIsASuperAdmin() {
         let a = NodeID(rawValue: "a"), b = NodeID(rawValue: "b")
         let refused = ServerLinkAvailability.notPermitted(.notSuperAdmin("b", "no"))
@@ -90,6 +97,7 @@ import VHTransport
 
     // MARK: - Requesting a link (one side)
 
+    /// Worth: a request to a server with no window open is told as such, not as a raw error.
     @Test func aRequestWithoutAWindowThereIsAPlainSentence() async throws {
         let id = try await LinkRequest.start(on: lab.side(0), to: NodeEndpoint(host: "host-1"), expect: nil).get()
         let status = try await LinkRequest.status(id, on: lab.side(0)).get()
@@ -101,6 +109,7 @@ import VHTransport
             == "Mac Studio has no window open for linking. Ask its admin to open Accept a link there first, then request again.")
     }
 
+    /// Worth: the one-sided path pins the dial to the known key and approves with the code and key the request showed.
     @Test func aRequestIsApprovedOnTheOtherSideWithTheCodeAndTheKeyItShowed() async throws {
         // The other side's admin opens the window (here, with Desktop's Accept a link request).
         guard case .open(let window) = try await LinkAcceptance.open(on: lab.side(1)).get() else {
@@ -127,6 +136,7 @@ import VHTransport
         #expect(lab.server(0).rows.count == 1 && lab.server(1).rows.count == 1)
     }
 
+    /// Worth: a wrong code denies the request, and cancel and close leave nothing pending.
     @Test func aWrongCodeDeclinesAndCancelStopsTheAttempt() async throws {
         _ = try await LinkAcceptance.open(on: lab.side(1)).get()
         let id = try await LinkRequest.start(on: lab.side(0), to: NodeEndpoint(host: "host-1"), expect: nil).get()
@@ -148,6 +158,7 @@ import VHTransport
         lab.expectClean()
     }
 
+    /// Worth: a busy window and a permission refusal reach the sheet as such.
     @Test func aBusyWindowAndARefusalAreTold() async throws {
         lab.set { $0.servers[1].windowBusy = true }
         #expect(try await LinkAcceptance.open(on: lab.side(1)).get() == .busy)
@@ -181,6 +192,7 @@ import VHTransport
          "updated_at": 1_790_000_000, "assigned_at": .null, "permissions": []]
     }
 
+    /// Worth: the role picker never offers the implicit no-access role and starts at "No role".
     @Test func theRoleOptionsStartWithNoRoleAndLeaveOutNoAccess() async throws {
         answerRoles(0, refuse: false)
         let options = try await LinkRoles.options(on: lab.sessions[0]).get()
@@ -188,6 +200,7 @@ import VHTransport
         #expect(options.first == .noRole && options.first?.roleID == nil)
     }
 
+    /// Worth: a default role names the peer by its pinned key, a refusal is told without unlinking, "No role" sends nothing.
     @Test func aChosenRoleIsSetOnEachSideAndARefusalLeavesTheLink() async throws {
         answerRoles(0, refuse: false)
         answerRoles(1, refuse: true)

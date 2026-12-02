@@ -335,8 +335,11 @@ final class FakeLinkLab: Sendable {
     }
 }
 
-@Suite(.timeLimit(.minutes(1))) struct ServerLinkingTests {
+/// Linking two servers through this Mac against ``FakeLinkLab``. Every wait, poll and deadline of ``ServerLinking``
+/// runs on a ``ManualClock``: nothing here waits on the wall clock, and the tests about time move it themselves.
+@Suite struct ServerLinkingTests {
     let lab = FakeLinkLab()
+    let clock = ManualClock()
 
     var linking: ServerLinking {
         var linking = ServerLinking()
@@ -345,11 +348,14 @@ final class FakeLinkLab: Sendable {
         linking.dialWaitPerEndpoint = .milliseconds(300)
         linking.recordWait = .milliseconds(400)
         linking.timeout = .seconds(10)
+        linking.clock = clock.time
         return linking
     }
 
     // MARK: - Happy paths
 
+    /// Worth: the whole brokered protocol: pinned dial, code in the choices, approval naming the dialler's key, rows both
+    /// sides, nothing left open.
     @Test func linksWithTheFirstDialling() async throws {
         let steps = Mutex<[ServerLinking.Step]>([])
         let result = await linking.link(lab.side(0), lab.side(1)) { step in steps.withLock { $0.append(step) } }
@@ -376,6 +382,7 @@ final class FakeLinkLab: Sendable {
         #expect(steps.withLock { $0 }.contains(.approving(dialler: "vps", acceptor: "Mac Studio")))
     }
 
+    /// Worth: the direction choice: the server that advertises a better route accepts, the other dials.
     @Test func theMoreReachableServerAccepts() async throws {
         // vps advertises a public address, Mac Studio only its LAN: Mac Studio dials vps.
         let linked = try await linking.link(lab.side(0, kinds: [.wan, .lan]), lab.side(1, kinds: [.lan])).get()
@@ -383,6 +390,7 @@ final class FakeLinkLab: Sendable {
         #expect(lab.sessions[1].count(of: "peer.pairing.open") == 0)
     }
 
+    /// Worth: a dial that reaches nothing is undone (window closed) before the other direction is tried.
     @Test func anUnreachableDirectionIsUndoneAndTheOtherTried() async throws {
         lab.set { $0.reach = [[false, false], [true, false]] }  // only Mac Studio reaches vps
         let linked = try await linking.link(lab.side(0), lab.side(1)).get()
@@ -396,6 +404,7 @@ final class FakeLinkLab: Sendable {
 
     // MARK: - Preconditions, before anything is opened
 
+    /// Worth: an older server, a non-super-admin and an untrusted session are refused before anything is opened.
     @Test func eachPreconditionNamesTheNodeAndOpensNothing() async throws {
         typealias Case = (change: @Sendable (inout FakeLinkLab.State) -> Void, expect: (ServerLinking.Failure) -> Bool)
         let cases: [Case] = [
@@ -419,12 +428,14 @@ final class FakeLinkLab: Sendable {
             == "Mac Studio needs Vaulthalla 1.27 or newer to link servers.")
     }
 
+    /// Worth: what meta.hello settled is believed: an older server isn't even asked.
     @Test func anOlderServerIsKnownWithoutAsking() async throws {
         lab.sessions[1].commands.withLock { $0["peer.list"] = .no }
         #expect(await linking.link(lab.side(0), lab.side(1)) == .failure(.olderServer("Mac Studio")))
         #expect(lab.sessions[1].count(of: "peer.list") == 0)
     }
 
+    /// Worth: offline, unpaired and same-server picks are told apart and stop before any peer command.
     @Test func offlineUnpairedAndTheSameServer() async throws {
         lab.sessions[0].stop()
         #expect(await linking.link(lab.side(0), lab.side(1)) == .failure(.offline("vps")))
@@ -438,6 +449,7 @@ final class FakeLinkLab: Sendable {
         #expect(fresh.sessions[0].count(of: "peer.list") == 0)
     }
 
+    /// Worth: an existing link isn't made twice, and a one-sided row is offered for unlinking instead of linking over it.
     @Test func anExistingLinkIsReportedAndAOneSidedOneOffered() async throws {
         _ = try await linking.link(lab.side(0), lab.side(1)).get()
         #expect(await linking.link(lab.side(0), lab.side(1)) == .failure(.alreadyLinked("vps", "Mac Studio")))
@@ -453,6 +465,7 @@ final class FakeLinkLab: Sendable {
         #expect(lab.sessions[1].count(of: "peer.pairing.open") == opened)
     }
 
+    /// Worth: another open pairing window is named, and nothing is left behind.
     @Test func aBusyWindowIsExplained() async throws {
         lab.set { $0.servers[1].windowBusy = true }
         #expect(await linking.link(lab.side(0), lab.side(1)) == .failure(.windowBusy("Mac Studio")))
@@ -461,6 +474,7 @@ final class FakeLinkLab: Sendable {
 
     // MARK: - The request and the code
 
+    /// Worth: the security check: a request in the dialler's name from another key is denied, never approved.
     @Test func aRequestFromAnotherKeyIsDeclined() async throws {
         lab.set { $0.impostor = true }
         #expect(await linking.link(lab.side(0), lab.side(1))
@@ -471,6 +485,7 @@ final class FakeLinkLab: Sendable {
         lab.expectClean()
     }
 
+    /// Worth: the security check: choices without the dialler's code (something in between) are denied, never approved.
     @Test func aCodeMissingFromTheChoicesIsDeclined() async throws {
         lab.set { $0.relay = true }
         #expect(await linking.link(lab.side(0), lab.side(1))
@@ -482,6 +497,7 @@ final class FakeLinkLab: Sendable {
 
     // MARK: - Reachability
 
+    /// Worth: with no route either way both attempts are undone and the failure says what to fix.
     @Test func neitherWayReachesAndBothAreUndone() async throws {
         lab.set { $0.reach = [[false, false], [false, false]] }
         let result = await linking.link(lab.side(0), lab.side(1))
@@ -498,16 +514,15 @@ final class FakeLinkLab: Sendable {
 
     // MARK: - Stopping midway
 
+    /// Worth: cancelling (the sheet closed) still cancels the dial and closes the window on both servers.
     @Test func cancellingMidwayUndoesEverything() async throws {
         lab.set { $0.holdRequests = true }
         var slow = linking
         slow.requestWait = .seconds(30)
-        let task = Task { await slow.link(lab.side(0), lab.side(1)) }
-        let deadline = ContinuousClock.now + .seconds(5)
-        while lab.server(0).attempts.first?.state != "awaiting_approval" {
-            guard ContinuousClock.now < deadline else { throw TestFailure("never awaited approval") }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        let task = Task { [lab] in await slow.link(lab.side(0), lab.side(1)) }
+        // The overall timeout and the look for the request (which the accepting server doesn't list) both wait.
+        try await clock.waitForSleepers(2)
+        #expect(lab.server(0).attempts.first?.state == "awaiting_approval")
         task.cancel()
         #expect(await task.value == .failure(.cancelled))
         #expect(lab.server(0).attempts.map(\.state) == ["cancelled"])
@@ -516,17 +531,23 @@ final class FakeLinkLab: Sendable {
         lab.expectClean()
     }
 
+    /// Worth: the overall timeout ends a stuck attempt and undoes it, while the request wait alone would go on.
     @Test func runningOutOfTimeUndoesEverything() async throws {
         lab.set { $0.holdRequests = true }
         var slow = linking
         slow.requestWait = .seconds(30)
         slow.timeout = .milliseconds(300)
-        #expect(await slow.link(lab.side(0), lab.side(1)) == .failure(.timedOut))
+        let task = Task { [lab] in await slow.link(lab.side(0), lab.side(1)) }
+        try await clock.waitForSleepers(2)
+        clock.advance(by: .milliseconds(300))
+        #expect(await task.value == .failure(.timedOut))
         lab.expectClean()
     }
 
     // MARK: - One side records it
 
+    /// Worth: the one thing that can't be undone (approved, dialler failed) is reported and found again from both
+    /// nodes' lists, and unlinking it cleans up.
     @Test func aLinkOnlyTheAcceptingSideRecordsIsFoundAndCanBeUnlinked() async throws {
         lab.set { $0.failAfterApproval = true }
         let result = await linking.link(lab.side(0), lab.side(1))
@@ -549,12 +570,20 @@ final class FakeLinkLab: Sendable {
         #expect(await LinkedServers.availability(on: lab.sessions[1], name: "Mac Studio") == .on([]))
     }
 
+    /// Worth: after an approval the dial is never cancelled (that would strand the accepting server's row): a late
+    /// record is still found and reported linked.
     @Test func aDiallerThatRecordsLateIsNotCancelled() async throws {
         // Past the wait for the record, but approved: the dial is left alone, and once it records, it is linked.
         var short = linking
-        short.recordWait = .milliseconds(20)
-        lab.set { $0.stallAfterApproval = 8 }
-        let linked = try await short.link(lab.side(0), lab.side(1)).get()
+        short.recordWait = .zero
+        lab.set { $0.stallAfterApproval = 2 }
+        let task = Task { [lab] in await short.link(lab.side(0), lab.side(1)) }
+        // The clean-up looks every second: once before the dialler records the link, once after.
+        try await clock.waitFor(pending: [.seconds(1)])
+        clock.advance(by: .seconds(1))
+        try await clock.waitFor(pending: [.seconds(1)])
+        clock.advance(by: .seconds(1))
+        let linked = try await task.value.get()
         #expect(linked.dialler == NodeID(rawValue: "node-0"))
         #expect(lab.server(0).attempts.map(\.state) == ["linked"])
         #expect(lab.server(0).rows.count == 1 && lab.server(1).rows.count == 1)
@@ -563,6 +592,7 @@ final class FakeLinkLab: Sendable {
 
     // MARK: - Per node
 
+    /// Worth: linking support follows meta.hello, asking only a legacy node, so older servers are never offered it.
     @Test func linkingIsDetectedFromTheAdvertisedCommands() async throws {
         let session = lab.sessions[0]
         // Advertised (meta.hello): asked, and on.
@@ -584,6 +614,7 @@ final class FakeLinkLab: Sendable {
         #expect(await LinkedServers.availability(on: session, name: "vps") == .unsupported)
     }
 
+    /// Worth: a permission refusal is kept as such (not "unsupported"), and an offline node doesn't claim support.
     @Test func availabilityKeepsAPermissionRefusalAndForgetsNothingWhenOffline() async throws {
         lab.set { $0.servers[1].superAdmin = false }
         let refused = await LinkedServers.availability(on: lab.sessions[1], name: "Mac Studio")
@@ -596,6 +627,7 @@ final class FakeLinkLab: Sendable {
         #expect(await !LinkedServers.availability(on: lab.sessions[1], name: "Mac Studio").supportsLinking)
     }
 
+    /// Worth: a linked row decodes its health, and rename reaches the node.
     @Test func linkedServersCarryHealthAndCanBeRenamed() async throws {
         _ = try await linking.link(lab.side(0), lab.side(1)).get()
         let rows = await LinkedServers.availability(on: lab.sessions[0], name: "vps").links
