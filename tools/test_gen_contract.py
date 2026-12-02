@@ -120,6 +120,27 @@ class RelaxTests(unittest.TestCase):
         self.assertIn('public static let baselineServerVersion = "1.17.0"', contract_swift)
         self.assertIn('"Entry.metadata_version"', contract_swift)
 
+    def test_the_latest_release_relaxes_members_added_to_commands_newer_than_the_baseline(self) -> None:
+        # `fs.new` and `Fresh` don't exist in the baseline, so the baseline alone leaves their members required. The
+        # latest release has both without the members added since: daemons in between send them that way.
+        now = current_doc()
+        now["ws"][1]["response"].append(field("owner_id", ["integer"]))
+        now["models"][1]["fields"].append(field("home", ["string"]))
+        now["ws"].append(command("fs.brand_new", [], [field("z", ["integer"])]))
+        now["models_hash"] = gen.canonical_hash(now["models"])
+        now["ws_hash"] = gen.canonical_hash(now["ws"])
+        released = current_doc()
+        self.assertNotIn("fs.new.owner_id", gen.relax(copy.deepcopy(now), baseline_doc()))
+
+        book = gen.Book(now, baseline_doc(), {"server_version": "1.17.0", "ws_hash": "h"}, released)
+        self.assertIn("fs.new.owner_id", book.relaxed)
+        self.assertIn("Fresh.home", book.relaxed)
+        self.assertEqual(len(book.relaxed), len(set(book.relaxed)), "a member is listed once")
+        # What the latest release already guarantees stays required, and so does a command it has never had.
+        self.assertNotIn("fs.new.y", book.relaxed)
+        self.assertFalse(any(path.startswith("fs.brand_new") for path in book.relaxed))
+        self.assertIn("public var home: String?", "\n".join(book.models["Fresh"].struct.lines(0)))
+
     def test_contract_version_3_is_accepted(self) -> None:
         gen.validate(contract([], [], version=3))
         with self.assertRaises(gen.ContractError):

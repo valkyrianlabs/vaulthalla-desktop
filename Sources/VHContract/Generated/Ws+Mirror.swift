@@ -12921,16 +12921,17 @@ extension Ws.Mirror {
             public var detail: JSONObject
             public var warning: String
             public var forkBaseMatches: Bool
-            /// The vault's owner here now: an account of this server. Minimum 0.
-            public var ownerID: Int64
-            /// Its owner before (the old core's person, a remote account here, when it changed). Always sent; nil is
-            /// null.
+            /// The vault's owner here now: an account of this server. Minimum 0. Optional for older daemons: the
+            /// compatibility baseline doesn't guarantee it.
+            public var ownerID: Int64?
+            /// Its owner before (the old core's person, a remote account here, when it changed). Optional for older
+            /// daemons: the compatibility baseline doesn't guarantee it.
             public var previousOwner: Int64?
 
             public init(id: Int64, vaultID: Int64, peerID: Int64, fromTerm: Int64, term: Int64, fork: Fork,
                         forkRows: Int64, pendingMadeLocal: Int64, held: Int64, contentsMissing: Int64, by: By,
                         createdAt: Int64, settledAt: Int64? = nil, settledHow: String? = nil, detail: JSONObject,
-                        warning: String, forkBaseMatches: Bool, ownerID: Int64, previousOwner: Int64? = nil) {
+                        warning: String, forkBaseMatches: Bool, ownerID: Int64? = nil, previousOwner: Int64? = nil) {
                 self.id = id
                 self.vaultID = vaultID
                 self.peerID = peerID
@@ -12993,8 +12994,8 @@ extension Ws.Mirror {
                 self.detail = try container.decode(JSONObject.self, forKey: .detail)
                 self.warning = try container.decode(String.self, forKey: .warning)
                 self.forkBaseMatches = try container.decode(Bool.self, forKey: .forkBaseMatches)
-                self.ownerID = try container.decode(Int64.self, forKey: .ownerID)
-                self.previousOwner = try container.decode(Int64?.self, forKey: .previousOwner)
+                self.ownerID = try container.decodeIfPresent(Int64.self, forKey: .ownerID)
+                self.previousOwner = try container.decodeIfPresent(Int64.self, forKey: .previousOwner)
             }
 
             public func encode(to encoder: any Encoder) throws {
@@ -13016,8 +13017,8 @@ extension Ws.Mirror {
                 try container.encode(self.detail, forKey: .detail)
                 try container.encode(self.warning, forKey: .warning)
                 try container.encode(self.forkBaseMatches, forKey: .forkBaseMatches)
-                try container.encode(self.ownerID, forKey: .ownerID)
-                try container.encode(self.previousOwner, forKey: .previousOwner)
+                try container.encodeIfPresent(self.ownerID, forKey: .ownerID)
+                try container.encodeIfPresent(self.previousOwner, forKey: .previousOwner)
             }
 
             public struct Fork: Codable, Hashable, Sendable {

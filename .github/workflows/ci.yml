@@ -70,8 +70,24 @@ jobs:
       - name: Build
         run: swift build --build-tests
       # Every test is a Swift Testing test: the XCTest pass would only launch each bundle a second time.
+      # The whole suite takes about a minute. A hung bundle used to burn the job's 20 minutes in silence, so after
+      # four minutes a watchdog says which bundle is running and where it is stuck, then stops the run.
       - name: Test
-        run: swift test --skip-build --disable-xctest
+        timeout-minutes: 8
+        run: |
+          ( sleep 240
+            echo "::error::swift test is still running after 4 minutes: a test bundle is hung"
+            for pid in $(pgrep -f swiftpm-testing-helper); do
+              ps -o args= -p "$pid" | cut -c1-400
+              sample "$pid" 3 2>/dev/null | head -200
+            done
+            pkill -f swiftpm-testing-helper
+            pkill -x swift-test ) &
+          watchdog=$!
+          status=0
+          swift test --skip-build --disable-xctest || status=$?
+          kill "$watchdog" 2>/dev/null || true
+          exit "$status"
 
   app:
     name: App build

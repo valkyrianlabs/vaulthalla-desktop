@@ -27,6 +27,12 @@ nullable there and not here) is generated optional: an older daemon may leave it
 that. Request payloads stay as the current contract says. Models and commands the baseline doesn't have at all keep
 their members as they are (an older daemon never sends them). `--check` validates the baseline too.
 
+Latest release: contract/compat-released.json is the ws contract of the newest daemon release (vendored with
+--released-from ../vaulthalla --released-ref v1.30.0). The baseline alone misses one case: a command or model added
+after the baseline that later gains a response member. Daemons released in between send the command without that
+member, so a member the latest release has the command or model for but doesn't guarantee is generated optional
+too. Vendor it again at every server release Desktop is built against.
+
 Type mapping, kept faithful rather than clever (the web's generated TypeScript is the reference):
   string -> String; integer -> Int64; number -> Double; boolean -> Bool.
   A string with `enum`: in a command payload a nested String enum; anywhere else it stays String (a newer daemon may
@@ -62,6 +68,8 @@ CONTRACT_JSON = ROOT / "contract" / "wsContract.json"
 SOURCE_JSON = ROOT / "contract" / "SOURCE.json"
 BASELINE_JSON = ROOT / "contract" / "compat-baseline.json"
 BASELINE_SOURCE_JSON = ROOT / "contract" / "compat-baseline.SOURCE.json"
+RELEASED_JSON = ROOT / "contract" / "compat-released.json"
+RELEASED_SOURCE_JSON = ROOT / "contract" / "compat-released.SOURCE.json"
 SERVER_CONTRACT = "web/src/util/generated/wsContract.json"
 SWIFT_DIR = ROOT / "Sources" / "VHContract" / "Generated"
 SAMPLES_DIR = ROOT / "Tests" / "VHContractTests" / "Generated"
@@ -740,11 +748,14 @@ class Book:
     """The resolved contract: models, commands and which shapes need a Patch."""
 
     def __init__(self, contract: dict[str, Any], baseline: dict[str, Any] | None = None,
-                 baseline_record: dict[str, Any] | None = None):
+                 baseline_record: dict[str, Any] | None = None, released: dict[str, Any] | None = None):
         PATCH_ROOTS.clear()
         self.contract = contract
         self.baseline_record = baseline_record or {}
         self.relaxed = relax(contract, baseline) if baseline is not None else []
+        if released is not None:
+            # Members newer than the latest release, on commands and models it already has.
+            self.relaxed += [path for path in relax(contract, released) if path not in self.relaxed]
         self.models: dict[str, Model] = {}
         for raw in contract["models"]:
             if raw["name"] in self.models:
@@ -869,6 +880,23 @@ def load_baseline() -> tuple[dict[str, Any], dict[str, Any]]:
     if not record.get("server_version"):
         raise ContractError(f"{BASELINE_SOURCE_JSON.relative_to(ROOT)} records no server_version")
     return baseline, record
+
+
+def load_released() -> dict[str, Any] | None:
+    """The latest release's contract, validated against its source record; None when it isn't vendored."""
+    if not RELEASED_JSON.is_file():
+        return None
+    released = json.loads(RELEASED_JSON.read_text(encoding="utf-8"))
+    validate(released, RELEASED_JSON.relative_to(ROOT))
+    if not RELEASED_SOURCE_JSON.is_file():
+        raise ContractError(f"{RELEASED_SOURCE_JSON.relative_to(ROOT)} is missing (vendor with --released-from)")
+    record = json.loads(RELEASED_SOURCE_JSON.read_text(encoding="utf-8"))
+    for key in ("ws_hash", "models_hash"):
+        if record.get(key) != released[key]:
+            raise ContractError(f"{RELEASED_SOURCE_JSON.relative_to(ROOT)} records {key} "
+                                f"{str(record.get(key))[:12]}, the file has {released[key][:12]} "
+                                "(vendor with --released-from)")
+    return released
 
 
 # ---- Swift output ----------------------------------------------------------------------------------------------
@@ -1280,7 +1308,7 @@ def outputs(text: str) -> dict[Path, str]:
     contract = json.loads(text)
     validate(contract)
     baseline, record = load_baseline()
-    book = Book(contract, baseline, record)
+    book = Book(contract, baseline, record, load_released())
     files: dict[Path, str] = {SWIFT_DIR / "WsContract.swift": generate_contract_swift(book, text)}
     for label, entries in model_files(book):
         files[SWIFT_DIR / f"WsModel+{label}.swift"] = generate_models_swift(book, label, entries, text)
@@ -1296,7 +1324,12 @@ def outputs(text: str) -> dict[Path, str]:
 
 def relaxed_count(text: str) -> int:
     baseline, _ = load_baseline()
-    return len(relax(json.loads(text), baseline))
+    contract = json.loads(text)
+    relaxed = relax(contract, baseline)
+    released = load_released()
+    if released is not None:
+        relaxed += [path for path in relax(contract, released) if path not in relaxed]
+    return len(relaxed)
 
 
 def stale_files(generated: dict[Path, str]) -> list[Path]:
@@ -1369,6 +1402,30 @@ def vendor_baseline(server: Path, ref: str) -> None:
     print(f"vendored the compatibility baseline from {server} at {ref} (server {version})")
 
 
+def vendor_released(server: Path, ref: str) -> None:
+    """Writes the server's ws contract at `ref` (the newest release tag) as the latest-release contract."""
+    text = subprocess.run(["git", "-C", str(server), "show", f"{ref}:{SERVER_CONTRACT}"], check=True,
+                          capture_output=True, text=True).stdout
+    contract = json.loads(text)
+    validate(contract, f"{ref}:{SERVER_CONTRACT}")
+    RELEASED_JSON.write_text(text, encoding="utf-8")
+    try:
+        version = git(server, "show", f"{ref}:VERSION")
+    except subprocess.CalledProcessError:
+        version = ref.removeprefix("v")
+    record: dict[str, Any] = {
+        "server_version": version, "server_ref": ref,
+        "server_commit": git(server, "rev-parse", "--short", f"{ref}^{{commit}}"),
+        "source": SERVER_CONTRACT, "contract_version": contract["contract_version"], "ws_hash": contract["ws_hash"],
+        "models_hash": contract["models_hash"],
+        "note": "Latest release: response members newer than this, on commands and models it already has, are "
+                "generated optional (tools/gen-contract.py). Vendor again at every server release. "
+                f"Vendored with: git -C <server repo> show {ref}:{SERVER_CONTRACT}",
+    }
+    RELEASED_SOURCE_JSON.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    print(f"vendored the latest release's contract from {server} at {ref} (server {version})")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group()
@@ -1380,6 +1437,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--baseline-from", metavar="SERVER_REPO",
                         help="vendor the compatibility baseline from the server repository (with --baseline-ref)")
     parser.add_argument("--baseline-ref", metavar="TAG", help="with --baseline-from: the release tag (v1.17.0)")
+    parser.add_argument("--released-from", metavar="SERVER_REPO",
+                        help="vendor the latest release's contract from the server repository (with --released-ref)")
+    parser.add_argument("--released-ref", metavar="TAG", help="with --released-from: the newest release tag (v1.30.0)")
     args = parser.parse_args(argv)
     if args.note and not args.server:
         parser.error("--note goes with --from")
@@ -1387,10 +1447,16 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--baseline-from and --baseline-ref go together")
     if args.baseline_from and args.check:
         parser.error("--baseline-from doesn't go with --check")
+    if bool(args.released_from) != bool(args.released_ref):
+        parser.error("--released-from and --released-ref go together")
+    if args.released_from and args.check:
+        parser.error("--released-from doesn't go with --check")
 
     try:
         if args.baseline_from:
             vendor_baseline(Path(args.baseline_from).expanduser().resolve(), args.baseline_ref)
+        if args.released_from:
+            vendor_released(Path(args.released_from).expanduser().resolve(), args.released_ref)
         if args.server:
             vendor(Path(args.server).expanduser().resolve(), args.note)
         text = CONTRACT_JSON.read_text(encoding="utf-8")

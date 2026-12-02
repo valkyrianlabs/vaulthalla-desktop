@@ -14,7 +14,7 @@ public enum WsContract {
 
     /// The compatibility baseline (contract/compat-baseline.json): the oldest daemon release this build supports.
     /// Response members the current contract requires but the baseline doesn't guarantee are optional in the
-    /// generated types (48, `relaxedMembers`).
+    /// generated types (50, `relaxedMembers`).
     public static let baselineServerVersion = "1.17.0"
     public static let baselineWsHash = "686e357625cb73a67b350e65eb9ed5e057a42c96013fa6e5215e5ca9d55af074"
     /// `Model.member` and `command.member` paths (nested inline objects dotted further).
@@ -48,7 +48,8 @@ public enum WsContract {
                                                   "device.pairing.pending.requests.approval_key_present",
                                                   "device.pairing.pending.requests.via",
                                                   "device.pairing.pending.may_pair_for_others",
-                                                  "device.remote.status.diagnostics"]
+                                                  "device.remote.status.diagnostics", "mirror.takeover.owner_id",
+                                                  "mirror.takeover.previous_owner"]
 
     /// The protocol versions the daemon this contract came from speaks (contract `protocol`; nil before
     /// contract_version 3). This build's own range is `WsProtocol.supported`.
