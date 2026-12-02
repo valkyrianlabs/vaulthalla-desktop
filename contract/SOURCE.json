@@ -1,10 +1,10 @@
 {
   "server_version": "1.30.0",
-  "server_commit": "4db42e14",
-  "server_branch": "feat/local-vault-owners",
+  "server_commit": "1c32db9f",
+  "server_branch": "feat/approval-key-self-register",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "1d7eb9a821b89946da2ed46d632c0698f011786872665c66d8d71aa6c9ff7c64",
+  "ws_hash": "dc37283d98d06b91f10f2e2ffc4aade3d9e50b52bff317dca08d3ad948ab344e",
   "models_hash": "86b453c0bd4763f1ec11edc30e900ba4dad3e9f0fc21d9e7757ce6cf5e52ed5b",
-  "note": "server feat/local-vault-owners 4db42e14 (remote, home_node, home_id, home_node_name on User/UserSummary/SessionUser)"
+  "note": "server wave 2026-12-02: remote account home fields on users; a full-access Mac registers its first approval key itself"
 }
