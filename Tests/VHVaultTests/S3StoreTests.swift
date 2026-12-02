@@ -3,6 +3,9 @@ import Testing
 @testable import VHVaultEngine
 
 /// The S3 store's request building and answer parsing, with no network (the live test sends them).
+///
+/// Worth: catches a request that isn't path-style or carries the secret, plain HTTP off loopback, and listings or
+/// errors parsed wrong (an error's echoed key id repeated in words).
 @Suite struct S3StoreTests {
     static let secret = Data("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".utf8)
 

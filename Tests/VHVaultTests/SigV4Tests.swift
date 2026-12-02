@@ -7,6 +7,8 @@ import Testing
 /// `header-string-to-sign.txt`, `header-signed-request.txt`, `context.json`): credentials `AKIDEXAMPLE` /
 /// `wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY` (AWS's published example key), us-east-1, service `service`,
 /// 2015-08-30T12:36:00Z. Each case checks the canonical request, the string to sign and the signature byte for byte.
+///
+/// Worth: catches any signing drift from AWS's own vectors (every provider would refuse every request).
 @Suite struct SigV4Tests {
     static let secret = Data("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".utf8)
     static let date = Date(timeIntervalSince1970: 1_440_938_160)  // 2015-08-30T12:36:00Z

@@ -24,7 +24,9 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
     }
 }
 
-@Suite(.serialized) struct SharedKeysTests {
+/// The vault keys and bucket keys the app shares with the File Provider extension, and what the extension does without
+/// the cloud. In-memory item stores; the leases are non-blocking `flock`s on temporary files.
+@Suite struct SharedKeysTests {
     static let directory = FileManager.default.temporaryDirectory.appending(path: "vh-shared-keys-\(UUID().uuidString)")
 
     func lease() throws -> CredentialLease {
@@ -42,6 +44,7 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
 
     // MARK: the stores in the shared group
 
+    /// Worth: catches the extension able to write the shared keys, or items other than the vault's in the group.
     @Test func theAppWritesAndTheExtensionOnlyReads() throws {
         let shared = MemoryAccountItemStore()
         let app = VaultItems(shared: LeasedAccountItems(items: shared, lease: try lease()))
@@ -58,6 +61,7 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
         #expect(try shared.read("vault-key.\(uid).1")?.count == 32)
     }
 
+    /// Worth: catches shared items that sync to iCloud, outlive this device, or land in the app-only group.
     @Test func theSharedGroupIsItsOwnAndThisDeviceOnly() {
         let store = KeychainAccountItemStore(service: VaultKeychain.service, keychain: .dataProtection(accessGroup: "T.sh.vaulthalla.app.vault"))
         let q = store.query("vault-key.x.1")
@@ -72,6 +76,7 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
 
     // MARK: the move from the app-only group
 
+    /// Worth: catches the move from the app-only group losing or duplicating an item.
     @Test func itemsMoveOnFirstUseWriteVerifyThenDelete() throws {
         let l = try lease()
         let old = MemoryAccountItemStore(), new = MemoryAccountItemStore()
@@ -86,6 +91,7 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
         #expect(Set(new.names) == Set(before) && old.names.isEmpty)  // each item moved as it was first read
     }
 
+    /// Worth: catches a move interrupted between write and delete losing the key.
     @Test func aCrashBetweenTheWriteAndTheDeleteKeepsBothUntilTheNextUse() throws {
         let l = try lease()
         let old = FlakyItems(), new = MemoryAccountItemStore()
@@ -101,6 +107,7 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
         #expect(old.inner.names.isEmpty)
     }
 
+    /// Worth: catches the old item deleted after a copy that doesn't read back the same.
     @Test func aFailedReadBackLeavesTheOldItem() throws {
         let l = try lease()
         let old = MemoryAccountItemStore(), new = FlakyItems()
@@ -114,6 +121,7 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
         #expect(new.inner.names.isEmpty)  // the bad copy removed
     }
 
+    /// Worth: catches an old item that differs from the new one deleted on a guess.
     @Test func anOldItemThatDiffersIsNeverDeletedOnAGuess() throws {
         let l = try lease()
         let old = MemoryAccountItemStore(), new = MemoryAccountItemStore()
@@ -126,6 +134,7 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
 
     // MARK: the extension: no cloud, the refusal signal, an expired key
 
+    /// Worth: catches the File Provider extension linking the cloud client (it must never ask the cloud).
     @Test func theExtensionCannotReachTheCloudClient() throws {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         // Package.swift: what VHVaultEngine depends on, transitively.
@@ -151,30 +160,29 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
         #expect(!linked.contains("/* VHVault */") && !linked.contains("/* VHCloud */"))
     }
 
+    /// Worth: catches a refused key used again, a refusal the app never finds (the marker is the record an app that
+    /// wasn't running reads at launch), or a renewed key not picked up. The Darwin notification that wakes a running
+    /// app is the integration test below.
     @Test func aRefusalIsSignalledToTheAppWithoutACloudCall() async throws {
         let container = Self.directory.appending(path: UUID().uuidString)
         let shared = MemoryAccountItemStore()
         let uid = Uid.random().base32
         try BucketKeyStore(items: LeasedAccountItems(items: shared, lease: try lease())).save(bucketKey(uid, id: "key-7"))
         let signal = KeyRefusalSignal(container: container, group: "test.\(UUID().uuidString)")
-        let heard = Heard()
-        let observer = signal.observe { heard.hit() }
         let credentials = SharedBucketKeyCredentials(store: BucketKeyStore(vaultItems: VaultItems(shared: LeasedAccountItems(items: shared, lease: nil))),
                                                      uid: uid, signal: signal)
         #expect(await credentials.withS3Credentials { $0.accessKeyID } == "key-7")
         await credentials.providerRefused()
         #expect(credentials.state == .refused)
         #expect(await credentials.withS3Credentials { $0.accessKeyID } == nil)  // not used again
-        for _ in 0 ..< 50 where !heard.value { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(heard.value)
         let taken = signal.take()
         #expect(taken.map(\.vaultUid) == [uid] && taken.map(\.keyID) == ["key-7"] && signal.take().isEmpty)
-        _ = observer
         // The app renewed: a new key in the shared group is used at once.
         try BucketKeyStore(items: LeasedAccountItems(items: shared, lease: try lease())).save(bucketKey(uid, id: "key-8"))
         #expect(await credentials.withS3Credentials { $0.accessKeyID } == "key-8")
     }
 
+    /// Worth: catches an expired key used for a request, or a pause the person can't act on.
     @Test func anExpiredKeyWithTheAppNotRunningPausesInWords() async throws {
         let container = Self.directory.appending(path: UUID().uuidString)
         let registry = DesktopVaultRegistry(container: container)
@@ -213,6 +221,25 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
         #expect(await host.unavailableReason() == SharedKeyState.expired(at: Date()).sentence)
         _ = file
         await replica.close()
+    }
+}
+
+/// The refusal's Darwin notification through the real notify center.
+@Suite(.enabled(if: Integration.enabled, "set VH_INTEGRATION_TESTS=1"), .timeLimit(.minutes(1)))
+struct KeyRefusalNotificationTests {
+    /// Worth: a posted refusal really reaches an observer in this process through the system's notify center (the
+    /// running app is woken by it): a boundary no fake proves.
+    @Test func aPostedRefusalWakesAnObserver() async throws {
+        let container = FileManager.default.temporaryDirectory.appending(path: "vh-refusal-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: container) }
+        let signal = KeyRefusalSignal(container: container, group: "test.\(UUID().uuidString)")
+        let heard = Heard()
+        let observer = signal.observe { heard.hit() }
+        signal.post(uid: "u", keyID: "k")
+        // Delivered on the notify center's own thread: waited for, within a second.
+        for _ in 0 ..< 50 where !heard.value { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(heard.value)
+        _ = observer
     }
 }
 

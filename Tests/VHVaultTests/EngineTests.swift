@@ -52,6 +52,9 @@ final class TickingClock: @unchecked Sendable {
 
 func content(_ n: Int, seed: Int = 13) -> Data { Data((0 ..< n).map { UInt8(truncatingIfNeeded: $0 * seed + ($0 >> 8)) }) }
 
+/// Worth: catches the engine (vl-vaultfmt through VHVault) losing, misreading or wrongly versioning a file across its
+/// lifecycle, sealing before a key's envelope is stored, two handles on one state, or a store failure losing its
+/// status. On the in-memory bucket; the state lock is a non-blocking `flock` on a temporary file.
 @Suite struct EngineTests {
     @Test func nothingToOpenWithoutANameThenANewVault() throws {
         let f = Fixture()
