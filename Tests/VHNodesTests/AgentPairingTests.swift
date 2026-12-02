@@ -61,6 +61,8 @@ final class FakePairingNode: Sendable {
     let serverNodeID = "srv-node-1"
     let macDeviceID: String
     let approvalKey = SoftwareApprovalKey()
+    /// Fires when the new key's side is asked for the outcome and has none to give (``State/silentAfterApproval``).
+    let deviceAwaitsOutcome = Beacon()
 
     func set(_ change: (inout State) -> Void) { state.withLock { change(&$0) } }
     var snapshot: State { state.withLock { $0 } }
@@ -232,15 +234,30 @@ final class FakePairingNode: Sendable {
     }
 }
 
-/// The new key's side of pairing against ``FakePairingNode``.
+/// The new key's side of pairing against ``FakePairingNode``. Each state is made when the exchange asks for the next
+/// one, so the third ask is the exchange waiting for the outcome after this Mac approved (step 6): no polling.
 struct FakeDevice: AgentPairingDevice {
     let node: FakePairingNode
 
+    private final class Steps: Sendable {
+        let count = Mutex(0)
+        func next() -> Int {
+            count.withLock { count in
+                defer { count += 1 }
+                return count
+            }
+        }
+    }
+
     func pair(identity: DeviceIdentity, endpoint: NodeEndpoint, serverPin: Data, deviceName: String,
               appVersion: String, scope: DeviceScope?) -> AsyncStream<PairingClient.State> {
-        AsyncStream { continuation in
-            let task = Task {
-                continuation.yield(.connecting)
+        let steps = Steps()
+        let node = node
+        return AsyncStream {
+            switch steps.next() {
+            case 0:
+                return .connecting
+            case 1:
                 let deviceNonce = PairingCode.makeNonce(), serverNonce = PairingCode.makeNonce()
                 let seen = node.snapshot.relay ? Data(repeating: 1, count: 32) : serverPin
                 let shown = try! PairingCode(serverSPKISHA256: seen, deviceSPKISHA256: identity.spkiSHA256,
@@ -248,66 +265,72 @@ struct FakeDevice: AgentPairingDevice {
                 let nodes = try! PairingCode(serverSPKISHA256: node.serverPin, deviceSPKISHA256: identity.spkiSHA256,
                                              deviceNonce: deviceNonce, serverNonce: serverNonce)
                 node.addRequest(deviceID: identity.deviceID, name: deviceName, code: nodes.digits, scope: scope)
-                continuation.yield(.awaitingApproval(code: shown))
-                while !Task.isCancelled {
-                    switch node.requestState(identity.deviceID) {
-                    case "approved" where !node.snapshot.silentAfterApproval:
-                        continuation.yield(.approved(nodeID: node.serverNodeID, nodeName: "nas",
-                                                     deviceID: identity.deviceID, serverSPKI: serverPin))
-                        continuation.finish()
-                        return
-                    case "denied":
-                        continuation.yield(.denied)
-                        continuation.finish()
-                        return
-                    default:
-                        try? await Task.sleep(for: .milliseconds(10))
-                    }
+                return .awaitingApproval(code: shown)
+            case 2:
+                switch node.requestState(identity.deviceID) {
+                case "approved" where !node.snapshot.silentAfterApproval:
+                    return .approved(nodeID: node.serverNodeID, nodeName: "nas", deviceID: identity.deviceID,
+                                     serverSPKI: serverPin)
+                case "denied":
+                    return .denied
+                default:
+                    // Nothing to say: wait until the exchange gives up (its task is cancelled).
+                    node.deviceAwaitsOutcome.fire()
+                    _ = await Beacon().wait(upTo: .seconds(30))
+                    return nil
                 }
-                continuation.finish()
+            default:
+                return nil
             }
-            continuation.onTermination = { _ in task.cancel() }
         }
     }
 }
 
-extension KeychainSuite {
-@Suite struct AgentPairingTests {
+/// An AI app's own pairing (``AgentPairing``, ``AgentPairings``) against ``FakePairingNode``, with keys in memory and
+/// the exchange's timeout on a ``SteppedClock``. The time limit is a backstop; every wait is on a signal.
+@Suite(.timeLimit(.minutes(1))) struct AgentPairingTests {
     let client = AgentClient.claudeCode
     var tag: String { AgentIdentity.keyTag(node: NodeID(rawValue: "node-a"), client: client) }
 
-    private func run(_ setup: (FakePairingNode) -> Void = { _ in }, timeout: Duration = .seconds(20),
-                     scope: DeviceScope? = nil,
+    static let timeout = Duration.seconds(180)
+
+    /// Pairs with a fresh fake node, keys and registry, then runs `check`. `during` runs alongside the pairing, with
+    /// the clock its timeout runs on.
+    private func run(_ setup: (FakePairingNode) -> Void = { _ in }, scope: DeviceScope? = nil,
+                     during: @Sendable (FakePairingNode, SteppedClock) async -> Void = { _, _ in },
                      _ check: (FakePairingNode, TestRegistry, DeviceKeys, Result<AgentIdentity, AgentPairing.Failure>)
                          async throws -> Void) async throws {
-        let shared = try KeychainFixture.require()
+        let shared = try await DeviceFixture.make()
         try await TestRegistry.with { registry in
             let fake = FakePairingNode(macDeviceID: shared.device.deviceID)
             setup(fake)
             _ = try registry.owner.add(fake.record)
             let keys = registry.ownerKeys(shared.store)
-            var pairing = AgentPairing(keys: keys, session: fake.session, signer: fake.approvalKey,
-                                       device: FakeDevice(node: fake))
-            pairing.timeout = timeout
-            pairing.requestWait = .seconds(3)
-            pairing.pollInterval = .milliseconds(20)
-            let outcome = await AgentPairings(store: registry.owner, keys: keys)
-                .pair(fake.record.id, client: client, using: pairing, macName: "Cooper's Mac", appVersion: "test",
-                      scope: scope)
-            // Deleted before the next test makes a key under the same tag (the file keychain fails under overlap).
-            do {
-                try await check(fake, registry, keys, outcome)
-            } catch {
-                try? await keys.deleteIdentity(for: tag)
-                throw error
-            }
-            try? await keys.deleteIdentity(for: tag)
+            let clock = SteppedClock()
+            var configured = AgentPairing(keys: keys, session: fake.session, signer: fake.approvalKey,
+                                          device: FakeDevice(node: fake))
+            configured.timeout = Self.timeout
+            configured.clock = ClockTime(clock)
+            let pairing = configured
+            let pairings = AgentPairings(store: registry.owner, keys: keys)
+            let id = fake.record.id
+            async let pairingOutcome = pairings.pair(id, client: client, using: pairing, macName: "Cooper's Mac",
+                                                     appVersion: "test", scope: scope)
+            await during(fake, clock)
+            let outcome = await pairingOutcome
+            try await check(fake, registry, keys, outcome)
         }
     }
 
-    static func pairings(_ registry: TestRegistry, _ keys: DeviceKeys) -> AgentPairings {
+    /// The owner's bookkeeping; the app's own one-shot session reaches the same fake node (unreachable while it is
+    /// offline) and records whose key it presented.
+    static func pairings(_ registry: TestRegistry, _ keys: DeviceKeys, _ fake: FakePairingNode,
+                         presented: Shared<[String]> = Shared([])) -> AgentPairings {
         var pairings = AgentPairings(store: registry.owner, keys: keys)
-        pairings.ownSessionTimeout = .milliseconds(500)
+        pairings.ownSession = { credentials, _ in
+            presented.value.append(credentials.identity.deviceID)
+            return fake.session
+        }
         return pairings
     }
 
@@ -321,6 +344,8 @@ extension KeychainSuite {
         #expect(!state.devices.values.contains(false), "no device of the new key is left live")
     }
 
+    /// Worth: the whole exchange leaves the app a key and a device of its own (never this Mac's), approved with one
+    /// approval-key signature, and saved in the node's record.
     @Test func theWholeExchangeMakesADeviceOfItsOwn() async throws {
         try await run { fake, registry, keys, outcome in
             let identity = try outcome.get()
@@ -340,6 +365,7 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: a code that differs (something sits between the new key and the node) is denied, never approved.
     @Test func aCodeMismatchIsDeniedAndLeavesNothing() async throws {
         try await run({ $0.set { $0.relay = true } }) { fake, registry, keys, outcome in
             #expect(outcome == .failure(.codeMismatch))
@@ -349,6 +375,7 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: a node that only offers a console approval ends the pairing cleanly instead of stranding a request.
     @Test func noApprovalKeyOnTheNodeLeavesNothing() async throws {
         try await run({ $0.set { $0.consoleOnly = true } }) { fake, registry, keys, outcome in
             #expect(outcome == .failure(.noApprovalKey))
@@ -357,6 +384,7 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: a request carrying an approval key isn't the app's (which never registers one) and is refused.
     @Test func aRequestCarryingAnApprovalKeyIsRefused() async throws {
         try await run({ $0.set { $0.requestsCarryApprovalKey = true } }) { fake, registry, keys, outcome in
             guard case .failure(.unexpectedRequest) = outcome else { Issue.record("\(outcome)"); return }
@@ -364,16 +392,27 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: when the new key's side never hears of an approval the node made, the timeout revokes that device, so
+    /// no approved key is left behind.
     @Test func aTimedOutApprovalRevokesWhatTheNodeApproved() async throws {
-        try await run({ $0.set { $0.silentAfterApproval = true } }, timeout: .seconds(2)) { fake, registry, keys, outcome in
+        try await run({ $0.set { $0.silentAfterApproval = true } }, during: { fake, clock in
+            // The node approved and the exchange waits for the outcome; then the whole timeout passes. (The clock moves
+            // whatever the signals say, so a missing one fails the test instead of leaving the pairing waiting.)
+            let parked = await fake.deviceAwaitsOutcome.wait()
+            let timing = await clock.whenSleepers(1).wait()
+            clock.advance(by: Self.timeout)
+            #expect(parked, "the exchange waits for the new key's side")
+            #expect(timing, "the timeout is running")
+        }) { fake, registry, keys, outcome in
             #expect(outcome == .failure(.timedOut))
             #expect(fake.session.count(of: "device.revoke") == 1, "the device the node approved is revoked")
             try await expectNothingLeft(fake, registry, keys)
         }
     }
 
+    /// Worth: only the credential owner pairs; a consumer is refused before anything reaches the node.
     @Test func aConsumerCantPair() async throws {
-        let shared = try KeychainFixture.require()
+        let shared = try await DeviceFixture.make()
         let fake = FakePairingNode(macDeviceID: shared.device.deviceID)
         let pairing = AgentPairing(keys: TestRegistry.consumerKeys(shared.store), session: fake.session,
                                    signer: fake.approvalKey, device: FakeDevice(node: fake))
@@ -381,13 +420,17 @@ extension KeychainSuite {
         #expect(fake.session.count(of: "device.pairing.open") == 0)
     }
 
+    /// Worth: removing while the node is unreachable deletes the key now and queues the revocation, which a retry
+    /// delivers once the node is back.
     @Test func removalRevokesOrQueuesAndRetries() async throws {
         try await run { fake, registry, keys, outcome in
             let identity = try outcome.get()
-            let pairings = Self.pairings(registry, keys)
+            let presented = Shared<[String]>([])
+            let pairings = Self.pairings(registry, keys, fake, presented: presented)
             fake.set { $0.offline = true }
             let removal = await pairings.remove(client, from: fake.record.id, macSession: fake.session)
             guard case .queued = removal else { Issue.record("\(removal)"); return }
+            #expect(presented.value == [identity.deviceID], "the app's own session was tried with its own key")
             // The key is gone now; the revocation waits in the record.
             #expect(try await keys.identity(for: tag) == nil)
             var saved = try #require(try registry.consumer.reload().first)
@@ -404,10 +447,11 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: removing on a reachable node revokes the device at once and queues nothing.
     @Test func removalOnAReachableNodeRevokesAtOnce() async throws {
         try await run { fake, registry, keys, outcome in
             let identity = try outcome.get()
-            let pairings = Self.pairings(registry, keys)
+            let pairings = Self.pairings(registry, keys, fake)
             #expect(await pairings.remove(client, from: fake.record.id, macSession: fake.session) == .revoked)
             #expect(fake.snapshot.devices[identity.deviceID] == true)
             #expect(try await keys.identity(for: tag) == nil)
@@ -415,12 +459,13 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: removing the node names the apps' devices it couldn't revoke and still deletes their keys.
     @Test func removingTheNodeNamesWhatCouldntBeRevoked() async throws {
         try await run { fake, registry, keys, outcome in
             let identity = try outcome.get()
             fake.set { $0.offline = true }
             let last = try #require(try registry.consumer.reload().first)
-            let left = await Self.pairings(registry, keys).revokeAll(of: last, macSession: fake.session)
+            let left = await Self.pairings(registry, keys, fake).revokeAll(of: last, macSession: fake.session)
             #expect(left == [identity.deviceName])
             #expect(try await keys.identity(for: tag) == nil)
         }
@@ -433,6 +478,7 @@ extension KeychainSuite {
         fake.session.capabilities.withLock { $0["device.scope"] = .yes }
     }
 
+    /// Worth: the scope asked for is bound into what the approval key signs, and the node's report is what counts.
     @Test func asksForTheScopeAndApprovesWithItBound() async throws {
         try await run(Self.scoped, scope: .read) { fake, registry, keys, outcome in
             let identity = try outcome.get()
@@ -451,6 +497,7 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: a node without scopes pairs unscoped, sends nothing about scopes, and is reported as unable to limit.
     @Test func anOlderServerPairsUnscopedAndSaysItCantLimit() async throws {
         try await run({ $0.session.capabilities.withLock { $0["device.scope"] = .no } }, scope: .read) { fake, _, _, outcome in
             let identity = try outcome.get()
@@ -465,6 +512,7 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: a node that approves wider than asked has the pairing undone.
     @Test func aNodeThatDoesntApplyTheScopeIsUndone() async throws {
         try await run({ Self.scoped($0); $0.set { $0.ignoresScope = true } }, scope: .read) { fake, registry, keys, outcome in
             guard case .failure(.scopeNotApplied) = outcome else { Issue.record("\(outcome)"); return }
@@ -472,6 +520,7 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: narrowing a scope needs no approval; widening needs the approval key, signed for exactly that change.
     @Test func narrowingIsOneClickWideningNeedsTheApprovalKey() async throws {
         try await run(Self.scoped, scope: .write) { fake, _, _, outcome in
             let id = try outcome.get().deviceID
@@ -496,10 +545,11 @@ extension KeychainSuite {
 
     /// The bridge's side, as a consumer: its own key where it has one, this Mac's only by choice, never this Mac's
     /// because its own was refused.
+    /// Worth: the bridge never presents this Mac's key in place of an app's refused own pairing.
     @Test func theReaderPresentsTheIdentityForItsClient() async throws {
         try await run { fake, registry, keys, outcome in
             let identity = try outcome.get()
-            let consumer = TestRegistry.consumerKeys(try KeychainFixture.require().store)
+            let consumer = TestRegistry.consumerKeys(keys.primary)
             var access = AgentAccess()
             let reader = { (client: AgentClient?) in
                 CredentialReader(registry: registry.consumer, keys: consumer, client: client, access: { [access] in access })
@@ -533,7 +583,6 @@ extension KeychainSuite {
             }
         }
     }
-}
 }
 
 /// Records written before AI apps had their own pairings still decode, and one without them encodes as before.

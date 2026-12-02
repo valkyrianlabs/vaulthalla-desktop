@@ -44,6 +44,18 @@ public struct DeviceIdentity: @unchecked Sendable, CustomStringConvertible {
         "DeviceIdentity(node: \(nodeTag), backend: \(backend.rawValue), device: \(deviceID))"
     }
 
+    /// An identity held only in memory, never stored: `privateKey` with `certificate` (a ``DeviceCertificate`` for
+    /// it), paired with `SecIdentityCreate` instead of by the Keychain. For tests and previews; the app's identities
+    /// come from ``DeviceIdentityStore``.
+    ///
+    /// - Throws: ``IdentityError/certificate(_:)`` when the certificate isn't for the key.
+    public init(nodeTag: String, privateKey: SecKey, certificate: SecCertificate) throws {
+        guard let secIdentity = SecIdentityCreate(nil, certificate, privateKey) else {
+            throw IdentityError.certificate("the certificate isn't for this key")
+        }
+        try self.init(nodeTag: nodeTag, secIdentity: secIdentity)
+    }
+
     /// Assembles an identity from a Keychain `SecIdentity`, checking that its key and certificate match.
     init(nodeTag: String, secIdentity: SecIdentity) throws {
         var key: SecKey?
@@ -86,4 +98,11 @@ public struct IdentityRotation: Sendable {
     public let replacement: DeviceIdentity
     /// The payload for `device.identity.rotate`.
     public let proof: RotationProof
+
+    /// For other ``DeviceIdentityStoring`` stores; ``DeviceIdentityStore`` makes its own.
+    public init(current: DeviceIdentity, replacement: DeviceIdentity, proof: RotationProof) {
+        self.current = current
+        self.replacement = replacement
+        self.proof = proof
+    }
 }
