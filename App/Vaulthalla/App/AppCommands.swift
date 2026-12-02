@@ -1,4 +1,5 @@
 import SwiftUI
+import VHAppLock
 
 struct AppCommands: Commands {
     let model: AppModel
@@ -8,6 +9,13 @@ struct AppCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             CheckForUpdatesButton()
+        }
+
+        // The app lock (Settings ▸ Security): lock every window and the menu bar panel now.
+        CommandGroup(after: .appSettings) {
+            Button("Lock Vaulthalla", systemImage: "lock") { model.lock.lock(.command) }
+                .keyboardShortcut("l", modifiers: [.command, .control])
+                .disabled(!model.lock.canLock)
         }
 
         CommandGroup(replacing: .newItem) {
@@ -47,46 +55,56 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Node") {
-            Button("All Nodes") { model.showAllNodes() }
-                .keyboardShortcut("0")
-
-            Divider()
-
-            if model.nodes.isEmpty {
-                Button("No Nodes") {}
+            if model.lock.isLocked {
+                // No node names in the menu while the app is locked.
+                Button("Vaulthalla Is Locked") {}
                     .disabled(true)
+            } else {
+                nodeMenu
             }
-            ForEach(Array(model.nodes.prefix(9).enumerated()), id: \.element.id) { position, node in
-                Button(node.displayName) { model.selectNode(atPosition: position) }
-                    .keyboardShortcut(KeyEquivalent(Character(String(position + 1))))
-            }
-
-            Divider()
-
-            Menu("Go To") {
-                ForEach(model.selectedNode.map(model.sections(for:)) ?? NodeSection.allCases) { section in
-                    Button(section.title) { model.select(section) }
-                }
-            }
-            .disabled(model.selectedNodeID == nil)
-
-            // Files: the vault to browse, ⌃⌘1…⌃⌘9 like ⌘1…⌘9 for nodes.
-            if let vaults = filesVaults {
-                Menu("Vault") {
-                    ForEach(Array(vaults.entries.enumerated()), id: \.element.id) { position, entry in
-                        Toggle(entry.name, isOn: Binding(get: { vaults.current == entry.id },
-                                                         set: { _ in vaults.open(entry.id) }))
-                            .keyboardShortcut(FilesVaultMenu.shortcut(position))
-                    }
-                    if !vaults.entries.isEmpty { Divider() }
-                    Button("Open Vault by ID…") { vaults.openByID() }
-                }
-            }
-
-            Button("Pair This Mac…") {
-                if let id = model.selectedNodeID { model.presentPairing(for: id) }
-            }
-            .disabled(model.selectedNode.map { $0.pairing.isPaired } ?? true)
         }
+    }
+
+    @ViewBuilder private var nodeMenu: some View {
+        Button("All Nodes") { model.showAllNodes() }
+            .keyboardShortcut("0")
+
+        Divider()
+
+        if model.nodes.isEmpty {
+            Button("No Nodes") {}
+                .disabled(true)
+        }
+        ForEach(Array(model.nodes.prefix(9).enumerated()), id: \.element.id) { position, node in
+            Button(node.displayName) { model.selectNode(atPosition: position) }
+                .keyboardShortcut(KeyEquivalent(Character(String(position + 1))))
+        }
+
+        Divider()
+
+        Menu("Go To") {
+            ForEach(model.selectedNode.map(model.sections(for:)) ?? NodeSection.allCases) { section in
+                Button(section.title) { model.select(section) }
+            }
+        }
+        .disabled(model.selectedNodeID == nil)
+
+        // Files: the vault to browse, ⌃⌘1…⌃⌘9 like ⌘1…⌘9 for nodes.
+        if let vaults = filesVaults {
+            Menu("Vault") {
+                ForEach(Array(vaults.entries.enumerated()), id: \.element.id) { position, entry in
+                    Toggle(entry.name, isOn: Binding(get: { vaults.current == entry.id },
+                                                     set: { _ in vaults.open(entry.id) }))
+                        .keyboardShortcut(FilesVaultMenu.shortcut(position))
+                }
+                if !vaults.entries.isEmpty { Divider() }
+                Button("Open Vault by ID…") { vaults.openByID() }
+            }
+        }
+
+        Button("Pair This Mac…") {
+            if let id = model.selectedNodeID { model.presentPairing(for: id) }
+        }
+        .disabled(model.selectedNode.map { $0.pairing.isPaired } ?? true)
     }
 }

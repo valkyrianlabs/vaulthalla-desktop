@@ -2,26 +2,49 @@ import AppKit
 import SwiftUI
 import VHNodes
 
+/// Settings' panes, in tab order.
+enum SettingsPane: String, Hashable {
+    case general, security, notifications, agents, onePassword, finder, about
+}
+
 struct SettingsView: View {
+    @State private var pane = SettingsView.initialPane
+
+    private static var initialPane: SettingsPane {
+        #if DEBUG
+        // `-VHDebugSettings security` (DebugSnapshot): open on that pane.
+        if let name = UserDefaults.standard.string(forKey: "VHDebugSettings"), let pane = SettingsPane(rawValue: name) {
+            return pane
+        }
+        #endif
+        return .general
+    }
+
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") {
-                GeneralSettingsView()
-            }
-            Tab("Notifications", systemImage: "bell.badge") {
-                NotificationsSettingsView()
-            }
-            Tab("Agents", systemImage: "sparkles") {
-                AgentsSettingsView()
-            }
-            Tab("1Password", systemImage: "key.horizontal") {
-                OnePasswordSettingsView()
-            }
-            Tab("Finder", systemImage: "folder.badge.gearshape") {
-                FinderSettingsView()
-            }
-            Tab("About", systemImage: "info.circle") {
-                AboutView()
+        // With the app lock on, Settings is a window like any other: the lock screen until the check passes.
+        AppLockGate(minHeight: 260) {
+            TabView(selection: $pane) {
+                Tab("General", systemImage: "gearshape", value: .general) {
+                    GeneralSettingsView()
+                }
+                Tab("Security", systemImage: "lock.shield", value: .security) {
+                    SecuritySettingsView()
+                }
+                Tab("Notifications", systemImage: "bell.badge", value: .notifications) {
+                    NotificationsSettingsView()
+                }
+                Tab("Agents", systemImage: "sparkles", value: .agents) {
+                    AgentsSettingsView()
+                }
+                Tab("1Password", systemImage: "key.horizontal", value: .onePassword) {
+                    OnePasswordSettingsView()
+                }
+                Tab("Finder", systemImage: "folder.badge.gearshape", value: .finder) {
+                    FinderSettingsView()
+                }
+                Tab("About", systemImage: "info.circle", value: .about) {
+                    AboutView()
+                }
             }
         }
         .frame(width: 520)
@@ -105,7 +128,7 @@ private struct MenuBarSettingsSection: View {
     }
 }
 
-/// "Keep me signed in on this Mac", Sign Out, and the Touch ID gate (desktop#7, SignIn.swift).
+/// "Keep me signed in on this Mac" and Sign Out (SignIn.swift). The identity gates are Settings ▸ Security.
 private struct SignInSettingsSection: View {
     @Environment(AppModel.self) private var model
     @AppStorage(SignInPreferences.keepSignedInKey) private var keepSignedIn = true
@@ -141,7 +164,6 @@ private struct SignInSettingsSection: View {
             Text(outcome ?? "")
         }
 
-        SecuritySettingsSection()
     }
 
     private func signOut() async {
@@ -158,25 +180,6 @@ private struct SignInSettingsSection: View {
             lines.append("Finder's vaults couldn't all be removed: \(problem)")
         }
         outcome = lines.isEmpty ? "Every node revoked this Mac." : lines.joined(separator: "\n\n")
-    }
-}
-
-private struct SecuritySettingsSection: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let access = model.sensitiveAccess
-        Section("Security") {
-            Toggle(isOn: Binding(get: { access.isRequired }, set: { on in Task { await access.setRequired(on) } })) {
-                Text("Ask for Touch ID before showing Recovery Keys, Credentials and Access")
-                Text("Uses your Mac's password where there's no Touch ID. Locks again when the screen locks or the Mac sleeps. Finder and backups keep working either way.")
-            }
-            if let problem = access.problem {
-                Text(problem)
-                    .font(.callout)
-                    .foregroundStyle(StatusTone.warn.color)
-            }
-        }
     }
 }
 

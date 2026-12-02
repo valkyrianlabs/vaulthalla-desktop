@@ -1,6 +1,8 @@
 import Foundation
+import LocalAuthentication
 import Observation
 import SwiftUI
+import VHAppLock
 import VHCloud
 import VHCore
 import VHIdentity
@@ -144,8 +146,10 @@ final class AppModel {
     @ObservationIgnored private var isAppActive = true
     /// Vault key backups to 1Password across every node (Recovery Keys).
     @ObservationIgnored let recoveryKeys: RecoveryKeysModel
-    /// The optional Touch ID gate for Recovery Keys, Credentials and Access (desktop#7).
-    @ObservationIgnored let sensitiveAccess = SensitiveAccess()
+    /// The identity gates on this Mac (Settings ▸ Security): the optional app lock, the sensitive views (desktop#7)
+    /// and pausing AI apps while locked. ``lock`` is observable itself.
+    @ObservationIgnored let gates: IdentityGates
+    var lock: IdentityLock { gates.lock }
     /// While a consumer: follows the owner's changes to the registry and takes the lease over once the owner exits.
     @ObservationIgnored private var ownerWatch: Task<Void, Never>?
     #if DEBUG
@@ -170,6 +174,10 @@ final class AppModel {
                                  : store.fileURL.deletingLastPathComponent().appending(path: "notified.json"),
                              defaults: defaults)
         loginItem = LoginItemController(service: MainAppLoginItem(), appliesDefault: MainAppLoginItem.appliesDefault)
+        // Only a model with keys tells the MCP bridge about the lock (beside the registry it reads): previews write
+        // nothing.
+        gates = Self.makeGates(defaults: defaults,
+                               shareURL: keys == nil ? nil : AppLockShare.fileURL(besideRegistry: store.fileURL))
         credentialRole = store.role
         loadNodes()
         recoveryKeys.app = self
@@ -196,6 +204,24 @@ final class AppModel {
                 return try await lanes.testConnection()
             }
         }
+    }
+
+    private static func makeGates(defaults: UserDefaults, shareURL: URL?) -> IdentityGates {
+        #if DEBUG
+        // `-VHDebugLockScreen YES|failed` and `-VHDebugSettings security` (DebugSnapshot): throwaway preferences and a
+        // check that never really runs, so a snapshot never prompts or changes this Mac's settings.
+        let debug = UserDefaults.standard
+        if let mode = debug.string(forKey: "VHDebugLockScreen") ?? debug.string(forKey: "VHDebugSettings").map({ _ in "" }) {
+            let suite = "sh.vaulthalla.app.debug-gates"
+            let throwaway = UserDefaults(suiteName: suite) ?? .standard
+            throwaway.removePersistentDomain(forName: suite)
+            throwaway.set(!mode.isEmpty, forKey: AppLockPreferences.enabledKey)
+            let outcome: AppLockAuthOutcome<LAContext> = mode == "failed"
+                ? .failed("Touch ID is locked out. Use your Mac's password.") : .cancelled
+            return IdentityGates(defaults: throwaway, shareURL: nil) { _ in outcome }
+        }
+        #endif
+        return IdentityGates(defaults: defaults, shareURL: shareURL)
     }
 
     /// Follows what transfer code reports, for the status view.

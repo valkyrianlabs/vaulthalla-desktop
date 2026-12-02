@@ -93,8 +93,11 @@ struct VaulthallaApp: App {
     var body: some Scene {
         // One window: the shell is the app. That also frees ⌘N for Add Node.
         Window("Vaulthalla", id: "main") {
-            RootView()
+            // With the app lock on (Settings ▸ Security), the lock screen until the identity check passes.
+            AppLockGate(minWidth: 980, minHeight: 640) { RootView() }
                 .environment(model)
+                // The background agent runs while any vault is in Finder (desktop#5), locked or not.
+                .task { await FinderVaults.updateAgent() }
                 // `vaulthalla://pair?…` from the web console's Pair a Device dialog (untrusted: parsed defensively).
                 .onOpenURL { model.openPairLink($0) }
         }

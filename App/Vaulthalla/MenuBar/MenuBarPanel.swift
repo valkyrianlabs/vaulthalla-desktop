@@ -1,4 +1,5 @@
 import SwiftUI
+import VHAppLock
 import VHCore
 import VHNodes
 
@@ -29,10 +30,66 @@ struct MenuBarPanel: View {
     private static let shownNodes = 8
 
     var body: some View {
+        if model.lock.isLocked {
+            locked
+        } else {
+            unlocked
+        }
+    }
+
+    /// While the app lock is locked (Settings ▸ Security): no node details, only the way to unlock.
+    private var locked: some View {
+        let lock = model.lock
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "lock.fill")
+                    .font(.title2)
+                    .foregroundStyle(.fgSubtle)
+                    .frame(width: 26)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Locked")
+                        .font(.headline)
+                        .foregroundStyle(.fg)
+                    Text(lock.problem ?? "Unlock with Touch ID, your Apple Watch or your Mac's password to see your nodes.")
+                        .font(.callout)
+                        .foregroundStyle(.fgMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            divider
+            HStack(spacing: 8) {
+                Button("Unlock…", systemImage: "touchid") { Task { await lock.unlock() } }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(lock.state == .unlocking)
+                Spacer(minLength: 0)
+                Button {
+                    NSApp.terminate(nil)
+                } label: {
+                    Image(systemName: "power")
+                }
+                .help("Quit Vaulthalla")
+                .accessibilityLabel("Quit Vaulthalla")
+                .keyboardShortcut("q")
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+        .frame(width: Self.width)
+        .background(Color.canvasRaised)
+        .preferredColorScheme(.dark)
+        .tint(.accentFill)
+    }
+
+    private var unlocked: some View {
         let fleet = model.fleet
         let summary = fleet.summary
         let status = fleet.status
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             header(status, fleet: fleet)
             if !model.nodes.isEmpty {
                 divider

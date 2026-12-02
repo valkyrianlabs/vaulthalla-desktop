@@ -258,12 +258,7 @@ public final class AppLock<Proof> {
         lastActivity = clock.now
         publishAgentPause()
         startIdleTimer()
-        if enabled {
-            await onUnlock?(proof)
-        } else {
-            idleTask?.cancel()
-            idleTask = nil
-        }
+        if enabled { await onUnlock?(proof) }
         return true
     }
 
