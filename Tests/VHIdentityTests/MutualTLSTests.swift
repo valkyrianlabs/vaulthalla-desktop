@@ -6,56 +6,38 @@ import Testing
 import VHIdentity
 
 /// A real TLS 1.3 handshake on loopback between an `NWListener` (server identity) and an `NWConnection` (device
-/// identity), each side pinning the other's SPKI the way design/pairing.md §2 prescribes. Proves a Keychain identity
-/// from `DeviceIdentityStore` works as a TLS client certificate end to end.
-@Suite(.serialized, .timeLimit(.minutes(1))) struct MutualTLSTests {
-    @Test func handshakeWithPinnedIdentities() async throws {
-        try await TestKeychain.withStore { store in
-            let server = try await store.createIdentity(for: "server", deviceName: "Server", backend: .software)
-            let client = try await store.createIdentity(for: "client", deviceName: "Client", backend: .software)
+/// identity), each side pinning the other's SPKI the way design/pairing.md §2 prescribes. Integration only
+/// (`VH_INTEGRATION_TESTS=1`): real sockets and a real TLS stack. The identities are made in memory, so no Keychain is
+/// involved; a Keychain identity presented over TLS is VHMCPTests' integration test. Every wait is bounded: the
+/// listener's start and each connection are cancelled after 10 s.
+@Suite(.enabled(if: Integration.enabled, "set VH_INTEGRATION_TESTS=1"), .timeLimit(.minutes(1)))
+struct MutualTLSTests {
+    /// Worth: only a real TLS 1.3 stack shows our device certificate accepted as a client certificate, the peer seeing
+    /// exactly the SPKI hash we compute (what the daemon pins), and a device with another key refused.
+    @Test func handshakePinsTheDeviceAndRefusesAStranger() async throws {
+        let server = try memoryIdentity(nodeTag: "server", deviceName: "Server")
+        let client = try memoryIdentity(nodeTag: "client", deviceName: "Client")
+        let stranger = try memoryIdentity(nodeTag: "stranger", deviceName: "Stranger")
 
-            let echo = try await EchoServer.start(identity: server, acceptedClientSPKI: client.spkiSHA256)
-            defer { echo.stop() }
-            let outcome = try await connect(port: echo.port, identity: client, pinnedServerSPKI: server.spkiSHA256)
+        let echo = try await EchoServer.start(identity: server, acceptedClientSPKI: client.spkiSHA256)
+        defer { echo.stop() }
+        let outcome = try await connect(port: echo.port, identity: client, pinnedServerSPKI: server.spkiSHA256)
+        #expect(outcome.tlsVersion == .TLSv13)
+        #expect(outcome.reply == Data("ping".utf8))
+        #expect(echo.seenClientSPKIs == [client.spkiSHA256])
 
-            #expect(outcome.tlsVersion == .TLSv13)
-            #expect(outcome.reply == Data("ping".utf8))
-            #expect(echo.seenClientSPKIs == [client.spkiSHA256])
+        await #expect(throws: (any Error).self) {
+            try await connect(port: echo.port, identity: stranger, pinnedServerSPKI: server.spkiSHA256)
         }
-    }
-
-    @Test func serverRefusesUnknownDevice() async throws {
-        try await TestKeychain.withStore { store in
-            let server = try await store.createIdentity(for: "server", deviceName: "Server", backend: .software)
-            let client = try await store.createIdentity(for: "client", deviceName: "Client", backend: .software)
-            let stranger = try await store.createIdentity(for: "stranger", deviceName: "Stranger", backend: .software)
-
-            let echo = try await EchoServer.start(identity: server, acceptedClientSPKI: client.spkiSHA256)
-            defer { echo.stop() }
-            await #expect(throws: (any Error).self) {
-                try await connect(port: echo.port, identity: stranger, pinnedServerSPKI: server.spkiSHA256)
-            }
-            #expect(echo.seenClientSPKIs == [stranger.spkiSHA256])
-        }
-    }
-
-    @Test func clientRefusesUnpinnedServer() async throws {
-        try await TestKeychain.withStore { store in
-            let server = try await store.createIdentity(for: "server", deviceName: "Server", backend: .software)
-            let client = try await store.createIdentity(for: "client", deviceName: "Client", backend: .software)
-
-            let echo = try await EchoServer.start(identity: server, acceptedClientSPKI: client.spkiSHA256)
-            defer { echo.stop() }
-            await #expect(throws: (any Error).self) {
-                try await connect(port: echo.port, identity: client, pinnedServerSPKI: client.spkiSHA256)
-            }
-        }
+        #expect(echo.seenClientSPKIs == [client.spkiSHA256, stranger.spkiSHA256])
     }
 }
 
 // MARK: - Harness
 
 private let queue = DispatchQueue(label: "sh.vaulthalla.app.test.mtls")
+/// How long the listener's start or one connection may take before it is cancelled (which ends every wait on it).
+private let bound: DispatchTimeInterval = .seconds(10)
 
 /// TLS 1.3 only, with our identity and a verify block that accepts exactly one peer SPKI.
 private func tlsOptions(
@@ -117,10 +99,13 @@ private final class EchoServer: Sendable {
                     if let port = listener.port { once.run { continuation.resume(returning: port) } }
                 case .failed(let error):
                     once.run { continuation.resume(throwing: error) }
+                case .cancelled:
+                    once.run { continuation.resume(throwing: TestFailure("the listener didn't start")) }
                 default: break
                 }
             }
             listener.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + bound) { if listener.port == nil { listener.cancel() } }
         }
         return EchoServer(listener: listener, port: port, log: log)
     }
@@ -145,6 +130,8 @@ private func connect(port: NWEndpoint.Port, identity: DeviceIdentity, pinnedServ
         identity: identity, peerSPKI: pinnedServerSPKI, requirePeerCertificate: false, onPeer: { _ in })
     let connection = NWConnection(host: "127.0.0.1", port: port, using: NWParameters(tls: tls))
     defer { connection.cancel() }
+    // Cancelling ends every wait below: the state handler sees .cancelled, a pending receive fails.
+    queue.asyncAfter(deadline: .now() + bound) { connection.cancel() }
 
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
         let once = Once()

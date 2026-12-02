@@ -4,7 +4,13 @@ import Security
 import Testing
 import VHIdentity
 
-/// Keychain hygiene for tests. Every store gets a namespace unique to the run
+/// The switch for the tests that need a real boundary (the Keychain, a TLS stack): off by default, so the default
+/// suite touches neither.
+enum Integration {
+    static var enabled: Bool { ProcessInfo.processInfo.environment["VH_INTEGRATION_TESTS"] == "1" }
+}
+
+/// Keychain hygiene for the integration test. Every store gets a namespace unique to the run
 /// (`sh.vaulthalla.app.test.<uuid>`), so a test can only ever find, and delete, items it created. Nothing here
 /// enumerates or prints other Keychain items.
 enum TestKeychain {
@@ -13,37 +19,27 @@ enum TestKeychain {
 
     static func namespace() -> String { "sh.vaulthalla.app.test.\(UUID().uuidString.lowercased())" }
 
-    /// Runs `body` with a file-keychain store (the data protection keychain needs entitlements `swift test` lacks)
-    /// and deletes everything under its namespace afterwards, also when `body` throws.
+    /// Runs `body` with a file-keychain store (the data protection keychain needs entitlements `swift test` lacks),
+    /// holding the keychain lock, and deletes everything under its namespace afterwards, also when `body` throws.
     @discardableResult
-    static func withStore<R: Sendable>(
-        keychain: DeviceIdentityStore.Keychain = .fileBased,
-        _ body: (DeviceIdentityStore) async throws -> R
-    ) async throws -> R {
+    static func withStore<R: Sendable>(_ body: (DeviceIdentityStore) async throws -> R) async throws -> R {
         // The file keychain fails key generation and identity matching under concurrent writers
-        // ("failed to generate CDSA key"), and Swift Testing runs suites in parallel: one store at a time.
-        await KeychainLock.shared.acquire()
-        let store = DeviceIdentityStore(configuration: .init(namespace: namespace(), keychain: keychain))
-        do {
-            let result = try await body(store)
-            try await cleanUp(store)
-            await KeychainLock.shared.release()
-            return result
-        } catch {
-            try? await cleanUp(store)
-            await KeychainLock.shared.release()
-            throw error
+        // ("failed to generate CDSA key"): one store at a time, across every target that writes keys.
+        try await KeychainLock.withLock {
+            let store = DeviceIdentityStore(configuration: .init(namespace: namespace(), keychain: .fileBased))
+            do {
+                let result = try await body(store)
+                try await cleanUp(store)
+                return result
+            } catch {
+                try? await cleanUp(store)
+                throw error
+            }
         }
     }
 
     static func cleanUp(_ store: DeviceIdentityStore) async throws {
-        for tag in nodeTags {
-            do {
-                try await store.deleteIdentity(for: tag)
-            } catch IdentityError.missingEntitlement {
-                return  // nothing could have been created
-            }
-        }
+        for tag in nodeTags { try await store.deleteIdentity(for: tag) }
     }
 
     /// True when this process may use the data protection keychain. Reads there succeed (finding nothing) even
@@ -60,46 +56,40 @@ enum TestKeychain {
 
     /// True if the Keychain still holds a private key with `tag` or a certificate whose public-key hash is `hash`.
     /// Both filters are honored by both keychains (`KeychainQueries`).
-    static func hasLeftovers(
-        applicationTag tag: String, publicKeyHash hash: Data, keychain: DeviceIdentityStore.Keychain = .fileBased
-    ) -> Bool {
-        var key: [CFString: Any] = [kSecClass: kSecClassKey, kSecAttrApplicationTag: Data(tag.utf8)]
-        var certificate: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecAttrPublicKeyHash: hash]
-        if keychain == .dataProtection {
-            key[kSecUseDataProtectionKeychain] = true
-            certificate[kSecUseDataProtectionKeychain] = true
-        }
+    static func hasLeftovers(applicationTag tag: String, publicKeyHash hash: Data) -> Bool {
+        let key: [CFString: Any] = [kSecClass: kSecClassKey, kSecAttrApplicationTag: Data(tag.utf8)]
+        let certificate: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecAttrPublicKeyHash: hash]
         return SecItemCopyMatching(key as CFDictionary, nil) != errSecItemNotFound
             || SecItemCopyMatching(certificate as CFDictionary, nil) != errSecItemNotFound
     }
 }
 
-/// A FIFO async mutex serializing the tests that write to the Keychain. Other test targets run in the same process
-/// (VHNodesTests writes keys too), so the holder also takes a lock file shared by every target that writes keys.
-actor KeychainLock {
-    static let shared = KeychainLock()
-    private var held = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    private let file = open(
-        FileManager.default.temporaryDirectory.appending(path: "sh.vaulthalla.app.test.keychain.lock").path,
-        O_CREAT | O_RDWR, 0o600)
-
-    func acquire() async {
-        if held {
-            await withCheckedContinuation { waiters.append($0) }
-        } else {
-            held = true
-        }
-        // Non-blocking with a short sleep, so waiting never parks a cooperative thread.
+/// The lock file every test target that writes keys takes (VHMCPTests' integration test too): `swift test` runs all
+/// targets in one process and the file keychain fails under concurrent writers. Gives up after 20 s instead of
+/// waiting forever.
+enum KeychainLock {
+    static func withLock<R>(_ body: () async throws -> R) async throws -> R {
+        let file = open(FileManager.default.temporaryDirectory.appending(path: "sh.vaulthalla.app.test.keychain.lock").path,
+                        O_CREAT | O_RDWR, 0o600)
+        guard file >= 0 else { throw TestFailure("the keychain lock file can't be opened") }
+        defer { close(file) }
+        var attempts = 0
         while flock(file, LOCK_EX | LOCK_NB) != 0 {
-            try? await Task.sleep(for: .milliseconds(10))
+            attempts += 1
+            guard attempts < 2000 else { throw TestFailure("the keychain lock stayed taken for 20 s") }
+            try await Task.sleep(for: .milliseconds(10))
         }
+        defer { flock(file, LOCK_UN) }
+        return try await body()
     }
+}
 
-    func release() {
-        flock(file, LOCK_UN)
-        if waiters.isEmpty { held = false } else { waiters.removeFirst().resume() }
-    }
+/// A device identity made in memory, never stored (``DeviceIdentity/init(nodeTag:privateKey:certificate:)``).
+func memoryIdentity(nodeTag: String, deviceName: String, now: Date = .now) throws -> DeviceIdentity {
+    let key = try ephemeralKey()
+    let der = try DeviceCertificate.make(privateKey: key, commonName: DeviceCertificate.commonName(deviceName: deviceName),
+                                         now: now)
+    return try DeviceIdentity(nodeTag: nodeTag, privateKey: key, certificate: DeviceCertificate.secCertificate(der: der))
 }
 
 /// An ephemeral (never stored) software P-256 key.
