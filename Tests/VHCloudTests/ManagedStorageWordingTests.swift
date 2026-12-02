@@ -2,6 +2,8 @@ import Testing
 @testable import VHCloud
 
 /// Every managed vault state and waiting reason a server reports, in the words the Storage pane shows.
+///
+/// Worth: catches a state or reason the Storage pane would show raw or in the wrong words.
 struct ManagedStorageWordingTests {
     typealias V = ManagedStorageWording.Vault
     func line(_ v: V) -> ManagedStorageWording.Line { ManagedStorageWording.line(v, server: "nas") }

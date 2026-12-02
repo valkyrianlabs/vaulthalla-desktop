@@ -12,6 +12,9 @@ import VHRecovery
 /// and reports at once (so the ejection doesn't wait for its deadline), syncs on the cloud's last key until it ends,
 /// then pauses until the person's own key, which is checked with reads only before the switch; from then on the cloud
 /// is never asked for a key. Nothing local is deleted in any branch.
+///
+/// Worth: catches an ejection that deletes local files, falls back to the cloud's key after the switch, or switches
+/// to a key that wasn't checked first (hand-moved clock, in-memory bucket and cloud).
 @Suite(.serialized) struct DesktopVaultEjectionTests {
     typealias Mac = DesktopVaultLifecycleTests.Mac
     static let ownID = "004own0000000001"

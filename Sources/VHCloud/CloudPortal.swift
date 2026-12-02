@@ -16,9 +16,14 @@ public struct CloudEnvironment: Sendable, Hashable {
 
     /// The release builds' environment is fixed; debug builds may name others (`cloud.endpoint`, `cloud.portal`).
     public static func resolve(debug: Bool, defaults: UserDefaults = .standard) -> CloudEnvironment {
+        resolve(debug: debug) { defaults.string(forKey: $0) }
+    }
+
+    /// ``resolve(debug:defaults:)`` with the settings read by `setting` (a dictionary in tests).
+    public static func resolve(debug: Bool, setting: (String) -> String?) -> CloudEnvironment {
         guard debug else { return .production }
-        let api = defaults.string(forKey: "cloud.endpoint") ?? production.api
-        let portal = defaults.string(forKey: "cloud.portal").flatMap(URL.init(string:)) ?? production.portal
+        let api = setting("cloud.endpoint") ?? production.api
+        let portal = setting("cloud.portal").flatMap(URL.init(string:)) ?? production.portal
         return CloudEnvironment(api: api, portal: portal)
     }
 

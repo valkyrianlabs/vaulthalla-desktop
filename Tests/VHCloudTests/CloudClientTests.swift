@@ -8,6 +8,8 @@ import VHRecovery
 
 /// The cloud's documented vectors (valkyrianlabs/vaulthalla-cloud docs/design/installation-requests.md and
 /// recovery-restore.md), which the cloud's and the server's own tests pin too.
+///
+/// Worth: catches request signatures and restore codes that drift from the cloud's documented vectors.
 struct CloudVectorsTests {
     @Test func signsTheDocumentedVectorsStringAndItsSignatureVerifies() throws {
         let seed = Data((0x20 ... 0x3f).map { UInt8($0) })
@@ -53,6 +55,8 @@ struct CloudVectorsTests {
     }
 }
 
+/// Worth: catches a link or key delivery that keeps a denied key, or hands the kit's versions to anything but the
+/// temporary key (FakeCloud in memory).
 struct CloudClientTests {
     func linked(_ fake: FakeCloud) async throws -> (CloudClient, MemoryCloudLinkStore) {
         let store = MemoryCloudLinkStore()

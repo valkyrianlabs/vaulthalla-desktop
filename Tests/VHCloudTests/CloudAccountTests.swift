@@ -9,6 +9,9 @@ import VHRecovery
 /// The account recovery key on this Mac, end to end against ``FakeCloud`` (the daemon's routes and checks, in
 /// memory): receiving it by recovery code and by transfer, delivering a transfer and a restore, the create and rotate
 /// key requests, following a signed rotation, refusing an unsigned replacement, and the lease.
+///
+/// Worth (every test but the Secure Enclave one, all in memory with software holder keys): catches an account key
+/// taken without the cloud's proof, kept unsealed, followed through an unsigned rotation, or written by a consumer.
 struct CloudAccountTests {
     /// A linked Mac with a held lease and memory items. `enclave` uses a real Secure Enclave holder key (without
     /// Touch ID, so the test runs unattended).
@@ -59,7 +62,9 @@ struct CloudAccountTests {
         #expect(try await account.exportRecoveryCode().withUnsafeBytes { Data($0) } == (try code(key)).withUnsafeBytes { Data($0) })
     }
 
-    @Test(.enabled(if: SecureEnclave.isAvailable)) func holdsTheKeyWithASecureEnclaveKey() async throws {
+    /// Worth: the real Secure Enclave holds and unlocks the account key (a boundary no fake proves).
+    @Test(.enabled(if: Integration.enabled && SecureEnclave.isAvailable, "set VH_INTEGRATION_TESTS=1"), .timeLimit(.minutes(1)))
+    func holdsTheKeyWithASecureEnclaveKey() async throws {
         let fake = FakeCloud()
         let (account, _, _) = try await linkedAccount(fake, enclave: true)
         let key = try AccountKey.generate()
@@ -283,10 +288,9 @@ struct CloudErrorsAndBillingTests {
         #expect(local.mayOpen(URL(string: "http://localhost:5173/approvals")!))
         #expect(!local.mayOpen(URL(string: "http://localhost:5174/approvals")!))
         // Release builds never take another endpoint.
-        let defaults = UserDefaults(suiteName: "vh-cloud-test-\(UUID().uuidString)")!
-        defaults.set("https://staging.example", forKey: "cloud.endpoint")
-        #expect(CloudEnvironment.resolve(debug: false, defaults: defaults) == .production)
-        #expect(CloudEnvironment.resolve(debug: true, defaults: defaults).api == "https://staging.example")
+        let settings = ["cloud.endpoint": "https://staging.example"]
+        #expect(CloudEnvironment.resolve(debug: false) { settings[$0] } == .production)
+        #expect(CloudEnvironment.resolve(debug: true) { settings[$0] }.api == "https://staging.example")
     }
 
     @Test func planStatesInPlainWords() throws {
