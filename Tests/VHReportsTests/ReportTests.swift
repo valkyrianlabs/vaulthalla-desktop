@@ -62,6 +62,7 @@ import Testing
                          hosts: ["vault.acme-corp.example"], ids: []))
     }
 
+    /// Worth: the privacy promise itself: any seeded name, address, id, path or key reaching the sent document or summary.
     @Test func nothingSeededSurvivesAnywhereInTheReport() throws {
         let report = ReportBuilder.build(Self.input(note: "Olaf's MacBook Pro shows this since Payroll 2026 was added."),
                                          id: UUID(uuidString: "0F6C1C0E-6B1E-4D0C-9A52-3F3B6F1F9A10")!,
@@ -92,6 +93,7 @@ import Testing
         #expect(read.contains("reference VHR-7K2M9Q"))
     }
 
+    /// Worth: labels that change within a report (or count wrongly) make the evidence unreadable for whoever triages it.
     @Test func aLabelIsStableWithinOneReport() throws {
         let report = ReportBuilder.build(Self.input())
         let finding = try #require(report.evidence.first { $0.name == "finding.json" }).text
@@ -109,6 +111,7 @@ import Testing
         #expect(redactor.removed == ["vault": 2, "address": 3])
     }
 
+    /// Worth: over-eager patterns (clock times, versions, class names, short names) shredding the text a report needs.
     @Test func ordinaryTextIsLeftAlone() {
         var redactor = ReportRedactor()
         let plain = [
@@ -126,22 +129,48 @@ import Testing
         #expect(redactor.scrub("a vault and a node") == "a vault and a node")
     }
 
-    @Test func aGeneralReportHasNoFindingAndFitsTheLimits() throws {
+    /// Worth: a general report that carries a node part, or a long log or note that is not cut to the caps (or is cut
+    /// from the wrong end), would be refused by the service or lose the lines that matter.
+    @Test func aGeneralReportHasNoFindingAndIsCutToTheLimits() throws {
         var input = Self.input(note: String(repeating: "word ", count: 1000))
         input.subject = .init(kind: .general)
         input.node = nil
-        input.log = (0..<20_000).map { "12:30:05 line \($0) of an ordinary log, nothing to see" }
-        let report = ReportBuilder.build(input)
+        input.log = (0..<200).map { "12:30:05 line \($0) of an ordinary log, nothing to see" }
+        let limits = ReportBuilder.Limits(maxEvidenceBytes: 1024, maxNoteLength: 50)
+        let report = ReportBuilder.build(input, id: UUID(), now: .now, limits: limits)
         #expect(report.subject.node == nil)
         #expect(report.evidence.map(\.name) == ["desktop.json", "log.txt"])
-        #expect((report.note?.count ?? 0) <= ReportDocument.maxNoteLength)
+        #expect(report.note?.count == limits.maxNoteLength)
         let log = try #require(report.evidence.last)
-        #expect(log.text.utf8.count <= ReportDocument.maxEvidenceBytes)
-        #expect(log.text.contains("line 19999"), "the newest lines are the ones kept")
+        #expect(log.text.utf8.count <= limits.maxEvidenceBytes)
+        #expect(log.text.hasSuffix("line 199 of an ordinary log, nothing to see"), "the newest lines are the ones kept")
+        #expect(!log.text.contains("line 0 "), "the oldest lines are the ones dropped")
+        // Whole lines are dropped, not one line cut down: what is left still starts at a line.
+        #expect(log.text.split(separator: "\n").count > 1)
+        #expect(log.text.hasPrefix("12:30:05 line "))
+    }
+
+    /// Worth: the service's caps must leave room for a full log part and a full note in one document; if a limit is
+    /// raised past that, every long report the builder makes would be refused.
+    @Test func theServiceLimitsFitOneFullReport() throws {
+        #expect(ReportBuilder.Limits.service.maxEvidenceBytes == ReportDocument.maxEvidenceBytes)
+        #expect(ReportBuilder.Limits.service.maxNoteLength == ReportDocument.maxNoteLength)
+        // The largest general report the builder can make: desktop.json plus a log part at the cap, and a note at the
+        // cap. Built directly, since redacting a quarter megabyte of log proves nothing more about the sizes.
+        var report = ReportBuilder.build(Self.input())
+        report.subject = .init(kind: .general)
+        let line = "12:30:05 line of an ordinary log, nothing to see\n"
+        let log = String(String(repeating: line, count: ReportDocument.maxEvidenceBytes / line.utf8.count + 1)
+            .utf8.prefix(ReportDocument.maxEvidenceBytes))!
+        report.evidence = [try #require(report.evidence.first { $0.name == "desktop.json" }),
+                           .init(name: "log.txt", mediaType: "text/plain", text: log)]
+        report.note = String(repeating: "w", count: ReportDocument.maxNoteLength)
+        #expect(log.utf8.count == ReportDocument.maxEvidenceBytes)
         #expect(try report.encoded().count <= ReportDocument.maxDocumentBytes)
         #expect(report.evidence.count <= ReportDocument.maxEvidenceParts)
     }
 
+    /// Worth: a member added or renamed outside the intake contract makes the service refuse every report.
     @Test func theDocumentRoundTripsInTheContractsShape() throws {
         let report = ReportBuilder.build(Self.input())
         let data = try report.encoded()
@@ -159,6 +188,7 @@ import Testing
         #expect(receipt.reference == "VHR-7K2M9Q")
     }
 
+    /// Worth: Save writing an evidence name as a path (escaping the folder) or unredacted text to disk.
     @Test func theSavedFolderHoldsWhatWasShownAndNothingElse() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "vh-report-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }

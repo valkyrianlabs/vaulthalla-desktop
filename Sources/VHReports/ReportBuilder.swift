@@ -146,8 +146,21 @@ public enum ReportBuilder {
         }
     }
 
+    /// The caps the builder applies to what it writes. Production always uses the service's (`.service`); tests pass
+    /// small ones so the truncation is exercised without generating megabytes of log to redact.
+    struct Limits: Sendable {
+        var maxEvidenceBytes = ReportDocument.maxEvidenceBytes
+        var maxNoteLength = ReportDocument.maxNoteLength
+
+        static let service = Limits()
+    }
+
     /// The report, redacted. `id` and `now` are the caller's so a rebuilt report (the note changed) keeps its id.
     public static func build(_ input: Input, id: UUID = UUID(), now: Date = .now) -> ReportDocument {
+        build(input, id: id, now: now, limits: .service)
+    }
+
+    static func build(_ input: Input, id: UUID, now: Date, limits: Limits) -> ReportDocument {
         var redactor = ReportRedactor()
         // The report's own node first, so it is always node-1.
         var nodeLabel: String?
@@ -207,12 +220,12 @@ public enum ReportBuilder {
             // Newest lines win when the log is over the limit.
             var lines = input.log.map { redactor.scrub($0) }
             var text = lines.joined(separator: "\n")
-            while text.utf8.count > ReportDocument.maxEvidenceBytes, lines.count > 1 {
+            while text.utf8.count > limits.maxEvidenceBytes, lines.count > 1 {
                 lines.removeFirst(max(1, lines.count / 8))
                 text = lines.joined(separator: "\n")
             }
             evidence.append(.init(name: "log.txt", mediaType: "text/plain",
-                                  text: String(text.utf8.prefix(ReportDocument.maxEvidenceBytes)) ?? ""))
+                                  text: String(text.utf8.prefix(limits.maxEvidenceBytes)) ?? ""))
         }
 
         let note = input.note.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
@@ -225,7 +238,7 @@ public enum ReportBuilder {
                            node: nodeLabel.map { .init(label: $0, version: input.node?.version, protocol: input.node?.protocol) }),
             occurrences: input.occurrences,
             // The person's own words are theirs to send, but a name they typed is still a name.
-            note: note.map { String(redactor.scrub($0).prefix(ReportDocument.maxNoteLength)) },
+            note: note.map { String(redactor.scrub($0).prefix(limits.maxNoteLength)) },
             redaction: redactor.summary, evidence: evidence)
     }
 
