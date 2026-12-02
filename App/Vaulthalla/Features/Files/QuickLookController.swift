@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import QuickLookUI
+import Synchronization
 import VHNodes
 import VHTransport
 
@@ -163,12 +164,30 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
 }
 
 /// One file in the Quick Look panel: its local copy once downloaded, and a title saying what's happening until then.
-final class PreviewItem: NSObject, QLPreviewItem {
-    var url: URL?
-    var title: String
+///
+/// Quick Look reads `previewItemURL` and `previewItemTitle` from its own queues, not only the main thread: once the
+/// copy exists, `-[QLPreviewView shouldUseAsyncLoading]` asks for the URL inside a file coordination block. A
+/// main-actor getter traps there, so this class is nonisolated and keeps its state behind a lock.
+nonisolated final class PreviewItem: NSObject, QLPreviewItem, Sendable {
+    private struct State {
+        var url: URL?
+        var title: String
+    }
+
+    private let state: Mutex<State>
 
     init(title: String) {
-        self.title = title
+        state = Mutex(State(url: nil, title: title))
+    }
+
+    var url: URL? {
+        get { state.withLock { $0.url } }
+        set { state.withLock { $0.url = newValue } }
+    }
+
+    var title: String {
+        get { state.withLock { $0.title } }
+        set { state.withLock { $0.title = newValue } }
     }
 
     var previewItemURL: URL! { url }
