@@ -126,6 +126,27 @@ struct ApprovalKeySetupTests {
         #expect(outcome2 == .refused("no such approval") && slot.inUse == nil)
     }
 
+    @Test func inlineANodeThatWantsItsConsoleAsksNothingThereAndStoresNothing() async throws {
+        // A backup run sets a key up in passing: it never waits for, or requests, a console approval.
+        let node = consoleNode(state: Shared("pending"))
+        let slot = Slot()
+        var told = 0
+        let outcome = try await ApprovalKeySetup.register(newKey(), via: node, slot: slot, waitForConsole: false,
+                                                          sleep: { _ in Issue.record("polled") },
+                                                          waitingForConsole: { _ in told += 1 })
+        #expect(outcome == .consoleApprovalNeeded && told == 0)
+        #expect(node.count(of: "device.approval.key.register") == 1)
+        #expect(node.count(of: "device.approval.request") == 0)
+        #expect(slot.inUse == nil && slot.staged == nil)
+
+        // A node that lets a paired Mac register its first key on its own takes it at once.
+        let open = ScriptedNode()
+        open.answer("device.approval.key.register") { _ in .ok(["registered": true]) }
+        let taken = try await ApprovalKeySetup.register(newKey(), via: open, slot: slot, waitForConsole: false,
+                                                        sleep: { _ in }, waitingForConsole: { _ in })
+        #expect(taken == .registered && slot.inUse?.0 == Self.stored)
+    }
+
     @Test func cancellingWhileWaitingStoresNothing() async throws {
         let node = consoleNode(state: Shared("pending"))
         let slot = Slot()

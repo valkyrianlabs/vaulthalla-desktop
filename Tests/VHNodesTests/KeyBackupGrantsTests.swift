@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 import VHContract
@@ -53,15 +54,25 @@ import VHCore
         #expect(KeyBackupGrantCopy.stateTitle(.active) == "Active")
         let paused = KeyBackupGrantCopy.stateDetail(.suspended(since: .now), node: "Home lab")
         #expect(paused.contains("More than 60 vault keys"))
-        #expect(paused.contains("Confirm it in the node’s web console (Devices › My devices) to resume."))
+        #expect(paused.hasSuffix("The next key backup from this Mac asks once on this Mac (Touch ID, your Apple Watch or your Mac’s password) and resumes it."))
 
         let recovery = KeyBackupGrantCopy.stateDetail(.revoked(at: .now, reason: .recoveryCodeSignIn), node: "Home lab")
         #expect(recovery.hasPrefix("Someone signed in to the account with a recovery code"))
         #expect(recovery.contains("nothing already stored in 1Password was touched"))
-        #expect(recovery.hasSuffix("When the recovery cooldown is over, turn key backup on for this Mac in the node’s web console (Devices › My devices); that makes a new grant."))
+        #expect(recovery.hasSuffix("When the recovery cooldown is over, the next key backup from this Mac makes a new grant, with one approval on this Mac."))
 
         let turnedOff = KeyBackupGrantCopy.stateDetail(.revoked(at: .now, reason: .turnedOff), node: "Home lab")
-        #expect(turnedOff.hasSuffix(" Turn key backup on for this Mac in the node’s web console (Devices › My devices); that makes a new grant."))
+        #expect(turnedOff.hasSuffix(" The next key backup from this Mac makes a new grant, with one approval on this Mac."))
+        // Nothing sends people to the web console to turn key backup on any more.
+        let everything = [KeyBackupGrantCopy.noGrant(node: "Home lab"), KeyBackupGrantCopy.migratedNote,
+                          KeyBackupGrantCopy.revokeMessage(node: "Home lab", vaults: 2), paused, recovery, turnedOff]
+            + [KeyBackupGrant.RevokeReason.deviceRevoked, .accountDeactivated, .exportPermissionLost, .deviceIdle]
+            .map(KeyBackupGrantCopy.comesBack)
+        for line in everything {
+            #expect(!line.contains("web console"), "\(line)")
+            #expect(!line.lowercased().contains("turn key backup on"), "\(line)")
+        }
+        #expect(KeyBackupGrantCopy.noGrant(node: "Home lab").hasPrefix("This Mac has no key-backup grant on Home lab yet. The next key backup from this Mac asks once on this Mac"))
         #expect(KeyBackupGrantCopy.revokedReason(.deviceIdle) == "This Mac hadn’t connected to the node for 90 days.")
         #expect(KeyBackupGrantCopy.revokedReason(.other(nil)) == "The grant ended.")
     }
@@ -109,9 +120,87 @@ import VHCore
                                             E(node: "Studio", status: .unknown)])
             == "Backs up keys for 3 vaults on 1 node. Paused on Offsite. 1 node hasn’t answered.")
         #expect(KeyBackupGrantCopy.summary([E(node: "Home lab", status: revoked), E(node: "NAS", status: .none)])
-            == "Backs up keys on no node without asking. Revoked on Home lab.")
+            == "Backs up keys on no node without asking yet; the next backup asks once on this Mac. Revoked on Home lab.")
         #expect(KeyBackupGrantCopy.summary([E(node: "Home lab", status: .unknown)]) == "Not known yet: no node has answered.")
         #expect(KeyBackupGrantCopy.summary([]) == "No paired nodes.")
+    }
+
+    // MARK: What a backup run asks for
+
+    @Test func aRunAsksForOneRequestCoveringWhatTheGrantLacks() {
+        typealias R = KeyBackupGrantRequest
+        #expect(R.covering([3, 1, 2, 1], grant: nil) == [.create(vaultIDs: [1, 2, 3])])
+        #expect(R.covering([], grant: nil) == [])
+        let revoked = KeyBackupGrant(Self.model(vaults: [1], revokedAt: Self.now, reason: "manual"))
+        #expect(R.covering([1, 2], grant: revoked) == [.create(vaultIDs: [1, 2])])
+        let partial = KeyBackupGrant(Self.model(origin: "migrated", via: nil, vaults: [1, 2]))
+        #expect(R.covering(Array(1...31), grant: partial) == [.extend(grantID: 7, vaultIDs: Array(3...31))])
+        #expect(R.covering([2, 1], grant: partial) == [])
+        let paused = KeyBackupGrant(Self.model(vaults: [1, 2], suspendedAt: Self.now))
+        #expect(R.covering([1], grant: paused) == [.confirm(grantID: 7)])
+        #expect(R.covering([1, 5], grant: paused) == [.confirm(grantID: 7), .extend(grantID: 7, vaultIDs: [5])])
+    }
+
+    @Test func onlyTheTargetNamingExactlyTheRequestIsSigned() {
+        let create = KeyBackupGrantRequest.create(vaultIDs: [2, 1, 3])
+        #expect(create.accepts("device.backup.grant.create:7:1,2,3"))
+        #expect(!create.accepts("device.backup.grant.create:7:1,2,3,4"))
+        #expect(!create.accepts("device.backup.grant.create:7:1,2"))
+        #expect(!create.accepts("device.backup.grant.create:0:1,2,3"))
+        #expect(!create.accepts("device.backup.grant.create:07:1,2,3"))
+        #expect(!create.accepts("device.backup.grant.create:x:1,2,3"))
+        #expect(!create.accepts("device.backup.grant.extend:7:1,2,3"))
+        let extend = KeyBackupGrantRequest.extend(grantID: 9, vaultIDs: [5, 4])
+        #expect(extend.accepts("device.backup.grant.extend:9:4,5"))
+        #expect(!extend.accepts("device.backup.grant.extend:8:4,5"))
+        #expect(!extend.accepts("device.backup.grant.extend:9:4,5,6"))
+        let confirm = KeyBackupGrantRequest.confirm(grantID: 9)
+        #expect(confirm.accepts("device.backup.grant.confirm:9"))
+        #expect(!confirm.accepts("device.backup.grant.confirm:90"))
+        // Past 256 characters the node names the list by its SHA-256 (ops/BackupGrants.cpp grantVaultTarget).
+        let many = Array(Int64(1000)...1100)
+        let list = many.map(String.init).joined(separator: ",")
+        let digest = SHA256.hash(data: Data(list.utf8)).map { String(format: "%02x", $0) }.joined()
+        let long = KeyBackupGrantRequest.create(vaultIDs: many)
+        #expect(long.accepts("device.backup.grant.create:7:sha256:" + digest.prefix(32)))
+        #expect(!long.accepts("device.backup.grant.create:7:sha256:" + String(repeating: "0", count: 32)))
+        #expect(!KeyBackupGrantRequest.create(vaultIDs: many.dropLast().map { $0 })
+            .accepts("device.backup.grant.create:7:sha256:" + digest.prefix(32)))
+    }
+
+    @MainActor @Test func aTargetForOtherVaultsIsNeverSigned() async {
+        let node = ScriptedNode()
+        node.answer("device.backup.grant.create") { _ in
+            .fail(.stepUpRequired(WsStepUp(family: "device.trust", target: "device.backup.grant.create:7:1,2,3,4",
+                                           methods: ["device_approval"]), message: "approve"))
+        }
+        let signer = SoftwareApprovalKey()
+        let context = ApprovalContext(nodeID: "n", serverSPKISHA256: Data(count: 32), deviceSPKISHA256: Data(count: 32))
+        let outcome = await KeyBackupGrantCommands(node).approve([.create(vaultIDs: [1, 2, 3])], signer: signer,
+                                                                context: context, node: "Home lab")
+        #expect(outcome == .failed(KeyBackupGrantCopy.challengeMismatch(node: "Home lab")))
+        #expect(node.count(of: "device.approval.challenge") == 0)
+    }
+
+    @MainActor @Test func theNodesRefusalsReadPlainly() async {
+        let node = ScriptedNode()
+        let context = ApprovalContext(nodeID: "n", serverSPKISHA256: Data(count: 32), deviceSPKISHA256: Data(count: 32))
+        let commands = KeyBackupGrantCommands(node)
+        node.answer("device.backup.grant.create") { _ in .refuse("no export permission", code: "denied") }
+        #expect(await commands.approve([.create(vaultIDs: [1])], signer: SoftwareApprovalKey(), context: context,
+                                       node: "Home lab")
+            == .failed("This account may not back up vault keys on Home lab (it needs the encryption-key Export permission)."))
+        // A step-up only the console can answer: this Mac has no approval key there.
+        node.answer("device.backup.grant.create") { _ in
+            .fail(.stepUpRequired(WsStepUp(family: "device.trust", target: "device.backup.grant.create:7:1",
+                                           methods: ["console_approval"]), message: "approve"))
+        }
+        #expect(await commands.approve([.create(vaultIDs: [1])], signer: SoftwareApprovalKey(), context: context,
+                                       node: "Home lab") == .needsApprovalKey)
+        // Another run extended it first: covered.
+        node.answer("device.backup.grant.extend") { _ in .refuse("the grant already names every one", code: "conflict") }
+        #expect(await commands.approve([.extend(grantID: 7, vaultIDs: [1])], signer: SoftwareApprovalKey(),
+                                       context: context, node: "Home lab") == .approved)
     }
 
     // MARK: Revoking

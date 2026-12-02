@@ -275,7 +275,8 @@ final class RecoveryKeysModel {
 
     /// Backs up `rows` (every row that wants it when nil): keys 1Password lacks, the node's record of a backup, and
     /// the node's attestations 1Password lacks (metadata only). `force` backs them up again even when they are backed
-    /// up (the node records attestations as it exports). Progress goes to ``run``.
+    /// up (the node records attestations as it exports). Each node whose key-backup grant doesn't cover the vaults
+    /// exported there asks once on this Mac (``KeyBackupSync``, with ``approvals``). Progress goes to ``run``.
     func sync(_ selected: [VaultKeyRow]? = nil, force: Bool = false, title: String = "Back up vault keys") {
         guard run?.isRunning != true else { return }
         let run = KeySyncRun(title: title)
@@ -296,7 +297,7 @@ final class RecoveryKeysModel {
                 wanted.map { $0.contains(row.id) } ?? row.wantsSync
             }
             run.begin(rows)
-            let outcomes = await KeyBackupSync(store: store, settings: settings)
+            let outcomes = await KeyBackupSync(store: store, settings: settings, approvals: approvals)
                 .run(rows, nodes: connectedNodes, into: vault, force: force) { event in
                     await run.apply(event)
                 }
@@ -304,6 +305,41 @@ final class RecoveryKeysModel {
             await refreshOnePassword()
             await pollNodes()
         }
+    }
+
+    /// This Mac's approval keys for a backup run: the node's key from ``ApprovalKeys``, and an inline Set Up Approvals
+    /// on This Mac when there is none (only when the node takes the key without its web console). nil without
+    /// approval keys (PREVIEW DATA): the run then asks for nothing.
+    private var approvals: KeyBackupApprovals? {
+        guard let app, let keys = app.approvals else { return nil }
+        return KeyBackupApprovals(
+            key: { @MainActor [weak app] target in
+                guard let node = app?.nodes.first(where: { $0.id == target.id }) else {
+                    return .unavailable("\(target.name) isn't paired with this Mac any more.")
+                }
+                guard keys.hasKey(node.id) else {
+                    return app?.isCredentialOwner == true ? .none
+                        : .unavailable("Another Vaulthalla process manages this Mac's keys, so this Mac can't set up approvals for \(node.displayName) here.")
+                }
+                guard let context = ApprovalKeys.context(for: node) else {
+                    return .unavailable("This Mac can't answer \(node.displayName)'s approvals yet: reconnect it and back up again.")
+                }
+                do {
+                    return .ready(signer: try keys.signer(for: node.id), context: context)
+                } catch {
+                    return .unavailable("This Mac's approval key for \(node.displayName) couldn't be read (\(error.localizedDescription)).")
+                }
+            },
+            register: { @MainActor [weak app] target in
+                guard let node = app?.nodes.first(where: { $0.id == target.id }) else {
+                    return .refused("it isn't paired with this Mac any more")
+                }
+                do {
+                    return try await keys.setUp(on: node, via: target.transport, waitForConsole: false) { _ in }
+                } catch {
+                    return .refused(error.localizedDescription)
+                }
+            })
     }
 
     // MARK: Notifications
@@ -388,6 +424,8 @@ final class KeySyncRun: Identifiable {
     let title: String
     private(set) var phase: Phase = .preparing
     private(set) var entries: [Entry] = []
+    /// While the run waits for the one approval on this Mac a node needs: what to approve.
+    private(set) var asking: String?
 
     init(title: String) {
         self.title = title
@@ -402,7 +440,10 @@ final class KeySyncRun: Identifiable {
 
     func apply(_ event: VaultSyncEvent) {
         switch event {
+        case .approving(let node, let vaults):
+            asking = KeyBackupGrantCopy.asking(node: node, vaults: vaults)
         case .started(let id):
+            asking = nil
             if let i = entries.firstIndex(where: { $0.id == id }) { entries[i].running = true }
         case .finished(let id, let outcome):
             if let i = entries.firstIndex(where: { $0.id == id }) {
@@ -416,6 +457,7 @@ final class KeySyncRun: Identifiable {
         for (id, outcome) in outcomes {
             if let i = entries.firstIndex(where: { $0.id == id }) { entries[i].outcome = outcome }
         }
+        asking = nil
         phase = .finished
     }
 

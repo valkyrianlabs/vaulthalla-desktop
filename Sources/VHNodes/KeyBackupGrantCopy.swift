@@ -1,14 +1,19 @@
 import Foundation
+public import VHTransport
 
 /// Every sentence about this Mac's key-backup grants, in plain words: what a grant covers, where it came from, its
 /// state and what brings it back, and what revoking it means. The meaning is the server's (docs/admin/devices.md,
-/// "Approvals And Key-Backup Grants"); the web console's **Devices › My devices** is where a grant is confirmed or
-/// turned on, so that is where the words send a person. Desktop asks for no approval here.
+/// "Approvals And Key-Backup Grants"). A backup run makes, extends or resumes the grant itself, with one approval on
+/// this Mac when it has vaults the grant doesn't cover yet (``KeyBackupGrantRequest``), so that is where the words send
+/// a person; the panel itself asks for no approval.
 public enum KeyBackupGrantCopy {
     public static let title = "Key Backup From This Mac"
     public static let subtitle =
-        "The vaults whose keys this Mac backs up to 1Password on its own, under the grant the node gave it."
-    public static let consolePlace = "the node’s web console (Devices › My devices)"
+        "The vaults whose keys this Mac backs up to 1Password without asking, under the grant the node gave it."
+    /// What a backup run asks for, when it asks.
+    public static let asked = "Touch ID, your Apple Watch or your Mac’s password"
+    /// How a grant is made, extended or resumed: by the next backup from this Mac.
+    public static let nextBackup = "The next key backup from this Mac asks once on this Mac (\(asked))"
 
     // MARK: State
 
@@ -25,13 +30,13 @@ public enum KeyBackupGrantCopy {
     public static func stateDetail(_ state: KeyBackupGrant.State, node: String) -> String {
         switch state {
         case .active:
-            "This Mac backs up the keys of these vaults to 1Password without asking, on every reconnect and after every key rotation."
+            "Backing up these vaults’ keys from this Mac needs no approval. A backup that includes other vaults adds them with one approval on this Mac."
         case .suspended:
-            "More than 60 vault keys were exported in an hour, so \(node) paused the grant: each backup from this Mac needs an approval until the grant is confirmed again. Confirm it in \(consolePlace) to resume."
+            "More than 60 vault keys were exported in an hour, so \(node) paused the grant. \(nextBackup) and resumes it."
         case .revoked(_, let reason):
             "\(revokedReason(reason)) Backup from this Mac stopped; nothing already stored in 1Password was touched. \(comesBack(reason))"
         case .inactive:
-            "\(node) doesn’t back up keys under this grant right now. \(consolePlace.capitalizedFirst) shows why."
+            "\(node) doesn’t back up keys under this grant right now. The node’s web console shows why."
         }
     }
 
@@ -50,15 +55,15 @@ public enum KeyBackupGrantCopy {
         }
     }
 
-    /// What brings a revoked grant back: always a new grant, never the old one.
+    /// What brings a revoked grant back: always a new grant, never the old one, made by the next backup.
     public static func comesBack(_ reason: KeyBackupGrant.RevokeReason) -> String {
-        let turnOn = "turn key backup on for this Mac in \(consolePlace); that makes a new grant."
+        let newGrant = "the next key backup from this Mac makes a new grant, with one approval on this Mac."
         return switch reason {
-        case .deviceRevoked: "Pair this Mac again, then \(turnOn)"
-        case .accountDeactivated: "Once an admin reactivates the account, \(turnOn)"
-        case .exportPermissionLost: "Once the account may export encryption keys again, \(turnOn)"
-        case .recoveryCodeSignIn: "When the recovery cooldown is over, \(turnOn)"
-        default: turnOn.capitalizedFirst
+        case .deviceRevoked: "Pair this Mac again; then \(newGrant)"
+        case .accountDeactivated: "Once an admin reactivates the account, \(newGrant)"
+        case .exportPermissionLost: "Once the account may export encryption keys again, \(newGrant)"
+        case .recoveryCodeSignIn: "When the recovery cooldown is over, \(newGrant)"
+        default: newGrant.capitalizedFirst
         }
     }
 
@@ -88,7 +93,7 @@ public enum KeyBackupGrantCopy {
 
     /// Under a live migrated grant: it was never confirmed.
     public static let migratedNote =
-        "This grant was carried over at the upgrade that introduced grants, with exactly the vaults this Mac could back up then, and nobody has confirmed it since. Confirm it in \(consolePlace), or stop it here."
+        "This grant was carried over at the upgrade that introduced grants, with exactly the vaults this Mac could back up then. It keeps working as it is; a backup that includes other vaults adds them with one approval on this Mac."
 
     public static let neverUsed = "Not used yet"
 
@@ -106,7 +111,7 @@ public enum KeyBackupGrantCopy {
     // MARK: No grant
 
     public static func noGrant(node: String) -> String {
-        "This Mac has no key-backup grant on \(node), so each key backup from it needs an approval. To back up without asking, turn key backup on for this Mac in \(consolePlace)."
+        "This Mac has no key-backup grant on \(node) yet. \(nextBackup) and makes one; after that, backups of those vaults need no approval."
     }
 
     public static func unsupported(node: String) -> String {
@@ -121,11 +126,50 @@ public enum KeyBackupGrantCopy {
     public static func revokeTitle(node: String) -> String { "Stop key backup from this Mac on \(node)?" }
 
     public static func revokeMessage(node: String, vaults: Int) -> String {
-        "This Mac stops backing up the keys of \(vaultCount(vaults)) on \(node) to 1Password. Nothing already stored in 1Password is touched. The grant can’t be resumed: to back up again, turn key backup on for this Mac in \(consolePlace), which makes a new grant."
+        "This Mac stops backing up the keys of \(vaultCount(vaults)) on \(node) to 1Password. Nothing already stored in 1Password is touched. The grant can’t be resumed: the next key backup from this Mac asks once on this Mac and makes a new grant."
     }
 
     public static func revoked(node: String) -> String {
         "Key backup from this Mac stopped on \(node). Nothing in 1Password was touched."
+    }
+
+    // MARK: A backup run asking for the grant
+
+    /// While a run waits for the prompt.
+    public static func asking(node: String, vaults: Int) -> String {
+        "Approve on this Mac (\(asked)) to back up \(vaultCount(vaults)) on \(node) without asking from now on."
+    }
+
+    /// The node needs this Mac's approval key and can't take one without its web console (a Vaulthalla that predates
+    /// a full-access Mac registering its first key on its own).
+    public static func approvalKeyNeeded(node: String) -> String {
+        "\(node) needs this Mac’s approval key first: update Vaulthalla on \(node), or choose \(ApprovalKeySetup.action) on its Devices › This Mac and approve it once in its web console, then back up again."
+    }
+
+    public static func challengeMismatch(node: String) -> String {
+        "\(node)’s approval request didn’t name these vaults, so nothing was approved."
+    }
+
+    /// This Mac's approval key failed to sign (not a dismissed prompt).
+    public static func couldNotSign(node: String) -> String {
+        "This Mac couldn’t sign the approval for \(node), so nothing was approved. Try again."
+    }
+
+    public static func notApproved(_ state: String, node: String) -> String {
+        "\(node) didn’t take this Mac’s approval (\(state))."
+    }
+
+    /// The node refused to make, extend or resume the grant.
+    public static func refused(_ error: WsError, node: String) -> String {
+        switch error {
+        case .denied:
+            "This account may not back up vault keys on \(node) (it needs the encryption-key Export permission)."
+        case .stepUpRequired:
+            "\(node) asked for another approval, so nothing was backed up there. Back up again."
+        case .disconnected: "Not connected to \(node)."
+        case .timeout: "\(node) hasn’t answered yet; it may still be working on it. Back up again in a moment."
+        default: "\(node) refused: \(error.message)"
+        }
     }
 
     // MARK: Settings summary
@@ -168,7 +212,7 @@ public enum KeyBackupGrantCopy {
         if active > 0 {
             parts.append("Backs up keys for \(vaultCount(vaults)) on \(active == 1 ? "1 node" : "\(active) nodes").")
         } else if unknown < entries.count {
-            parts.append("Backs up keys on no node without asking.")
+            parts.append("Backs up keys on no node without asking yet; the next backup asks once on this Mac.")
         }
         if !paused.isEmpty { parts.append("Paused on \(paused.formatted(.list(type: .and))).") }
         if !ended.isEmpty { parts.append("Revoked on \(ended.formatted(.list(type: .and))).") }
