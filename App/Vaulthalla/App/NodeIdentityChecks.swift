@@ -97,6 +97,7 @@ final class NodeIdentityChecks {
         switch outcome {
         case .verified(let expiresAt):
             state.verifiedUntil = expiresAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+            state.lockedAt = nil
             state.pausedUntil = nil
             notices[id] = nil
             // Finder's protected vaults on the node come back (the extension shares this Mac's sign-in there).
