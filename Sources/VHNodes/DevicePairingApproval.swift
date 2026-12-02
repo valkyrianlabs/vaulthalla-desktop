@@ -479,6 +479,8 @@ public final class PairAnotherDevice {
     @ObservationIgnored private let signer: @MainActor () -> (any ApprovalSigner)?
     @ObservationIgnored private let context: ApprovalContext?
     @ObservationIgnored private let interval: Duration
+    /// What the polling interval runs on (tests: a clock of their own).
+    @ObservationIgnored var clock = ClockTime(ContinuousClock())
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var owns = false
     /// Requests settled here: hidden at once, before the next poll drops them.
@@ -519,7 +521,7 @@ public final class PairAnotherDevice {
             while !Task.isCancelled {
                 await self.poll()
                 guard case .open = self.state else { return }
-                try? await Task.sleep(for: self.interval)
+                try? await self.clock.sleep(self.interval)
             }
         }
     }
