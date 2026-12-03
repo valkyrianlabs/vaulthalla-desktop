@@ -313,7 +313,7 @@ struct CloudErrorsAndBillingTests {
         let c = URLSessionCloudTransport.configuration()
         #expect(c.httpCookieStorage == nil && c.urlCache == nil && c.urlCredentialStorage == nil)
         #expect(!c.httpShouldSetCookies && c.httpCookieAcceptPolicy == .never)
-        #expect(c.tlsMinimumSupportedProtocolVersion == .TLSv12)
+        #expect(c.tlsMinimumSupportedProtocolVersion == .TLSv13)
         #expect(URLSessionCloudTransport.maximumResponse == 1 << 20)
     }
 
