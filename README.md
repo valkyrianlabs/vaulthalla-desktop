@@ -144,7 +144,8 @@ on. Raising the baseline (dropping support for older servers) also raises `WsPro
 `.github/workflows/release.yml` builds the Developer ID release with `tools/release/build.sh`: a Release archive
 signed by `tools/release/DeveloperID.xcconfig` (each target picks its Developer ID profile by bundle id), the app
 notarized and stapled, then a signed DMG notarized and stapled too, and the Sparkle `appcast.xml` offering it
-(signed with the EdDSA key in `SPARKLE_ED_PRIVATE_KEY`). Pushing a tag `v<VERSION>` publishes the DMG, its `.sha256`
+(the DMG's signature and the feed itself signed with the EdDSA key in `SPARKLE_ED_PRIVATE_KEY`; the app doesn't require
+a signed feed yet, `SURequireSignedFeed`, so copies that read an unsigned feed keep updating). Pushing a tag `v<VERSION>` publishes the DMG, its `.sha256`
 and the appcast as the latest release of the public, assets-only repository
 [`valkyrianlabs/vaulthalla-desktop-releases`](https://github.com/valkyrianlabs/vaulthalla-desktop-releases) (with
 `RELEASE_FINALIZE_TOKEN`), then as this repository's latest release too, which copies up to 0.5.0 still read for
