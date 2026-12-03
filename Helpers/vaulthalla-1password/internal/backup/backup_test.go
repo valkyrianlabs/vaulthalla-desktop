@@ -770,6 +770,16 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+// Worth: a refused library must reach the app as library_blocked with the path, not as a generic 1Password error.
+func TestMapErrorUntrustedLibrary(t *testing.T) {
+	err := fmt.Errorf("connect: %w", &store.UntrustedLibraryError{Path: "/Applications/1Password.app/x.dylib", Reason: "bad signature"})
+	e := mapError(err, nil)
+	if e.Code != CodeLibraryBlocked || !strings.Contains(e.Hint, "/Applications/1Password.app/x.dylib") ||
+		e.Detail != "bad signature" || strings.Contains(e.Hint, "disable-library-validation") {
+		t.Fatalf("%+v", e)
+	}
+}
+
 func TestNodeSlug(t *testing.T) {
 	for in, want := range map[string]string{"Home Lab": "home-lab", "  vh--storage!! ": "vh-storage", "Ünïcode": "n-code", "***": "node"} {
 		if got := nodeSlug(in); got != want {

@@ -110,8 +110,11 @@ public actor LockboxCoordinator {
     public func isAvailable() async -> Bool { await lockboxes.isAvailable() }
 
     /// Whether this Mac holds the key for `lockboxID` (so it can open it).
-    public nonisolated func holdsKey(for lockboxID: String) -> Bool {
-        (try? store.read(node: node, lockbox: lockboxID)) != nil
+    public nonisolated func holdsKey(for lockboxID: String) -> Bool { keyKind(for: lockboxID) != nil }
+
+    /// Where this Mac keeps the key for `lockboxID` (Secure Enclave or software), or nil when it holds none.
+    public nonisolated func keyKind(for lockboxID: String) -> LockboxKeyKind? {
+        (try? store.read(node: node, lockbox: lockboxID))?.kind
     }
 
     // MARK: - Create

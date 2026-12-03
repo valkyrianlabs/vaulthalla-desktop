@@ -28,6 +28,17 @@ type Backend interface {
 	PutItem(ctx context.Context, item Item) (Item, error)
 }
 
+// UntrustedLibraryError means 1Password's IPC library at Path failed its code-signature check, so the helper
+// refused to let the SDK load it.
+type UntrustedLibraryError struct {
+	Path   string
+	Reason string
+}
+
+func (e *UntrustedLibraryError) Error() string {
+	return "1Password's integration library at " + e.Path + " isn't signed by 1Password: " + e.Reason
+}
+
 type Vault struct {
 	ID    string
 	Title string

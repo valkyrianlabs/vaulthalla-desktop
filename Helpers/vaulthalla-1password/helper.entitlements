@@ -4,7 +4,8 @@
 <dict>
 	<!-- With the hardened runtime, library validation admits only libraries signed by Apple or this team. 1Password's
 	     IPC library (libop_sdk_ipc_client.dylib, team 2BUA8C4S2C) is dlopen()ed by the SDK, so the helper needs
-	     this exemption. Nothing else: no JIT, no unsigned executable memory, no sandbox (README.md). -->
+	     this exemption; internal/opsdk/library.go checks that library's signature against team 2BUA8C4S2C before
+	     the SDK may load it. Nothing else: no JIT, no unsigned executable memory, no sandbox (README.md). -->
 	<key>com.apple.security.cs.disable-library-validation</key>
 	<true/>
 </dict>

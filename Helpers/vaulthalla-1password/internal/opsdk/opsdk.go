@@ -9,6 +9,7 @@ package opsdk
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/1password/onepassword-sdk-go"
 
@@ -20,11 +21,21 @@ const IntegrationName = "Vaulthalla Desktop"
 // Connector creates SDK clients. Note: the SDK loads 1Password's IPC library once per process and binds it to the
 // first account name it was given (internal.GetSharedLibCore caches it), so one helper process serves one
 // account; the server refuses an account switch and the caller restarts the helper instead.
+//
+// Before the SDK may load that library, every copy it could pick must pass a code-signature check against
+// 1Password's Developer ID team (library.go); otherwise Connect fails with store.UntrustedLibraryError.
 type Connector struct {
 	Version string
 }
 
 func (c Connector) Connect(ctx context.Context, account string) (store.Backend, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyLibrary(libraryCandidates(home), fileExists, defaultValidator()); err != nil {
+		return nil, err
+	}
 	client, err := onepassword.NewClient(ctx,
 		onepassword.WithDesktopAppIntegration(account),
 		onepassword.WithIntegrationInfo(IntegrationName, c.Version),

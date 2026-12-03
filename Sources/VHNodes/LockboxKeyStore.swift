@@ -6,6 +6,17 @@ public import VHVaultKeys
 /// What this Mac keeps for one lockbox it opens (`device` opener): the key (its kind and stored representation: a
 /// Secure Enclave handle, or a software key's scalar), its 65-byte public key, and the template text exactly as it was
 /// created, so an envelope is checked against what this Mac asked rather than what the node serves. Never an answer.
+extension LockboxKeyKind {
+    /// How the lockbox inspector names where this Mac keeps the key. A software key is what a Mac without a Secure
+    /// Enclave gets, and the person should know (as with a device key, ``KeyBackend/displayName``).
+    public var displayName: String {
+        switch self {
+        case .secureEnclave: "Secure Enclave"
+        case .software: "Software key (no Secure Enclave)"
+        }
+    }
+}
+
 public struct LockboxKeyItem: Sendable, Equatable, CustomStringConvertible, CustomReflectable {
     public let nodeID: NodeID
     public let lockboxID: String

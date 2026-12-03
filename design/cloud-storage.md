@@ -107,8 +107,10 @@ It lacks: the **key statement** (seven lines, with the signed reason `initial`, 
   request action the cloud doesn't list yet.
 - **Rotation** (a `rotate` key request, from this Mac as a holder or from the portal): a new seed and recovery code,
   shown and confirmed like the first. Desktop checks every generation is signed by the one it holds; an unsigned
-  replacement is a warning with the new fingerprint. A `routine` rotation leaves vault keys alone; `compromise` makes
-  servers rotate them, and the pane says so.
+  replacement is a warning with the new fingerprint. A server never follows a rotation by itself: it holds the new
+  generation pending until its fingerprint is confirmed (`cloud.key.confirm`), as for a replacement, so after a
+  rotation Desktop tells the person to confirm it on each server and offers "Use this account's recovery key" there.
+  A `routine` rotation leaves vault keys alone; `compromise` makes servers rotate them, and the pane says so.
 
 ## Mapping nodes to deployments
 
@@ -209,7 +211,7 @@ Unchanged when no account is linked. When one is:
   `cloud.storage.managed_remotes` from `meta.hello`, `cloud.storage.status` `available` at run time, and the
   attach-remote commands by presence in `commands`. A cloud without storage routes hides those panes.
 - **Transport.** `URLSessionCloudTransport` gets its own `.ephemeral` session: no cookie store, cache or credential
-  storage, cookies off, redirects refused, TLS 1.2 at least, system trust (the trust that matters is the VHC1
+  storage, cookies off, redirects refused, TLS 1.3 at least, system trust (the trust that matters is the VHC1
   signature and the key chain, checked here), responses capped at 1 MiB. The endpoint is fixed in release builds and
   overridable in debug builds and by a staging default. Bodies and ids are never logged (`Logger` `.private`). Only
   the app calls the cloud, while the section is visible or after a handoff; the extension and the agent make no cloud

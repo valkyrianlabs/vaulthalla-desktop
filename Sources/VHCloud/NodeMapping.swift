@@ -186,7 +186,8 @@ public enum ServerKeyAdvice: Sendable, Hashable {
     case confirm(fingerprint: String)
     /// The server waits for a key that isn't the one this Mac holds: a warning, never confirmed from here.
     case mismatch(waiting: String)
-    /// Pinned to another key (an older generation the server hasn't followed yet, or another key).
+    /// Pinned to another key: another account key, or an older generation from before a rotation the server hasn't
+    /// seen yet. A server never moves to a new generation by itself: it holds it pending until `cloud.key.confirm`.
     case pinnedOther(fingerprint: String)
     /// Nothing to do from here: not linked, no key yet, this Mac doesn't hold the key, or the server is another
     /// account's.

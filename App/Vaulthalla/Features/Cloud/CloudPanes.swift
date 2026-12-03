@@ -253,14 +253,14 @@ private struct CloudServersPane: View {
                             .disabled(cloud.busy)
                     }
                 }
-                Text("Confirming asks for Touch ID on this Mac. There are no digits to compare: this Mac holds the key.")
+                Text("\(node.displayName) keeps using its current key until this is confirmed, after a rotation too. Confirming asks for Touch ID on this Mac. There are no digits to compare: this Mac holds the key.")
                     .font(.caption).foregroundStyle(.fgSubtle)
             case .mismatch(let waiting):
                 Callout(tone: .danger, systemImage: "exclamationmark.octagon") {
                     Text("\(node.displayName) waits for a recovery key that isn't the one this Mac holds (\(waiting)). Don't confirm it there.")
                 }
             case .pinnedOther(let fingerprint):
-                Text("\(node.displayName) uses another recovery key (\(fingerprint)). It follows a signed rotation on its own.")
+                Text("\(node.displayName) uses another recovery key (\(fingerprint)). After a rotation it keeps the old key until you confirm the new one here, once it has checked Vaulthalla Cloud.")
                     .foregroundStyle(.fgMuted)
             case .none(let why):
                 Text(why).foregroundStyle(.fgMuted)
@@ -400,7 +400,7 @@ private struct CloudRecoveryKeyPane: View {
             if status?.cloud == nil {
                 Panel(title: "No recovery key yet") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Your account has no recovery key. Create it here: this Mac makes it, shows it to you once, and keeps it sealed to its Secure Enclave.")
+                        Text("Your account has no recovery key. Create it here: this Mac makes it, shows it to you once, and keeps it sealed to \(HolderKeyKind.forNewKeys.sealedTo).")
                             .foregroundStyle(.fgMuted)
                         Button("Create Recovery Key…") { Task { await cloud.startNewKey() } }
                             .buttonStyle(.borderedProminent).disabled(cloud.busy)
@@ -451,7 +451,7 @@ private struct CloudRecoveryKeyPane: View {
                 DefinitionList(items: [
                     ("Fingerprint", status.fingerprint?.text ?? ""),
                     ("Generation", "\(status.held?.generation ?? 0)"),
-                    ("Kept in", status.held?.holderKind == .secureEnclave ? "This Mac's Secure Enclave" : "This Mac's keychain"),
+                    ("Kept in", (status.held?.holderKind ?? .forNewKeys).keptIn),
                 ], monospacedValues: ["Fingerprint"])
                 if let at = status.offlineCopyConfirmedAt {
                     Label("Saved offline on \(at.formatted(date: .abbreviated, time: .omitted))", systemImage: "checkmark.circle")
@@ -527,7 +527,7 @@ private struct CloudRecoveryKeyPane: View {
                     }
                     .disabled(typedCode.isEmpty || cloud.busy)
                 }
-                Text("Typing the code sends nothing: this Mac checks it against your account's key and keeps it sealed to its Secure Enclave.")
+                Text("Typing the code sends nothing: this Mac checks it against your account's key and keeps it sealed to \(HolderKeyKind.forNewKeys.sealedTo).")
                     .font(.caption).foregroundStyle(.fgSubtle)
             }
         }

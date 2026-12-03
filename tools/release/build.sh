@@ -145,5 +145,9 @@ PY
     [ "$url" = "$releases/download/v$version/$name" ] || { echo "error: appcast offers $url" >&2; exit 1; }
     [ "$length" = "$(stat -f %z "$dmg")" ] || { echo "error: appcast length $length isn't the DMG's" >&2; exit 1; }
     "$tools/sign_update" --verify --ed-key-file "$VH_SPARKLE_KEY_FILE" "$dmg" "$signature"
+    # Sign the feed itself (Sparkle's signed feeds: an EdDSA signature over the appcast, embedded in it as a comment
+    # that older Sparkle ignores), so a release can later set SURequireSignedFeed. generate_appcast doesn't.
+    "$tools/sign_update" --ed-key-file "$VH_SPARKLE_KEY_FILE" "$out/appcast.xml"
+    "$tools/sign_update" --verify --ed-key-file "$VH_SPARKLE_KEY_FILE" "$out/appcast.xml"
 fi
 log "$dmg"

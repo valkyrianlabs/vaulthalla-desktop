@@ -6,6 +6,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/1password/onepassword-sdk-go"
+
+	"github.com/valkyrianlabs/vaulthalla-desktop/helpers/vaulthalla-1password/internal/store"
 )
 
 // Error is a protocol error: a stable code the app switches on, a message, and for 1Password failures a hint the
@@ -136,6 +138,14 @@ func mapError(err error, r *Redactor) *Error {
 	var pe *Error
 	if errors.As(err, &pe) {
 		return withHint(pe)
+	}
+	var untrusted *store.UntrustedLibraryError
+	if errors.As(err, &untrusted) {
+		return &Error{Code: CodeLibraryBlocked,
+			Message: "1Password's integration library isn't signed by 1Password, so it wasn't loaded",
+			Hint: "The file at " + untrusted.Path + " failed its code-signature check against 1Password's Developer ID. " +
+				"Reinstall the 1Password app for Mac from 1password.com and try again.",
+			Detail: truncate(r.scrub(untrusted.Reason), 300)}
 	}
 	code := classify(err)
 	e := &Error{Code: code, Message: messages[code], Detail: truncate(r.scrub(err.Error()), 300)}

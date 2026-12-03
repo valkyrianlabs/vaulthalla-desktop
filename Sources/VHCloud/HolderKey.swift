@@ -24,6 +24,27 @@ public enum HolderKeyKind: String, Codable, Sendable, Hashable {
     case software
 }
 
+extension HolderKeyKind {
+    /// The kind of holder key this Mac makes now: the Secure Enclave where there is one, software otherwise.
+    public static var forNewKeys: HolderKeyKind { EnclaveHolderKey.isAvailable ? .secureEnclave : .software }
+
+    /// Where the account key is kept, as the Cloud pane says it.
+    public var keptIn: String {
+        switch self {
+        case .secureEnclave: "This Mac's Secure Enclave"
+        case .software: "This Mac's keychain (software key: no Secure Enclave)"
+        }
+    }
+
+    /// What the account key is sealed to, finishing "keeps it sealed to …".
+    public var sealedTo: String {
+        switch self {
+        case .secureEnclave: "its Secure Enclave"
+        case .software: "a software key in its keychain, since this Mac has no Secure Enclave"
+        }
+    }
+}
+
 public enum HolderKeyError: Error, Sendable, Equatable {
     case unusable(String)
 }

@@ -5,6 +5,8 @@ import VHNodes
 /// show only in the open sheet.
 struct LockboxInspector: View {
     var row: LockboxRow
+    /// Where this Mac keeps the key (Secure Enclave or software), when it holds one.
+    var keyName: String?
     var working: Bool
     var onOpen: () -> Void
     var onSendAgain: () -> Void
@@ -82,6 +84,7 @@ struct LockboxInspector: View {
             ("State", row.stateLabel),
             ("Opens on", row.opener.text),
         ]
+        if row.opener == .thisMac, let keyName { items.append(("Key", keyName)) }
         switch row.deadline {
         case .linkCloses(let date): items.append(("Link works until", LockboxDate.moment(date)))
         case .answerWiped(let date): items.append(("Answer kept until", LockboxDate.moment(date)))

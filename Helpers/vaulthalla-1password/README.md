@@ -26,6 +26,11 @@ go test ./... && go vet ./... && go vet -tags fake ./...
   `/Applications/1Password.app/Contents/Frameworks/libop_sdk_ipc_client.dylib`, else the same path under
   `~/Applications`, and calls its `op_sdk_ipc_send_message` / `op_sdk_ipc_free_response`. That dylib is signed by
   AgileBits (team `2BUA8C4S2C`) with the hardened-runtime flag.
+- **The helper checks that library's signature first** (`internal/opsdk/library.go`). Before the SDK is called, every
+  copy at those paths that exists (the one the SDK picks and the one it would fall back to) must pass
+  `SecStaticCodeCheckValidity` (strict, all architectures) against a Developer ID Application requirement for team
+  `2BUA8C4S2C`. Any failure refuses the connection with `library_blocked`, the path in `hint` and the Security
+  framework's reason in `detail`. Keep the path list in step with the SDK's `find1PasswordLibPath` when upgrading it.
 - The library is bound to the **first account name** the process uses (`GetSharedLibCore` caches it), so one
   helper process serves one account; `account.check` with a different account fails with `account_switch` and the
   app restarts the helper.
@@ -52,7 +57,9 @@ embedded, with only the Go linker's ad-hoc signature.
 - **Hardened runtime** (`codesign --options runtime`), required for notarization.
 - **`com.apple.security.cs.disable-library-validation` = true** on the helper. With the hardened runtime, library
   validation only admits libraries signed by Apple or the helper's own team; 1Password's dylib is signed by
-  another team, so without this entitlement dlopen fails and the helper reports `library_blocked`.
+  another team, so without this entitlement dlopen fails and the helper reports `library_blocked`. Because the
+  entitlement also admits any other team's library, the helper checks 1Password's signature itself before the SDK
+  loads it (above).
 - No `com.apple.security.cs.allow-jit`/`allow-unsigned-executable-memory`: desktop mode doesn't run the wasm core.
   (If a service-account mode is ever added, check whether wazero then needs JIT entitlements.)
 - Not sandboxed (direct distribution, D8). The app must sign the helper before signing the app (inside-out), and

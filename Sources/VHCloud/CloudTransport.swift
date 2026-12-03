@@ -83,7 +83,7 @@ public enum CloudError: Error, Sendable, Equatable {
 }
 
 /// The transport for the real cloud (design/cloud-storage.md, Engineering): its own ephemeral session with no cookie
-/// store, cache or credential storage, redirects refused, TLS 1.2 at least with system trust (the trust that matters is
+/// store, cache or credential storage, redirects refused, TLS 1.3 at least with system trust (the trust that matters is
 /// the VHC1 signature and the key chain, checked here), answers capped at 1 MiB.
 public final class URLSessionCloudTransport: CloudTransport {
     public static let maximumResponse = 1 << 20
@@ -105,7 +105,7 @@ public final class URLSessionCloudTransport: CloudTransport {
         c.urlCache = nil
         c.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         c.urlCredentialStorage = nil
-        c.tlsMinimumSupportedProtocolVersion = .TLSv12
+        c.tlsMinimumSupportedProtocolVersion = .TLSv13
         c.timeoutIntervalForRequest = 30
         c.timeoutIntervalForResource = 60
         c.httpMaximumConnectionsPerHost = 4

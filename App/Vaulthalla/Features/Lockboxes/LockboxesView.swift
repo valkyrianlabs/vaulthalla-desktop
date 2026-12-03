@@ -64,8 +64,9 @@ private struct LockboxesScreen: View {
     @State private var sortOrder = [KeyPathComparator(\LockboxRow.sortCreated, order: .reverse)]
     @State private var filter = ""
     @State private var showsInspector = true
-    /// Lockbox ids this Mac holds a key for, read from the keychain index when the list changes.
-    @State private var held: Set<String> = []
+    /// Lockbox ids this Mac holds a key for, read from the keychain index when the list changes, with where each key
+    /// is kept (`LockboxKeyKind.displayName`).
+    @State private var held: [String: String] = [:]
     @State private var composing: LockboxComposer?
     @State private var opening: LockboxRow?
     @State private var revoking: LockboxRow?
@@ -79,7 +80,7 @@ private struct LockboxesScreen: View {
     var body: some View {
         let list = queries.query(Ws.Lockbox.List.self, Self.payload)
         let session = queries.query(Ws.Auth.IsAuthenticated.self)
-        let rows = LockboxRow.rows(list.value?.lockboxes ?? [], held: held, filter: filter).sorted(using: sortOrder)
+        let rows = LockboxRow.rows(list.value?.lockboxes ?? [], held: Set(held.keys), filter: filter).sorted(using: sortOrder)
 
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(eyebrow: node.displayName, title: LockboxCopy.sectionTitle, subtitle: NodeSection.lockboxes.summary) {
@@ -294,7 +295,7 @@ private struct LockboxesScreen: View {
     @ViewBuilder
     private func inspector(rows: [LockboxRow]) -> some View {
         if let selection, let row = rows.first(where: { $0.id == selection }) {
-            LockboxInspector(row: row, working: working,
+            LockboxInspector(row: row, keyName: held[row.id], working: working,
                              onOpen: { opening = row }, onSendAgain: { Task { await sendAgain(row) } },
                              onRevoke: { revoking = row }, onDelete: { deleting = row })
                 .id(row.id)
@@ -350,7 +351,8 @@ private struct LockboxesScreen: View {
 
     private func refreshHeld() {
         let ids = (try? flows.store.lockboxIDs(node: node.id)) ?? []
-        held = Set(ids.filter { flows.holdsKey(for: $0) })
+        let kept = ids.compactMap { id in flows.keyKind(for: id).map { (id, $0.displayName) } }
+        held = Dictionary(kept, uniquingKeysWith: { first, _ in first })
     }
 
     private func present(_ item: Binding<LockboxRow?>) -> Binding<Bool> {
