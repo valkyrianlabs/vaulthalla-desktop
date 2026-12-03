@@ -10,6 +10,8 @@ import VHRecovery
 /// vl-keykit (`vh.vault-label.v1`) on creation, on a rename and after a rotation, sent with `PUT /v1/vaults/{uid}/label`
 /// to ``FakeDeviceCloud`` (Deployments.cpp's route and checks), and opened with the real vl-keykit where Desktop lists
 /// the account's vaults. The cloud never sees the name in the clear.
+///
+/// Worth: catches a vault name sent in the clear, sealed to the wrong key or context, or not resealed after a rename.
 @Suite(.serialized) struct DesktopVaultLabelTests {
     typealias Mac = DesktopVaultLifecycleTests.Mac
 

@@ -21,8 +21,10 @@ import os
 /// keys are read-only: ``identity(for:)`` and ``pendingRotation(for:)`` serve consumers (the MCP bridge, the File
 /// Provider extension, the app while another process owns).
 public final class DeviceKeys: Sendable {
-    public let primary: DeviceIdentityStore
-    public let development: DeviceIdentityStore?
+    /// Where new keys go (the data protection keychain in the app).
+    public let primary: any DeviceIdentityStoring
+    /// The software-key fallback for builds without keychain entitlements (the file keychain in the app).
+    public let development: (any DeviceIdentityStoring)?
     /// The backend new keys are created on in `primary`.
     public let preferredBackend: KeyBackend
     /// The lease that makes this process the owner; nil for a consumer.
@@ -30,7 +32,7 @@ public final class DeviceKeys: Sendable {
 
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "device-keys")
 
-    public init(primary: DeviceIdentityStore, development: DeviceIdentityStore?,
+    public init(primary: any DeviceIdentityStoring, development: (any DeviceIdentityStoring)?,
                 preferredBackend: KeyBackend = .secureEnclave, lease: CredentialLease? = nil) {
         self.primary = primary
         self.development = development
@@ -58,7 +60,7 @@ public final class DeviceKeys: Sendable {
         guard role == .owner else { throw .notOwner(operation: operation) }
     }
 
-    private var stores: [DeviceIdentityStore] { [primary] + (development.map { [$0] } ?? []) }
+    private var stores: [any DeviceIdentityStoring] { [primary] + (development.map { [$0] } ?? []) }
 
     /// The node's current identity, from whichever keychain holds it.
     public func identity(for nodeTag: String) async throws -> DeviceIdentity? {
@@ -93,11 +95,13 @@ public final class DeviceKeys: Sendable {
             return existing
         }
         do {
-            return try await primary.createIdentity(for: nodeTag, deviceName: deviceName, backend: preferredBackend)
+            return try await primary.createIdentity(for: nodeTag, deviceName: deviceName, backend: preferredBackend,
+                                                    now: .now)
         } catch IdentityError.missingEntitlement {
             guard let development else { throw IdentityError.missingEntitlement(operation: "create device key") }
             log.notice("no keychain entitlements: using a software device key (development build)")
-            return try await development.createIdentity(for: nodeTag, deviceName: deviceName, backend: .software)
+            return try await development.createIdentity(for: nodeTag, deviceName: deviceName, backend: .software,
+                                                        now: .now)
         }
     }
 
@@ -105,7 +109,8 @@ public final class DeviceKeys: Sendable {
     public func rotate(for nodeTag: String, serverSPKISHA256: Data) async throws -> IdentityRotation {
         try requireOwner("rotate a device key")
         guard let store = try await locate(nodeTag)?.store else { throw IdentityError.notFound(nodeTag: nodeTag) }
-        return try await store.rotate(for: nodeTag, serverSPKISHA256: serverSPKISHA256)
+        return try await store.rotate(for: nodeTag, serverSPKISHA256: serverSPKISHA256, deviceName: nil, backend: nil,
+                                      now: .now)
     }
 
     @discardableResult
@@ -133,7 +138,9 @@ public final class DeviceKeys: Sendable {
         }
     }
 
-    private func locate(_ nodeTag: String) async throws -> (store: DeviceIdentityStore, identity: DeviceIdentity)? {
+    private func locate(_ nodeTag: String) async throws
+        -> (store: any DeviceIdentityStoring, identity: DeviceIdentity)?
+    {
         for store in stores {
             do {
                 if let identity = try await store.identity(for: nodeTag) { return (store, identity) }

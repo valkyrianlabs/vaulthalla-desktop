@@ -8,13 +8,13 @@ import VHIdentity
 /// Single-owner credential management (design/architecture.md §3, "Credential ownership"), on this Mac only: only the
 /// lease holder rotates, consumers can't, a consumer's reload prefers the owner's newer key, and a revocation the
 /// owner recorded ends every consumer. What a node does with a refused key is the live suite's (design/interop-testing.md).
-extension KeychainSuite {
+/// Keys in memory (``MemoryIdentityStore``): what is tested is who may change them and which one a consumer presents.
 @Suite struct CredentialOwnershipTests {
     /// A registry (the test holds its lease) with a node paired to the shared server key. Nothing listens on the
     /// endpoint: these tests never connect.
     private struct Fixture: Sendable {
         let registry: TestRegistry
-        let store: DeviceIdentityStore
+        let store: MemoryIdentityStore
         let identity: DeviceIdentity
         let node: Node
         let serverSPKI: Data
@@ -24,10 +24,9 @@ extension KeychainSuite {
         var reader: CredentialReader { CredentialReader(registry: registry.consumer, keys: consumerKeys) }
     }
 
-    /// With `keyAge`, the node gets its own key ("node-r") issued that long ago, deleted afterwards; otherwise the
-    /// shared "node-a" key.
+    /// With `keyAge`, the node gets its own key ("node-r") issued that long ago; otherwise the fixture's "node-a" key.
     private func withNode(keyAge: TimeInterval? = nil, _ body: (Fixture) async throws -> Void) async throws {
-        let shared = try KeychainFixture.require()
+        let shared = try await DeviceFixture.make()
         let tag = keyAge == nil ? "node-a" : "node-r"
         let identity = if let keyAge {
             try await shared.store.createIdentity(for: tag, deviceName: "Test Mac", backend: .software,
@@ -42,18 +41,13 @@ extension KeychainSuite {
             try registry.owner.add(node)
             let fixture = Fixture(registry: registry, store: shared.store, identity: identity, node: node,
                                   serverSPKI: shared.server.spkiSHA256)
-            do {
-                try await body(fixture)
-                if keyAge != nil { try await shared.store.deleteIdentity(for: tag) }
-            } catch {
-                if keyAge != nil { try? await shared.store.deleteIdentity(for: tag) }
-                throw error
-            }
+            try await body(fixture)
         }
     }
 
     // MARK: One owner
 
+    /// Worth: a second would-be owner (the agent, a second app) can neither take the lease nor rotate a key.
     @Test func aSecondOwnerGetsNeitherTheLeaseNorRotation() async throws {
         try await withNode { fixture in
             // The test holds the registry's lease; another would-be owner (the agent, a second app) can't take it.
@@ -76,6 +70,8 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: a consumer (bridge, extension) can't create, rotate, complete, cancel or delete a key, and its refusal
+    /// changes nothing.
     @Test func consumerKeysRefuseEveryChange() async throws {
         try await withNode { fixture in
             let keys = fixture.consumerKeys
@@ -97,6 +93,8 @@ extension KeychainSuite {
         }
     }
 
+    /// Worth: a consumer refused with the current key retries with the owner's pending replacement, and with the
+    /// current one when the pending key was the one refused.
     @Test func aReloadPrefersTheOwnersNewerKey() async throws {
         try await withNode(keyAge: 3600) { fixture in
             // An unfinished rotation in the owner: the replacement waits in the pending slot.
@@ -120,6 +118,7 @@ extension KeychainSuite {
 
     // MARK: Revocation
 
+    /// Worth: once the owner records a revocation, no consumer presents the key again.
     @Test func aRevocationTheOwnerRecordedEndsEveryConsumer() async throws {
         try await withNode { fixture in
             var revoked = fixture.node
@@ -133,7 +132,6 @@ extension KeychainSuite {
             #expect(ran.count == 0, "nothing is presented to the node")
         }
     }
-}
 }
 
 /// How often an operation ran.

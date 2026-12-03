@@ -20,6 +20,9 @@ final class TestHost: EngineHost, @unchecked Sendable {
 
 /// The engine-backed File Provider replica (EngineReplica, behind VHFinder's FinderReplica) over the in-memory bucket:
 /// everything the extension asks, without the extension.
+///
+/// Worth: catches Finder's requests (enumerate, create, fetch, modify, delete, changes) answered wrong by the
+/// engine-backed replica: a collision or conflict missed, a ranged fetch misaligned, a change not reported.
 @Suite struct EngineReplicaTests {
     func setUp(versionLog: Bool = true) throws -> (Fixture, TestHost, EngineReplica, URL) {
         let f = Fixture(versionLog: versionLog)

@@ -5,11 +5,12 @@ import VHRecovery
 @testable import VHVaultEngine
 
 /// S3Store's multipart uploads against ``MemoryBucket``'s model of S3's multipart API, through ``S3Wire`` (the REST
-/// API as a local URLProtocol: keys and payload hashes checked). Sizes are small: a 1 KiB minimum part in the bucket,
-/// 1 KiB parts and a 4 KiB threshold in the store.
+/// API in memory, as the store's transport: keys and payload hashes checked). Sizes are small: a 1 KiB minimum part in
+/// the bucket, 1 KiB parts and a 4 KiB threshold in the store.
 struct WireFixture {
     let bucket = MemoryBucket()
     let endpoint: S3Wire.Endpoint
+    let wire: S3Wire
     let credentials: RenewingCredentials
     let directory = FileManager.default.temporaryDirectory.appending(path: "vh-multipart-\(UUID().uuidString)")
     var scratch: URL { directory.appending(path: "scratch") }
@@ -17,6 +18,7 @@ struct WireFixture {
     init(keys: Set<String> = ["AK1"]) {
         bucket.minimumPartSize = 1024
         endpoint = S3Wire.register(bucket: bucket, keys: keys)
+        wire = S3Wire(endpoint)
         credentials = RenewingCredentials(keyID: "AK1", bucket: endpoint.name)
     }
 
@@ -32,8 +34,14 @@ struct WireFixture {
     }
 
     func store(_ m: S3Store.Multipart = small, now: @escaping @Sendable () -> Date = { Date() }) -> S3Store {
-        S3Store(credentials: credentials, scratch: scratch, bounds: S3Store.Bounds(), multipart: m,
-                protocolClasses: [S3Wire.self], now: now)
+        S3Store(credentials: credentials, scratch: scratch, bounds: S3Store.Bounds(), multipart: m, transport: wire, now: now)
+    }
+
+    /// The app's request path: the store's own URLSession, the wire behind it as a local URLProtocol.
+    func urlSessionStore(_ m: S3Store.Multipart = small) -> S3Store {
+        S3WireProtocol.register(wire)
+        return S3Store(credentials: credentials, scratch: scratch, bounds: S3Store.Bounds(), multipart: m,
+                       protocolClasses: [S3WireProtocol.self])
     }
 
     func send(_ data: Data, key: String = "o/AAAAAAAAAAAAAAAAAAAAAAAAAA", to store: S3Store) throws -> StoredObject {
@@ -55,6 +63,8 @@ struct WireFixture {
     func cleanUp() { try? FileManager.default.removeItem(at: directory) }
 }
 
+/// Worth (the model the store is tested against, pure): catches the bucket model accepting what S3 refuses, or
+/// composing another ETag or version order than S3's and Backblaze's, which would make every store test below lie.
 @Suite struct MultipartModelTests {
     let key = "o/K"
 
@@ -116,6 +126,8 @@ struct WireFixture {
 }
 
 @Suite struct MultipartStoreTests {
+    /// Worth: catches a file at the threshold sent in parts (or above it in one PUT), conditional headers on parts, and
+    /// a scratch file or record left after a completed upload.
     @Test func atTheThresholdOnePutAsBeforeAboveItParts() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
@@ -142,19 +154,21 @@ struct WireFixture {
         #expect(f.journal.isEmpty && f.leftoverFiles.isEmpty && f.bucket.multipartUploads().isEmpty)
     }
 
+    /// Worth: catches a part read whole into memory, parts sent one at a time, or more at once than the concurrency.
     @Test func partsAreReadThroughABoundedBufferAndAFewAtATime() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
-        f.endpoint.partDelay = 0.02
+        f.endpoint.gatherParts = 3  // the first parts wait for each other: three must be in flight together
         let s = f.store()
         let data = content(40_000, seed: 11)
         let o = try f.send(data, to: s)
         #expect(s.stats.largestBuffer <= 256 && s.stats.largestBuffer > 0)
         #expect(s.stats.partsSent == 40)
-        #expect(f.endpoint.peakParts <= 3 && f.endpoint.peakParts >= 2)
+        #expect(f.endpoint.peakParts == 3)
         #expect(try f.bucket.get("o/AAAAAAAAAAAAAAAAAAAAAAAAAA", versionID: o.versionID).bytes == data)
     }
 
+    /// Worth: catches part sizes that differ from vl-vaultfmt's (more than 10,000 parts, or not whole MiB).
     @Test func theLibrarysPartSizeByDefault() {
         let s = WireFixture().store(S3Store.Multipart())
         #expect(s.partSize(for: 6 << 30) == 5 << 20)
@@ -162,6 +176,7 @@ struct WireFixture {
         #expect(S3Store.Multipart().threshold == 64 << 20)
     }
 
+    /// Worth: catches a 5xx part that fails the whole upload instead of being sent again.
     @Test func aFailedPartIsSentAgain() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
@@ -173,6 +188,7 @@ struct WireFixture {
         #expect(try f.bucket.get("o/AAAAAAAAAAAAAAAAAAAAAAAAAA", versionID: o.versionID).bytes == data)
     }
 
+    /// Worth: catches retries without end, and an upload left open (billed) at the provider after it failed.
     @Test func aPartThatKeepsFailingAbortsTheUpload() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
@@ -187,6 +203,7 @@ struct WireFixture {
         #expect(f.journal.isEmpty && f.leftoverFiles.isEmpty)
     }
 
+    /// Worth: catches a completion refused by the provider reported as anything but a failure, or left open.
     @Test func aPartETagTheProviderWontMatchIsRefusedAtCompletion() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
@@ -198,6 +215,8 @@ struct WireFixture {
         #expect(f.bucket.multipartUploads().isEmpty && f.bucket.currentKeys.isEmpty && f.journal.isEmpty)
     }
 
+    /// Worth: catches a lost completion reported as failed (the engine would then lose a version that landed) or sent
+    /// again.
     @Test func aLostCompletionIsUnknownWhetherItLandedOrNot() throws {
         for fault in [S3Wire.Fault.dropAfter, .dropBefore, .status(503, code: "SlowDown")] {
             let f = WireFixture()
@@ -215,6 +234,7 @@ struct WireFixture {
         }
     }
 
+    /// Worth: catches parts sent again (or the upload failed) when the key is renewed mid-upload.
     @Test func aKeyRenewedMidUploadKeepsThePartsSent() throws {
         let f = WireFixture(keys: ["AK1", "AK2"])
         defer { f.cleanUp() }
@@ -239,6 +259,7 @@ struct WireFixture {
         #expect(try f.bucket.get("o/AAAAAAAAAAAAAAAAAAAAAAAAAA", versionID: o.versionID).bytes == data)
     }
 
+    /// Worth: catches a refused key sent again, and an upload forgotten (never cleaned up) when its abort is refused.
     @Test func aKeyRefusedMidUploadIsReportedAndTheUploadLeftForCleanup() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
@@ -258,6 +279,7 @@ struct WireFixture {
         #expect(f.bucket.multipartUploads().count == 1 && f.journal.count == 1 && f.bucket.currentKeys.isEmpty)
     }
 
+    /// Worth: catches a request sent for a file the provider can only refuse (over 5 TiB, over 10,000 parts).
     @Test func overTheLimitsNothingIsSent() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
@@ -273,6 +295,7 @@ struct WireFixture {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
     let day: TimeInterval = 24 * 3600
 
+    /// Worth: catches the cleanup aborting another installation's or a fresh upload, or touching a completed object.
     @Test func staleUploadsOfThisInstallationAreAbortedAtOpenAndNothingElse() async throws {
         let f = WireFixture()
         defer { f.cleanUp() }
@@ -298,7 +321,7 @@ struct WireFixture {
         let at = now
         let store = f.store(now: { at })
         let (vault, _) = try await Vault.open(uid: fx.uid, store: store, keys: fx.keys, stateURL: fx.stateURL, nodeID: "mac-a",
-                                              createName: "Cleanup")
+                                              createName: "Cleanup", stateWrites: .unflushed)
         _ = vault
         #expect(Set(f.bucket.multipartUploads().map(\.uploadID)) == [fresh, foreign])
         #expect(!f.bucket.multipartUploads().contains { $0.uploadID == ours })
@@ -307,6 +330,7 @@ struct WireFixture {
         #expect(f.endpoint.log.filter { $0.method == "DELETE" }.map(\.query) == [["uploadId": ours]])
     }
 
+    /// Worth: catches an upload in progress aborted because this Mac's clock is ahead.
     @Test func anUploadTheProviderStartedRecentlyIsLeftEvenIfTheRecordIsOld() throws {
         // This Mac's clock may be ahead: both times must be old.
         let f = WireFixture()
@@ -318,6 +342,7 @@ struct WireFixture {
         #expect(f.bucket.multipartUploads().map(\.uploadID) == [id] && f.journal.count == 1)
     }
 
+    /// Worth: catches an upload whose abort was refused never being cleaned up once a key works again.
     @Test func aRefusedUploadIsCleanedUpOnceAKeyWorksAgain() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
@@ -327,19 +352,22 @@ struct WireFixture {
             if l.partNumber == 3 { endpoint.keys = [] }
             return nil
         }
-        _ = try? f.send(content(5000), to: f.store(m))
+        // The provider's own record of the upload's start is the bucket's clock (now); the store's is `at`.
+        let at = Date()
+        _ = try? f.send(content(5000), to: f.store(m, now: { at }))
         #expect(f.bucket.multipartUploads().count == 1 && f.journal.count == 1)
         f.endpoint.hook = nil
         f.endpoint.keys = ["AK1"]
-        f.store().cleanUpAbandonedUploads()  // not old enough yet
+        f.store(now: { at }).cleanUpAbandonedUploads()  // not old enough yet
         #expect(f.bucket.multipartUploads().count == 1)
-        let later = Date().addingTimeInterval(2 * day)
+        let later = at.addingTimeInterval(2 * day)
         f.store(now: { later }).cleanUpAbandonedUploads()
         #expect(f.bucket.multipartUploads().isEmpty && f.journal.isEmpty)
     }
 }
 
 @Suite struct MultipartEngineTests {
+    /// Worth: catches the engine recording a file whose completion was lost, or losing one written again after it.
     @Test func aLargeFileThroughTheEngineAndALostCompletionSettled() async throws {
         let f = WireFixture()
         defer { f.cleanUp() }
@@ -347,7 +375,7 @@ struct WireFixture {
         defer { fx.cleanUp() }
         let store = f.store()
         var vault: Vault? = try await Vault.open(uid: fx.uid, store: store, keys: fx.keys, stateURL: fx.stateURL, nodeID: "mac-a",
-                                           createName: "Big").vault
+                                           createName: "Big", stateWrites: .unflushed).vault
         let report = content(20_000, seed: 9)
         let envelope = try fx.envelope()
         let (root, file) = try await vault!.perform { v throws(VaultError) in
@@ -383,7 +411,8 @@ struct WireFixture {
         // Re-anchored from the bucket: both read back through the engine.
         vault = nil
         try FileManager.default.removeItem(at: fx.stateURL)
-        let reopened = try await Vault.open(uid: fx.uid, store: f.store(), keys: fx.keys, stateURL: fx.stateURL, nodeID: "mac-a").vault
+        let reopened = try await Vault.open(uid: fx.uid, store: f.store(), keys: fx.keys, stateURL: fx.stateURL, nodeID: "mac-a",
+                                            stateWrites: .unflushed).vault
         try await reopened.perform { v throws(VaultError) in
             #expect(try v.readData(file.uid) == report)
             #expect(try v.readData(written.uid) == second)
@@ -445,15 +474,20 @@ final class ConstrainedPoolHog: @unchecked Sendable {
     }
 }
 
-@Suite struct MultipartThreadTests {
+/// Integration only: it holds every thread of GCD's constrained pool for the whole process (seconds), which stalls
+/// every other test running beside it.
+@Suite(.enabled(if: Integration.enabled, "set VH_INTEGRATION_TESTS=1"), .timeLimit(.minutes(1)))
+struct MultipartThreadTests {
     /// An upload completes with no thread to spare in GCD's constrained pool: a 3-core CI Mac has 15, and parallel
     /// tests (or the app's engine) can hold them all blocked in the store. Before the store ran its own waits off that
     /// pool, the parts' workers held all 15 waiting for `blocking`'s tasks, which needed a 16th: the suite hung.
+    ///
+    /// Worth: the real GCD pool, exhausted, and the app's real request path (URLSession) still finish an upload: a
+    /// boundary no fake proves.
     @Test func anUploadNeedsNoThreadFromTheConstrainedPool() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
-        f.endpoint.partDelay = 0.005
-        let s = f.store()
+        let s = f.urlSessionStore()
         let data = content(9000, seed: 21)
         final class Outcome: @unchecked Sendable { var value: Result<StoredObject, any Error>? }
         let outcome = Outcome()
@@ -468,10 +502,11 @@ final class ConstrainedPoolHog: @unchecked Sendable {
         sender.start()
         let finished = done.wait(timeout: .now() + 20) == .success
         hog.release()
-        if !finished { done.wait() }
+        // Bounded even once the pool is back: a stuck upload fails the test instead of hanging the run.
+        if !finished { _ = done.wait(timeout: .now() + 10) }
         #expect(parked > 0)
         #expect(finished, "the upload waited on a thread of the pool it was starved of (\(parked) of \(ConstrainedPoolHog.limit) parked)")
-        let o = try #require(outcome.value).get()
+        let o = try #require(outcome.value, "the upload never finished").get()
         #expect(try f.bucket.get("o/AAAAAAAAAAAAAAAAAAAAAAAAAA", versionID: o.versionID).bytes == data)
     }
 }

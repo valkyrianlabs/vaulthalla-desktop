@@ -249,6 +249,8 @@ public struct EndpointSelector: Sendable {
     }
 
     public var configuration: Configuration
+    /// What the stagger, the timeouts and the grace window run on (tests: a clock of their own).
+    var clock = ClockTime(ContinuousClock())
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
@@ -288,8 +290,8 @@ public struct EndpointSelector: Sendable {
     {
         guard !candidates.isEmpty else { return [] }
         let configuration = configuration
-        let clock = ContinuousClock()
-        let start = clock.now
+        let clock = clock
+        let start = clock.now()
         let deadline = start + budget
         let estimated: [Priority] = candidates.map {
             Priority(rank: $0.estimatedClass.rank, lastGood: $0.isLastGood ? 0 : 1, order: $0.order)
@@ -299,7 +301,7 @@ public struct EndpointSelector: Sendable {
         var results: [Int: EndpointSelection.Report] = [:]
         var launched: [Int: Duration] = [:]
         var nextLaunch = start
-        var firstSuccess: ContinuousClock.Instant?
+        var firstSuccess: Duration?
 
         func best() -> Priority? {
             results.values.filter { $0.outcome == .ok }.map(\.priority).min()
@@ -307,7 +309,7 @@ public struct EndpointSelector: Sendable {
 
         await withTaskGroup(of: Event.self) { group in
             while true {
-                let now = clock.now
+                let now = clock.now()
                 let bestSoFar = best()
                 // Launch what may start now, in priority order. With a success in hand, only what could beat it.
                 // Nothing new once cancelled: the probes the cancellation ends would otherwise free their slots.
@@ -337,7 +339,7 @@ public struct EndpointSelector: Sendable {
                 if let firstSuccess { wake = min(wake, firstSuccess + configuration.grace) }
                 if wake > now {
                     group.addTask {
-                        try? await clock.sleep(until: wake)
+                        try? await clock.sleep(max(.zero, wake - clock.now()))
                         return .tick
                     }
                 }
@@ -355,10 +357,10 @@ public struct EndpointSelector: Sendable {
                     remoteAddress: result.remoteAddress, interfaceName: result.interfaceName,
                     matchedPin: outcome == .ok ? result.matchedPin : nil, launchedAfter: launched[index])
                 if outcome == .ok {
-                    if firstSuccess == nil { firstSuccess = clock.now }
+                    if firstSuccess == nil { firstSuccess = clock.now() }
                 } else {
                     // A failure frees its slot at once: the next candidate needn't wait out the stagger.
-                    nextLaunch = clock.now
+                    nextLaunch = clock.now()
                 }
             }
             group.cancelAll()

@@ -67,7 +67,8 @@ public final class NodePulse {
     @ObservationIgnored private var pushRefetches = 0
     /// An event arrived while a refetch was under way: one more follows it.
     @ObservationIgnored private var refetchAgain = false
-    @ObservationIgnored private var lastPushRefetch: ContinuousClock.Instant?
+    /// When the last pushed refetch started, on the queries' clock (``NodeQueries/time``).
+    @ObservationIgnored private var lastPushRefetch: Duration?
     /// Health observers waiting for ``isFollowingPush`` to change.
     @ObservationIgnored private var modeWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
 
@@ -256,6 +257,12 @@ public final class NodePulse {
         subscribing = Task { await self.subscribe(on: current) }
     }
 
+    /// The subscription under way, if any (tests await it).
+    var pendingSubscription: Task<Void, Never>? { subscribing }
+
+    /// The refetch for pushed events under way, if any (tests await it).
+    var pushRefetchTask: Task<Void, Never>? { pushRefetch?.task }
+
     private func subscribe(on current: Int) async {
         let answer: Ws.Health.Subscribe.Response
         do {
@@ -295,13 +302,13 @@ public final class NodePulse {
         repeat {
             refetchAgain = false
             if let lastPushRefetch {
-                let next = lastPushRefetch + intervals.pushRefetchFloor
-                if next > .now {
-                    do { try await Task.sleep(until: next) } catch { break }
+                let wait = lastPushRefetch + intervals.pushRefetchFloor - queries.time.now()
+                if wait > .zero {
+                    do { try await queries.time.sleep(wait) } catch { break }
                 }
             }
             guard !Task.isCancelled else { break }
-            lastPushRefetch = .now
+            lastPushRefetch = queries.time.now()
             // A fetch already under way may have been asked before the change: let it settle, then ask again.
             if findings.isFetching { await findings.refresh() }
             await findings.refresh()
@@ -345,7 +352,7 @@ public final class NodePulse {
                 await refreshActivity()
                 loaded = true
             }
-            do { try await Task.sleep(for: intervals.activity) } catch { return }
+            do { try await queries.time.sleep(intervals.activity) } catch { return }
         }
     }
 

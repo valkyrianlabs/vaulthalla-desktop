@@ -12,6 +12,9 @@ import VHRecovery
 /// and reports at once (so the ejection doesn't wait for its deadline), syncs on the cloud's last key until it ends,
 /// then pauses until the person's own key, which is checked with reads only before the switch; from then on the cloud
 /// is never asked for a key. Nothing local is deleted in any branch.
+///
+/// Worth: catches an ejection that deletes local files, falls back to the cloud's key after the switch, or switches
+/// to a key that wasn't checked first (hand-moved clock, in-memory bucket and cloud).
 @Suite(.serialized) struct DesktopVaultEjectionTests {
     typealias Mac = DesktopVaultLifecycleTests.Mac
     static let ownID = "004own0000000001"
@@ -141,7 +144,8 @@ import VHRecovery
         let otherEnvelope = try KEV1.wrap(vaultKey: otherKey, suite: .x25519, keyVersion: 1, vaultUid: otherUid,
                                           recipientPublicKey: RecoverySeed.generate().x25519PublicKey())
         let other = try await Vault.open(uid: otherUid, store: another, keys: MemoryVaultKeys([1: otherKey], current: 1),
-                                         stateURL: mac.container.appending(path: "other.state"), nodeID: "other", createName: "Other")
+                                         stateURL: mac.container.appending(path: "other.state"), nodeID: "other", createName: "Other",
+                                         stateWrites: .unflushed)
         try await other.vault.perform { v throws(VaultError) in
             try v.addKey(version: 1, key: otherKey, envelopes: [otherEnvelope])
             _ = try v.publish()
@@ -257,7 +261,8 @@ import VHRecovery
         #expect(await access.phase == .ownStorage)
         let bucket = KeyedBucket(mac.bucket, credentials: access, policy: mac.policy)
         let (vault, _) = try await Vault.open(uid: Uid(base32: uid)!, store: bucket, keys: keys,
-                                              stateURL: mac.vaults.registry.stateURL(uid), nodeID: me)
+                                              stateURL: mac.vaults.registry.stateURL(uid), nodeID: me,
+                                              stateWrites: .unflushed)
         try await vault.perform { v throws(VaultError) in
             #expect(try v.readData(file) == Data("2025 return".utf8))
             _ = try v.write(Data("offline".utf8), parent: try v.rootUID(), name: "offline.txt")

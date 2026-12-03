@@ -27,7 +27,12 @@ public final class TransferStatsFeed: Sendable {
     private let board: TransferStatsBoard
     private let task: Task<Void, Never>
 
-    public init(monitor: TransferMonitor, node: NodeID, board: TransferStatsBoard, settle: Duration = .seconds(1)) {
+    public convenience init(monitor: TransferMonitor, node: NodeID, board: TransferStatsBoard, settle: Duration = .seconds(1)) {
+        self.init(monitor: monitor, node: node, board: board, pause: { try? await Task.sleep(for: settle) })
+    }
+
+    /// `pause`: the wait between two re-reads (`settle` in the app; a tick the test gives in tests).
+    init(monitor: TransferMonitor, node: NodeID, board: TransferStatsBoard, pause: @escaping @Sendable () async -> Void) {
         self.node = node
         self.board = board
         let state = Mutex<(active: Bool, reportedIdle: Bool)>((false, false))
@@ -53,7 +58,7 @@ public final class TransferStatsFeed: Sendable {
                 }
                 group.addTask {
                     while !Task.isCancelled {
-                        try? await Task.sleep(for: settle)
+                        await pause()
                         if state.withLock({ $0.active }) { report(monitor.snapshot) }
                     }
                 }

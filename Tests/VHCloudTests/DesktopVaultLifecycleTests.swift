@@ -80,6 +80,9 @@ final class KeyedBucket: VaultStore, @unchecked Sendable {
 /// bucket key: the gates (link, account key, offline copy, plan), creating (the key enrolled before anything is stored,
 /// registered with no deployment, storage on, the key, the first publish), a bucket that isn't ready yet, opening
 /// again from the state, adopting on a replacement Mac from the account key's envelopes, and stopping holding.
+///
+/// Worth: catches a vault created past a gate, data stored before its key is enrolled, or a replacement Mac that
+/// can't adopt (hand-moved clock, in-memory bucket and cloud; the session's own loops are off).
 @Suite(.serialized) struct DesktopVaultLifecycleTests {
     static let start = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -118,6 +121,7 @@ final class KeyedBucket: VaultStore, @unchecked Sendable {
         func makeVaults(client other: CloudClient? = nil) -> DesktopVaults {
             var sync = DesktopVaultSession.Settings()
             sync.automatic = false
+            sync.stateWrites = .unflushed  // the same state file without F_FULLFSYNC: power loss isn't tested here
             let bucket = bucket
             let policy = policy
             let client = other ?? client

@@ -4,9 +4,14 @@ import Testing
 import VHCore
 @testable import VHTransport
 
-/// The transfer engine (`DeviceTransferClient`, `VaultLanes`) against the loopback mutual-TLS server, speaking the
-/// device listener's lanes: `/download/content` with Range/If-Range, `/download` ZIPs, the upload session flow,
-/// `/preview/batch`, cancellation and the 403 that URLSession hides.
+/// The transfer engine (`DeviceTransferClient`, `VaultLanes`) against the device listener's lanes in memory
+/// (``MemoryNode`` behind the clients' own URLSessions): `/download/content` with Range/If-Range, `/download` ZIPs,
+/// the upload session flow, `/preview/batch`, cancellation and the node's refusals.
+///
+/// Worth (every test here): catches a download written wrong or left partial, a resume that asks for the wrong range
+/// or keeps bytes of another version, a dropped connection not resumed, a refusal mapped to the wrong error, a
+/// cancelled download that keeps running or leaves a file, and thumbnail statuses misread. The resume after a drop
+/// mid-body is the one integration test here (see its note).
 @Suite struct VaultLanesTests {
     static let blob = Data((0..<200_000).map { UInt8(($0 * 31 + 7) % 251) })
     static let etag = "\"g42-0123456789abcdef\""
@@ -25,23 +30,18 @@ import VHCore
         return .init(status: 206, headers: headers, body: body[start...])
     }
 
-    private static func lanes(port: UInt16, policy: VaultLanes.Policy = fastPolicy) throws -> VaultLanes {
-        let configuration = DeviceHTTPClient.Configuration(
-            endpoint: NodeEndpoint(host: "127.0.0.1", port: port),
-            identity: try WsClientTLSTests.identity(WsClientTLSTests.clientP12),
-            serverSPKIPin: WsClientTLSTests.data(hex: WsClientTLSTests.serverSPKI), timeout: .seconds(5))
-        return VaultLanes(transfers: try DeviceTransferClient(configuration: configuration), policy: policy)
+    private static func lanes(_ node: MemoryNode, policy: VaultLanes.Policy = fastPolicy) throws -> VaultLanes {
+        VaultLanes(transfers: try node.transfers(timeout: .seconds(2)), policy: policy)
     }
 
+    /// Retries at once: the backoff's length isn't what these tests check.
     static var fastPolicy: VaultLanes.Policy {
         var policy = VaultLanes.Policy()
-        policy.backoff = .milliseconds(20)
+        policy.backoff = .zero
         return policy
     }
 
-    private static func start(_ handler: @escaping HTTPTestServer.Handler) async throws -> HTTPTestServer {
-        try await HTTPTestServer.start(tls: try WsClientTLSTests.serverTLS(clientSPKI: Recorded()), handler: handler)
-    }
+    private static func start(_ handler: @escaping HTTPTestServer.Handler) -> MemoryNode { MemoryNode.start(handler) }
 
     private static func scratch() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "vh-lanes-\(UUID().uuidString)")
@@ -52,9 +52,9 @@ import VHCore
     // MARK: Downloads
 
     @Test func downloadsAFileToItsDestination() async throws {
-        let server = try await Self.start { Self.serve($0) }
+        let server = Self.start { Self.serve($0) }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let lanes = try Self.lanes(server)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -73,9 +73,9 @@ import VHCore
 
     /// A partial file and its ETag: the client asks for the rest only while the file is unchanged (If-Range).
     @Test func resumesWithARange() async throws {
-        let server = try await Self.start { Self.serve($0) }
+        let server = Self.start { Self.serve($0) }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let lanes = try Self.lanes(server)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -110,9 +110,14 @@ import VHCore
     }
 
     /// The connection drops mid-body: the next attempt asks for the rest of the same file and completes it.
-    @Test func resumesAfterTheConnectionDrops() async throws {
+    ///
+    /// Worth: catches a dropped download started over (or failed) instead of resumed with the same file's validator.
+    /// Integration only: it needs URLSession to hand over the bytes that arrived before a real connection dropped,
+    /// which it doesn't do for a URLProtocol that fails after delivering them (the in-memory node can't show it).
+    @Test(.enabled(if: Integration.enabled, "set VH_INTEGRATION_TESTS=1"), .timeLimit(.minutes(1)))
+    func resumesAfterTheConnectionDrops() async throws {
         let attempts = Mutex(0)
-        let server = try await Self.start { request in
+        let server = try await HTTPTestServer.start(tls: try WsClientTLSTests.serverTLS(clientSPKI: Recorded())) { request in
             var response = Self.serve(request)
             if attempts.withLock({ count in defer { count += 1 }; return count == 0 }) {
                 response.truncateAfter = 50_000
@@ -120,7 +125,11 @@ import VHCore
             return response
         }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let configuration = DeviceHTTPClient.Configuration(
+            endpoint: NodeEndpoint(host: "127.0.0.1", port: server.port),
+            identity: try WsClientTLSTests.identity(WsClientTLSTests.clientP12),
+            serverSPKIPin: WsClientTLSTests.data(hex: WsClientTLSTests.serverSPKI), timeout: .seconds(5))
+        let lanes = VaultLanes(transfers: try DeviceTransferClient(configuration: configuration), policy: Self.fastPolicy)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -137,12 +146,12 @@ import VHCore
 
     @Test func downloadsAFolderAsTheNodesZIP() async throws {
         let zip = Data("PK\u{3}\u{4}fake zip body".utf8)
-        let server = try await Self.start { request in
+        let server = Self.start { request in
             guard request.target.hasPrefix("/download?") else { return .init(status: 404) }
             return .init(status: 200, headers: ["Content-Type": "application/zip"], body: zip)
         }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let lanes = try Self.lanes(server)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -155,7 +164,7 @@ import VHCore
 
     /// The node's refusals in plain words: 403 (which URLSession hides behind a client-certificate error), 404, 413.
     @Test func mapsRefusals() async throws {
-        let server = try await Self.start { request in
+        let server = Self.start { request in
             if request.target.contains("secret") || String(decoding: request.body, as: UTF8.self).contains("secret") {
                 return .init(status: 403, body: Data("Forbidden".utf8))
             }
@@ -163,7 +172,7 @@ import VHCore
             return .init(status: 404, body: Data("Not found".utf8))
         }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let lanes = try Self.lanes(server)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -189,15 +198,15 @@ import VHCore
     }
 
     @Test func cancellingADownloadStopsIt() async throws {
-        // The answer is held for 30 s: a download that ignored the cancellation would wait it out, far past any
-        // scheduling delay, so the bound below can be loose.
-        let server = try await Self.start { request in
+        // The answer is held until the request is cancelled: a download that ignored the cancellation would end only
+        // at the session's 4-second silence limit, as a timeout, not a cancellation.
+        let server = Self.start { request in
             var response = Self.serve(request)
             response.delay = .seconds(30)
             return response
         }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let lanes = try Self.lanes(server)
         defer { lanes.invalidate() }
         let folder = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -206,11 +215,9 @@ import VHCore
         let task = Task {
             try await lanes.download(vaultID: 1, path: "/slow.bin", isDirectory: false, to: destination) { _, _ in }
         }
-        try await Task.sleep(for: .milliseconds(200))
-        let started = ContinuousClock.now
+        try #require(await server.received(1), "the download never asked")
         task.cancel()
         await #expect(throws: TransferError.cancelled) { try await task.value }
-        #expect(ContinuousClock.now - started < .seconds(10))
         #expect(!FileManager.default.fileExists(atPath: destination.path))
     }
 
@@ -230,7 +237,7 @@ import VHCore
     // MARK: Thumbnails
 
     @Test func asksForThumbnailReadiness() async throws {
-        let server = try await Self.start { request in
+        let server = Self.start { request in
             guard request.target == "/preview/batch", request.method == "POST" else {
                 return .init(status: 200, headers: ["Content-Type": "image/jpeg"], body: Data([0xFF, 0xD8, 0xFF]))
             }
@@ -238,7 +245,7 @@ import VHCore
             return .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(body.utf8))
         }
         defer { server.stop() }
-        let lanes = try Self.lanes(port: server.port)
+        let lanes = try Self.lanes(server)
         defer { lanes.invalidate() }
 
         let statuses = try await lanes.thumbnailStatus(vaultID: 4, items: [

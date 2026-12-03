@@ -102,21 +102,11 @@ public struct KeychainNodeConnector: NodeMCPConnector {
     public let reader: CredentialReader
     public var keys: DeviceKeys { reader.keys }
 
-    /// The device id last presented to each node, to tell the refused key from a newer one.
-    private final class Presented: Sendable {
-        let ids = Mutex<[NodeID: String]>([:])
-    }
-    private let presented = Presented()
-
     /// Each node's endpoint selection (the server's transfer protocol §2), made with the saved credentials and reused
     /// for a few minutes. Read-only: the bridge never saves routes; the app does.
     public let routes: RouteCache
-    /// Nodes a transport was made for: connecting again means the last one failed, so the route is selected again.
-    private let connected = Connected()
-
-    private final class Connected: Sendable {
-        let ids = Mutex<Set<NodeID>>([])
-    }
+    /// Which key was presented to which node, and when a connection is a repeat (``CredentialConnector``).
+    private let core: CredentialConnector<KeychainCredentials>
 
     /// `registry`: where a reconnect after a refusal re-reads the record (nil: the bridge's record is used as given).
     /// `client` and `access`: the AI app served and its switches (``CredentialReader``): its own pairing where it has
@@ -125,57 +115,131 @@ public struct KeychainNodeConnector: NodeMCPConnector {
                 client: AgentClient? = nil, access: @escaping @Sendable () throws -> AgentAccess = { AgentAccess() }) {
         self.reader = CredentialReader(registry: registry, keys: keys, client: client, access: access)
         self.routes = routes
+        self.core = CredentialConnector(source: KeychainCredentials(reader: reader, routes: routes))
     }
 
     public func connect(_ node: Node, idleTimeout: Duration) async throws(NodeConnectFailure)
         -> any NodeMCPTransport
     {
-        let credentials: NodeCredentials
-        do {
-            credentials = try await reader.load(node)
-        } catch {
-            throw NodeConnectFailure(error)
-        }
-        if !connected.ids.withLock({ $0.insert(node.id).inserted }) { await routes.invalidate(node.id) }
-        return try transport(await routed(credentials), idleTimeout: idleTimeout)
-    }
-
-    /// `credentials` over the endpoint the selection chose (the configured one when nothing proved the pin).
-    private func routed(_ credentials: NodeCredentials) async -> NodeCredentials {
-        credentials.routed(to: await routes.endpoint(for: credentials))
+        try await core.connect(node, idleTimeout: idleTimeout)
     }
 
     public func reconnect(afterRefusalOf node: Node, idleTimeout: Duration) async throws(NodeConnectFailure)
         -> (transport: any NodeMCPTransport, node: Node)
     {
-        let refused = presented.ids.withLock { $0[node.id] }
-        let credentials: NodeCredentials
-        do {
-            credentials = try await reader.reload(node, refusing: refused)
-        } catch {
-            throw NodeConnectFailure(error)
-        }
-        return (try transport(await routed(credentials), idleTimeout: idleTimeout), credentials.node)
+        try await core.reconnect(afterRefusalOf: node, idleTimeout: idleTimeout)
     }
 
     /// One ws connection with the saved credentials and `meta.hello` (``CredentialReader/negotiate(_:timeout:)``).
     public func support(for capability: WsCapability, of node: Node) async -> ProtocolSupport {
         guard let saved = try? await reader.load(node),
-              let settled = await reader.negotiate(await routed(saved))
+              let settled = await reader.negotiate(saved.routed(to: await routes.endpoint(for: saved)))
         else { return .unknown }
         return settled.supports(capability: capability)
     }
+}
 
-    private func transport(_ credentials: NodeCredentials, idleTimeout: Duration) throws(NodeConnectFailure)
-        -> any NodeMCPTransport
-    {
-        let made: DeviceHTTPClient
+/// What a ``CredentialConnector`` presents to a node: the record it presents it with and the key's device id.
+protocol PresentedCredentials: Sendable {
+    var node: Node { get }
+    var deviceID: String { get }
+}
+
+extension NodeCredentials: PresentedCredentials {
+    var deviceID: String { identity.deviceID }
+}
+
+/// Where a ``CredentialConnector`` gets its credentials and transports. ``KeychainCredentials`` is the real one (the
+/// Keychain through a ``CredentialReader``, a `DeviceHTTPClient`); tests stand in their own.
+protocol CredentialSource: Sendable {
+    associatedtype Credentials: PresentedCredentials
+    /// The node's credentials as saved now.
+    func load(_ node: Node) async throws(CredentialFailure) -> Credentials
+    /// The credentials to retry with after the node refused the key with `refusedDeviceID` (nil: unknown).
+    func reload(_ node: Node, refusing refusedDeviceID: String?) async throws(CredentialFailure) -> Credentials
+    /// A transport presenting `credentials`. `reselectingRoute`: the node's last transport failed, so its endpoint is
+    /// selected again.
+    func transport(_ credentials: Credentials, reselectingRoute: Bool, idleTimeout: Duration)
+        async throws(NodeConnectFailure) -> any NodeMCPTransport
+}
+
+/// The consumer's bookkeeping around a ``CredentialSource``: the device id last presented to each node, so a reload
+/// after a refusal can tell the refused key from a newer one, and which nodes were connected before, so connecting
+/// again selects the route again.
+struct CredentialConnector<Source: CredentialSource>: NodeMCPConnector {
+    let source: Source
+
+    private final class Presented: Sendable {
+        let ids = Mutex<[NodeID: String]>([:])
+    }
+    private final class Connected: Sendable {
+        let ids = Mutex<Set<NodeID>>([])
+    }
+    /// The device id last presented to each node.
+    private let presented = Presented()
+    /// Nodes a transport was made for: connecting again means the last one failed.
+    private let connected = Connected()
+
+    init(source: Source) {
+        self.source = source
+    }
+
+    func connect(_ node: Node, idleTimeout: Duration) async throws(NodeConnectFailure) -> any NodeMCPTransport {
+        let credentials: Source.Credentials
         do {
-            made = try DeviceHTTPClient(configuration: credentials.laneConfiguration(timeout: idleTimeout))
+            credentials = try await source.load(node)
+        } catch {
+            throw NodeConnectFailure(error)
+        }
+        let again = !connected.ids.withLock { $0.insert(node.id).inserted }
+        return try await transport(credentials, reselectingRoute: again, idleTimeout: idleTimeout)
+    }
+
+    func reconnect(afterRefusalOf node: Node, idleTimeout: Duration) async throws(NodeConnectFailure)
+        -> (transport: any NodeMCPTransport, node: Node)
+    {
+        let refused = presented.ids.withLock { $0[node.id] }
+        let credentials: Source.Credentials
+        do {
+            credentials = try await source.reload(node, refusing: refused)
+        } catch {
+            throw NodeConnectFailure(error)
+        }
+        return (try await transport(credentials, reselectingRoute: false, idleTimeout: idleTimeout), credentials.node)
+    }
+
+    private func transport(_ credentials: Source.Credentials, reselectingRoute: Bool, idleTimeout: Duration)
+        async throws(NodeConnectFailure) -> any NodeMCPTransport
+    {
+        let made = try await source.transport(credentials, reselectingRoute: reselectingRoute, idleTimeout: idleTimeout)
+        presented.ids.withLock { $0[credentials.node.id] = credentials.deviceID }
+        return made
+    }
+}
+
+/// The Keychain's credentials, read through `reader`, over the endpoint `routes` selects (the configured one when
+/// nothing proved the pin), as a `DeviceHTTPClient`.
+struct KeychainCredentials: CredentialSource {
+    let reader: CredentialReader
+    let routes: RouteCache
+
+    func load(_ node: Node) async throws(CredentialFailure) -> NodeCredentials {
+        try await reader.load(node)
+    }
+
+    func reload(_ node: Node, refusing refusedDeviceID: String?) async throws(CredentialFailure) -> NodeCredentials {
+        try await reader.reload(node, refusing: refusedDeviceID)
+    }
+
+    func transport(_ credentials: NodeCredentials, reselectingRoute: Bool, idleTimeout: Duration)
+        async throws(NodeConnectFailure) -> any NodeMCPTransport
+    {
+        if reselectingRoute { await routes.invalidate(credentials.node.id) }
+        let routed = credentials.routed(to: await routes.endpoint(for: credentials))
+        do {
+            return try DeviceHTTPClient(configuration: routed.laneConfiguration(timeout: idleTimeout))
         } catch {
             throw .invalidAddress
         }
-        presented.ids.withLock { $0[credentials.node.id] = credentials.identity.deviceID }
-        return made
     }
 }

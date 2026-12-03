@@ -2,11 +2,13 @@ import CryptoKit
 import Foundation
 @testable import VHVaultEngine
 
-/// The S3 REST API in front of a ``MemoryBucket``, as a local `URLProtocol`: path-style requests to
-/// `https://s3.wire.test/<bucket>/<key>`, the access key id checked against the endpoint's keys (403 otherwise), the
+/// The S3 REST API in front of a ``MemoryBucket``, in memory: the store's ``S3Transport``, answering each request on the
+/// calling thread before `resume()` returns. Path-style requests to `https://s3.wire.test/<bucket>/<key>` (the
+/// bucket must be the endpoint's own), the access key id checked against the endpoint's keys (403 otherwise), the
 /// signed payload hash checked against the body (400 XAmzContentSHA256Mismatch), and faults injected per request.
-/// Endpoints are registered under a bucket name of their own, so suites may run in parallel.
-final class S3Wire: URLProtocol, @unchecked Sendable {
+/// No URLSession, no thread of its own: a test's requests take microseconds. ``S3WireProtocol`` puts the same provider
+/// behind a real URLSession for the one integration test that needs it.
+final class S3Wire: S3Transport, @unchecked Sendable {
     struct Logged: Sendable {
         var method: String
         var key: String?
@@ -31,14 +33,14 @@ final class S3Wire: URLProtocol, @unchecked Sendable {
     final class Endpoint: @unchecked Sendable {
         let name: String
         let bucket: MemoryBucket
-        private let lock = NSLock()
+        private let gate = NSCondition()
         private var allowed: Set<String>
         private var logged: [Logged] = []
         private var inFlight = 0
         private var peak = 0
         var hook: (@Sendable (Logged) -> Fault?)?
-        /// How long a part takes to answer (to see concurrency).
-        var partDelay: TimeInterval = 0
+        /// Parts wait until this many are in flight at once (to see the store's concurrency without timing it).
+        var gatherParts = 0
 
         init(name: String, bucket: MemoryBucket, keys: Set<String>) {
             self.name = name
@@ -47,83 +49,111 @@ final class S3Wire: URLProtocol, @unchecked Sendable {
         }
 
         var keys: Set<String> {
-            get { lock.withLock { allowed } }
-            set { lock.withLock { allowed = newValue } }
+            get { gate.withLock { allowed } }
+            set { gate.withLock { allowed = newValue } }
         }
 
-        var log: [Logged] { lock.withLock { logged } }
-        var peakParts: Int { lock.withLock { peak } }
-        func record(_ l: Logged) { lock.withLock { logged.append(l) } }
-        func partStarted() { lock.withLock { inFlight += 1; peak = max(peak, inFlight) } }
-        func partEnded() { lock.withLock { inFlight -= 1 } }
-    }
+        var log: [Logged] { gate.withLock { logged } }
+        var peakParts: Int { gate.withLock { peak } }
+        func record(_ l: Logged) { gate.withLock { logged.append(l) } }
 
-    nonisolated(unsafe) private static var endpoints: [String: Endpoint] = [:]
-    private static let lock = NSLock()
+        /// A part arrives: counted, then held until ``gatherParts`` have been in flight together. The hold is a
+        /// hand-off between the store's part threads; its 5-second limit is only a failsafe (a store that never sends
+        /// that many at once fails the test's count instead of hanging it).
+        func partStarted() {
+            gate.lock()
+            defer { gate.unlock() }
+            inFlight += 1
+            peak = max(peak, inFlight)
+            gate.broadcast()
+            let failsafe = Date().addingTimeInterval(5)
+            while peak < gatherParts, gate.wait(until: failsafe) {}
+        }
+
+        func partEnded() { gate.withLock { inFlight -= 1 } }
+    }
 
     static let endpointURL = "https://s3.wire.test"
 
+    let endpoint: Endpoint
+
+    init(_ endpoint: Endpoint) { self.endpoint = endpoint }
+
     static func register(bucket: MemoryBucket, keys: Set<String>) -> Endpoint {
-        let e = Endpoint(name: "wire-\(UUID().uuidString.lowercased().prefix(12))", bucket: bucket, keys: keys)
-        lock.withLock { endpoints[e.name] = e }
-        return e
+        Endpoint(name: "wire-\(UUID().uuidString.lowercased().prefix(12))", bucket: bucket, keys: keys)
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
-
-    /// On a thread of its own per request, as a provider answers on its own: never GCD's constrained pool, which the
-    /// store's callers may hold (``ConstrainedPoolHog``), so the harness can't starve what it tests.
-    override func startLoading() {
-        let request = request
-        let t = Thread { [self] in handle(request) }
-        t.name = "S3Wire"
-        t.start()
+    func task(_ request: URLRequest, body: S3Store.Body, sentBody: @escaping @Sendable () -> Void,
+              completion: @escaping @Sendable (Data?, URLResponse?, (any Error)?) -> Void) -> any S3TransportTask {
+        WireTask(wire: self, request: request, body: body, sentBody: sentBody, completion: completion)
     }
 
-    private func respond(_ status: Int, _ headers: [String: String] = [:], _ body: Data = Data()) {
-        let r = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
-        client?.urlProtocol(self, didReceive: r, cacheStoragePolicy: .notAllowed)
-        if !body.isEmpty { client?.urlProtocol(self, didLoad: body) }
-        client?.urlProtocolDidFinishLoading(self)
-    }
+    /// One request: carried out in `resume()`, on the caller's thread.
+    final class WireTask: S3TransportTask, @unchecked Sendable {
+        let wire: S3Wire
+        let request: URLRequest
+        let body: S3Store.Body
+        let sentBody: @Sendable () -> Void
+        let completion: @Sendable (Data?, URLResponse?, (any Error)?) -> Void
+        private let lock = NSLock()
+        private var done = false
 
-    private func error(_ status: Int, _ code: String) {
-        respond(status, ["Content-Type": "application/xml"], Data("<Error><Code>\(code)</Code><Message>m</Message></Error>".utf8))
-    }
-
-    private static func body(of r: URLRequest) -> Data {
-        if let b = r.httpBody { return b }
-        guard let s = r.httpBodyStream else { return Data() }
-        s.open()
-        defer { s.close() }
-        var out = Data()
-        var buffer = [UInt8](repeating: 0, count: 64 << 10)
-        while true {
-            let n = s.read(&buffer, maxLength: buffer.count)
-            if n <= 0 { break }
-            out.append(buffer, count: n)
+        init(wire: S3Wire, request: URLRequest, body: S3Store.Body, sentBody: @escaping @Sendable () -> Void,
+             completion: @escaping @Sendable (Data?, URLResponse?, (any Error)?) -> Void) {
+            self.wire = wire
+            self.request = request
+            self.body = body
+            self.sentBody = sentBody
+            self.completion = completion
         }
-        return out
+
+        func resume() {
+            let bytes: Data
+            switch body {
+            case .none: bytes = Data()
+            case .data(let d): bytes = d
+            case .file(let url): bytes = (try? Data(contentsOf: url)) ?? Data()
+            }
+            if case .none = body {} else { sentBody() }
+            let outcome = wire.handle(request, body: bytes)
+            finish(outcome.data, outcome.response, outcome.error)
+        }
+
+        func cancel() { finish(nil, nil, URLError(.cancelled)) }
+
+        private func finish(_ data: Data?, _ response: URLResponse?, _ error: (any Error)?) {
+            guard lock.withLock({ () -> Bool in defer { done = true }; return !done }) else { return }
+            completion(data, response, error)
+        }
+    }
+
+    struct Outcome {
+        var data: Data?
+        var response: URLResponse?
+        var error: (any Error)?
     }
 
     static func iso(_ seconds: Int64) -> String {
         Date(timeIntervalSince1970: TimeInterval(seconds)).formatted(.iso8601)
     }
 
-    private func handle(_ r: URLRequest) {
+    func handle(_ r: URLRequest, body: Data) -> Outcome {
         let url = r.url!
+        func respond(_ status: Int, _ headers: [String: String] = [:], _ body: Data = Data()) -> Outcome {
+            Outcome(data: body, response: HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!)
+        }
+        func error(_ status: Int, _ code: String) -> Outcome {
+            respond(status, ["Content-Type": "application/xml"], Data("<Error><Code>\(code)</Code><Message>m</Message></Error>".utf8))
+        }
         let path = url.path(percentEncoded: false).dropFirst()
         let slash = path.firstIndex(of: "/")
         let name = String(slash.map { path[..<$0] } ?? path)
         let key = slash.map { String(path[path.index(after: $0)...]) }.flatMap { $0.isEmpty ? nil : $0 }
-        guard let endpoint = Self.lock.withLock({ Self.endpoints[name] }) else { return error(404, "NoSuchBucket") }
+        guard url.host == "s3.wire.test", name == endpoint.name else { return error(404, "NoSuchBucket") }
         var query: [String: String] = [:]
         for item in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] { query[item.name] = item.value ?? "" }
         var headers: [String: String] = [:]
         for (k, v) in r.allHTTPHeaderFields ?? [:] { headers[k.lowercased()] = v }
-        let body = Self.body(of: r)
         let auth = headers["authorization"] ?? ""
         let keyID = auth.range(of: "Credential=").map { String(auth[$0.upperBound...].prefix { $0 != "/" }) } ?? ""
         let logged = Logged(method: r.httpMethod ?? "GET", key: key, query: query, headers: headers, body: body, keyID: keyID)
@@ -133,19 +163,18 @@ final class S3Wire: URLProtocol, @unchecked Sendable {
         let fault = endpoint.hook?(logged)
         switch fault {
         case .status(let status, let code)?: return error(status, code)
-        case .dropBefore?: return client!.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+        case .dropBefore?: return Outcome(error: URLError(.networkConnectionLost))
         default: break
         }
         if logged.partNumber != nil {
             endpoint.partStarted()
-            if endpoint.partDelay > 0 { Thread.sleep(forTimeInterval: endpoint.partDelay) }
             endpoint.partEnded()
         }
         let answer = route(endpoint.bucket, logged)
-        if case .dropAfter? = fault { return client!.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) }
+        if case .dropAfter? = fault { return Outcome(error: URLError(.networkConnectionLost)) }
         var headersOut = answer.headers
         if case .etag(let e)? = fault { headersOut["ETag"] = e }
-        respond(answer.status, headersOut, answer.body)
+        return respond(answer.status, headersOut, answer.body)
     }
 
     struct Answer {
@@ -256,6 +285,56 @@ final class S3Wire: URLProtocol, @unchecked Sendable {
         } catch {
             return Self.failure(500, "InternalError")
         }
+    }
+}
+
+/// An ``S3Wire`` behind a real URLSession, as a local `URLProtocol` answering on a thread of its own per request (never
+/// GCD's constrained pool, which ``ConstrainedPoolHog`` holds): for the integration test whose worth is the app's own
+/// request path. Wires are found by the bucket name in the path.
+final class S3WireProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) private static var wires: [String: S3Wire] = [:]
+    private static let lock = NSLock()
+
+    static func register(_ wire: S3Wire) { lock.withLock { wires[wire.endpoint.name] = wire } }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let request = request
+        let t = Thread { [self] in
+            let name = request.url?.path(percentEncoded: false).split(separator: "/").first.map(String.init) ?? ""
+            guard let wire = Self.lock.withLock({ Self.wires[name] }) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
+                return
+            }
+            let outcome = wire.handle(request, body: Self.body(of: request))
+            if let error = outcome.error {
+                client?.urlProtocol(self, didFailWithError: error)
+                return
+            }
+            client?.urlProtocol(self, didReceive: outcome.response!, cacheStoragePolicy: .notAllowed)
+            if let data = outcome.data, !data.isEmpty { client?.urlProtocol(self, didLoad: data) }
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        t.name = "S3WireProtocol"
+        t.start()
+    }
+
+    private static func body(of r: URLRequest) -> Data {
+        if let b = r.httpBody { return b }
+        guard let s = r.httpBodyStream else { return Data() }
+        s.open()
+        defer { s.close() }
+        var out = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 << 10)
+        while true {
+            let n = s.read(&buffer, maxLength: buffer.count)
+            if n <= 0 { break }
+            out.append(buffer, count: n)
+        }
+        return out
     }
 }
 

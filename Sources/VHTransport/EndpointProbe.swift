@@ -164,8 +164,8 @@ final class ProbeRun: Sendable {
         }
     }
 
-    /// What a failed or waiting connection means.
-    private func failure(_ error: NWError, _ connection: NWConnection) -> EndpointProbeResult {
+    /// What a failed or waiting connection means (internal for tests, which pass a connection never started).
+    func failure(_ error: NWError, _ connection: NWConnection) -> EndpointProbeResult {
         let (verifiedAt, matched, mismatch, started) = state.withLock {
             ($0.verifiedAt, $0.matchedPin, $0.mismatch, $0.started)
         }

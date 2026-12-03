@@ -1,10 +1,17 @@
 public import Foundation
 import Synchronization
 
+/// What runs the AI apps' tools: ``ProcessRunner`` in the app; an in-memory fake in tests, so the integrations are
+/// exercised without spawning anything.
+public protocol ProgramRunner: Sendable {
+    func run(_ executable: URL, _ arguments: [String], environment: [String: String], directory: URL?,
+             timeout: Duration) async throws(ProcessRunner.Failure) -> ProcessRunner.Output
+}
+
 /// Runs an external program with an argument array, never through a shell, so nothing in a path or an argument is
 /// ever interpreted. Every run has a deadline (then SIGTERM, and SIGKILL two seconds later), stdin is /dev/null so a
 /// program can't wait for input, and output is capped and returned as data.
-public struct ProcessRunner: Sendable {
+public struct ProcessRunner: ProgramRunner {
     public struct Output: Sendable, Equatable {
         public var status: Int32
         public var stdout: Data
@@ -81,8 +88,9 @@ public struct ProcessRunner: Sendable {
     }
 }
 
-/// One run's state, touched from the pipes' and the process's dispatch queues.
-private final class Run: Sendable {
+/// One run's state, touched from the pipes' and the process's dispatch queues. Internal so its bookkeeping (output
+/// caps, when a run counts as finished) is tested without a process.
+final class Run: Sendable {
     private struct State {
         var stdout = Data()
         var stderr = Data()

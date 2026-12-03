@@ -54,13 +54,24 @@ public enum SignOut {
         removeDomains: @Sendable () async throws -> Void,
         forget: (NodeID) async -> Void, isolation: isolated (any Actor)? = #isolation
     ) async -> Report {
+        await run(nodes, revokeTimeout: revokeTimeout, clock: ClockTime(ContinuousClock()), revoke: revoke,
+                  removeDomains: removeDomains, forget: forget)
+    }
+
+    /// The same, with `revokeTimeout` on `clock` (tests: a clock of their own).
+    static func run(
+        _ nodes: [Node], revokeTimeout: Duration, clock: ClockTime,
+        revoke: @escaping @Sendable (Target) async throws -> Void,
+        removeDomains: @Sendable () async throws -> Void,
+        forget: (NodeID) async -> Void, isolation: isolated (any Actor)? = #isolation
+    ) async -> Report {
         var report = Report()
         let targets = targets(nodes)
         await withTaskGroup(of: (NodeID, String?).self) { group in
             for target in targets {
                 group.addTask {
                     do {
-                        try await bounded(revokeTimeout) { try await revoke(target) }
+                        try await bounded(revokeTimeout, clock: clock) { try await revoke(target) }
                         return (target.node, nil)
                     } catch {
                         return (target.node, String(describing: error))
@@ -82,7 +93,8 @@ public enum SignOut {
 
     /// Runs `body` for at most `limit`, then gives up on it: it is cancelled, but not waited for, so a call that
     /// ignores cancellation can't hold the sign-out.
-    static func bounded(_ limit: Duration, _ body: @escaping @Sendable () async throws -> Void) async throws {
+    static func bounded(_ limit: Duration, clock: ClockTime,
+                        _ body: @escaping @Sendable () async throws -> Void) async throws {
         let once = Once()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             let work = Task {
@@ -94,7 +106,7 @@ public enum SignOut {
                 }
             }
             Task {
-                try? await Task.sleep(for: limit)
+                try? await clock.sleep(limit)
                 once.run {
                     work.cancel()
                     continuation.resume(throwing: TimedOut())

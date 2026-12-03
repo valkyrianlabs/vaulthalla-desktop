@@ -4,7 +4,9 @@ import VHCore
 import VHRecovery
 @testable import VHVaultEngine
 
-/// A vault on the in-memory B2-like bucket: what every engine test opens.
+/// A vault on the in-memory B2-like bucket: what every engine test opens. Its state file is written without the
+/// library's `F_FULLFSYNC` flushes (``VaultStateWrites/unflushed``: the same file, tens of milliseconds less per change
+/// on a CI Mac); durability across a power loss is not what these tests check.
 struct Fixture {
     let uid = Uid.random()
     let bucket: MemoryBucket
@@ -29,7 +31,7 @@ struct Fixture {
 
     func open(create: String? = nil, state: URL? = nil, node: String = "mac-a") throws(VaultError) -> (vault: Vault, info: OpenInfo) {
         try Vault.open(uid: uid, store: bucket, keys: keys, stateURL: state ?? stateURL, nodeID: node, createName: create,
-                       now: clock.tick)
+                       stateWrites: .unflushed, now: clock.tick)
     }
 
     /// A new vault with key 1 added (its envelope PUT first).
@@ -52,6 +54,9 @@ final class TickingClock: @unchecked Sendable {
 
 func content(_ n: Int, seed: Int = 13) -> Data { Data((0 ..< n).map { UInt8(truncatingIfNeeded: $0 * seed + ($0 >> 8)) }) }
 
+/// Worth: catches the engine (vl-vaultfmt through VHVault) losing, misreading or wrongly versioning a file across its
+/// lifecycle, sealing before a key's envelope is stored, two handles on one state, or a store failure losing its
+/// status. On the in-memory bucket; the state lock is a non-blocking `flock` on a temporary file.
 @Suite struct EngineTests {
     @Test func nothingToOpenWithoutANameThenANewVault() throws {
         let f = Fixture()

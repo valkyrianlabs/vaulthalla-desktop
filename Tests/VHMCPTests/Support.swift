@@ -6,16 +6,238 @@ import VHCore
 @testable import VHMCP
 import VHTransport
 
+/// Tests that need a real boundary (the TLS stack, the Keychain) run only with `VH_INTEGRATION_TESTS=1`.
+enum Integration {
+    static let enabled = ProcessInfo.processInfo.environment["VH_INTEGRATION_TESTS"] == "1"
+}
+
+// MARK: - Deterministic hand-offs
+
+/// Continuations parked by id, kept inside their owner's lock, with the ids whose task was cancelled before it parked
+/// (the cancellation handler can run first).
+struct ParkingLot {
+    private var parked: [UUID: CheckedContinuation<Bool, Never>] = [:]
+    private var cancelledEarly: Set<UUID> = []
+
+    var count: Int { parked.count }
+
+    /// Parks `continuation` (true), or resumes it with false at once when its task was already cancelled.
+    @discardableResult
+    mutating func park(_ id: UUID, _ continuation: CheckedContinuation<Bool, Never>) -> Bool {
+        if cancelledEarly.remove(id) != nil {
+            continuation.resume(returning: false)
+            return false
+        }
+        parked[id] = continuation
+        return true
+    }
+
+    /// The task of `id` was cancelled: resumes it with false, or remembers it if it hasn't parked yet.
+    mutating func cancel(_ id: UUID) {
+        if let continuation = parked.removeValue(forKey: id) {
+            continuation.resume(returning: false)
+        } else {
+            cancelledEarly.insert(id)
+        }
+    }
+
+    mutating func resume(_ id: UUID) {
+        parked.removeValue(forKey: id)?.resume(returning: true)
+    }
+
+    mutating func resumeAll() {
+        let all = parked.values
+        parked = [:]
+        for continuation in all { continuation.resume(returning: true) }
+    }
+}
+
+/// A wait that can't hang: `operation` races a wall-clock safety net, and losing the race fails the test (the
+/// operation is cancelled and left behind). Nothing under test depends on the net; in a passing run it never elapses.
+enum SafetyNet {
+    static let limit: Duration = .seconds(5)
+
+    static func wait(_ what: String, limit: Duration = limit, _ operation: @escaping @Sendable () async -> Void)
+        async throws
+    {
+        let race = Race()
+        let finished = await withCheckedContinuation { continuation in
+            race.start(continuation,
+                       work: Task { await operation(); race.finish(true) },
+                       timer: Task { try? await Task.sleep(for: limit); race.finish(false) })
+        }
+        if !finished { throw TestFailure("nothing happened within \(limit): \(what)") }
+    }
+
+    /// The first of the work and the timer to finish decides; the other is cancelled.
+    private final class Race: Sendable {
+        private struct State {
+            var continuation: CheckedContinuation<Bool, Never>?
+            var tasks: [Task<Void, Never>] = []
+            var result: Bool?
+        }
+
+        private let state = Mutex(State())
+
+        func start(_ continuation: CheckedContinuation<Bool, Never>, work: Task<Void, Never>, timer: Task<Void, Never>) {
+            let decided = state.withLock { state -> Bool? in
+                if let result = state.result { return result }
+                state.continuation = continuation
+                state.tasks = [work, timer]
+                return nil
+            }
+            guard let decided else { return }
+            work.cancel()
+            timer.cancel()
+            continuation.resume(returning: decided)
+        }
+
+        func finish(_ value: Bool) {
+            let (continuation, tasks) = state.withLock { state -> (CheckedContinuation<Bool, Never>?, [Task<Void, Never>]) in
+                guard state.result == nil else { return (nil, []) }
+                state.result = value
+                defer {
+                    state.continuation = nil
+                    state.tasks = []
+                }
+                return (state.continuation, state.tasks)
+            }
+            for task in tasks { task.cancel() }
+            continuation?.resume(returning: value)
+        }
+    }
+}
+
+/// Something that moves: whoever owns the state calls ``changed()`` after each change, and ``wait(_:until:)`` checks
+/// its condition again after every one (no polling, no sleeping), bounded by ``SafetyNet``.
+final class Changes: Sendable {
+    private struct State {
+        var version = 0
+        var lot = ParkingLot()
+    }
+
+    private let state = Mutex(State())
+
+    func changed() {
+        state.withLock { state in
+            state.version += 1
+            state.lot.resumeAll()
+        }
+    }
+
+    func wait(_ what: String, limit: Duration = SafetyNet.limit, until condition: @escaping @Sendable () -> Bool)
+        async throws
+    {
+        try await SafetyNet.wait(what, limit: limit) { [self] in
+            while !Task.isCancelled {
+                let seen = state.withLock { $0.version }
+                if condition() { return }
+                _ = await next(after: seen)
+            }
+        }
+    }
+
+    /// Returns after the next change since `seen` (at once if there was one), or when cancelled.
+    private func next(after seen: Int) async -> Bool {
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                state.withLock { state in
+                    if state.version != seen {
+                        continuation.resume(returning: true)
+                    } else {
+                        state.lot.park(id, continuation)
+                    }
+                }
+            }
+        } onCancel: {
+            state.withLock { $0.lot.cancel(id) }
+        }
+    }
+}
+
+/// A clock that moves only when the test says (``advance(by:)``): the bridge's deadlines and polling run on it, so a
+/// 200 s deadline passes in no time and a poll happens exactly when the test wants one.
+final class ManualClock: Clock {
+    struct Instant: InstantProtocol {
+        var offset: Swift.Duration
+
+        func advanced(by duration: Swift.Duration) -> Instant { Instant(offset: offset + duration) }
+        func duration(to other: Instant) -> Swift.Duration { other.offset - offset }
+        static func < (a: Instant, b: Instant) -> Bool { a.offset < b.offset }
+    }
+
+    private struct State {
+        var now = Instant(offset: .zero)
+        var deadlines: [UUID: Instant] = [:]
+        var lot = ParkingLot()
+    }
+
+    private let state = Mutex(State())
+    /// Moves when a sleeper starts, ends or is cancelled.
+    let changes = Changes()
+
+    var now: Instant { state.withLock { $0.now } }
+    var minimumResolution: Swift.Duration { .zero }
+    /// Tasks sleeping on the clock now.
+    var sleepers: Int { state.withLock { $0.lot.count } }
+
+    func sleep(until deadline: Instant, tolerance: Swift.Duration? = nil) async throws {
+        let id = UUID()
+        let woken = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                state.withLock { state in
+                    if deadline <= state.now {
+                        continuation.resume(returning: true)
+                    } else if state.lot.park(id, continuation) {
+                        state.deadlines[id] = deadline
+                    }
+                }
+                changes.changed()
+            }
+        } onCancel: {
+            state.withLock { state in
+                state.deadlines[id] = nil
+                state.lot.cancel(id)
+            }
+            changes.changed()
+        }
+        if !woken { throw CancellationError() }
+    }
+
+    /// Moves time on and wakes every sleeper whose deadline has come.
+    func advance(by duration: Swift.Duration) {
+        state.withLock { state in
+            state.now = state.now.advanced(by: duration)
+            for (id, deadline) in state.deadlines where deadline <= state.now {
+                state.deadlines[id] = nil
+                state.lot.resume(id)
+            }
+        }
+        changes.changed()
+    }
+
+    /// Until `count` tasks sleep on the clock.
+    func waitForSleepers(_ count: Int = 1, _ what: String) async throws {
+        try await changes.wait(what) { [self] in sleepers >= count }
+    }
+}
+
+// MARK: - A node
+
 /// The daemon's remote MCP as `core/src/protocols/device/Mcp.cpp` and `core/usage/src/mcp/Server.cpp` serve it:
 /// stateless per request, `MCP-Protocol-Version` checked when present (unknown → 400), notifications → 202,
 /// `initialize` negotiating the newest supported version, `tools/list`, and `tools/call` with the destructive gate's
-/// structured `needs_confirmation`. Tests script the catalog, the versions, outages and slow calls.
+/// structured `needs_confirmation`. Tests script the catalog, the versions, outages, held calls and the device keys the
+/// node accepts.
 final class FakeDaemon: Sendable {
     struct State {
         var tools: [JSONValue]
         var versions = ["2025-11-25", "2025-06-18", "2025-03-26"]
         var online = true
-        var callDelay: Duration?
+        /// `tools/call` waits until its request is cancelled (a slow command; ``held``).
+        var holdCalls = false
+        var held = ParkingLot()
         /// Tool calls that reached the daemon: (tool, arguments).
         var calls: [(name: String, arguments: JSONValue)] = []
         var methods: [String] = []
@@ -26,10 +248,19 @@ final class FakeDaemon: Sendable {
         var missingEndpoint = false
         /// The device's scope (server 1.23): a call above it gets the daemon's ceiling refusal (`Catalog.cpp`).
         var ceiling: String?
+        /// The server presents a key other than the pinned one: the client's handshake fails before anything is sent.
+        var wrongServerKey = false
+        /// The device keys (device ids) the node accepts; a request with another key is refused (403) before it
+        /// reaches the daemon. nil: any key. Empty: none (every key revoked).
+        var acceptedKeys: Set<String>?
+        /// The key each request presented, in order (requests through a ``FakeTransport`` that presents one).
+        var presentedKeys: [String] = []
     }
 
     let name: String
     let state: Mutex<State>
+    /// Moves after every request and state change.
+    let changes = Changes()
 
     init(name: String, tools: [JSONValue]) {
         self.name = name
@@ -41,10 +272,32 @@ final class FakeDaemon: Sendable {
     var headers: [String?] { state.withLock { $0.headers } }
     var cancelledCalls: Int { state.withLock { $0.cancelledCalls } }
     var callsStarted: Int { state.withLock { $0.callsStarted } }
-    func set(_ change: (inout State) -> Void) { state.withLock { change(&$0) } }
+    var presentedKeys: [String] { state.withLock { $0.presentedKeys } }
+
+    func set(_ change: (inout State) -> Void) {
+        state.withLock { change(&$0) }
+        changes.changed()
+    }
+
+    /// Holds a `tools/call` until its task is cancelled (false) or the test releases it (true).
+    func hold() async -> Bool {
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                state.withLock { state in
+                    state.callsStarted += 1
+                    state.held.park(id, continuation)
+                }
+                changes.changed()
+            }
+        } onCancel: {
+            state.withLock { $0.held.cancel(id) }
+        }
+    }
 
     /// One POST to `/mcp`.
     func respond(_ message: JSONValue, protocolVersion: String?) -> (status: Int, body: JSONValue?) {
+        defer { changes.changed() }
         let versions = state.withLock { state in
             state.methods.append(message["method"]?.stringValue ?? "?")
             state.headers.append(protocolVersion)
@@ -168,21 +421,29 @@ enum Catalog {
     static let standard = [vhRead, vhRun, vaultsDelete]
 }
 
-/// An in-memory `/mcp`: the daemon's answers without the network. Offline nodes fail like a refused connection; a
-/// slow call waits (cancellably) before the daemon answers.
+/// An in-memory `/mcp` failing the way `DeviceHTTPClient` does: an offline node like a refused connection, a server
+/// with another key as a pin mismatch (nothing sent), a key the node doesn't accept as `.forbidden` (URLSession hands
+/// over no 403 body). `presenting`: the device key (its id) this transport's identity carries.
 struct FakeTransport: NodeMCPTransport {
     let daemon: FakeDaemon
+    var presenting: String?
 
     func post(_ message: JSONValue, protocolVersion: String?) async throws(DeviceHTTPError)
         -> (status: Int, body: JSONValue?)
     {
-        let (online, delay) = daemon.state.withLock { ($0.online, $0.callDelay) }
+        let (online, wrongServerKey) = daemon.state.withLock { ($0.online, $0.wrongServerKey) }
         guard online else { throw .transport("Could not connect to the server.") }
-        if message["method"] == "tools/call", let delay {
-            daemon.set { $0.callsStarted += 1 }
-            do {
-                try await Task.sleep(for: delay)
-            } catch {
+        guard !wrongServerKey else { throw .pinMismatch(observedSPKISHA256: Data(repeating: 9, count: 32)) }
+        if let presenting {
+            let accepted = daemon.state.withLock { state in
+                state.presentedKeys.append(presenting)
+                return state.acceptedKeys.map { $0.contains(presenting) } ?? true
+            }
+            daemon.changes.changed()
+            guard accepted else { throw .forbidden }
+        }
+        if message["method"] == "tools/call", daemon.state.withLock({ $0.holdCalls }) {
+            guard await daemon.hold() else {
                 daemon.set { $0.cancelledCalls += 1 }
                 throw .cancelled
             }
@@ -210,7 +471,8 @@ struct FakeConnector: NodeMCPConnector {
 }
 
 /// A node registry in a temporary directory, removed by ``remove()``. The test plays the credential owner, which
-/// writes it (``writer``, holding the lease); the bridge gets the read-only ``store`` every consumer has.
+/// writes it (``writer``, holding the lease: a non-blocking lock on a file of its own); the bridge gets the read-only
+/// ``store`` every consumer has.
 struct TempRegistry {
     let directory: URL
     let lease: CredentialLease
@@ -233,40 +495,56 @@ struct TempRegistry {
     }
 
     static func paired(_ id: String, name: String, host: String = "127.0.0.1", port: UInt16 = 36972,
-                       pin: Data = Data(repeating: 7, count: 32)) -> Node {
+                       pin: Data = Data(repeating: 7, count: 32),
+                       deviceID: String = String(repeating: "ab", count: 32)) -> Node {
         Node(id: NodeID(rawValue: id), displayName: name, endpoint: NodeEndpoint(host: host, port: port),
-             pairing: .paired(serverSPKISHA256: pin, deviceID: String(repeating: "ab", count: 32), since: .now),
+             pairing: .paired(serverSPKISHA256: pin, deviceID: deviceID, since: .now),
              isNamedByUser: true)
     }
 }
 
-/// Drives an `MCPBridge` as a client would: lines in, the messages it writes collected.
+// MARK: - A client
+
+/// Drives an `MCPBridge` as a client would: lines in, the messages it writes collected. Every wait is for a message
+/// the bridge writes (``changes``), never for time to pass.
 final class Client: Sendable {
     private final class Written: Sendable {
         let items = Mutex<[JSONValue]>([])
     }
 
     let bridge: MCPBridge
+    /// Moves after every message the bridge writes.
+    let changes = Changes()
+    /// How long a wait for an answer may take before the test fails: the safety net for in-memory nodes, longer for
+    /// the integration test's real TLS (endpoint selection and handshakes take seconds on a slow runner).
+    let waitLimit: Duration
     private let written = Written()
     private let nextID = Mutex<Int64>(100)
 
-    init(registry: NodeStore, connector: any NodeMCPConnector, settings: MCPBridge.Settings = Client.settings()) {
+    init(registry: NodeStore, connector: any NodeMCPConnector, settings: MCPBridge.Settings = Client.settings(),
+         log: BridgeLog = .silent, waitLimit: Duration = SafetyNet.limit) {
+        self.waitLimit = waitLimit
         let written = self.written
-        bridge = MCPBridge(registry: registry, connector: connector, settings: settings) { data in
+        let changes = self.changes
+        bridge = MCPBridge(registry: registry, connector: connector, settings: settings, log: log) { data in
             #expect(data.last == 0x0A)
             #expect(data.dropLast().contains(0x0A) == false, "one message per line")
             let message = try! JSONDecoder().decode(JSONValue.self, from: data)
             written.items.withLock { $0.append(message) }
+            changes.changed()
         }
     }
 
-    static func settings(deadline: Duration? = .seconds(30), poll: Duration? = nil) -> MCPBridge.Settings {
+    /// Short timeouts, no catalog reuse, no polling unless asked. `clock`: what deadlines and polling run on.
+    static func settings(deadline: Duration? = .seconds(30), poll: Duration? = nil,
+                         clock: (any Clock<Duration>)? = nil) -> MCPBridge.Settings {
         var settings = MCPBridge.Settings()
         settings.callDeadline = deadline
         settings.listTimeout = .seconds(3)
         settings.catalogMaxAge = .zero
         settings.pollInterval = poll
         settings.version = "test"
+        if let clock { settings.clock = clock }
         return settings
     }
 
@@ -281,24 +559,26 @@ final class Client: Sendable {
     }
 
     /// Sends a request and waits for its answer.
-    func request(_ method: String, _ params: JSONValue = [:], id: JSONValue? = nil,
-                 within timeout: Duration = .seconds(10)) async throws -> JSONValue {
+    func request(_ method: String, _ params: JSONValue = [:], id: JSONValue? = nil) async throws -> JSONValue {
         let id = id ?? .integer(nextID.withLock { value in defer { value += 1 }; return value })
         await send(["jsonrpc": "2.0", "id": id, "method": .string(method), "params": params])
-        return try #require(await answer(to: id, within: timeout), "no answer to \(method)")
+        return try await answer(waitingFor: id, method)
     }
 
-    func answer(to id: JSONValue, within timeout: Duration = .seconds(10)) async -> JSONValue? {
-        await first(within: timeout) { $0["id"] == id && $0["method"] == nil }
+    /// The answer to `id`, waiting until the bridge writes it.
+    func answer(waitingFor id: JSONValue, _ what: String = "a request") async throws -> JSONValue {
+        try await changes.wait("an answer to \(what)", limit: waitLimit) { [self] in answer(to: id) != nil }
+        return try #require(answer(to: id))
     }
 
-    func first(within timeout: Duration = .seconds(10), where predicate: (JSONValue) -> Bool) async -> JSONValue? {
-        let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline {
-            if let match = messages.first(where: predicate) { return match }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return nil
+    /// The answer to `id`, if the bridge wrote one.
+    func answer(to id: JSONValue) -> JSONValue? {
+        messages.first { $0["id"] == id && $0["method"] == nil }
+    }
+
+    /// Until the bridge has written `count` messages matching `predicate`.
+    func wait(_ what: String, count: Int = 1, for predicate: @escaping @Sendable (JSONValue) -> Bool) async throws {
+        try await changes.wait(what, limit: waitLimit) { [self] in messages.filter(predicate).count >= count }
     }
 
     func initialize() async throws {
@@ -316,9 +596,16 @@ final class Client: Sendable {
         try await request("tools/call", ["name": .string(name), "arguments": arguments], id: id)
     }
 
-    var listChangedCount: Int {
-        messages.filter { $0["method"] == "notifications/tools/list_changed" }.count
+    /// `nodes_list`'s rows.
+    func nodeRows() async throws -> [JSONValue] {
+        try #require(try await call("nodes_list", [:])["result"]?["structuredContent"]?["nodes"]?.arrayValue)
     }
+
+    static func isListChanged(_ message: JSONValue) -> Bool {
+        message["method"] == "notifications/tools/list_changed"
+    }
+
+    var listChangedCount: Int { messages.filter(Self.isListChanged).count }
 }
 
 extension JSONValue {

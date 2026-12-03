@@ -8,8 +8,13 @@ import VHCore
 /// Health by push (the server's design/health/findings.md §6): a node with `health.subscribe` is subscribed once per
 /// connection, each `health.changed` refetches the findings (coalesced), and the poll slows to a safety net while
 /// subscribed. Without the command, after `"subscribed": false`, a refusal or a disconnect, health is polled as before.
+///
+/// Nothing here sleeps: a test awaits the pulse's own subscription or refetch task, a ``HeldNode`` holds an answer for
+/// exactly as long as a test needs a fetch in flight, and the poll intervals run on a ``ManualClock``.
 @Suite struct HealthPushTests {
     typealias H = HealthFindingsTests
+
+    static let findingsList = "health.findings.list"
 
     /// A negotiated node with every command, or without the push commands (a node from before them).
     static func negotiated(withPush: Bool) -> NodeProtocol {
@@ -19,202 +24,253 @@ import VHCore
     }
 
     /// A node with one warning whose state the test changes; it answers the subscription with revision 3.
-    @MainActor
-    static func pushingNode(listDelay: Duration? = nil, subscribe: ScriptedNode.Reply = .ok(["revision": 3]))
-        -> (ScriptedNode, Shared<String>)
-    {
+    static func pushingNode(subscribe: ScriptedNode.Reply = .ok(["revision": 3])) -> (HeldNode, Shared<String>) {
         let node = FleetSamples.scriptedNode(status: "warning")
         let state = Shared("active")
-        node.answer("health.findings.list", after: listDelay) { _ in
+        node.answer(findingsList) { _ in
             .ok(["health": FleetSamples.json(H.findings([H.finding("system.fuse.error_rate_elevated", "warning",
                                                                    state: state.value)]))])
         }
         node.answer("health.subscribe") { _ in subscribe }
-        return (node, state)
+        return (HeldNode(node), state)
     }
 
     @MainActor
-    static func pulse(_ node: ScriptedNode, withPush: Bool = true, intervals: NodePulse.Intervals = fast())
-        -> NodePulse
-    {
-        let queries = NodeQueries(transport: node)
+    static func pulse(_ node: HeldNode, withPush: Bool = true, intervals: NodePulse.Intervals = fast(),
+                      clock: ManualClock = ManualClock()) -> NodePulse {
+        let queries = NodeQueries(transport: node, clock: clock)
         queries.protocolChanged(negotiated(withPush: withPush))
         return NodePulse(queries: queries, intervals: intervals)
     }
 
+    /// No floor between pushed refetches: none of these tests is about it.
     static func fast() -> NodePulse.Intervals {
         var intervals = NodePulse.Intervals()
-        intervals.pushRefetchFloor = .milliseconds(1)
+        intervals.pushRefetchFloor = .zero
         return intervals
     }
 
+    /// Online, and subscribed once the node answered.
     @MainActor
-    func waitFor(within timeout: Duration = .seconds(3), _ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + timeout
-        while !condition() {
-            guard ContinuousClock.now < deadline else { throw TestFailure("condition not met within \(timeout)") }
-            try await Task.sleep(for: .milliseconds(10))
-        }
+    static func connect(_ pulse: NodePulse) async {
+        pulse.connectionChanged(online: true)
+        await pulse.pendingSubscription?.value
     }
+
+    @MainActor
+    static func state(_ pulse: NodePulse) -> HealthFindings.State? { pulse.digest.health.value?.alerts.first?.state }
 
     // MARK: Subscribing
 
+    /// Worth: one subscription per connection (again after a reconnect), and the background check rests on the push
+    /// instead of polling.
     @MainActor @Test func subscribesOncePerConnectionAndTheBackgroundCheckRestsWhileSubscribed() async throws {
         let (node, _) = Self.pushingNode()
         let pulse = Self.pulse(node)
-        pulse.connectionChanged(online: true)
-        try await waitFor { pulse.isFollowingPush }
+        await Self.connect(pulse)
+        #expect(pulse.isFollowingPush)
         #expect(node.count(of: "health.subscribe") == 1)
 
         // The first check fetches; the next ones rest on the push while the answer is fresher than the safety net.
         await pulse.checkHealth()
         await pulse.checkHealth()
         await pulse.checkHealth()
-        #expect(node.count(of: "health.findings.list") == 1)
+        #expect(node.count(of: Self.findingsList) == 1)
         #expect(node.count(of: "stats.dashboard.severity") == 0)
 
         // A new connection subscribes again: the server's subscription ended with the old one.
         pulse.connectionChanged(online: false)
         #expect(!pulse.isFollowingPush)
-        pulse.connectionChanged(online: true)
-        try await waitFor { pulse.isFollowingPush }
+        await Self.connect(pulse)
+        #expect(pulse.isFollowingPush)
         #expect(node.count(of: "health.subscribe") == 2)
     }
 
+    /// Worth: an event refetches the findings and the overview; a stale or repeated revision asks nothing.
     @MainActor @Test func anEventRefetchesTheFindingsAndTheOverview() async throws {
         let (node, state) = Self.pushingNode()
         let pulse = Self.pulse(node)
-        pulse.connectionChanged(online: true)
-        try await waitFor { pulse.isFollowingPush }
+        await Self.connect(pulse)
         await pulse.checkHealth()
-        #expect(pulse.digest.health.value?.alerts.first?.state == .active)
+        #expect(Self.state(pulse) == .active)
         let overviews = node.count(of: "stats.dashboard.overview")
 
         // Someone acknowledged it in the console: the node says so, and the pulse asks.
         state.value = "acknowledged"
         pulse.healthChanged(HealthChange(revision: 4, overallStatus: "warning", errorCount: 0, warningCount: 1,
                                          unattendedErrorCount: 0, unattendedWarningCount: 0))
-        try await waitFor { pulse.digest.health.value?.alerts.first?.state == .acknowledged }
-        #expect(node.count(of: "health.findings.list") == 2)
-        try await waitFor { node.count(of: "stats.dashboard.overview") == overviews + 1 }
+        await pulse.pushRefetchTask?.value
+        #expect(Self.state(pulse) == .acknowledged)
+        #expect(node.count(of: Self.findingsList) == 2)
+        #expect(node.count(of: "stats.dashboard.overview") == overviews + 1)
 
         // An event no newer than one already seen asks nothing; neither does one older than the subscription.
         pulse.healthChanged(HealthChange(revision: 4))
         pulse.healthChanged(HealthChange(revision: 2))
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(node.count(of: "health.findings.list") == 2)
+        #expect(pulse.pushRefetchTask == nil, "no refetch was started")
+        #expect(node.count(of: Self.findingsList) == 2)
     }
 
+    /// Worth: events during a refetch fold into exactly one more, which sees the newest state.
     @MainActor @Test func eventsDuringARefetchFoldIntoOneMoreAndTheNewestWins() async throws {
-        let (node, state) = Self.pushingNode(listDelay: .milliseconds(300))
+        let (node, state) = Self.pushingNode()
         let pulse = Self.pulse(node)
-        pulse.connectionChanged(online: true)
-        try await waitFor { pulse.isFollowingPush }
+        await Self.connect(pulse)
+        node.hold(Self.findingsList)
 
         pulse.healthChanged(HealthChange(revision: 4))
-        try await waitFor { node.count(of: "health.findings.list") == 1 }
+        let refetch = try #require(pulse.pushRefetchTask)
+        try await waitUntil("the first refetch asked", signals: [node.changes]) {
+            node.count(of: Self.findingsList) == 1
+        }
         // Three more while the first is in flight: one more refetch, after it, sees the latest state.
         state.value = "silenced"
         pulse.healthChanged(HealthChange(revision: 5))
         pulse.healthChanged(HealthChange(revision: 6))
         pulse.healthChanged(HealthChange(revision: 7))
-        try await waitFor { pulse.digest.health.value?.alerts.first?.state == .silenced }
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(node.count(of: "health.findings.list") == 2)
+        #expect(pulse.pushRefetchTask == refetch, "folded into the refetch under way")
+        node.release(Self.findingsList)
+        await refetch.value
+        #expect(Self.state(pulse) == .silenced)
+        #expect(node.count(of: Self.findingsList) == 2)
+        #expect(pulse.pushRefetchTask == nil)
     }
 
+    /// Worth: a fetch asked just before the change (its answer may predate it) is followed by a fresh one.
     @MainActor @Test func aFetchUnderWayWhenTheEventArrivesIsFollowedByAFreshOne() async throws {
-        let (node, state) = Self.pushingNode(listDelay: .milliseconds(200))
+        let (node, state) = Self.pushingNode()
         let pulse = Self.pulse(node)
-        pulse.connectionChanged(online: true)
-        try await waitFor { pulse.isFollowingPush }
-        // A poll asked just before the change: its answer may predate it.
+        await Self.connect(pulse)
+        node.hold(Self.findingsList)
+        // A poll asked just before the change: its answer, made when it arrived, predates it.
         let poll = Task { await pulse.findings.refresh() }
-        try await waitFor { node.count(of: "health.findings.list") == 1 }
+        try await waitUntil("the poll asked", signals: [node.changes]) { node.count(of: Self.findingsList) == 1 }
         state.value = "acknowledged"
         pulse.healthChanged(HealthChange(revision: 4))
+        let refetch = try #require(pulse.pushRefetchTask)
+        // Let the refetch start (main-actor jobs run in order) so it finds the poll in flight.
+        for _ in 0..<3 { await Task.yield() }
+        node.release(Self.findingsList)
         await poll.value
-        try await waitFor { node.count(of: "health.findings.list") == 2 }
-        try await waitFor { pulse.digest.health.value?.alerts.first?.state == .acknowledged }
+        await refetch.value
+        #expect(node.count(of: Self.findingsList) == 2)
+        #expect(Self.state(pulse) == .acknowledged)
     }
 
     // MARK: Falling back
 
+    /// Worth: `"subscribed": false` (permission lost) ends following and every check polls again.
     @MainActor @Test func subscribedFalseFallsBackToPolling() async throws {
         let (node, _) = Self.pushingNode()
         let pulse = Self.pulse(node)
-        pulse.connectionChanged(online: true)
-        try await waitFor { pulse.isFollowingPush }
+        await Self.connect(pulse)
         await pulse.checkHealth()
         await pulse.checkHealth()
-        #expect(node.count(of: "health.findings.list") == 1)
+        #expect(node.count(of: Self.findingsList) == 1)
 
         // The account lost admin.stats.view: the last event says so, and every check asks again.
         pulse.healthChanged(HealthChange(revision: 9, subscribed: false))
         #expect(!pulse.isFollowingPush)
         await pulse.checkHealth()
         await pulse.checkHealth()
-        #expect(node.count(of: "health.findings.list") == 3)
+        #expect(node.count(of: Self.findingsList) == 3)
     }
 
+    /// Worth: a node without the command is never sent it, and a refused subscription keeps polling.
     @MainActor @Test func anOlderNodeOrARefusedSubscriptionKeepsPolling() async throws {
         // A node from before the push: nothing is sent, every check asks as before.
         let (older, _) = Self.pushingNode()
         let pulse = Self.pulse(older, withPush: false)
         pulse.connectionChanged(online: true)
+        #expect(pulse.pendingSubscription == nil)
         await pulse.checkHealth()
         await pulse.checkHealth()
         #expect(older.count(of: "health.subscribe") == 0)
         #expect(!pulse.isFollowingPush)
-        #expect(older.count(of: "health.findings.list") == 2)
+        #expect(older.count(of: Self.findingsList) == 2)
 
         // An account without admin.stats.view is refused: polling as before.
         let (refusing, _) = Self.pushingNode(subscribe: .refuse("Needs admin.stats.view.", code: "denied"))
         let refused = Self.pulse(refusing)
-        refused.connectionChanged(online: true)
-        try await waitFor { refusing.count(of: "health.subscribe") == 1 }
-        try await Task.sleep(for: .milliseconds(50))
+        await Self.connect(refused)
+        #expect(refusing.count(of: "health.subscribe") == 1)
         #expect(!refused.isFollowingPush)
         await refused.checkHealth()
         await refused.checkHealth()
-        #expect(refusing.count(of: "health.findings.list") == 2)
+        #expect(refusing.count(of: Self.findingsList) == 2)
     }
 
+    /// Worth: the answer to a subscription sent on a connection that is gone doesn't turn following on.
     @MainActor @Test func anAnswerToAnEarlierConnectionsSubscriptionIsIgnored() async throws {
-        let node = FleetSamples.scriptedNode(status: "warning")
-        node.answer("health.subscribe", after: .milliseconds(200)) { _ in .ok(["revision": 1]) }
+        let base = FleetSamples.scriptedNode(status: "warning")
+        base.answer("health.subscribe") { _ in .ok(["revision": 1]) }
+        let node = HeldNode(base)
+        node.hold("health.subscribe")
         let pulse = Self.pulse(node)
         pulse.connectionChanged(online: true)
-        try await waitFor { node.count(of: "health.subscribe") == 1 }
+        let subscription = try #require(pulse.pendingSubscription)
+        try await waitUntil("the subscription asked", signals: [node.changes]) { node.count(of: "health.subscribe") == 1 }
         pulse.connectionChanged(online: false)
-        try await Task.sleep(for: .milliseconds(400))
+        node.release("health.subscribe")
+        await subscription.value
+        #expect(node.answered("health.subscribe") == 1, "the answer came")
         #expect(!pulse.isFollowingPush)
     }
 
+    /// Worth: the window's health poll runs at its interval, slows to the safety net while subscribed, and resumes
+    /// when the subscription ends.
     @MainActor @Test func theWindowsHealthPollSlowsWhileSubscribed() async throws {
+        let clock = ManualClock()
         let (node, _) = Self.pushingNode()
         var intervals = Self.fast()
         intervals.health = .milliseconds(100)
-        let pulse = Self.pulse(node, intervals: intervals)
+        let pulse = Self.pulse(node, intervals: intervals, clock: clock)
         let watching = Task { await pulse.observe() }
         defer { watching.cancel() }
 
-        // Polled at the normal interval while not subscribed.
-        try await waitFor { node.count(of: "health.findings.list") >= 3 }
-        pulse.connectionChanged(online: true)
-        try await waitFor { pulse.isFollowingPush }
-        try await Task.sleep(for: .milliseconds(150))
-        let settled = node.count(of: "health.findings.list")
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(node.count(of: "health.findings.list") == settled)
+        /// The overview's and the findings' polls, both due in `interval`.
+        func healthPolls(dueIn interval: Duration) async throws {
+            try await waitUntil("both health polls due in \(interval)", signals: [clock.changes]) {
+                clock.pending.filter { $0 == interval }.count == 2
+            }
+        }
 
-        // The subscription ends: the normal interval again.
+        // Polled at the normal interval while not subscribed.
+        for _ in 0..<2 {
+            try await healthPolls(dueIn: .milliseconds(100))
+            let before = node.count(of: Self.findingsList)
+            clock.advance(by: .milliseconds(100))
+            try await waitUntil("the findings polled", signals: [node.changes]) {
+                node.count(of: Self.findingsList) == before + 1
+            }
+        }
+
+        // Subscribed: the health polls move to the 600 s safety net, so nothing is due within the normal interval.
+        await Self.connect(pulse)
+        #expect(pulse.isFollowingPush)
+        try await waitUntil("the health polls on the safety net", signals: [clock.changes]) {
+            let pending = clock.pending
+            return !pending.contains { $0 <= .seconds(1) } && pending.filter { $0 > .seconds(500) }.count == 2
+        }
+        let settled = node.count(of: Self.findingsList)
+        clock.advance(by: .milliseconds(500))
+        #expect(node.count(of: Self.findingsList) == settled)
+
+        // The subscription ends: the normal interval again, at once since the last answer is older than it.
         pulse.healthChanged(HealthChange(revision: 9, subscribed: false))
-        try await waitFor { node.count(of: "health.findings.list") >= settled + 2 }
+        try await waitUntil("the findings polled again", signals: [node.changes]) {
+            node.count(of: Self.findingsList) == settled + 1
+        }
+        try await healthPolls(dueIn: .milliseconds(100))
+        clock.advance(by: .milliseconds(100))
+        try await waitUntil("the findings polled at the interval", signals: [node.changes]) {
+            node.count(of: Self.findingsList) == settled + 2
+        }
     }
 
     // MARK: The event
 
+    /// Worth: only a `health.changed` frame with a revision and no request id is read as the event.
     @Test func theEventIsReadFromItsFrame() {
         func frame(_ command: String, _ data: JSONValue?, requestId: String? = nil) -> UnsolicitedMessage {
             UnsolicitedMessage(command: command, status: nil, requestId: requestId, data: data, message: nil,

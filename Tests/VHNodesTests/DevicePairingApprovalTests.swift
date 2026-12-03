@@ -9,14 +9,18 @@ import VHCore
 
 /// Approving another device's pairing request from this Mac (issue #96): who is offered it, the request list as the
 /// sheet shows it (with the stated boundary), and approve/decline against a node that answers as the server does
-/// (``FakePairingNode``: the `device.trust` step-up answered by this Mac's approval key).
+/// (``FakePairingNode``: the `device.trust` step-up answered by this Mac's approval key). The sheet polls on a
+/// ``ManualClock`` (one per sheet), so a test lets exactly one poll happen when it needs one.
 @MainActor
 struct DevicePairingApprovalTests {
+    let clock = ManualClock()
+
     static let macDeviceID = String(repeating: "ab", count: 32)
     static let account = DevicePairingApproval.Account(id: 1, name: "cooper", isActive: true, systemOnly: false)
 
     // MARK: Who may
 
+    /// Worth: the action is offered only to a paired, online, full device whose account may pair, on a node that has it.
     @Test func offeredOnlyWhenTheNodeSaysTheAccountAndThisMacMay() {
         typealias A = DevicePairingApproval
         func facts(paired: Bool = true, online: Bool = true, support: [WsCommand: ProtocolSupport] = [:],
@@ -41,6 +45,7 @@ struct DevicePairingApprovalTests {
         #expect(A.availability(facts(device: .limited("relay"))) == .hidden(.limitedDevice))
     }
 
+    /// Worth: this Mac's own device row (not another's, not a revoked one) decides full or limited.
     @Test func thisMacsDeviceIsReadFromItsOwnRow() {
         func row(_ id: String, scope: String?, via: String? = "listener", revoked: Bool = false) -> WsModel.Device {
             WsModel.Device(id: 1, deviceID: id, userID: 1, userName: "cooper", name: "Mac", platform: "macOS",
@@ -67,6 +72,7 @@ struct DevicePairingApprovalTests {
               approvalKeyPresent: key, via: via, requestedScope: scope, createdAt: 1, expiresAt: 601)
     }
 
+    /// Worth: before approving, the sheet states what the device will be (full, scoped, relay read-only) and its key.
     @Test func requestsStateTheBoundaryBeforeApproval() {
         let full = DevicePairingApproval.Request(Self.pendingRequest())
         #expect(full.fingerprint == String(repeating: "ef", count: 32))
@@ -91,6 +97,7 @@ struct DevicePairingApprovalTests {
         #expect(relayed.boundary(account: "cooper", node: "nas").contains("read only because it asks through Vaulthalla Cloud"))
     }
 
+    /// Worth: the window's addresses, clock skew, expiry and pairing link are what the other device needs.
     @Test func theWindowSaysWhatToTypeOnTheOtherDevice() throws {
         typealias R = Ws.Device.Pairing.Open.Response
         let pin = String(repeating: "12", count: 32)
@@ -120,19 +127,29 @@ struct DevicePairingApprovalTests {
 
     // MARK: Approve and decline
 
+    private static let interval: Duration = .seconds(2)
+
+    /// Waits for the sheet (observed) to get there.
     private func waitFor(_ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(3)
-        while !condition() {
-            guard ContinuousClock.now < deadline else { throw TestFailure("condition not met") }
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitUntil("the sheet", condition)
     }
 
-    private func sheet(_ node: FakePairingNode, signer: (any ApprovalSigner)?) -> PairAnotherDevice {
-        PairAnotherDevice(nodeName: "nas", transport: node.session, context: node.approvalContext,
-                          interval: .milliseconds(20)) { signer }
+    private func sheet(_ node: FakePairingNode, signer: (any ApprovalSigner)?, clock: ManualClock? = nil)
+        -> PairAnotherDevice
+    {
+        let model = PairAnotherDevice(nodeName: "nas", transport: node.session, context: node.approvalContext,
+                                      interval: Self.interval) { signer }
+        model.clock = (clock ?? self.clock).time
+        return model
     }
 
+    /// The sheet's next poll: once its poller waits on the clock, the interval passes.
+    private func nextPoll(_ clock: ManualClock? = nil) async throws {
+        try await (clock ?? self.clock).tick(Self.interval)
+    }
+
+    /// Worth: the approval sends the picked code and exactly one approval-key signature for this request; no scope for
+    /// a full device.
     @Test func approvesWithThePickedCodeAndThisMacsApprovalKey() async throws {
         let node = FakePairingNode(macDeviceID: Self.macDeviceID)
         let model = sheet(node, signer: node.approvalKey)
@@ -141,6 +158,7 @@ struct DevicePairingApprovalTests {
         #expect(model.requests.isEmpty)
 
         node.addRequest(deviceID: String(repeating: "cd", count: 32), name: "MacBook Air", code: "418207", scope: nil)
+        try await nextPoll()
         try await waitFor { model.requests.count == 1 }
         let request = try #require(model.requests.first)
         #expect(request.codeChoices.contains("418207"))
@@ -155,6 +173,7 @@ struct DevicePairingApprovalTests {
         #expect(node.session.payloads(of: "device.pairing.approve").last?["code"]?.stringValue == "418207")
     }
 
+    /// Worth: a scoped request is approved with exactly the scope the sheet showed.
     @Test func aScopedRequestIsApprovedWithExactlyTheScopeShown() async throws {
         let node = FakePairingNode(macDeviceID: Self.macDeviceID)
         node.set { $0.scopes = true }
@@ -170,6 +189,7 @@ struct DevicePairingApprovalTests {
         #expect(model.isPaired)
     }
 
+    /// Worth: a code outside the choices is never sent; a wrong choice declines the request and keeps the window.
     @Test func aWrongCodeDeclinesAndACodeOutsideTheChoicesIsNeverSent() async throws {
         let node = FakePairingNode(macDeviceID: Self.macDeviceID)
         let model = sheet(node, signer: node.approvalKey)
@@ -190,6 +210,7 @@ struct DevicePairingApprovalTests {
         await model.close()
     }
 
+    /// Worth: declining denies the request on the node, approves nothing, and closing closes the window.
     @Test func declineTellsTheNode() async throws {
         let node = FakePairingNode(macDeviceID: Self.macDeviceID)
         let model = sheet(node, signer: node.approvalKey)
@@ -205,6 +226,7 @@ struct DevicePairingApprovalTests {
         #expect(!node.snapshot.window)
     }
 
+    /// Worth: without an approval key (on the node or this Mac) nothing is approved or signed, and the sheet says why.
     @Test func withoutAnApprovalKeyNothingIsApprovedAndItSaysWhy() async throws {
         let node = FakePairingNode(macDeviceID: Self.macDeviceID)
         node.set { $0.consoleOnly = true }
@@ -219,7 +241,7 @@ struct DevicePairingApprovalTests {
 
         // No key on this Mac at all: the same, and nothing is signed.
         let keyless = FakePairingNode(macDeviceID: Self.macDeviceID)
-        let other = sheet(keyless, signer: nil)
+        let other = sheet(keyless, signer: nil, clock: ManualClock())
         other.start()
         keyless.addRequest(deviceID: String(repeating: "cd", count: 32), name: "Air", code: "418207", scope: nil)
         try await waitFor { other.requests.count == 1 }
@@ -230,6 +252,7 @@ struct DevicePairingApprovalTests {
         await other.close()
     }
 
+    /// Worth: another user's open window and a refusal are shown in the node's words, and nothing is closed for them.
     @Test func anotherUsersWindowAndARefusalAreShownInTheNodesWords() async throws {
         let busy = ScriptedNode()
         busy.answer("device.pairing.open") { _ in .refuse("cooper's pairing window is open", code: "conflict") }
@@ -248,12 +271,15 @@ struct DevicePairingApprovalTests {
         #expect(refused.state == .failed("this account cannot pair devices"))
     }
 
+    /// Worth: the sheet's own polling notices a window closed elsewhere and stops waiting.
     @Test func aWindowClosedElsewhereEndsTheWait() async throws {
         let node = FakePairingNode(macDeviceID: Self.macDeviceID)
         let model = sheet(node, signer: node.approvalKey)
         model.start()
         try await waitFor { if case .open = model.state { true } else { false } }
+        try await clock.waitForSleepers(1, "the sheet's poller")
         node.set { $0.window = false }
+        clock.advance(by: Self.interval)
         try await waitFor { model.state == .closed }
         await model.close()
         #expect(node.session.count(of: "device.pairing.close") == 0)
@@ -261,6 +287,7 @@ struct DevicePairingApprovalTests {
 
     // MARK: Touch ID, Apple Watch, password
 
+    /// Worth: new approval keys accept Touch ID, an Apple Watch or the password, and older keys say what they accept.
     @Test func newApprovalKeysAllowTouchIDTheWatchOrThePassword() throws {
         let flags = try #require(ApprovalKeyPrompt.touchIDWatchOrPassword.accessFlags)
         #expect(flags.contains(.privateKeyUsage))
@@ -281,6 +308,7 @@ struct DevicePairingApprovalTests {
 
     // MARK: Into another account
 
+    /// Worth: pairing into another account reopens the window for it, and the boundary and step-up target name it.
     @Test func aSuperAdminPairsIntoTheChosenAccountAndTheTargetNamesIt() async throws {
         let node = FakePairingNode(macDeviceID: Self.macDeviceID)
         node.set { $0.mayPairForOthers = true }
@@ -300,6 +328,7 @@ struct DevicePairingApprovalTests {
         #expect(window.ownerName == "alice")
 
         node.addRequest(deviceID: String(repeating: "cd", count: 32), name: "Alice's Air", code: "418207", scope: nil)
+        try await nextPoll()
         try await waitFor { model.requests.count == 1 }
         let request = try #require(model.requests.first)
         #expect(request.ownerID == 5)
@@ -319,6 +348,7 @@ struct DevicePairingApprovalTests {
         #expect(node.session.count(of: "device.approval.submit") == 1)
     }
 
+    /// Worth: a step-up naming another account than the chosen one is never signed.
     @Test func aStepUpForAnotherAccountThanTheChosenOneIsNeverSigned() async throws {
         let node = FakePairingNode(macDeviceID: Self.macDeviceID)
         node.set { $0.mayPairForOthers = true; $0.targetUser = 9 }
@@ -326,6 +356,7 @@ struct DevicePairingApprovalTests {
         await model.pair(for: .init(id: 5, name: "alice", isActive: true, systemOnly: false))
         try await waitFor { if case .open = model.state { true } else { false } }
         node.addRequest(deviceID: String(repeating: "cd", count: 32), name: "Air", code: "418207", scope: nil)
+        try await nextPoll()
         try await waitFor { model.requests.count == 1 }
         await model.approve(try #require(model.requests.first), code: "418207")
         #expect(model.decision == nil)
@@ -335,6 +366,7 @@ struct DevicePairingApprovalTests {
         await model.close()
     }
 
+    /// Worth: without the node's flag nothing names another account, and a node refusing it says so.
     @Test func withoutTheFlagNothingChanges() async throws {
         let node = FakePairingNode(macDeviceID: Self.macDeviceID)
         let model = sheet(node, signer: node.approvalKey)
@@ -342,6 +374,7 @@ struct DevicePairingApprovalTests {
         try await waitFor { if case .open = model.state { true } else { false } }
         #expect(!model.mayPairForOthers)
         node.addRequest(deviceID: String(repeating: "cd", count: 32), name: "Air", code: "418207", scope: nil)
+        try await nextPoll()
         try await waitFor { model.requests.count == 1 }
         await model.approve(try #require(model.requests.first), code: "418207")
         #expect(model.isPaired)
@@ -351,7 +384,7 @@ struct DevicePairingApprovalTests {
 
         // A node that refuses a window for another account says so in its words.
         let plain = FakePairingNode(macDeviceID: Self.macDeviceID)
-        let other = sheet(plain, signer: plain.approvalKey)
+        let other = sheet(plain, signer: plain.approvalKey, clock: ManualClock())
         await other.pair(for: .init(id: 5, name: "alice", isActive: true, systemOnly: false))
         try await waitFor { other.state != .opening }
         #expect(other.state == .failed("only a super admin pairs for others"))

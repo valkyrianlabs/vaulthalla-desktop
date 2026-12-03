@@ -6,6 +6,8 @@ import VHCore
 
 /// How refusals are classified (`WsError.classify`): typed kinds, confirmations a command declares, codes it doesn't,
 /// the typed unknown command, `protocol_unsupported`, and the legacy "Unknown command" words.
+///
+/// Worth: catches a refusal shown as the wrong kind (a confirmation as a failure, a step-up without its target).
 @Suite struct WsErrorClassificationTests {
     private func classify(_ code: String?, _ text: String = "text", command: String? = "auth.user.delete",
                           data: WsError.Refusal? = nil) -> WsError? {
@@ -79,16 +81,12 @@ import VHCore
     }
 }
 
+/// Worth: catches the typed refusals (`protocol_unsupported` with its range, `unknown_command`) lost between the
+/// frame and the error the caller gets (the daemon's Router in memory).
 @Suite struct WsErrorWireTests {
-    private func client(for server: TestServer) throws -> WsClient {
-        try WsClient(configuration: .init(endpoint: NodeEndpoint(host: "127.0.0.1", port: server.port),
-                                          security: .plaintext, connectTimeout: .seconds(2)))
-    }
-
     @Test func protocolUnsupportedOverTheWire() async throws {
-        let server = try await TestServer.start()
-        defer { server.stop() }
-        let ws = try client(for: server)
+        let server = MemoryWsServer()
+        let ws = try memoryClient(for: server)
         let reply = Task {
             try await ws.send(command: "meta.hello", payload: ["protocol": ["min": 1, "max": 1]] as JSONValue)
         }
@@ -97,22 +95,23 @@ import VHCore
             "code": "protocol_unsupported", "server_min": 0, "server_max": 0, "server_version": "1.40.0",
         ])
         let expected = WsError.protocolUnsupported(ProtocolMismatch(serverMin: 0, serverMax: 0, serverVersion: "1.40.0"))
-        await #expect(throws: expected) { try await reply.value }
+        await #expect(throws: expected) { try await settled(reply).get() }
         await ws.close()
     }
 
     @Test func typedUnknownCommandOverTheWire() async throws {
-        let server = try await TestServer.start()
-        defer { server.stop() }
-        let ws = try client(for: server)
+        let server = MemoryWsServer()
+        let ws = try memoryClient(for: server)
         let reply = Task { try await ws.send(command: "vault.future", payload: [:] as JSONValue) }
         try #require(await server.next()).refuse("Unknown command", code: "unknown_command")
-        await #expect(throws: WsError.unknownCommand("Unknown command")) { try await reply.value }
+        await #expect(throws: WsError.unknownCommand("Unknown command")) { try await settled(reply).get() }
         await ws.close()
     }
 }
 
 /// A lane failure read against the node's `device.lanes.*` announcement (`TransferError.interpreted(for:support:)`).
+///
+/// Worth: catches a 404 blamed on a missing lane when the node has it, or the reverse.
 @Suite struct LaneSupportTests {
     @Test func a404IsTheLaneOnlyWhenTheNodeLacksIt() {
         #expect(TransferError.notFound.interpreted(for: .preview, support: .no) == .laneUnavailable(.preview))

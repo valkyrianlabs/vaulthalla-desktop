@@ -15,7 +15,7 @@ public struct AgentEnvironment: Sendable {
     public var workingDirectory: URL
     /// The well-known install locations, searched first (``defaultWellKnownDirectories(home:)``).
     public var wellKnownDirectories: [String]
-    public var runner: ProcessRunner = ProcessRunner()
+    public var runner: any ProgramRunner = ProcessRunner()
 
     public init(home: URL, searchPath: [String], processEnvironment: [String: String], workingDirectory: URL,
                 wellKnownDirectories: [String]? = nil) {

@@ -4,6 +4,10 @@ import Testing
 
 /// The per-domain replica database: listings applied as revisions, tombstones, moves, change batches, anchors, and
 /// rebuilding when it can't be used (it is a cache).
+///
+/// Worth: catches change batches that miss or repeat an item, anchors accepted across stores, and a damaged database
+/// that isn't rebuilt. In-memory SQLite except one temporary file (its busy timeout is bounded at 5 s; nothing else
+/// opens it).
 @Suite struct ReplicaStoreTests {
     static func folder(_ id: Int64, _ path: String, parent: Int64?, meta: String = "m") -> FinderItem {
         FinderItem(entryID: id, parentEntryID: parent, name: path == "/" ? "Vault" : (path as NSString).lastPathComponent,

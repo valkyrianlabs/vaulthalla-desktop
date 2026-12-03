@@ -7,6 +7,7 @@ import VHCore
 @Suite struct PairLinkTests {
     private static let key = String(repeating: "ab", count: 32)
 
+    /// Worth: the spec's link shape (node, key, bracketed IPv6, default port) parses as the server writes it.
     @Test func parsesTheSpecShape() throws {
         let link = try PairLink(string:
             "vaulthalla://pair?node=node-7f3a&spki=\(Self.key)&endpoints=10.0.0.11:36972,%5Bfd00::11%5D:36972,vh.local")
@@ -16,6 +17,7 @@ import VHCore
                                    NodeEndpoint(host: "vh.local", port: NodeEndpoint.defaultDevicePort)])
     }
 
+    /// Worth: percent-encoded lists and an uppercase scheme or key, as other apps hand links over, still parse.
     @Test func acceptsAnEncodedListAndUppercaseKey() throws {
         let link = try PairLink(string:
             "VAULTHALLA://PAIR?endpoints=10.0.0.11%3A36972%2Cdevice.example.com%3A443&spki=\(Self.key.uppercased())")
@@ -24,6 +26,7 @@ import VHCore
         #expect(link.nodeID == nil)
     }
 
+    /// Worth: hostile endpoint entries are dropped one by one, duplicates once, and the list is capped.
     @Test func dropsBadEntriesAndDuplicates() throws {
         let link = try PairLink(string:
             "vaulthalla://pair?endpoints=10.0.0.11:36972,10.0.0.11:36972,evil.example/x:1,a%20b:1,x@y:2,h:0,h:99999,ok.example:1")
@@ -32,6 +35,7 @@ import VHCore
         #expect(try PairLink(string: "vaulthalla://pair?endpoints=\(many)").endpoints.count == PairLink.maxEndpoints)
     }
 
+    /// Worth: every malformed or spoofed link is refused with its reason, never half parsed.
     @Test(arguments: [
         ("https://pair?endpoints=a:1", PairLink.Problem.notAPairLink),
         ("vaulthalla://other?endpoints=a:1", .notAPairLink),
@@ -49,6 +53,7 @@ import VHCore
         #expect(throws: problem) { try PairLink(string: text) }
     }
 
+    /// Worth: an oversized link is refused before it is parsed.
     @Test func refusesHugeLinksUnread() {
         let text = "vaulthalla://pair?endpoints=" + String(repeating: "a", count: PairLink.maxLength)
         #expect(throws: PairLink.Problem.tooLong) { try PairLink(string: text) }
@@ -56,14 +61,18 @@ import VHCore
 }
 
 extension PairLinkTests {
+    /// Worth: a pairing link's endpoints are probed like a node's (in virtual time) and the best verified one picked.
     @Test func probesTheLinksEndpointsAndPicksTheBestVerified() async throws {
         let link = try PairLink(string: "vaulthalla://pair?endpoints=device.example.com:443,10.0.0.11:36972,127.0.0.1:36972")
+        let sim = Simulation()
         let prober = FakeProber([
             "device.example.com": FakeProber.ok(address: "203.0.113.7"),
             "10.0.0.11": FakeProber.ok(address: "10.0.0.11"),
             "127.0.0.1": FakeProber.fail(.identityMismatch),
-        ])
-        let selection = await link.probe(prober: prober)
+        ], clock: sim.clock)
+        var selector = EndpointSelector()
+        selector.clock = sim.clock.time
+        let selection = try await sim.run { [selector] in await link.probe(selector: selector, prober: prober) }
         #expect(selection.chosen?.candidate.endpoint == NodeEndpoint(host: "10.0.0.11", port: 36972))
         #expect(selection.chosen?.candidate.sources == [.link])
         #expect(selection.report(for: NodeEndpoint(host: "127.0.0.1"))?.outcome == .identityMismatch)

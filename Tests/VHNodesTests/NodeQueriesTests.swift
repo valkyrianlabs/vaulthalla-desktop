@@ -6,24 +6,26 @@ import VHCore
 @testable import VHTransport
 @testable import VHNodes
 
-/// `NodeQueries` against the mock daemon over a real Device session: caching, deduplicated fetches, invalidation
-/// after mutations, polling that pauses with the app, typed denials, stale values through a disconnect, and the
-/// needs-confirmation round trip.
-extension KeychainSuite {
-@Suite struct NodeQueriesTests {
-    /// A store on an in-memory node: the cache, deduplication, polling and confirmation logic are the app's own, so
-    /// no socket or daemon stands in for the server.
-    @MainActor
+/// `NodeQueries`: caching, deduplicated fetches, invalidation after mutations, polling that pauses with the app, typed
+/// denials, stale values through a disconnect, and the needs-confirmation round trip. The cache, deduplication, polling
+/// and confirmation logic are the app's own, so an in-memory node (``ScriptedNode``) answers, staleness and polling run
+/// on a ``SteppedClock``, and every wait is on a signal (a request the node received, an observed value changing).
+@MainActor @Suite(.timeLimit(.minutes(1))) struct NodeQueriesTests {
     private func withStore(_ configure: (inout NodeQueries.Configuration) -> Void = { _ in },
-                           _ body: @MainActor (NodeQueries, ScriptedNode) async throws -> Void) async throws {
+                           _ body: @MainActor (NodeQueries, ScriptedNode, SteppedClock) async throws -> Void)
+        async throws
+    {
         let node = ScriptedNode()
+        let clock = SteppedClock()
         var configuration = NodeQueries.Configuration()
         configure(&configuration)
-        try await body(NodeQueries(transport: node, configuration: configuration), node)
+        try await body(NodeQueries(transport: node, configuration: configuration, clock: clock), node, clock)
     }
 
-    @MainActor @Test func cachesByKeyAndServesFreshValues() async throws {
-        try await withStore { store, node in
+    /// Worth: views asking for the same key share one value, asking alone doesn't fetch, a fresh value isn't refetched
+    /// and an invalidated one is.
+    @Test func cachesByKeyAndServesFreshValues() async throws {
+        try await withStore { store, node, _ in
             node.answer("storage.vault.list") { _ in .ok(["vaults": [Samples.vault(id: 1, name: "Photos")]]) }
             let list = store.query(Ws.Storage.Vault.List.self)
             #expect(store.query(Ws.Storage.Vault.List.self) === list)
@@ -45,49 +47,66 @@ extension KeychainSuite {
         }
     }
 
-    @MainActor @Test func staleValuesAreRefetched() async throws {
-        try await withStore({ $0.staleAfter = .milliseconds(50) }) { store, node in
+    /// Worth: a value older than `staleAfter` is fetched again when a view appears, and not before.
+    @Test func staleValuesAreRefetched() async throws {
+        try await withStore({ $0.staleAfter = .milliseconds(50) }) { store, node, clock in
             node.answer("stats.dashboard.severity") { _ in .ok(Samples.severity("healthy")) }
             let severity = store.query(Ws.Stats.Dashboard.Severity.self)
             await severity.refreshIfStale()
-            try await Task.sleep(for: .milliseconds(80))
+            clock.advance(by: .milliseconds(49))
+            #expect(!severity.isStale)
+            await severity.refreshIfStale()
+            #expect(node.count(of: "stats.dashboard.severity") == 1)
+            clock.advance(by: .milliseconds(31))
             #expect(severity.isStale)
             await severity.refreshIfStale()
             #expect(node.count(of: "stats.dashboard.severity") == 2)
         }
     }
 
-    @MainActor @Test func deduplicatesConcurrentFetches() async throws {
-        try await withStore { store, node in
-            node.answer("stats.dashboard.severity", after: .milliseconds(150)) { _ in .ok(Samples.severity("warning")) }
+    /// Worth: refreshes asked for while a fetch is under way (three views appearing at once) join it: one request.
+    @Test func deduplicatesConcurrentFetches() async throws {
+        try await withStore { store, node, _ in
+            let release = Beacon()
+            node.answer("stats.dashboard.severity", gate: release) { _ in .ok(Samples.severity("warning")) }
             let severity = store.query(Ws.Stats.Dashboard.Severity.self)
-            async let first: Void = severity.refresh()
-            async let second: Void = severity.refresh()
-            async let viaKey: Void = store.query(Ws.Stats.Dashboard.Severity.self).refresh()
-            _ = await (first, second, viaKey)
+            let first = Task { await severity.refresh() }
+            #expect(await node.received("stats.dashboard.severity", count: 1).wait(), "the first fetch is under way")
+            // Each joiner signals right before asking; asking reaches the in-flight check without suspending.
+            let asked = (Beacon(), Beacon())
+            let second = Task { asked.0.fire(); await severity.refresh() }
+            let viaKey = Task { asked.1.fire(); await store.query(Ws.Stats.Dashboard.Severity.self).refresh() }
+            #expect(await asked.0.wait())
+            #expect(await asked.1.wait())
+            release.fire()
+            _ = await (first.value, second.value, viaKey.value)
             #expect(node.count(of: "stats.dashboard.severity") == 1)
             #expect(severity.value?.stats.overallStatus == "warning")
         }
     }
 
-    @MainActor @Test func keepsTheLastValueWhileRefreshing() async throws {
-        try await withStore { store, node in
-            let status = Shared("healthy")
-            node.answer("stats.dashboard.severity", after: .milliseconds(100)) { _ in .ok(Samples.severity(status.value)) }
+    /// Worth: stale-while-revalidate: the last value stays on screen while a refresh is under way.
+    @Test func keepsTheLastValueWhileRefreshing() async throws {
+        try await withStore { store, node, _ in
+            node.answer("stats.dashboard.severity") { _ in .ok(Samples.severity("healthy")) }
             let severity = store.query(Ws.Stats.Dashboard.Severity.self)
             await severity.refresh()
-            status.value = "error"
+            let release = Beacon()
+            node.answer("stats.dashboard.severity", gate: release) { _ in .ok(Samples.severity("error")) }
             let refresh = Task { await severity.refresh() }
-            try await Task.sleep(for: .milliseconds(30))
+            #expect(await node.received("stats.dashboard.severity", count: 2).wait())
             #expect(severity.isFetching)
             #expect(severity.value?.stats.overallStatus == "healthy")
+            release.fire()
             await refresh.value
+            #expect(!severity.isFetching)
             #expect(severity.value?.stats.overallStatus == "error")
         }
     }
 
-    @MainActor @Test func mutationsInvalidateRelatedQueries() async throws {
-        try await withStore { store, node in
+    /// Worth: a mutation refetches the observed queries it names, and only those.
+    @Test func mutationsInvalidateRelatedQueries() async throws {
+        try await withStore { store, node, _ in
             let name = Shared("Photos")
             node.answer("storage.vault.list") { _ in .ok(["vaults": [Samples.vault(id: 1, name: name.value)]]) }
             node.answer("storage.vault.update") { payload in
@@ -99,51 +118,70 @@ extension KeychainSuite {
             node.answer("stats.dashboard.severity") { _ in .ok(Samples.severity("healthy")) }
             let observer = Task { await list.observe() }
             let other = Task { await unrelated.observe() }
-            try await waitFor { list.value != nil && unrelated.value != nil }
+            #expect(await until { list.value != nil && unrelated.value != nil })
 
             let result = await store.perform(Ws.Storage.Vault.Update.self, .init(id: 1, name: .value("Pictures")),
                                              invalidating: ["storage.vault"])
             guard case .success(let response) = result else { throw TestFailure("update failed: \(result)") }
             #expect(response.vault.name == "Pictures")
             // The observed list refetches by itself; the unrelated query doesn't.
-            try await waitFor { list.value?.vaults.first?.name == "Pictures" }
+            #expect(await until { list.value?.vaults.first?.name == "Pictures" })
             #expect(node.count(of: "storage.vault.list") == 2)
             #expect(node.count(of: "stats.dashboard.severity") == 1)
             observer.cancel()
             other.cancel()
+            _ = await (observer.value, other.value)
         }
     }
 
-    @MainActor @Test func pollsOnlyWhileObservedAndActive() async throws {
-        try await withStore { store, node in
-            node.answer("stats.dashboard.severity") { _ in .ok(Samples.severity("healthy")) }
+    /// Worth: polling runs only while a view observes the query and the app is active, catches up at once when the
+    /// app comes back, and stops when the last view goes away.
+    @Test func pollsOnlyWhileObservedAndActive() async throws {
+        try await withStore { store, node, clock in
+            let command = "stats.dashboard.severity"
+            node.answer(command) { _ in .ok(Samples.severity("healthy")) }
             let severity = store.query(Ws.Stats.Dashboard.Severity.self)
-            let observer = Task { await severity.observe(polling: .milliseconds(60)) }
-            try await waitFor { node.count(of: "stats.dashboard.severity") >= 3 }
+            let interval = Duration.milliseconds(60)
+            let observer = Task { await severity.observe(polling: interval) }
 
-            // The app resigns active: polling pauses.
+            /// One interval passes with the poller asleep: it fetches once more.
+            func poll() async {
+                #expect(await clock.whenSleepers(1).wait(), "the poller waits for its next turn")
+                let before = node.count(of: command)
+                clock.advance(by: interval)
+                #expect(await node.received(command, count: before + 1).wait(), "the poller fetched")
+            }
+
+            #expect(await node.received(command, count: 1).wait(), "the view's first fetch")
+            for _ in 0..<3 { await poll() }
+
+            // The app resigns active: the poller is gone, and time passing fetches nothing.
+            #expect(await clock.whenSleepers(1).wait())
             store.isActive = false
-            try await Task.sleep(for: .milliseconds(80))
-            let paused = node.count(of: "stats.dashboard.severity")
-            try await Task.sleep(for: .milliseconds(250))
-            #expect(node.count(of: "stats.dashboard.severity") == paused)
+            #expect(clock.sleepers == 0, "no poller waits")
+            let paused = node.count(of: command)
+            clock.advance(by: .milliseconds(250))
+            #expect(node.count(of: command) == paused)
 
-            // Back: the overdue value is fetched at once, then polling continues.
+            // Back: the overdue value is fetched at once (no time passes), then polling continues.
             store.isActive = true
-            try await waitFor(within: .milliseconds(150)) { node.count(of: "stats.dashboard.severity") > paused }
-            try await waitFor { node.count(of: "stats.dashboard.severity") >= paused + 3 }
+            #expect(await node.received(command, count: paused + 1).wait(), "fetched at once")
+            for _ in 0..<3 { await poll() }
 
             // No view observes it any more: polling stops.
+            #expect(await clock.whenSleepers(1).wait())
             observer.cancel()
-            try await Task.sleep(for: .milliseconds(80))
-            let stopped = node.count(of: "stats.dashboard.severity")
-            try await Task.sleep(for: .milliseconds(250))
-            #expect(node.count(of: "stats.dashboard.severity") == stopped)
+            await observer.value
+            #expect(clock.sleepers == 0, "no poller waits")
+            let stopped = node.count(of: command)
+            clock.advance(by: .milliseconds(250))
+            #expect(node.count(of: command) == stopped)
         }
     }
 
-    @MainActor @Test func typedDenialsFailTheQuery() async throws {
-        try await withStore { store, node in
+    /// Worth: a typed denial (`denied`) fails the query with the daemon's message instead of looking like an outage.
+    @Test func typedDenialsFailTheQuery() async throws {
+        try await withStore { store, node, _ in
             node.answer("stats.dashboard.overview") { _ in .refuse("Permission denied: admin.stats.view", code: "denied") }
             let overview = store.query(Ws.Stats.Dashboard.Overview.self, .init())
             await overview.refresh()
@@ -154,8 +192,9 @@ extension KeychainSuite {
         }
     }
 
-    @MainActor @Test func keepsDataThroughADisconnect() async throws {
-        try await withStore { store, node in
+    /// Worth: the last value stays through a disconnect, with the failed refresh reported next to it.
+    @Test func keepsDataThroughADisconnect() async throws {
+        try await withStore { store, node, _ in
             node.answer("storage.vault.list") { _ in .ok(["vaults": [Samples.vault(id: 1, name: "Photos")]]) }
             let list = store.query(Ws.Storage.Vault.List.self)
             await list.refresh()
@@ -168,8 +207,10 @@ extension KeychainSuite {
         }
     }
 
-    @MainActor @Test func confirmationRoundTrip() async throws {
-        try await withStore { store, node in
+    /// Worth: a confirmation the view already took is answered without asking; any other is asked, and accepting
+    /// resends the payload with every acceptance so far.
+    @Test func confirmationRoundTrip() async throws {
+        try await withStore { store, node, _ in
             node.answer("storage.vault.remove") { payload in
                 if payload["accept_key_loss"]?.boolValue != true {
                     return .refuse("The key of “Photos” was never exported.", code: "vault_upstream_key_loss")
@@ -203,8 +244,9 @@ extension KeychainSuite {
         }
     }
 
-    @MainActor @Test func mutationObjectPresentsTheConfirmation() async throws {
-        try await withStore { store, node in
+    /// Worth: the mutation object the views use presents the daemon's question and resends once confirmed.
+    @Test func mutationObjectPresentsTheConfirmation() async throws {
+        try await withStore { store, node, _ in
             node.answer("storage.vault.remove") { payload in
                 payload["confirm_now"]?.boolValue == true
                     ? .ok(["deletion": .null]) : .refuse("Delete “Photos” now?", code: "vault_delete_now")
@@ -217,21 +259,11 @@ extension KeychainSuite {
             if case .succeeded = remove.phase {} else { Issue.record("expected success") }
         }
     }
-
-    /// Polls `condition` until it holds.
-    @MainActor
-    private func waitFor(within timeout: Duration = .seconds(3), _ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + timeout
-        while !condition() {
-            guard ContinuousClock.now < deadline else { throw TestFailure("condition not met within \(timeout)") }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-}
 }
 
 /// A node answering typed requests from scripted JSON, decoded with the contract's own types; refusals go through
-/// `WsError.classify` as an ERROR frame would. `stop()` makes it unreachable.
+/// `WsError.classify` as an ERROR frame would. `stop()` makes it unreachable. A test can hold an answer until it opens
+/// a gate (``answer(_:gate:_:)``) and wait for the node to receive a request (``received(_:count:)``).
 final class ScriptedNode: NodeTransport {
     enum Reply: Sendable {
         case ok(JSONValue)
@@ -243,15 +275,33 @@ final class ScriptedNode: NodeTransport {
     typealias Responder = @Sendable (JSONValue) -> Reply
 
     private struct State {
-        var responders: [String: (delay: Duration?, respond: Responder)] = [:]
+        var responders: [String: (gate: Beacon?, respond: Responder)] = [:]
         var sent: [(command: String, payload: JSONValue)] = []
         var stopped = false
+        var watchers: [(command: String, count: Int, beacon: Beacon)] = []
     }
 
     private let state = Mutex(State())
 
-    func answer(_ command: String, after delay: Duration? = nil, _ respond: @escaping Responder) {
-        state.withLock { $0.responders[command] = (delay, respond) }
+    func answer(_ command: String, _ respond: @escaping Responder) {
+        state.withLock { $0.responders[command] = (nil, respond) }
+    }
+
+    /// Answers `command` only once `gate` fired (or after its safety bound).
+    func answer(_ command: String, gate: Beacon, _ respond: @escaping Responder) {
+        state.withLock { $0.responders[command] = (gate, respond) }
+    }
+
+    /// Fires once the node has received `command` at least `count` times (at once if it has).
+    func received(_ command: String, count: Int) -> Beacon {
+        let beacon = Beacon()
+        let now = state.withLock { state in
+            if state.sent.count(where: { $0.command == command }) >= count { return true }
+            state.watchers.append((command, count, beacon))
+            return false
+        }
+        if now { beacon.fire() }
+        return beacon
     }
 
     func payloads(of command: String) -> [JSONValue] {
@@ -311,13 +361,20 @@ final class ScriptedNode: NodeTransport {
     }
 
     private func respond(_ command: String, _ json: JSONValue) async throws(WsError) -> JSONValue {
-        let (stopped, scripted) = state.withLock { state in
-            if !state.stopped { state.sent.append((command, json)) }
-            return (state.stopped, state.responders[command])
+        let (stopped, scripted, met) = state.withLock { state in
+            var met: [Beacon] = []
+            if !state.stopped {
+                state.sent.append((command, json))
+                let received = state.sent.count { $0.command == command }
+                met = state.watchers.filter { $0.command == command && received >= $0.count }.map(\.beacon)
+                state.watchers.removeAll { $0.command == command && received >= $0.count }
+            }
+            return (state.stopped, state.responders[command], met)
         }
+        for beacon in met { beacon.fire() }
         if stopped { throw .disconnected }
-        guard let (delay, respond) = scripted else { throw .error("no answer scripted for \(command)") }
-        if let delay { try? await Task.sleep(for: delay) }
+        guard let (gate, respond) = scripted else { throw .error("no answer scripted for \(command)") }
+        if let gate { _ = await gate.wait() }
         switch respond(json) {
         case .ok(let data):
             return data

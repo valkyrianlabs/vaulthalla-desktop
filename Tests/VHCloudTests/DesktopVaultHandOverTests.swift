@@ -7,6 +7,9 @@ import VHRecovery
 
 /// Finder showing a Desktop-only vault: the app hands the engine to the extension (its state lock goes with the
 /// handle) and keeps renewing the bucket key, written to the group the extension reads; then takes it back.
+///
+/// Worth: catches an engine handed over with its state lock still held here, or a key that stops renewing once
+/// Finder runs the vault (hand-moved clock, in-memory bucket and cloud).
 @Suite(.serialized) struct DesktopVaultHandOverTests {
     @Test func theEngineGoesToFinderAndTheKeyKeepsRenewingHere() async throws {
         let (mac, key) = try await DesktopVaultLifecycleTests().setUp()
@@ -20,7 +23,8 @@ import VHRecovery
         #expect(await session.openedVault() == nil)
         // The state is free for the extension's engine.
         let other = try await Vault.open(uid: Uid(base32: uid)!, store: mac.bucket, keys: KeychainVaultKeys(store: VaultKeyStore(items: mac.items), uid: uid),
-                                   stateURL: mac.vaults.registry.stateURL(uid), nodeID: mac.fake.mac)
+                                   stateURL: mac.vaults.registry.stateURL(uid), nodeID: mac.fake.mac,
+                                   stateWrites: .unflushed)
         #expect(other.info.anchor == .state)
         // The bucket key is still renewed here, into the store the extension reads.
         mac.clock.advance(13 * 3600)

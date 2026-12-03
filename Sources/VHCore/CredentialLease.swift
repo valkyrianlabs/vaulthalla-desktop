@@ -147,13 +147,20 @@ public final class CredentialLease: Sendable {
     public func acquire(waitingUpTo timeout: Duration, checkingEvery interval: Duration = .milliseconds(100))
         async throws(CredentialOwnershipError)
     {
-        let deadline = ContinuousClock.now + timeout
+        try await acquire(waitingUpTo: timeout, checkingEvery: interval, clock: ContinuousClock())
+    }
+
+    /// ``acquire(waitingUpTo:checkingEvery:)`` on `clock`, so tests drive the wait without real time passing.
+    func acquire<C: Clock<Duration>>(waitingUpTo timeout: Duration, checkingEvery interval: Duration, clock: C)
+        async throws(CredentialOwnershipError)
+    {
+        let deadline = clock.now.advanced(by: timeout)
         while true {
             do {
                 return try acquire()
             } catch .held(let holder) {
-                guard ContinuousClock.now < deadline, !Task.isCancelled else { throw .held(by: holder) }
-                try? await Task.sleep(for: interval)
+                guard clock.now < deadline, !Task.isCancelled else { throw .held(by: holder) }
+                try? await clock.sleep(for: interval)
             }
         }
     }

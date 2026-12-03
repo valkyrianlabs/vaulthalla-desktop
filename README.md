@@ -87,7 +87,8 @@ drifting, and `contract/` vendors it here with its `ws_hash`. Desktop's tests st
 
 - **The contract:** `VHContractTests` round-trips the server's generated samples for every command and model.
 - **Wire mechanics** against fixtures that know no commands: ws framing, answer correlation, timeouts, reconnects,
-  error envelopes, TLS 1.3 with mutual auth and SPKI pinning, HTTP ranges and status mapping.
+  error envelopes, SPKI pinning decisions, HTTP ranges and status mapping (the real TLS 1.3 handshake runs only in
+  the integration tests below).
 - **Client logic** with no network or fed scripted answers in memory: endpoint selection, the transfer tuner, upload
   part arithmetic, the query cache, the credential lease, Finder mapping, the MCP bridge.
 
@@ -95,6 +96,22 @@ No test re-implements a server transaction (pairing, rotation, revocation, uploa
 key export) in Swift. Those run against a real daemon in the opt-in live suite before a release
 ([`design/interop-testing.md`](design/interop-testing.md)). A bug found in real use gets a regression test at the lowest of
 these levels that reproduces it.
+
+### Writing tests: milliseconds, never a hang
+
+The default `swift test` runs in a few seconds: every test under 100 ms, every bundle under one second.
+
+1. Give each test a `/// Worth:` line: the product defect it catches that nothing cheaper does. No worth, no test.
+2. Time comes from an injected clock; never `Task.sleep`, `Thread.sleep`, wall-clock deadlines or `.timeLimit` as the mechanism under test.
+3. I/O goes through the module's protocol seams with in-memory fakes: no spawned processes, sockets, listeners, TLS,
+   Keychain, File Provider or blocking locks. Missing seam: add the smallest one and keep the production default.
+4. Nothing can hang: every wait ends on a signal from the fake or the clock, with a short failsafe that fails the test.
+5. A real boundary (the TLS stack, the Keychain, the Go helper, `flock` across processes, `ditto`) gets at most one
+   small test, gated with `.enabled(if: Integration.enabled)` and bounded so it can fail but never hang.
+
+```sh
+VH_INTEGRATION_TESTS=1 swift test --disable-xctest   # adds the real-boundary tests (touches this Mac's file keychain; needs Go)
+```
 
 The data protection keychain (Secure Enclave device keys) needs a team-signed process, so `swift test` covers it
 only through the pure query tests (`KeychainQueriesTests`). After changing `Sources/VHIdentity`'s Keychain code, run

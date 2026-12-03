@@ -189,3 +189,72 @@ final class SinkBox {
     let sink: (UnsafeRawBufferPointer) -> Bool
     init(_ sink: @escaping (UnsafeRawBufferPointer) -> Bool) { self.sink = sink }
 }
+
+/// ``VaultStateWrites/unflushed``: the library's reference state file (`FileStateBlob`: one file, the blob as last
+/// saved followed by what was appended since), written the same way without its `F_FULLFSYNC` flushes. The table's
+/// ctx is this object, which the ``Vault`` keeps for as long as the handle.
+final class UnflushedStateFile: @unchecked Sendable {
+    let path: String
+    init(path: String) { self.path = path }
+
+    static func of(_ ctx: UnsafeMutableRawPointer?) -> UnflushedStateFile {
+        Unmanaged<UnflushedStateFile>.fromOpaque(ctx!).takeUnretainedValue()
+    }
+
+    func load() -> Data? { FileManager.default.contents(atPath: path) }
+
+    /// `path`.tmp (0600), then renamed over `path`.
+    func save(_ bytes: UnsafeRawBufferPointer) -> Bool {
+        let temporary = path + ".tmp"
+        let fd = Darwin.open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return false }
+        let written = Self.writeAll(fd, bytes)
+        close(fd)
+        guard written, rename(temporary, path) == 0 else {
+            unlink(temporary)
+            return false
+        }
+        return true
+    }
+
+    func append(_ bytes: UnsafeRawBufferPointer) -> Bool {
+        let fd = Darwin.open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return Self.writeAll(fd, bytes)
+    }
+
+    private static func writeAll(_ fd: Int32, _ bytes: UnsafeRawBufferPointer) -> Bool {
+        var offset = 0
+        while offset < bytes.count {
+            let n = write(fd, bytes.baseAddress! + offset, bytes.count - offset)
+            if n < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            offset += n
+        }
+        return true
+    }
+
+    func table() -> vl_vaultfmt_state_table {
+        var t = vl_vaultfmt_state_table()
+        t.ctx = Unmanaged.passUnretained(self).toOpaque()
+        t.load = { ctx, reply in
+            guard let data = UnflushedStateFile.of(ctx).load() else { return VaultStatus.notFound }
+            if data.isEmpty { return VaultStatus.ok }
+            return data.withUnsafeBytes { b in
+                vl_vaultfmt_reply_body(reply, b.baseAddress?.assumingMemoryBound(to: UInt8.self), b.count)
+            }
+        }
+        t.save = { ctx, bytes, length in
+            UnflushedStateFile.of(ctx).save(UnsafeRawBufferPointer(start: bytes, count: length)) ? VaultStatus.ok
+                : VaultStatus.stateFailed
+        }
+        t.append = { ctx, bytes, length in
+            UnflushedStateFile.of(ctx).append(UnsafeRawBufferPointer(start: bytes, count: length)) ? VaultStatus.ok
+                : VaultStatus.stateFailed
+        }
+        return t
+    }
+}

@@ -41,8 +41,12 @@ public actor OnePasswordHelper {
     }
 
     public let configuration: Configuration
+    /// Starts a helper process (tests: an in-memory helper).
+    private let launcher: HelperLauncher
+    /// Fixes a request's deadline `limit` from now and returns a wait for it (tests: on a manual clock).
+    private let deadline: @Sendable (_ limit: Duration) -> @Sendable () async throws -> Void
 
-    private var process: HelperProcess?
+    private var process: (any HelperConnection)?
     private var generation = 0
     private var readerTask: Task<Void, Never>?
     private var nextID = 1
@@ -63,7 +67,16 @@ public actor OnePasswordHelper {
     }
 
     public init(configuration: Configuration) {
+        self.init(configuration: configuration, launcher: HelperProcess.launcher, clock: ContinuousClock())
+    }
+
+    init<C: Clock<Duration>>(configuration: Configuration, launcher: @escaping HelperLauncher, clock: C) {
         self.configuration = configuration
+        self.launcher = launcher
+        self.deadline = { limit in
+            let instant = clock.now.advanced(by: limit)
+            return { try await clock.sleep(until: instant, tolerance: nil) }
+        }
     }
 
     deinit {
@@ -272,12 +285,6 @@ public actor OnePasswordHelper {
 
     // MARK: - Test hooks
 
-    /// The running helper's pid (tests).
-    var processIdentifier: Int32? { process?.processIdentifier }
-
-    /// The running helper (tests: awaiting its exit).
-    var currentProcess: HelperProcess? { process }
-
     /// Sends any op and decodes its result as `R` (tests: the fake build's fault injection, malformed requests).
     func send<R: Decodable & Sendable>(
         op: String, as _: R.Type, timeout: Duration? = nil, params: (inout RequestLineWriter) -> Void = { _ in }
@@ -309,15 +316,12 @@ public actor OnePasswordHelper {
     }
 
     /// Starts the helper if needed and, after a restart, re-authorizes the account last checked.
-    private func ensureProcess(reauthorize: Bool) async throws -> HelperProcess {
+    private func ensureProcess(reauthorize: Bool) async throws -> any HelperConnection {
         if let process { return process }
         if consecutiveCrashes >= configuration.maxConsecutiveCrashes { throw OnePasswordHelperError.crashLoop }
-        let launched: HelperProcess
+        let launched: any HelperConnection
         do {
-            launched = try HelperProcess(
-                executableURL: configuration.executableURL, environment: helperEnvironment(),
-                maxLineBytes: configuration.maxResponseBytes
-            )
+            launched = try launcher(configuration.executableURL, helperEnvironment(), configuration.maxResponseBytes)
         } catch {
             throw OnePasswordHelperError.launchFailed(String(describing: error))
         }
@@ -362,7 +366,7 @@ public actor OnePasswordHelper {
     }
 
     private func send<R: Decodable>(
-        _ op: String, on process: HelperProcess, timeout: Duration?, capacity: Int,
+        _ op: String, on process: any HelperConnection, timeout: Duration?, capacity: Int,
         build: (inout RequestLineWriter) -> Void
     ) async throws -> (R, [SecretBytes]) {
         let id = nextID
@@ -374,9 +378,11 @@ public actor OnePasswordHelper {
 
         let limit = timeout ?? configuration.requestTimeout
         let generation = self.generation
+        // The deadline is fixed here, before the request is written, so it doesn't depend on when the timer runs.
+        let sleep = deadline(limit)
         let response: ResponseLine = try await withCheckedThrowingContinuation { continuation in
             let timer = Task { [weak self] in
-                try? await Task.sleep(for: limit)
+                try? await sleep()
                 if !Task.isCancelled { await self?.timedOut(id: id) }
             }
             inflight = Inflight(id: id, op: op, generation: generation, continuation: continuation, timeout: timer)

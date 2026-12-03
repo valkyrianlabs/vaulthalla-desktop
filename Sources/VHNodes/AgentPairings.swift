@@ -14,6 +14,10 @@ public struct AgentPairings: Sendable {
     public let keys: DeviceKeys
     /// How long a revocation on the app's own one-shot session may take to connect and answer.
     public var ownSessionTimeout: Duration = .seconds(10)
+    /// The app's own one-shot session for a revocation, presenting `credentials` (tests: a fake node).
+    var ownSession: @Sendable (_ credentials: NodeCredentials, _ timeout: Duration) -> any NodeTransport = {
+        OneShotDeviceTransport(credentials: $0, timeout: $1)
+    }
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "agent-pairing")
 
     public init(store: NodeStore, keys: DeviceKeys) {
@@ -64,8 +68,7 @@ public struct AgentPairings: Sendable {
         let tag = AgentIdentity.keyTag(node: id, client: client)
         var ownSession: (any NodeTransport)?
         if own.refusedAt == nil, let identity = try? await keys.identity(for: tag) {
-            ownSession = OneShotDeviceTransport(credentials: Self.credentials(node, own: own, identity: identity),
-                                                timeout: ownSessionTimeout)
+            ownSession = self.ownSession(Self.credentials(node, own: own, identity: identity), ownSessionTimeout)
         }
         let outcome = await AgentRevocation.revoke(deviceID: own.deviceID, macSession: macSession,
                                                    ownSession: ownSession)
@@ -157,8 +160,7 @@ public struct AgentPairings: Sendable {
             let tag = AgentIdentity.keyTag(node: node.id, client: client)
             var ownSession: (any NodeTransport)?
             if own.refusedAt == nil, let identity = try? await keys.identity(for: tag) {
-                ownSession = OneShotDeviceTransport(credentials: Self.credentials(node, own: own, identity: identity),
-                                                    timeout: ownSessionTimeout)
+                ownSession = self.ownSession(Self.credentials(node, own: own, identity: identity), ownSessionTimeout)
             }
             if case .pending = await AgentRevocation.revoke(deviceID: own.deviceID, macSession: macSession,
                                                             ownSession: ownSession) {

@@ -30,6 +30,8 @@ public final class NodeQueries {
 
     public nonisolated let configuration: Configuration
     @ObservationIgnored let transport: any NodeTransport
+    /// Staleness, the cache time and polling run on this.
+    @ObservationIgnored nonisolated let time: ClockTime
 
     /// Whether polling may run: the app is active and its window visible. The app sets it; tests flip it.
     public var isActive = true {
@@ -49,9 +51,16 @@ public final class NodeQueries {
 
     @ObservationIgnored private var entries: [QueryKey: any QueryEntry] = [:]
 
-    public init(transport: any NodeTransport, configuration: Configuration = Configuration()) {
+    public convenience init(transport: any NodeTransport, configuration: Configuration = Configuration()) {
+        self.init(transport: transport, configuration: configuration, clock: ContinuousClock())
+    }
+
+    /// With the clock staleness and polling run on (tests: a manual one).
+    init<C: Clock>(transport: any NodeTransport, configuration: Configuration = Configuration(), clock: C)
+    where C.Duration == Duration {
         self.transport = transport
         self.configuration = configuration
+        self.time = ClockTime(clock)
     }
 
     // MARK: - Reads
@@ -123,7 +132,7 @@ public final class NodeQueries {
 
     /// Drops unobserved, idle queries past ``Configuration/cacheTime``, then the oldest beyond the capacity.
     private func prune() {
-        let now = ContinuousClock.now
+        let now = time.now()
         let idle = entries.filter { !$0.value.isObserved && !$0.value.isFetching }
         for (key, entry) in idle where now - entry.lastObserved > configuration.cacheTime {
             entries[key] = nil
@@ -207,14 +216,16 @@ public final class NodeQuery<R: WsRequest> {
     @ObservationIgnored private var invalidated = false
     @ObservationIgnored private var observers: [UUID: Duration?] = [:]
     @ObservationIgnored private var poller: (task: Task<Void, Never>, interval: Duration)?
-    @ObservationIgnored private(set) var lastObserved = ContinuousClock.now
-    /// Monotonic time of the last answer, for staleness (`state` carries the wall-clock time for display).
-    @ObservationIgnored private var answeredAt: ContinuousClock.Instant?
+    @ObservationIgnored private(set) var lastObserved: Duration
+    /// Monotonic time of the last answer (``ClockTime``), for staleness (`state` carries the wall-clock time for
+    /// display).
+    @ObservationIgnored private var answeredAt: Duration?
 
     init(key: QueryKey, payload: R.Payload, store: NodeQueries) {
         self.key = key
         self.payload = payload
         self.store = store
+        self.lastObserved = store.time.now()
     }
 
     public var value: R.Response? {
@@ -236,7 +247,7 @@ public final class NodeQuery<R: WsRequest> {
 
     public var isStale: Bool {
         guard let answeredAt, !invalidated, let store else { return true }
-        return ContinuousClock.now - answeredAt >= store.configuration.staleAfter
+        return store.time.now() - answeredAt >= store.configuration.staleAfter
     }
 
     /// Fetches now, or joins the fetch already under way. Returns when it has settled.
@@ -256,7 +267,7 @@ public final class NodeQuery<R: WsRequest> {
     /// Shows `value` as just fetched: a mutation answered with this query's own data.
     public func seed(_ value: R.Response) {
         state = .loaded(value, at: .now)
-        answeredAt = .now
+        answeredAt = store?.time.now()
         refreshError = nil
         invalidated = false
     }
@@ -275,7 +286,7 @@ public final class NodeQuery<R: WsRequest> {
         updatePolling()
         defer {
             observers[id] = nil
-            lastObserved = .now
+            lastObserved = store?.time.now() ?? lastObserved
             updatePolling()
         }
         await refreshIfStale()
@@ -298,7 +309,7 @@ public final class NodeQuery<R: WsRequest> {
         do {
             let value = try await store.transport.send(R.self, payload: payload)
             state = .loaded(value, at: .now)
-            answeredAt = .now
+            answeredAt = store.time.now()
             refreshError = nil
             invalidated = false
             store.answered()
@@ -324,15 +335,15 @@ public final class NodeQuery<R: WsRequest> {
         if poller?.interval == wanted { return }
         poller?.task.cancel()
         poller = nil
-        guard let wanted else { return }
+        guard let wanted, let time = store?.time else { return }
         // A paused poller resumes on the old schedule: fetch at once when the value is older than the interval.
-        let age = answeredAt.map { ContinuousClock.now - $0 } ?? wanted
+        let age = answeredAt.map { time.now() - $0 } ?? wanted
         let first = max(.zero, wanted - age)
         let task = Task { [weak self] in
             var delay = first
             while !Task.isCancelled {
                 if delay > .zero {
-                    do { try await Task.sleep(for: delay) } catch { return }
+                    do { try await time.sleep(delay) } catch { return }
                 }
                 guard let self, !Task.isCancelled else { return }
                 await self.refresh()
@@ -348,7 +359,7 @@ public final class NodeQuery<R: WsRequest> {
 protocol QueryEntry: AnyObject {
     var isObserved: Bool { get }
     var isFetching: Bool { get }
-    var lastObserved: ContinuousClock.Instant { get }
+    var lastObserved: Duration { get }
     func invalidate()
     func refetch()
     func activityChanged()

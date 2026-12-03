@@ -7,6 +7,8 @@ import VHRecovery
 /// vl-vaultfmt 0.4.0 through VHVault, on the in-memory bucket ordered as Backblaze orders versions (by upload start): a
 /// manifest root PUT whose reply was lost (outcome unknown) and that completes later lands below roots written since.
 /// It is adopted or removed, never an `order_violation`, and nothing local is lost. A second Mac can't join.
+///
+/// Worth: catches a late root refused as an order violation (the vault stops syncing) or a lost local change.
 @Suite struct LateRootTests {
     /// A vault at epoch 1 with one file, and a change waiting.
     func pending(_ f: Fixture) throws -> (Vault, String) {

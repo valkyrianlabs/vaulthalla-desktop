@@ -119,6 +119,16 @@ public struct EngineStatus: Sendable, Equatable {
 
 // MARK: - the vault
 
+/// How the engine's state file is written. `.durable`, the library's reference file: every save and append flushed
+/// with `F_FULLFSYNC` (and the folder after a save's rename), so a power loss never leaves a state that disagrees with
+/// the bucket. What the app and the File Provider extension use. `.unflushed` writes the same file the same way (the
+/// blob via `.tmp` and a rename, appends with `O_APPEND`) without the flushes: for tests, where a power loss can't
+/// happen and a full flush costs tens of milliseconds a time on a CI Mac.
+public enum VaultStateWrites: Sendable, Equatable {
+    case durable
+    case unflushed
+}
+
 /// One Desktop-only vault open through vl-vaultfmt's engine (vl_vaultfmt_engine.h): the bucket (``VaultStore``), this
 /// Mac's keys (``VaultKeySource``) and the state file (the library's reference `FileStateBlob`, in the App Group
 /// container). Every call blocks while the engine works, which may include network requests: call it through
@@ -130,7 +140,8 @@ public struct EngineStatus: Sendable, Equatable {
 public final class Vault: @unchecked Sendable {
     public let uid: Uid
     let handle: OpaquePointer
-    private let fileState: OpaquePointer
+    private let fileState: OpaquePointer?
+    private let unflushedState: UnflushedStateFile?
     private let storeBox: StoreBox
     private let keysBox: KeysBox
     private let clockBox: ClockBox?
@@ -143,7 +154,7 @@ public final class Vault: @unchecked Sendable {
     /// `nodeID`: this installation's id (the root's producer and writer).
     public static func open(uid: Uid, store: any VaultStore, keys: any VaultKeySource, stateURL: URL, nodeID: String,
                             createName: String? = nil, software: String = "Vaulthalla Desktop",
-                            skipRecovery: Bool = false,
+                            skipRecovery: Bool = false, stateWrites: VaultStateWrites = .durable,
                             now: (@Sendable () -> Int64)? = nil) throws(VaultError) -> (vault: Vault, info: OpenInfo) {
         do {
             try FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true,
@@ -158,19 +169,28 @@ public final class Vault: @unchecked Sendable {
             close(fd)
             throw VaultError(local: "state_busy", "Another part of Vaulthalla has this vault open on this Mac.")
         }
-        var fileState: OpaquePointer?
         let path = stateURL.path(percentEncoded: false)
-        var status = path.withText { p, n in vl_vaultfmt_file_state_new(p, n, &fileState) }
-        guard status == VaultStatus.ok, let fileState else {
-            close(fd)
-            throw VaultError(status: status, message: "the state file")
-        }
+        var fileState: OpaquePointer?
+        var unflushed: UnflushedStateFile?
         var stateTable = vl_vaultfmt_state_table()
-        status = vl_vaultfmt_file_state_table(fileState, &stateTable)
-        guard status == VaultStatus.ok else {
-            vl_vaultfmt_file_state_free(fileState)
-            close(fd)
-            throw VaultError(status: status, message: "the state file")
+        var status = VaultStatus.ok
+        switch stateWrites {
+        case .durable:
+            status = path.withText { p, n in vl_vaultfmt_file_state_new(p, n, &fileState) }
+            guard status == VaultStatus.ok, let fileState else {
+                close(fd)
+                throw VaultError(status: status, message: "the state file")
+            }
+            status = vl_vaultfmt_file_state_table(fileState, &stateTable)
+            guard status == VaultStatus.ok else {
+                vl_vaultfmt_file_state_free(fileState)
+                close(fd)
+                throw VaultError(status: status, message: "the state file")
+            }
+        case .unflushed:
+            let state = UnflushedStateFile(path: path)
+            unflushed = state
+            stateTable = state.table()
         }
         let storeBox = StoreBox(store)
         let keysBox = KeysBox(keys)
@@ -201,23 +221,24 @@ public final class Vault: @unchecked Sendable {
             }
         }
         guard status == VaultStatus.ok, let out else {
-            vl_vaultfmt_file_state_free(fileState)
+            if let fileState { vl_vaultfmt_file_state_free(fileState) }
             close(fd)
             let detail = storeBox.takeLastFailure()
             throw VaultError(status: status, message: detail ?? fixedText(&info.message))
         }
-        let vault = Vault(uid: uid, handle: out, fileState: fileState, storeBox: storeBox, keysBox: keysBox,
-                          clockBox: clockBox, lockFD: fd, stateURL: stateURL)
+        let vault = Vault(uid: uid, handle: out, fileState: fileState, unflushedState: unflushed, storeBox: storeBox,
+                          keysBox: keysBox, clockBox: clockBox, lockFD: fd, stateURL: stateURL)
         // The state is this process's now, so no upload of this installation for this vault is still being sent.
         store.cleanUpAbandonedUploads()
         return (vault, OpenInfo(info))
     }
 
-    private init(uid: Uid, handle: OpaquePointer, fileState: OpaquePointer, storeBox: StoreBox, keysBox: KeysBox,
-                 clockBox: ClockBox?, lockFD: Int32, stateURL: URL) {
+    private init(uid: Uid, handle: OpaquePointer, fileState: OpaquePointer?, unflushedState: UnflushedStateFile?,
+                 storeBox: StoreBox, keysBox: KeysBox, clockBox: ClockBox?, lockFD: Int32, stateURL: URL) {
         self.uid = uid
         self.handle = handle
         self.fileState = fileState
+        self.unflushedState = unflushedState
         self.storeBox = storeBox
         self.keysBox = keysBox
         self.clockBox = clockBox
@@ -227,7 +248,7 @@ public final class Vault: @unchecked Sendable {
 
     deinit {
         vl_vaultfmt_vault_free(handle)
-        vl_vaultfmt_file_state_free(fileState)
+        if let fileState { vl_vaultfmt_file_state_free(fileState) }
         flock(lockFD, LOCK_UN)
         close(lockFD)
     }
@@ -248,7 +269,8 @@ public final class Vault: @unchecked Sendable {
 
     /// Opens on the engine's queue.
     public static func open(uid: Uid, store: any VaultStore, keys: any VaultKeySource, stateURL: URL, nodeID: String,
-                            createName: String? = nil, skipRecovery: Bool = false) async throws(VaultError)
+                            createName: String? = nil, skipRecovery: Bool = false,
+                            stateWrites: VaultStateWrites = .durable) async throws(VaultError)
         -> (vault: Vault, info: OpenInfo)
     {
         let result: Result<(vault: Vault, info: OpenInfo), VaultError> = await withCheckedContinuation { c in
@@ -256,7 +278,7 @@ public final class Vault: @unchecked Sendable {
                 do throws(VaultError) {
                     c.resume(returning: .success(try open(uid: uid, store: store, keys: keys, stateURL: stateURL,
                                                           nodeID: nodeID, createName: createName,
-                                                          skipRecovery: skipRecovery)))
+                                                          skipRecovery: skipRecovery, stateWrites: stateWrites)))
                 } catch {
                     c.resume(returning: .failure(error))
                 }

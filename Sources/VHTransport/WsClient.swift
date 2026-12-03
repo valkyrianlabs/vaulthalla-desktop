@@ -60,12 +60,19 @@ public actor WsClient {
 
     private let url: URL
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "transport")
-    private let pinMismatch = PinMismatch()
+    private let pinMismatch: PinMismatch
+
+    /// Makes each connection attempt's link (``NWWsLink`` in the app; an in-memory peer in tests).
+    private let makeLink: @Sendable () -> any WsLink
+    /// Where request timeouts and reconnect backoff wait (the continuous clock in the app).
+    private let timer: any WsTimer
+    /// Whether network changes cut the backoff short (an `NWPathMonitor`; off in tests).
+    private let monitorsPath: Bool
 
     private var state: ConnectionState = .idle
     /// Whether the caller wants a connection (between `connect()` or the first send, and `close()`).
     private var wanted = false
-    private var connection: NWConnection?
+    private var connection: (any WsLink)?
     /// Identifies the current connection; callbacks from an older one are ignored.
     private var generation = 0
     private var attempt = 0
@@ -87,6 +94,13 @@ public actor WsClient {
 
     /// Fails for `.plaintext` to a non-loopback host, or an endpoint that doesn't make a URL. Doesn't connect yet.
     public init(configuration: Configuration, tokens: TokenStore = TokenStore()) throws(ConfigurationError) {
+        try self.init(configuration: configuration, tokens: tokens, link: nil, timer: ContinuousWsTimer(), monitorsPath: true)
+    }
+
+    /// `link`: each connection attempt's link (nil: Network.framework's WebSocket over TCP, with the configuration's
+    /// TLS). `timer`: where timeouts and backoff wait. `monitorsPath`: whether a network change reconnects at once.
+    init(configuration: Configuration, tokens: TokenStore, link: (@Sendable () -> any WsLink)?, timer: any WsTimer,
+         monitorsPath: Bool) throws(ConfigurationError) {
         let host = configuration.endpoint.host
         if !configuration.security.isTLS, !TransportSecurity.isLoopback(host) {
             throw .plaintextRequiresLoopback(host: host)
@@ -100,6 +114,11 @@ public actor WsClient {
         self.configuration = configuration
         self.tokens = tokens
         self.url = url
+        self.timer = timer
+        self.monitorsPath = monitorsPath
+        let pinMismatch = PinMismatch()
+        self.pinMismatch = pinMismatch
+        makeLink = link ?? { NWWsLink(url: url, configuration: configuration, mismatch: pinMismatch) }
         queue = DispatchSerialQueue(label: "sh.vaulthalla.transport.\(configuration.endpoint)")
     }
 
@@ -290,7 +309,7 @@ public actor WsClient {
         }
     }
 
-    private func transmit(_ requestId: String, on connection: NWConnection) {
+    private func transmit(_ requestId: String, on connection: any WsLink) {
         guard var entry = pending[requestId], let frame = entry.frame else { return }
         entry.frame = nil
         entry.timer?.cancel()
@@ -298,19 +317,17 @@ public actor WsClient {
         pending[requestId] = entry
         log.debug("send \(entry.command, privacy: .public)")
 
-        let context = NWConnection.ContentContext(identifier: "vh.ws.request",
-                                                  metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
-        connection.send(content: frame, contentContext: context, isComplete: true,
-                        completion: .contentProcessed { [weak self] error in
-                            guard error != nil else { return }
-                            self?.assumeIsolated { $0.settle(requestId, .failure(.disconnected)) }
-                        })
+        connection.send(frame) { [weak self] in
+            self?.assumeIsolated { $0.settle(requestId, .failure(.disconnected)) }
+        }
     }
 
     /// After `delay`, fails the request: `.timeout` once sent, `.disconnected` while it still waits for a connection.
     private func expire(_ requestId: String, after delay: Duration) -> Task<Void, Never> {
-        Task { [weak self] in
-            try? await Task.sleep(for: delay)
+        let timer = timer
+        let deadline = timer.now + delay
+        return Task { [weak self] in
+            try? await timer.sleep(until: deadline)
             guard !Task.isCancelled else { return }
             await self?.expired(requestId)
         }
@@ -406,80 +423,35 @@ public actor WsClient {
         setState(.connecting)
         log.info("connecting to \(self.configuration.endpoint, privacy: .private)")
 
-        let tcp = NWProtocolTCP.Options()
-        tcp.connectionTimeout = max(1, Int(configuration.connectTimeout.components.seconds))
-        tcp.enableKeepalive = true
-        tcp.keepaliveIdle = 30
-        let parameters: NWParameters
-        switch configuration.security {
-        case .plaintext:
-            parameters = NWParameters(tls: nil, tcp: tcp)
-        case .mutualTLS(let identity, let pin, let onServerSPKI):
-            let tls = TransportSecurity.tlsOptions(identity: identity, pin: pin, onServerSPKI: onServerSPKI,
-                                                   mismatch: pinMismatch)
-            parameters = NWParameters(tls: tls, tcp: tcp)
-        }
-        let websocket = NWProtocolWebSocket.Options()
-        websocket.autoReplyPing = true
-        parameters.defaultProtocolStack.applicationProtocols.insert(websocket, at: 0)
-
-        let connection = NWConnection(to: .url(url), using: parameters)
-        self.connection = connection
-        connection.stateUpdateHandler = { [weak self] state in
-            self?.assumeIsolated { $0.connectionStateChanged(state, generation: current) }
-        }
-        connection.start(queue: queue)
+        let link = makeLink()
+        connection = link
+        link.start(queue: queue, events: { [weak self] event in
+            self?.assumeIsolated { $0.linkEvent(event, generation: current) }
+        }, frames: { [weak self] frame in
+            self?.assumeIsolated { client in
+                guard current == client.generation else { return }
+                client.received(frame)
+            }
+        })
     }
 
-    private func connectionStateChanged(_ newState: NWConnection.State, generation current: Int) {
+    private func linkEvent(_ event: WsLinkEvent, generation current: Int) {
         guard current == generation, let connection else { return }
-        switch newState {
+        switch event {
         case .ready:
             attempt = 0
             setState(.connected)
             log.info("connected")
-            receiveNext(on: connection, generation: current)
             for (requestId, entry) in pending where entry.frame != nil {
                 transmit(requestId, on: connection)
             }
-        case .waiting(let error), .failed(let error):
-            // `.waiting` would sit until the path changes; our own backoff and path monitor decide instead.
-            connectionLost(reason: "\(error)")
-        case .cancelled:
-            connectionLost(reason: "cancelled")
-        default:
-            break
-        }
-    }
-
-    private func receiveNext(on connection: NWConnection, generation current: Int) {
-        connection.receiveMessage { [weak self] content, context, _, error in
-            self?.assumeIsolated { client in
-                guard current == client.generation else { return }
-                if let error {
-                    return client.connectionLost(reason: "\(error)")
-                }
-                let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition)
-                    as? NWProtocolWebSocket.Metadata
-                switch metadata?.opcode {
-                case .close:
-                    return client.connectionLost(reason: "closed by the server")
-                case .text, .binary:
-                    if let content, !content.isEmpty { client.received(content) }
-                default:
-                    // Nothing and no WebSocket metadata: the stream ended.
-                    if content == nil, metadata == nil, context?.isFinal ?? true {
-                        return client.connectionLost(reason: "connection ended")
-                    }
-                }
-                client.receiveNext(on: connection, generation: current)
-            }
+        case .lost(let reason):
+            connectionLost(reason: reason)
         }
     }
 
     private func connectionLost(reason: String) {
         generation += 1
-        connection?.stateUpdateHandler = nil
         connection?.cancel()
         connection = nil
         failAll(.disconnected, includingUnsent: false)
@@ -501,8 +473,10 @@ public actor WsClient {
         attempt += 1
         let delay = configuration.reconnect.delay(attempt: attempt)
         setState(.reconnecting(attempt: attempt, after: delay))
+        let timer = timer
+        let deadline = timer.now + delay
         reconnectTask = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            try? await timer.sleep(until: deadline)
             guard !Task.isCancelled else { return }
             await self?.reconnectNow()
         }
@@ -515,7 +489,7 @@ public actor WsClient {
 
     /// Retries at once when the network comes back or changes, instead of waiting out the backoff.
     private func startPathMonitor() {
-        guard pathMonitor == nil else { return }
+        guard monitorsPath, pathMonitor == nil else { return }
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             self?.assumeIsolated { $0.pathChanged(path) }
@@ -558,6 +532,122 @@ public actor WsClient {
     }()
 
     private static let decoder = JSONDecoder()
+}
+
+/// What happened on a connection attempt.
+enum WsLinkEvent: Sendable, Equatable {
+    /// The WebSocket is open: frames may be sent.
+    case ready
+    /// It failed, ended, or the server closed it.
+    case lost(String)
+}
+
+/// One connection attempt as ``WsClient`` drives it: Network.framework's WebSocket in the app (``NWWsLink``), an
+/// in-memory peer in tests. Every callback runs on the queue given to `start` (the client's own).
+protocol WsLink: AnyObject, Sendable {
+    /// Connects; `events` reports it open or lost, `frames` each text or binary frame received.
+    func start(queue: DispatchSerialQueue, events: @escaping @Sendable (WsLinkEvent) -> Void,
+               frames: @escaping @Sendable (Data) -> Void)
+    /// Sends one text frame; `failed` if it couldn't be.
+    func send(_ frame: Data, failed: @escaping @Sendable () -> Void)
+    /// Closes; no callback follows.
+    func cancel()
+}
+
+/// Where ``WsClient``'s waits come from: the continuous clock in the app, a hand-moved one in tests. Times are offsets
+/// on the timer's own timeline.
+protocol WsTimer: Sendable {
+    var now: Duration { get }
+    /// Returns at `deadline`, or throws once the task is cancelled.
+    func sleep(until deadline: Duration) async throws
+}
+
+struct ContinuousWsTimer: WsTimer {
+    let origin = ContinuousClock.now
+    var now: Duration { ContinuousClock.now - origin }
+    func sleep(until deadline: Duration) async throws {
+        try await Task.sleep(until: origin + deadline, clock: .continuous)
+    }
+}
+
+/// A WebSocket over TCP (and the configuration's TLS) with Network.framework.
+final class NWWsLink: WsLink, @unchecked Sendable {
+    private let connection: NWConnection
+    private let lock = NSLock()
+    private var cancelled = false
+
+    init(url: URL, configuration: WsClient.Configuration, mismatch: PinMismatch) {
+        let tcp = NWProtocolTCP.Options()
+        tcp.connectionTimeout = max(1, Int(configuration.connectTimeout.components.seconds))
+        tcp.enableKeepalive = true
+        tcp.keepaliveIdle = 30
+        let parameters: NWParameters
+        switch configuration.security {
+        case .plaintext:
+            parameters = NWParameters(tls: nil, tcp: tcp)
+        case .mutualTLS(let identity, let pin, let onServerSPKI):
+            let tls = TransportSecurity.tlsOptions(identity: identity, pin: pin, onServerSPKI: onServerSPKI,
+                                                   mismatch: mismatch)
+            parameters = NWParameters(tls: tls, tcp: tcp)
+        }
+        let websocket = NWProtocolWebSocket.Options()
+        websocket.autoReplyPing = true
+        parameters.defaultProtocolStack.applicationProtocols.insert(websocket, at: 0)
+        connection = NWConnection(to: .url(url), using: parameters)
+    }
+
+    private var isCancelled: Bool { lock.withLock { cancelled } }
+
+    func start(queue: DispatchSerialQueue, events: @escaping @Sendable (WsLinkEvent) -> Void,
+               frames: @escaping @Sendable (Data) -> Void) {
+        connection.stateUpdateHandler = { [weak self] state in
+            guard let self, !self.isCancelled else { return }
+            switch state {
+            case .ready:
+                receiveNext(events: events, frames: frames)
+                events(.ready)
+            case .waiting(let error), .failed(let error):
+                // `.waiting` would sit until the path changes; the client's own backoff and path monitor decide instead.
+                events(.lost("\(error)"))
+            case .cancelled:
+                events(.lost("cancelled"))
+            default:
+                break
+            }
+        }
+        connection.start(queue: queue)
+    }
+
+    private func receiveNext(events: @escaping @Sendable (WsLinkEvent) -> Void, frames: @escaping @Sendable (Data) -> Void) {
+        connection.receiveMessage { [weak self] content, context, _, error in
+            guard let self, !self.isCancelled else { return }
+            if let error { return events(.lost("\(error)")) }
+            let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
+            switch metadata?.opcode {
+            case .close:
+                return events(.lost("closed by the server"))
+            case .text, .binary:
+                if let content, !content.isEmpty { frames(content) }
+            default:
+                // Nothing and no WebSocket metadata: the stream ended.
+                if content == nil, metadata == nil, context?.isFinal ?? true { return events(.lost("connection ended")) }
+            }
+            receiveNext(events: events, frames: frames)
+        }
+    }
+
+    func send(_ frame: Data, failed: @escaping @Sendable () -> Void) {
+        let context = NWConnection.ContentContext(identifier: "vh.ws.request",
+                                                  metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
+        connection.send(content: frame, contentContext: context, isComplete: true,
+                        completion: .contentProcessed { error in if error != nil { failed() } })
+    }
+
+    func cancel() {
+        lock.withLock { cancelled = true }
+        connection.stateUpdateHandler = nil
+        connection.cancel()
+    }
 }
 
 /// `{command, payload, requestId, token?}`; the token key is left out when there is none.

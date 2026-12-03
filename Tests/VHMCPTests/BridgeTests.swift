@@ -5,8 +5,8 @@ import VHCore
 @testable import VHMCP
 
 /// The bridge's MCP surface against in-memory daemons (`FakeTransport`): aggregation, routing, pass-through,
-/// cancellation, deadlines and offline nodes. `LoopbackTLSTests` runs the same paths over real mutual TLS.
-@Suite(.timeLimit(.minutes(1))) struct BridgeTests {
+/// cancellation, deadlines and offline nodes. Time is a ``ManualClock`` where it matters; nothing waits for it to pass.
+@Suite struct BridgeTests {
     let registry = TempRegistry()
     let alpha = FakeDaemon(name: "alpha", tools: Catalog.standard)
     let beta = FakeDaemon(name: "beta", tools: Catalog.standard)
@@ -20,6 +20,7 @@ import VHCore
                       settings: settings)
     }
 
+    /// Worth: a client that gets an unsupported MCP revision, no listChanged, or icons on a revision without them.
     @Test func initializeNegotiatesAndAdvertisesListChanged() async throws {
         defer { registry.remove() }
         let client = try client()
@@ -54,6 +55,7 @@ import VHCore
         #expect(try await client.request("resources/list")["error"]?["code"] == -32601)
     }
 
+    /// Worth: a malformed line left unanswered, answered with the wrong JSON-RPC code, or reaching a node.
     @Test func malformedInputGetsJSONRPCErrors() async throws {
         defer { registry.remove() }
         let client = try client()
@@ -67,6 +69,7 @@ import VHCore
         #expect(alpha.methods.isEmpty && beta.methods.isEmpty)
     }
 
+    /// Worth: node tools listed without the required node argument, with changed annotations, or with key/ambiguous tools.
     @Test func toolsListAggregatesNodesWithANodeArgument() async throws {
         defer { registry.remove() }
         alpha.set { $0.tools = Catalog.standard + [Catalog.keyExport, Catalog.declaresNode, Catalog.nodesList] }
@@ -94,6 +97,7 @@ import VHCore
         #expect(vaultsDelete["inputSchema"]?["additionalProperties"] == false)
     }
 
+    /// Worth: two Vaulthalla versions' definitions merged into one, or a call reaching a node that defines the tool otherwise.
     @Test func differingDefinitionsBecomeVariants() async throws {
         defer { registry.remove() }
         var older = Catalog.vhRun
@@ -126,6 +130,7 @@ import VHCore
         #expect(alpha.calls.isEmpty)
     }
 
+    /// Worth: a call routed to the wrong node, forwarding the node argument, or without the negotiated version.
     @Test func callsRouteToTheNamedNodeWithoutTheNodeArgument() async throws {
         defer { registry.remove() }
         let client = try client()
@@ -146,6 +151,7 @@ import VHCore
         #expect(beta.methods.filter { $0 == "initialize" }.count == 1)
     }
 
+    /// Worth: the bridge stripping, faking or swallowing the node's destructive-confirmation gate.
     @Test func needsConfirmationAndConfirmPassThrough() async throws {
         defer { registry.remove() }
         let client = try client()
@@ -162,6 +168,7 @@ import VHCore
         #expect(alpha.calls.last?.arguments == ["name": "projects", "confirm": ["destructive": true]])
     }
 
+    /// Worth: a node's JSON-RPC error rewritten instead of passed back as it came.
     @Test func nodeProtocolErrorsPassThroughVerbatim() async throws {
         defer { registry.remove() }
         let client = try client()
@@ -172,6 +179,7 @@ import VHCore
         #expect(reply["error"] == ["code": -32602, "message": "Unknown tool: vh_run"])
     }
 
+    /// Worth: a call with a missing, unknown or ambiguous node, or an unknown tool, reaching a node anyway.
     @Test func badNodeArgumentsAndUnknownTools() async throws {
         defer { registry.remove() }
         try registry.writer.add(TempRegistry.paired("node-c", name: "alpha"))
@@ -192,6 +200,7 @@ import VHCore
         #expect(alpha.calls.isEmpty && beta.calls.isEmpty)
     }
 
+    /// Worth: a key or secret export/import command line reaching a node.
     @Test func keyCommandsNeverLeaveTheBridge() async throws {
         defer { registry.remove() }
         let client = try client()
@@ -214,6 +223,7 @@ import VHCore
 
     /// Linking servers is decided by a person in the app (the server's design/peers/link.md, "Who may link servers"):
     /// no tool about it is listed, whatever a node offers, and no command line reaches `vh peer` on a node.
+    /// Worth: a server-linking tool listed or a `vh peer` command line reaching a node.
     @Test func serverLinkingNeverReachesANode() async throws {
         defer { registry.remove() }
         let peerTools: [JSONValue] = ["peer_list", "peer_link_start", "peers_pairing_approve", "peer_unlink"].map {
@@ -249,6 +259,7 @@ import VHCore
     /// Pairing a device gives it an account, decided by a person comparing the codes (issue #96): no tool that pairs,
     /// lists or settles pairing requests is listed, whatever a node offers, and no command line reaches `vh device
     /// pair`, `pending`, `approve` or `deny` on a node. Listing devices still works.
+    /// Worth: a device-pairing tool listed or a pairing command line reaching a node.
     @Test func devicePairingNeverReachesANode() async throws {
         defer { registry.remove() }
         let pairingTools: [JSONValue] = ["device_pair", "device_pairing_open", "devices_pairing_approve", "device_approve",
@@ -288,6 +299,7 @@ import VHCore
     /// Whether a health finding has been dealt with is decided by a person (the server's design/health/findings.md
     /// §7): no tool that acknowledges or silences one is listed, and no command line doing it reaches a node.
     /// Reading findings still works.
+    /// Worth: a tool or command that acknowledges or silences a health finding reaching a node.
     @Test func findingStateNeverReachesANode() async throws {
         defer { registry.remove() }
         let stateTools: [JSONValue] = ["health_ack", "health_silence", "health_unsilence", "health_finding_acknowledge"]
@@ -318,6 +330,7 @@ import VHCore
 
     /// Mirrored vaults are a person's decision (switch, take over, detach, end, remove a copy): no tool about them is
     /// listed, whatever a node offers, and no command line reaches `vh mirror` on a node.
+    /// Worth: a mirrored-vault tool listed or a `vh mirror` command line reaching a node.
     @Test func mirroredVaultsNeverReachANode() async throws {
         defer { registry.remove() }
         let mirrorTools: [JSONValue] = ["mirror_list", "mirror_switch", "mirrors_takeover", "mirror_detach_copy"].map {
@@ -354,6 +367,7 @@ import VHCore
     /// Lockboxes carry credentials an outside person sealed for their opener: agents never touch them (the server's
     /// design/core/lockbox.md, security property 7). No lockbox tool is listed, reads included, and no command line
     /// reaches `vh lockbox` or a `lockbox.*` command on a node.
+    /// Worth: a lockbox tool listed (reads included) or a lockbox command line reaching a node.
     @Test func lockboxesNeverReachANode() async throws {
         defer { registry.remove() }
         let lockboxTools: [JSONValue] = ["lockbox_list", "lockbox_get", "lockbox_collect", "lockboxes_purge",
@@ -388,42 +402,53 @@ import VHCore
         #expect(!ToolCatalog.isListable(["name": "lockbox_list", "inputSchema": ["type": "object"]]))
     }
 
+    /// Worth: a cancelled call left running on the node connection, still answered, or blocking other requests.
     @Test func cancellationStopsTheRequestAndSuppressesTheAnswer() async throws {
         defer { registry.remove() }
         let client = try client()
         _ = try await client.tools()
-        alpha.set { $0.callDelay = .seconds(30) }
+        alpha.set { $0.holdCalls = true }
 
         await client.send(["jsonrpc": "2.0", "id": "slow", "method": "tools/call",
                            "params": ["name": "vh_read", "arguments": ["node": "Alpha", "command": "status"]]])
-        let deadline = ContinuousClock.now + .seconds(5)
-        while alpha.callsStarted == 0, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await alpha.changes.wait("the call reaches the node") { [alpha] in alpha.callsStarted == 1 }
         // Other requests are answered while the call runs.
         #expect(try await client.request("ping")["result"] == [:])
 
         await client.send(["jsonrpc": "2.0", "method": "notifications/cancelled",
                            "params": ["requestId": "slow", "reason": "user"]])
-        await client.bridge.drain()
+        try await SafetyNet.wait("the cancelled call ends") { await client.bridge.drain() }
         #expect(alpha.cancelledCalls == 1)
-        #expect(await client.answer(to: "slow", within: .milliseconds(200)) == nil)
+        #expect(client.answer(to: "slow") == nil)
         #expect(alpha.calls.isEmpty)
     }
 
+    /// Worth: a call outliving its deadline (or cut short before it), or a slow command marking its node offline.
     @Test func aCallPastItsDeadlineIsAbandoned() async throws {
         defer { registry.remove() }
-        let client = try client(settings: Client.settings(deadline: .milliseconds(200)))
+        let clock = ManualClock()
+        let client = try client(settings: Client.settings(deadline: .seconds(200), clock: clock))
         _ = try await client.tools()
-        alpha.set { $0.callDelay = .seconds(30) }
-        let reply = try await client.call("vh_read", ["node": "Alpha", "command": "status"])
+        alpha.set { $0.holdCalls = true }
+
+        await client.send(["jsonrpc": "2.0", "id": "slow", "method": "tools/call",
+                           "params": ["name": "vh_read", "arguments": ["node": "Alpha", "command": "status"]]])
+        try await alpha.changes.wait("the call reaches the node") { [alpha] in alpha.callsStarted == 1 }
+        try await clock.waitForSleepers(1, "the call's deadline runs")
+        clock.advance(by: .seconds(199))
+        #expect(client.answer(to: "slow") == nil, "not abandoned before its deadline")
+        #expect(alpha.cancelledCalls == 0)
+
+        clock.advance(by: .seconds(1))
+        let reply = try await client.answer(waitingFor: "slow")
         #expect(reply["result"]?["isError"] == true)
-        #expect(reply["result"]?.text.contains("didn't finish within") == true)
+        #expect(reply["result"]?.text.contains("didn't finish within 200 s") == true)
         #expect(alpha.cancelledCalls == 1)
         // A slow command doesn't make the node offline.
         #expect(JSONValue.array(try await client.tools()).toolNames.contains("vh_read"))
     }
 
+    /// Worth: a node that changed MCP versions mid-session failing calls instead of re-initializing once.
     @Test func aProtocolRefusalReinitializes() async throws {
         defer { registry.remove() }
         let client = try client()
@@ -436,10 +461,12 @@ import VHCore
         #expect(alpha.headers.last == "2025-06-18")
     }
 
+    /// Worth: an offline node's tools still listed, or the client never told as nodes go and come back.
     @Test func offlineNodesLoseTheirToolsAndTheClientIsTold() async throws {
         defer { registry.remove() }
         beta.set { $0.online = false }
-        let client = try client(settings: Client.settings(poll: .milliseconds(100)))
+        let clock = ManualClock()
+        let client = try client(settings: Client.settings(poll: .seconds(60), clock: clock))
         try await client.initialize()
 
         var tools = try await client.tools()
@@ -450,31 +477,33 @@ import VHCore
         #expect(offline["result"]?["isError"] == true)
         #expect(offline["result"]?.text.contains("Beta is offline") == true)
 
-        let listed = try await client.call("nodes_list", [:])
-        let rows = try #require(listed["result"]?["structuredContent"]?["nodes"]?.arrayValue)
+        let rows = try await client.nodeRows()
         #expect(rows.map { $0["reachable"] } == [true, false])
         #expect(rows.map { $0["pairing"] } == ["paired", "paired"])
         #expect(rows[1]["problem"]?.stringValue?.isEmpty == false)
 
-        // Everything goes offline: the list changes, and the client hears about it.
+        // Everything goes offline: the next poll finds it, the list changes, and the client hears about it.
         alpha.set { $0.online = false }
-        #expect(await client.first(where: { $0["method"] == "notifications/tools/list_changed" }) != nil)
+        try await clock.waitForSleepers(1, "the poll waits for its interval")
+        #expect(client.listChangedCount == 0)
+        clock.advance(by: .seconds(60))
+        try await client.wait("a list change after the poll", for: Client.isListChanged)
         tools = try await client.tools()
         #expect(JSONValue.array(tools).toolNames == ["nodes_list"])
 
-        // A node coming back, and a node paired meanwhile, bring their tools back.
+        // A node coming back brings its tools back at the next poll.
         let before = client.listChangedCount
         beta.set { $0.online = true }
-        let deadline = ContinuousClock.now + .seconds(5)
-        while client.listChangedCount == before, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await clock.waitForSleepers(1, "the next poll waits for its interval")
+        clock.advance(by: .seconds(60))
+        try await client.wait("another list change", count: before + 1, for: Client.isListChanged)
         #expect(client.listChangedCount == before + 1)
         tools = try await client.tools()
         #expect(JSONValue.array(tools).toolNames == ["nodes_list", "vh_read", "vh_run", "vaults_delete"])
         await client.bridge.shutdown()
     }
 
+    /// Worth: a 404 from /mcp explained wrongly for what the node announced for device.mcp.
     @Test(arguments: [
         (ProtocolSupport?.none, "without remote MCP"),
         (.some(.unknown), "without remote MCP"),
@@ -494,6 +523,7 @@ import VHCore
         #expect(problem.contains(words), "\(problem)")
     }
 
+    /// Worth: an unpaired node offering tools, or missing from nodes_list.
     @Test func unpairedNodesAreListedButOfferNothing() async throws {
         defer { registry.remove() }
         try registry.writer.add(Node(id: NodeID(rawValue: "node-p"), displayName: "Pending",
@@ -508,6 +538,7 @@ import VHCore
         #expect(call["result"]?.text.contains("isn't paired") == true)
     }
 
+    /// Worth: VAULTHALLA_MCP_TIMEOUT misread (0 must mean no limit, junk must keep the default).
     @Test func deadlineEnvironment() {
         var settings = MCPBridge.Settings()
         #expect(settings.callDeadline == .seconds(600))

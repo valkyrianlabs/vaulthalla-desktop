@@ -3,67 +3,41 @@ import Testing
 import VHCore
 @testable import VHOnePassword
 
-/// `vaults.list` and `item.create` against the Go helper's fake build (see FakeHelper).
-@Suite(.enabled(if: FakeHelper.goAvailable, "needs a Go toolchain to build the helper's fake mode"), .timeLimit(.minutes(5)))
-struct PlainItemTests {
-    struct StoredField: Decodable, Sendable, Equatable {
-        let id: String
-        let title: String
-        let section_id: String
-        let type: String
-        let value: String
-    }
-
-    struct StoredWebsite: Decodable, Sendable, Equatable {
-        let url: String
-        let label: String
-    }
-
-    struct StoredItem: Decodable, Sendable {
-        let title: String
-        let category: String
-        let fields: [StoredField]
-        let sections: [String: String]
-        let websites: [StoredWebsite]
-        let notes: String
-        let tags: [String]
-    }
-
-    struct AddedVault: Decodable, Sendable { let vault_id: String }
-
+/// `vaults.list` and `item.create` against the in-memory helper (FakeHelper.swift): the request lines the client
+/// writes and the results it decodes. How the helper lays the item out in 1Password is the helper's `go test`.
+@Suite struct PlainItemTests {
     private static func secret(_ text: String) -> SecretBytes { SecretBytes(Array(text.utf8)) }
+    private static func b64(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
 
-    private func addVault(_ helper: OnePasswordHelper, _ title: String) async throws -> String {
-        try await helper.send(op: "fake.vault", as: AddedVault.self) { w in w.field("title", title) }.vault_id
+    private static func make() async throws -> (FakeHelperHost, OnePasswordHelper) {
+        let host = FakeHelperHost()
+        let helper = host.client()
+        try await helper.checkAccount("Cooper")
+        return (host, helper)
     }
 
-    private func stored(_ helper: OnePasswordHelper, vault: String, item: String) async throws -> StoredItem {
-        try await helper.send(op: "fake.item", as: StoredItem.self) { w in
-            w.field("vault_id", vault)
-            w.field("item_id", item)
+    /// Worth: catches vaults.list sending params the helper's strict decoder refuses, or the client reordering or dropping the vaults it gets back.
+    @Test func listsVaultsAsTheHelperSendsThem() async throws {
+        let (host, helper) = try await Self.make()
+        host.on("vaults.list") { _ in
+            .result(#"{"vaults":[{"vault_id":"b","title":"Personal"},{"vault_id":"a","title":"Work"}]}"#)
         }
-    }
-
-    @Test func listsVaultsByTitle() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
-        try await helper.checkAccount("Cooper")
-        let work = try await addVault(helper, "Work")
-        let personal = try await addVault(helper, "Personal")
         #expect(try await helper.listVaults() == [
-            OnePasswordVaultSummary(id: personal, title: "Personal"),
-            OnePasswordVaultSummary(id: work, title: "Work"),
+            OnePasswordVaultSummary(id: "b", title: "Personal"),
+            OnePasswordVaultSummary(id: "a", title: "Work"),
         ])
+        let request = try #require(host.requests("vaults.list").first)
+        #expect((request.object?["params"] as? [String: Any])?.isEmpty == true, "params is an empty object")
     }
 
-    @Test func createsALoginWithNothingOfVaulthallas() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
-        try await helper.checkAccount("Cooper")
-        let vault = try await addVault(helper, "Personal")
-
+    /// Worth: catches an item.create field named differently, a value sent as plain text instead of base64 (values never appear in the line), or a label/section/purpose/website dropped.
+    @Test func createItemSendsEveryPartAndDecodesTheResult() async throws {
+        let (host, helper) = try await Self.make()
+        host.on("item.create") { _ in
+            .result(#"{"item_id":"it1","vault_id":"v1","title":"Staging admin \"eu\"","category":"login"}"#)
+        }
         let created = try await helper.createItem(OnePasswordNewItem(
-            vaultID: vault, title: "Staging admin \"eu\"", category: .login,
+            vaultID: "v1", title: "Staging admin \"eu\"", category: .login,
             fields: [
                 .init(label: "Email", kind: .text, purpose: .username, value: Self.secret("ada@example.com")),
                 .init(label: "Password", kind: .concealed, purpose: .password, value: Self.secret("pä55\nwörd")),
@@ -71,58 +45,51 @@ struct PlainItemTests {
             ],
             websites: [.init(url: Self.secret("https://staging.example.com"), label: "Admin")],
             notes: Self.secret("Rotate after go-live.")))
-        #expect(created.vaultID == vault && created.category == "login" && !created.itemID.isEmpty)
+        #expect(created == OnePasswordCreatedItem(itemID: "it1", vaultID: "v1", title: "Staging admin \"eu\"", category: "login"))
 
-        let item = try await stored(helper, vault: vault, item: created.itemID)
-        #expect(item.title == "Staging admin \"eu\"" && item.category == "Login" && item.tags.isEmpty)
-        #expect(item.fields == [
-            StoredField(id: "username", title: "Email", section_id: "", type: "Text", value: "ada@example.com"),
-            StoredField(id: "password", title: "Password", section_id: "", type: "Concealed", value: "pä55\nwörd"),
-            StoredField(id: "field_1", title: "Region", section_id: "section_1", type: "Text", value: "eu-1"),
+        let request = try #require(host.requests("item.create").first)
+        for value in ["ada@example.com", "eu-1", "staging.example.com", "Rotate after"] {
+            #expect(!request.text.contains(value), "\(value) travels only as base64")
+        }
+        let params = request.params
+        #expect(Set(params.keys) == ["vault_id", "title", "category", "fields", "websites", "notes_b64"])
+        #expect(params["vault_id"] as? String == "v1" && params["title"] as? String == "Staging admin \"eu\"")
+        #expect(params["category"] as? String == "login")
+        #expect(params["notes_b64"] as? String == Self.b64("Rotate after go-live."))
+
+        let fields = try #require(params["fields"] as? [[String: Any]])
+        #expect(fields.map { Set($0.keys) } == [
+            ["label", "type", "purpose", "value_b64"], ["label", "type", "purpose", "value_b64"],
+            ["label", "type", "section", "value_b64"],
         ])
-        #expect(item.sections == ["section_1": "Added by them"])
-        #expect(item.websites == [StoredWebsite(url: "https://staging.example.com", label: "Admin")])
-        #expect(item.notes == "Rotate after go-live.")
+        #expect(fields.map { $0["label"] as? String } == ["Email", "Password", "Region"])
+        #expect(fields.map { $0["type"] as? String } == ["text", "concealed", "text"])
+        #expect(fields.map { $0["purpose"] as? String } == ["username", "password", nil])
+        #expect(fields[2]["section"] as? String == "Added by them")
+        #expect(fields.map { $0["value_b64"] as? String } == [Self.b64("ada@example.com"), Self.b64("pä55\nwörd"), Self.b64("eu-1")])
 
-        let diagnostics = await helper.diagnostics.joined(separator: "\n")
-        #expect(diagnostics.contains("op=item.create ok"))
-        #expect(!diagnostics.contains("ada@example.com") && !diagnostics.contains("staging.example.com"))
+        let websites = try #require(params["websites"] as? [[String: Any]])
+        #expect(websites.count == 1)
+        #expect(websites.first?["url_b64"] as? String == Self.b64("https://staging.example.com"))
+        #expect(websites.first?["label"] as? String == "Admin")
     }
 
-    @Test func refusalsComeBackTyped() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
-        let note = OnePasswordNewItem(vaultID: "vault9999", title: "Wi-Fi", category: .secureNote,
-                                      fields: [.init(label: "Password", kind: .concealed, value: Self.secret("s3cret-wifi"))])
-        await expectRefusal(.noSession) { _ = try await helper.createItem(note) }
-        try await helper.checkAccount("Cooper")
-        await expectRefusal(.notFound) { _ = try await helper.createItem(note) }
-
-        // Websites belong to logins only; the helper refuses without echoing the value.
-        let vault = try await addVault(helper, "Personal")
-        var wrong = note
-        wrong.vaultID = vault
-        wrong.websites = [.init(url: Self.secret("https://router.local"))]
-        do {
-            _ = try await helper.createItem(wrong)
-            Issue.record("accepted websites on a secure note")
-        } catch let OnePasswordHelperError.refused(code, message, _, detail) {
-            #expect(code == .badRequest)
-            #expect(!message.contains("router.local") && !(detail ?? "").contains("router.local"))
-        }
+    /// Worth: catches empty optionals (no websites, empty notes or section, no purpose) being sent as empty values the helper would store or refuse.
+    @Test func createItemLeavesOutWhatIsntThere() async throws {
+        let (host, helper) = try await Self.make()
+        host.on("item.create") { _ in .result(#"{"item_id":"it2","vault_id":"v1","title":"Wi-Fi","category":"secure_note"}"#) }
+        _ = try await helper.createItem(OnePasswordNewItem(
+            vaultID: "v1", title: "Wi-Fi", category: .secureNote,
+            fields: [.init(label: "Password", kind: .concealed, section: "", value: Self.secret("s3cret-wifi"))],
+            notes: SecretBytes([UInt8]())))
+        let params = try #require(host.requests("item.create").first).params
+        #expect(Set(params.keys) == ["vault_id", "title", "category", "fields"])
+        #expect(params["category"] as? String == "secure_note")
+        let field = try #require((params["fields"] as? [[String: Any]])?.first)
+        #expect(Set(field.keys) == ["label", "type", "value_b64"])
     }
 
-    private func expectRefusal(_ code: HelperErrorCode, _ body: () async throws -> Void) async {
-        do {
-            try await body()
-            Issue.record("expected \(code), got success")
-        } catch let error as OnePasswordHelperError {
-            #expect(error.code == code, "got \(error)")
-        } catch {
-            Issue.record("unexpected \(error)")
-        }
-    }
-
+    /// Worth: catches a field value, website or note leaking into a log line or error through `description`.
     @Test func descriptionsNeverShowValues() {
         let item = OnePasswordNewItem(vaultID: "v", title: "T", category: .login,
                                       fields: [.init(label: "Password", kind: .concealed, purpose: .password, value: Self.secret("hunter2"))],

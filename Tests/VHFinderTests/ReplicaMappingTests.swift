@@ -9,6 +9,10 @@ import VHTransport
 
 /// The replica's pure parts (vaulthalla/desktop#4): identifiers, items from the server's entries, versions,
 /// capabilities, error mapping, conflict-copy names, anchors and pages.
+///
+/// Worth (pure values; FileProvider is imported only for its identifier and capability constants, no service is
+/// asked): catches identifiers or capability bits that differ from the framework's, versions that aren't the
+/// server's ETags, and refusals mapped to the wrong File Provider error.
 @Suite struct ReplicaMappingTests {
     static func entry(_ id: Int64, _ path: String, type: String = "file", parent: Int64? = 1, size: Int64 = 12,
                       content: String? = "\"g9-0123456789abcdef\"", meta: String = "m9-fedcba9876543210",

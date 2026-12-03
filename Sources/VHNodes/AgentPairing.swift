@@ -122,6 +122,8 @@ public struct AgentPairing: Sendable {
     /// How long to look for the new key's request in `device.pairing.pending`.
     public var requestWait: Duration = .seconds(15)
     public var pollInterval: Duration = .milliseconds(300)
+    /// What ``timeout``, ``requestWait`` and ``pollInterval`` are measured on (tests: a manual clock).
+    var clock = ClockTime(ContinuousClock())
 
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "agent-pairing")
 
@@ -166,7 +168,7 @@ public struct AgentPairing: Sendable {
                                signer: signer, context: context, progress: progress)
             }
             group.addTask {
-                try? await Task.sleep(for: timeout)
+                try? await clock.sleep(timeout)
                 return .failure(.timedOut)
             }
             let first = await group.next() ?? .failure(.timedOut)
@@ -307,7 +309,7 @@ public struct AgentPairing: Sendable {
     }
 
     private func findRequest(deviceID: String) async -> Result<Ws.Device.Pairing.Pending.Response.Request, Failure> {
-        let deadline = ContinuousClock.now + requestWait
+        let start = clock.now()
         while true {
             do {
                 let pending = try await session.send(Ws.Device.Pairing.Pending.self, payload: WsNoPayload())
@@ -317,10 +319,10 @@ public struct AgentPairing: Sendable {
             } catch {
                 return .failure(Self.failure(error))
             }
-            guard ContinuousClock.now < deadline else {
+            guard clock.now() - start < requestWait else {
                 return .failure(.unexpectedRequest("the node never listed the new key's request"))
             }
-            do { try await Task.sleep(for: pollInterval) } catch { return .failure(.timedOut) }
+            do { try await clock.sleep(pollInterval) } catch { return .failure(.timedOut) }
         }
     }
 

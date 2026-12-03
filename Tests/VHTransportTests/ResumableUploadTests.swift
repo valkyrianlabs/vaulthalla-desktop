@@ -5,6 +5,9 @@ import Testing
 /// The resumable uploader's own arithmetic (the server's transfer-protocol.md §3): error codes, stored-range
 /// bookkeeping, part carving within the node's limits, and the headers it reads and writes. The session exchange
 /// itself runs against a real daemon in the live suite (design/interop-testing.md).
+///
+/// Worth: catches parts carved past the node's limits, stored ranges miscounted (bytes sent twice or never), and
+/// error codes or headers misread.
 @Suite struct ResumableUploadTests {
     static let mib = 1 << 20
 

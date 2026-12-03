@@ -7,7 +7,7 @@ import VHCore
 /// `--client` and the per-node switches (`agent-access.json` beside the registry): a node switched off for the
 /// bridge's client is absent from `nodes_list` and `tools/list`, never contacted, and a call naming it is refused with
 /// a plain message. Without `--client` the bridge serves every paired node, whatever the file says.
-@Suite(.timeLimit(.minutes(1))) struct ClientSwitchTests {
+@Suite struct ClientSwitchTests {
     let registry = TempRegistry()
     let alpha = FakeDaemon(name: "alpha", tools: Catalog.standard)
     let beta = FakeDaemon(name: "beta", tools: Catalog.standard)
@@ -36,6 +36,7 @@ import VHCore
         return listed["result"]?["structuredContent"]?["nodes"]?.arrayValue?.compactMap { $0["id"]?.stringValue } ?? []
     }
 
+    /// Worth: a node switched off for the AI app still listed, callable, or contacted.
     @Test func aSwitchedOffNodeIsHiddenRefusedAndNeverContacted() async throws {
         defer { registry.remove() }
         try exclude("node-b", from: .codex)
@@ -62,6 +63,7 @@ import VHCore
         #expect(allowed["result"]?.text == "alpha ran vh_read")
     }
 
+    /// Worth: switch changes or newly paired nodes ignored until the bridge restarts.
     @Test func switchesAreReadLiveAndNodesPairedLaterAreAvailable() async throws {
         defer { registry.remove() }
         let client = try client(.claudeCode)
@@ -79,6 +81,7 @@ import VHCore
         #expect(try await listedNodes(client) == ["node-a", "node-b", "node-c"])
     }
 
+    /// Worth: one app's switches hiding nodes from another app, or from a bridge without --client.
     @Test func switchesApplyOnlyToTheirClientAndNotWithoutOne() async throws {
         defer { registry.remove() }
         try exclude("node-b", from: .claudeCode)
@@ -97,6 +100,7 @@ import VHCore
         #expect(call["result"]?.text == "beta ran vh_read")
     }
 
+    /// Worth: an unreadable or newer agent-access.json opening every node instead of none.
     @Test func unreadableSwitchesFailClosed() async throws {
         defer { registry.remove() }
         let client = try client(.claudeDesktop)
@@ -117,6 +121,7 @@ import VHCore
 
     /// Which identity each node gets for a client: its own (listed "own"), this Mac's by default or by choice
     /// ("mac"), or none: listed with the reason and refused, and never this Mac's because its own was refused.
+    /// Worth: an app without its own pairing (or with a revoked one) silently given this Mac's identity.
     @Test func nodesWithoutAnIdentityForTheClientAreListedWithTheReason() async throws {
         defer { registry.remove() }
         var access = AgentAccess()
@@ -162,6 +167,7 @@ import VHCore
 
     /// A node holding the app's own device to a scope refuses calls above it; the refusal reaches the app as the
     /// node's plain tool error naming the scope, verbatim, once: nothing retries it, with this Mac's identity or any.
+    /// Worth: a node's scope refusal retried (with any identity) or rewritten instead of passed back once.
     @Test func aScopeRefusalComesBackAsTheNodesToolError() async throws {
         defer { registry.remove() }
         alpha.set { $0.ceiling = "read" }
@@ -174,6 +180,7 @@ import VHCore
         #expect(read["result"]?.text == "alpha ran vh_read")
     }
 
+    /// Worth: a typo in --client accepted (widening what an app reaches) or refused without the usage line.
     @Test func argumentsNameAKnownClientOrNothing() throws {
         #expect(try BridgeArguments.parse([]).get() == nil)
         #expect(try BridgeArguments.parse(["--client", "claude-code"]).get() == .claudeCode)

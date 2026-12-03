@@ -210,6 +210,8 @@ public struct ServerLinking: Sendable {
     public var dialWaitPerEndpoint: Duration = .seconds(11)
     /// After the approval, how long the dialling server has to record the link (it asks every 2 s).
     public var recordWait: Duration = .seconds(30)
+    /// What the waits and deadlines above run on (tests: a clock of their own).
+    var clock = ClockTime(ContinuousClock())
 
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "server-link")
 
@@ -233,7 +235,7 @@ public struct ServerLinking: Sendable {
                 await self.bothWays(first, second, state: state, progress: progress)
             }
             group.addTask {
-                try? await Task.sleep(for: timeout)
+                try? await clock.sleep(timeout)
                 return .failure(Task.isCancelled ? .cancelled : .timedOut)
             }
             let first = await group.next() ?? .failure(.timedOut)
@@ -364,7 +366,7 @@ public struct ServerLinking: Sendable {
         }
 
         // 3. Until the dialling server shows its code (or gives up).
-        let dialDeadline = ContinuousClock.now + dialWaitPerEndpoint * endpoints.count + .seconds(5)
+        let dialDeadline = clock.now() + dialWaitPerEndpoint * endpoints.count + .seconds(5)
         var status: LinkStatus
         while true {
             switch await linkStatus(link.linkID, on: dialler) {
@@ -372,8 +374,8 @@ public struct ServerLinking: Sendable {
             case .success(let read): status = read
             }
             if status.state != Ws.Peer.Link.Status.Response.Link.State.connecting { break }
-            guard ContinuousClock.now < dialDeadline else { return .done(.failure(.timedOut)) }
-            do { try await Task.sleep(for: pollInterval) } catch { return .done(.failure(.cancelled)) }
+            guard clock.now() < dialDeadline else { return .done(.failure(.timedOut)) }
+            do { try await clock.sleep(pollInterval) } catch { return .done(.failure(.cancelled)) }
         }
         switch status.state {
         case Ws.Peer.Link.Status.Response.Link.State.awaitingApproval: break
@@ -419,7 +421,7 @@ public struct ServerLinking: Sendable {
 
         // 6. The dialling server records it.
         progress(.finishing)
-        let recordDeadline = ContinuousClock.now + recordWait
+        let recordDeadline = clock.now() + recordWait
         while true {
             switch await linkStatus(link.linkID, on: dialler) {
             case .failure(let failure): return .done(.failure(failure))
@@ -430,8 +432,8 @@ public struct ServerLinking: Sendable {
                 state.update { $0.linkFinished = true }
                 return .done(.failure(Self.finished(status, dialler: dialler, acceptor: acceptor)))
             }
-            guard ContinuousClock.now < recordDeadline else { return .done(.failure(.timedOut)) }
-            do { try await Task.sleep(for: pollInterval) } catch { return .done(.failure(.cancelled)) }
+            guard clock.now() < recordDeadline else { return .done(.failure(.timedOut)) }
+            do { try await clock.sleep(pollInterval) } catch { return .done(.failure(.cancelled)) }
         }
         state.update { $0.linkFinished = true; $0.linked = true }
         // The node closes its window when it approves; closing again is harmless.
@@ -472,7 +474,7 @@ public struct ServerLinking: Sendable {
     private func findRequest(on acceptor: Side, from dialler: Side, pin: Data, state: Attempt)
         async -> Result<Ws.Peer.Pairing.Pending.Response.Request, Failure>
     {
-        let deadline = ContinuousClock.now + requestWait
+        let deadline = clock.now() + requestWait
         while true {
             let pending: Ws.Peer.Pairing.Pending.Response
             do {
@@ -494,10 +496,10 @@ public struct ServerLinking: Sendable {
                 state.update { $0.request = impostor.requestID }
                 return .failure(.wrongKey(dialler: dialler.name, acceptor: acceptor.name))
             }
-            guard ContinuousClock.now < deadline else {
+            guard clock.now() < deadline else {
                 return .failure(.unexpectedRequest(acceptor.name, "\(acceptor.name) never listed it"))
             }
-            do { try await Task.sleep(for: pollInterval) } catch { return .failure(.cancelled) }
+            do { try await clock.sleep(pollInterval) } catch { return .failure(.cancelled) }
         }
     }
 
@@ -562,8 +564,8 @@ public struct ServerLinking: Sendable {
         await undo(attempt, dialler: dialler, acceptor: acceptor)
         guard let approved = state.approved else { return .undone }
         // Approved there: the dialling server may still record it (it asks every 2 s), or may have failed to.
-        let deadline = ContinuousClock.now + .seconds(10)
-        while ContinuousClock.now < deadline {
+        let deadline = clock.now() + .seconds(10)
+        while clock.now() < deadline {
             if let rows = try? await dialler.transport.send(Ws.Peer.List.self, payload: .init()).peers,
                let row = rows.first(where: { !$0.revoked && Hex.decode($0.spkiSha256, length: 32) == acceptor.node.serverPin })
             {
@@ -578,7 +580,7 @@ public struct ServerLinking: Sendable {
             {
                 break
             }
-            try? await Task.sleep(for: .seconds(1))
+            try? await clock.sleep(.seconds(1))
         }
         return .halfLinked(HalfLink(node: approved.node, nodeName: acceptor.name, peerID: approved.peerID,
                                     peerName: approved.name, otherName: dialler.name))

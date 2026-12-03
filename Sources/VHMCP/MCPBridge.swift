@@ -38,6 +38,8 @@ public actor MCPBridge {
         /// tool call: while it says AI apps are paused, every tool is refused. nil, or a file that can't be read: never
         /// paused.
         public var lockURL: URL?
+        /// What call deadlines, polling and the shutdown grace run on. Tests advance a clock of their own.
+        public var clock: any Clock<Duration> = ContinuousClock()
 
         public init() {}
 
@@ -108,11 +110,27 @@ public actor MCPBridge {
         } catch {
             log(.error, "reading stdin failed: \(error)")
         }
-        let deadline = ContinuousClock.now + grace
-        while !inFlight.isEmpty, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+        await settle(within: grace)
         await shutdown()
+    }
+
+    /// Gives the requests still running `grace` (on the settings' clock) to answer. Past it, their answers are dropped
+    /// and they are cancelled.
+    private func settle(within grace: Duration) async {
+        let running = inFlight.values.map(\.task)
+        guard !running.isEmpty else { return }
+        let clock = settings.clock
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                for task in running {
+                    await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+                }
+            }
+            group.addTask { try? await clock.sleep(for: grace) }
+            await group.next()
+            for request in inFlight.values { cancelled.insert(request.token) }
+            group.cancelAll()
+        }
     }
 
     /// Stops polling, cancels calls in flight (their answers are dropped) and closes the node connections.
@@ -132,6 +150,11 @@ public actor MCPBridge {
     /// Waits for the calls in flight (tests).
     func drain() async {
         while let request = inFlight.values.first { await request.task.value }
+    }
+
+    /// Waits until the request `id` is answered or dropped; returns at once for one answered on receipt (tests).
+    func settled(_ id: JSONValue) async {
+        while let request = inFlight[id] { await request.task.value }
     }
 
     // MARK: - Dispatch
@@ -326,7 +349,7 @@ public actor MCPBridge {
             } else {
                 remotes[node.id] = RemoteNode(node: node, connector: connector,
                                               idleTimeout: Self.idleTimeout(for: settings.callDeadline),
-                                              clientVersion: settings.version)
+                                              clientVersion: settings.version, clock: settings.clock)
             }
         }
     }
@@ -388,9 +411,10 @@ public actor MCPBridge {
 
     private func startPolling() {
         guard pollTask == nil, let interval = settings.pollInterval else { return }
+        let clock = settings.clock
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: interval) } catch { return }
+                do { try await clock.sleep(for: interval) } catch { return }
                 guard let self else { return }
                 await self.poll()
             }

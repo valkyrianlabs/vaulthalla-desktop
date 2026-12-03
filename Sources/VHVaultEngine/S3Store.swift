@@ -80,6 +80,11 @@ public final class S3Store: VaultStore, @unchecked Sendable {
     public let versionLog = true
     let credentials: any S3CredentialSource
     let session: URLSession
+    /// How requests reach the provider: ``session`` in the app (``URLSessionS3Transport``); an in-memory provider in
+    /// tests.
+    let transport: any S3Transport
+    /// Where the bounds' timers are set: ``boundTimers`` in the app; a virtual clock in tests.
+    let schedule: S3BoundTimer
     let scratch: URL
     /// The largest single PUT S3, R2 and Backblaze B2 take; a content object above ``Multipart/threshold`` (always
     /// below this) goes up in parts.
@@ -120,13 +125,16 @@ public final class S3Store: VaultStore, @unchecked Sendable {
         self.init(credentials: credentials, scratch: scratch, bounds: bounds, multipart: multipart, protocolClasses: nil)
     }
 
-    /// `protocolClasses`: tests answer through a local `URLProtocol`.
+    /// `protocolClasses`: the session answers through a local `URLProtocol`. `transport`: requests go there instead of
+    /// the session. `schedule`: where the bounds' timers are set.
     init(credentials: any S3CredentialSource, scratch: URL, bounds: Bounds, multipart: Multipart = Multipart(),
-         protocolClasses: [AnyClass]?, now: @escaping @Sendable () -> Date = { Date() }) {
+         protocolClasses: [AnyClass]? = nil, transport: (any S3Transport)? = nil,
+         schedule: @escaping S3BoundTimer = S3Store.onBoundTimers, now: @escaping @Sendable () -> Date = { Date() }) {
         self.credentials = credentials
         self.scratch = scratch
         self.bounds = bounds
         self.multipart = multipart
+        self.schedule = schedule
         self.now = now
         let c = URLSessionConfiguration.ephemeral
         if let protocolClasses { c.protocolClasses = protocolClasses }
@@ -138,6 +146,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
         c.timeoutIntervalForRequest = bounds.noProgress
         c.tlsMinimumSupportedProtocolVersion = .TLSv12
         session = URLSession(configuration: c, delegate: NoRedirects(), delegateQueue: nil)
+        self.transport = transport ?? URLSessionS3Transport(session: session)
     }
 
     deinit { session.invalidateAndCancel() }
@@ -184,7 +193,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
             }
         }
         guard let signedRequest = try signed.get() else { throw .failed("no storage key is in force on this Mac") }
-        var request = signedRequest.request
+        let request = signedRequest.request
         let total = call.key == Self.rootKey && call.method == "PUT" ? bounds.rootTotal : (call.content ? nil : bounds.smallTotal)
         let done = DispatchSemaphore(value: 0)
         let watch = Watch()
@@ -192,21 +201,13 @@ public final class S3Store: VaultStore, @unchecked Sendable {
             watch.finish(data, response, error)
             done.signal()
         }
-        let task: URLSessionTask
-        switch body {
-        case .none: task = session.dataTask(with: request, completionHandler: completion)
-        case .data(let d):
-            request.httpBody = nil
-            task = session.uploadTask(with: request, from: d, completionHandler: completion)
-        case .file(let url): task = session.uploadTask(with: request, fromFile: url, completionHandler: completion)
-        }
-        task.delegate = watch
+        let task = transport.task(request, body: body, sentBody: { watch.sentBody() }, completion: completion)
         if case .none = body {} else {
-            Self.boundTimers.asyncAfter(deadline: .now() + bounds.connect) {
+            schedule(bounds.connect) {
                 if !watch.sentAny { watch.cut("connect", task) }
             }
         }
-        if let total { Self.boundTimers.asyncAfter(deadline: .now() + total) { watch.cut("total", task) } }
+        if let total { schedule(total) { watch.cut("total", task) } }
         task.resume()
         done.wait()
         let (data, response, error, bound) = watch.result()
@@ -229,6 +230,9 @@ public final class S3Store: VaultStore, @unchecked Sendable {
     /// shared (constrained) pool, which the store's callers may hold blocked (see ``BlockingExecutor``).
     static let boundTimers = DispatchQueue(label: "sh.vaulthalla.vault.s3.bounds", qos: .utility)
 
+    /// Sets a bound's timer on ``boundTimers``: the app's ``schedule``.
+    static let onBoundTimers: S3BoundTimer = { delay, fire in boundTimers.asyncAfter(deadline: .now() + delay, execute: fire) }
+
     struct Signed: Sendable {
         var request: URLRequest
         var keyID: String
@@ -241,7 +245,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
     }
 
     /// One task's progress and outcome: whether any body byte went out, and which bound cut it (if one did).
-    final class Watch: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    final class Watch: @unchecked Sendable {
         private let lock = NSLock()
         private var sent = false
         private var bound: String?
@@ -250,13 +254,11 @@ public final class S3Store: VaultStore, @unchecked Sendable {
 
         var sentAny: Bool { lock.withLock { sent } }
 
-        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
-                        totalBytesExpectedToSend: Int64) {
-            lock.withLock { sent = true }
-        }
+        /// Body bytes went out: the connection is up.
+        func sentBody() { lock.withLock { sent = true } }
 
         /// Cancels the task for `name` unless it already finished (the first bound wins).
-        func cut(_ name: String, _ task: URLSessionTask) {
+        func cut(_ name: String, _ task: any S3TransportTask) {
             let cutting: Bool = lock.withLock {
                 guard !finished, bound == nil else { return false }
                 bound = name
@@ -498,6 +500,58 @@ public final class S3Store: VaultStore, @unchecked Sendable {
             return Int64(d.timeIntervalSince1970)
         }
         return (try? Date(text, strategy: .iso8601)).map { Int64($0.timeIntervalSince1970) } ?? 0
+    }
+}
+
+/// Sets a timer: calls the closure once `delay` seconds have passed.
+typealias S3BoundTimer = @Sendable (_ delay: TimeInterval, _ fire: @escaping @Sendable () -> Void) -> Void
+
+/// How a signed request reaches the provider: ``URLSessionS3Transport`` in the app, an in-memory provider in tests.
+protocol S3Transport: Sendable {
+    /// A task for `request` with `body`, not started yet. `sentBody` when body bytes went out; `completion` exactly
+    /// once, after the answer, a failure, or ``S3TransportTask/cancel()``.
+    func task(_ request: URLRequest, body: S3Store.Body, sentBody: @escaping @Sendable () -> Void,
+              completion: @escaping @Sendable (Data?, URLResponse?, (any Error)?) -> Void) -> any S3TransportTask
+}
+
+protocol S3TransportTask: Sendable {
+    func resume()
+    func cancel()
+}
+
+/// The store's `URLSession`: a data task, or an upload task from the bytes or the file; body progress through the
+/// task's delegate.
+struct URLSessionS3Transport: S3Transport {
+    let session: URLSession
+
+    func task(_ request: URLRequest, body: S3Store.Body, sentBody: @escaping @Sendable () -> Void,
+              completion: @escaping @Sendable (Data?, URLResponse?, (any Error)?) -> Void) -> any S3TransportTask {
+        var request = request
+        let task: URLSessionTask
+        switch body {
+        case .none: task = session.dataTask(with: request, completionHandler: completion)
+        case .data(let d):
+            request.httpBody = nil
+            task = session.uploadTask(with: request, from: d, completionHandler: completion)
+        case .file(let url): task = session.uploadTask(with: request, fromFile: url, completionHandler: completion)
+        }
+        task.delegate = BodyProgress(sentBody)
+        return SessionTask(task: task)
+    }
+
+    /// Tells the store body bytes went out.
+    final class BodyProgress: NSObject, URLSessionTaskDelegate, Sendable {
+        let sent: @Sendable () -> Void
+        init(_ sent: @escaping @Sendable () -> Void) { self.sent = sent }
+        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+                        totalBytesExpectedToSend: Int64) { sent() }
+    }
+
+    /// A `URLSessionTask` (thread-safe) as the store's task.
+    struct SessionTask: S3TransportTask, @unchecked Sendable {
+        let task: URLSessionTask
+        func resume() { task.resume() }
+        func cancel() { task.cancel() }
     }
 }
 

@@ -13,15 +13,20 @@ import VHTransport
 /// stores the tuple's `id` only on the catch path, so every successful answer reached the caller with an uninitialized
 /// `NodeID`, and the app crashed in the concurrency runtime (`swift::TaskGroup::offer`). Only optimized code shows it:
 /// CI runs this suite with `swift test -c release` as well.
+///
+/// The nodes answer after a few scheduler yields instead of wall-clock delays: the miscompile is in `run`'s task-group
+/// child, whatever the transport does, and the yields still make the answers complete out of order and suspend each
+/// child, as the app's local and remote nodes do.
 @MainActor
 @Suite struct KeyStatusPollTests {
+    /// Worth: catches an answer handed over under another node's id or an uninitialized one (the -O miscompile that
+    /// crashed Desktop 0.6.0), and an answer lost or duplicated by the task group.
     @Test func everyAnswerArrivesUnderItsOwnNode() async {
         // Like the app's three nodes: this Mac's answering at once, two remote ones later; and one that refuses.
-        let replies: [(delay: Duration, refuse: Bool)] = [(.zero, false), (.milliseconds(3), false),
-                                                         (.milliseconds(12), false), (.milliseconds(6), true)]
+        let replies: [(yields: Int, refuse: Bool)] = [(0, false), (3, false), (12, false), (6, true)]
         let nodes = replies.enumerated().map { index, reply in
             KeyBackupNode(id: NodeID(rawValue: "node-\(index)-\(UUID().uuidString.lowercased())"), backupID: "b\(index)",
-                          name: "node \(index)", transport: StatusNode(delay: reply.delay, refuses: reply.refuse))
+                          name: "node \(index)", transport: StatusNode(yields: reply.yields, refuses: reply.refuse))
         }
         let expected = Set(nodes.map(\.id))
         let refusing = nodes[3].id
@@ -40,6 +45,7 @@ import VHTransport
         }
     }
 
+    /// Worth: catches a poll that waits forever, or calls back, with no node to ask.
     @Test func noNodesNoAnswers() async {
         var count = 0
         await KeyStatusPoll.run([]) { _, _ in count += 1 }
@@ -47,13 +53,13 @@ import VHTransport
     }
 }
 
-/// A node answering `vault.keys.status` with no vaults after `delay`, or refusing it.
+/// A node answering `vault.keys.status` with no vaults after `yields` turns of the scheduler, or refusing it.
 private struct StatusNode: NodeTransport {
-    let delay: Duration
+    let yields: Int
     let refuses: Bool
 
     func send<R: WsRequest>(_ request: R.Type, payload: R.Payload) async throws(WsError) -> R.Response {
-        if delay > .zero { try? await Task.sleep(for: delay) }
+        for _ in 0 ..< yields { await Task.yield() }
         if refuses { throw .denied("not allowed") }
         guard let response = Ws.Vault.Keys.Status.Response(vaults: []) as? R.Response else {
             throw .error("unexpected \(R.command.rawValue)")

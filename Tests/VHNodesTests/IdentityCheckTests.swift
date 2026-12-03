@@ -17,15 +17,20 @@ struct IdentityCheckTests {
 
     /// A node scripted to issue identity challenges (`family`/`target` as given) and verify the signature.
     static func node(signer: SoftwareApprovalKey, family: String = "identity", target: String = "",
-                     challengeDelay: Duration? = nil) -> ScriptedNode {
+                     challengeGate: Beacon? = nil) -> ScriptedNode {
         let node = ScriptedNode()
         node.capabilities.withLock { $0[WsCapability.identityCheck.rawValue] = .yes }
         let payload = DeviceApproval.payload(context, challenge: challenge, family: "identity", target: "",
                                              expiresAt: expiresAt)!
-        node.answer("device.approval.challenge", after: challengeDelay) { _ in
+        let challengeAnswer: ScriptedNode.Responder = { _ in
             .ok(["challenge_id": "c1", "challenge": .string(Hex.encode(challenge).lowercased()),
                  "payload_b64": .string(payload.base64EncodedString()), "family": .string(family),
                  "target": .string(target), "expires_at": .integer(expiresAt)])
+        }
+        if let challengeGate {
+            node.answer("device.approval.challenge", gate: challengeGate, challengeAnswer)
+        } else {
+            node.answer("device.approval.challenge", challengeAnswer)
         }
         node.answer("device.approval.submit") { json in
             guard case .string(let b64) = json["signature_b64"], let der = Data(base64Encoded: b64),
@@ -68,14 +73,23 @@ struct IdentityCheckTests {
         }
     }
 
+    /// Worth: catches concurrent refusals each starting their own check (six prompts, six challenges) instead of
+    /// joining the one in flight.
     @Test func concurrentRefusalsShareOnePrompt() async {
         let signer = CountingSigner()
-        let node = Self.node(signer: signer.key, challengeDelay: .milliseconds(100))
+        let release = Beacon()
+        let node = Self.node(signer: signer.key, challengeGate: release)
         let gate = IdentityCheckGate(.init(transport: node, node: "home",
                                            key: { .ready(signer: signer, context: Self.context) }))
         let stepUp = WsStepUp(family: "identity", target: nil, methods: ["device_approval"], vaultID: 4)
         let outcomes = await withTaskGroup(of: IdentityCheckOutcome.self) { group in
             for _ in 0 ..< 6 { group.addTask { await gate.respond(to: stepUp) } }
+            // The first check holds at the node's challenge (no wall-clock delay): the others arrive while it is in
+            // flight. A refusal that arrives after the answer shares it through the reuse window, so the count
+            // assertions below hold either way; a join that is broken shows as a second challenge.
+            #expect(await node.received("device.approval.challenge", count: 1).wait())
+            for _ in 0 ..< 100 { await Task.yield() }
+            release.fire()
             return await group.reduce(into: []) { $0.append($1) }
         }
         #expect(outcomes.count == 6 && outcomes.allSatisfy(\.isVerified))

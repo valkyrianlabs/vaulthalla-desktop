@@ -3,287 +3,364 @@ import Testing
 import VHCore
 @testable import VHOnePassword
 
-/// The Swift client against the Go helper's fake build (see FakeHelper). Nothing here contacts 1Password.
-// The time limit is only a backstop: tests await process exits rather than polling with a deadline, so a helper left
-// running hangs its test until the limit fails it. Five minutes leaves room for the first test's cold `go build`.
-@Suite(.enabled(if: FakeHelper.goAvailable, "needs a Go toolchain to build the helper's fake mode"), .timeLimit(.minutes(5)))
-struct OnePasswordHelperTests {
-    private static func key(_ byte: UInt8, count: Int = 32) -> [UInt8] { [UInt8](repeating: byte, count: count) }
-
-    /// The Vaulthalla vault the tests back up: its numeric id, which the key check binds.
-    private static let vaultNumber = "42"
-
-    /// Version `n` holding `key(byte)`, with its real key check (from the helper itself).
-    private static func version(
-        _ helper: OnePasswordHelper, _ n: Int, _ byte: UInt8, needed: Bool = true
-    ) async throws -> KeyVersion {
-        let check = try await helper.testKeyCheck(key(byte), vault: vaultNumber, version: n)
-        return KeyVersion(version: n, key: SecretBytes(key(byte)), keyCheck: check, needed: needed)
-    }
-
-    private static func check(_ helper: OnePasswordHelper, _ n: Int, _ byte: UInt8) async throws -> String {
-        try await helper.testKeyCheck(key(byte), vault: vaultNumber, version: n)
-    }
-
-    private static func backup(_ vaultID: String, current: Int, _ versions: KeyVersion...) -> BackupUpsert {
-        BackupUpsert(
-            onePasswordVaultID: vaultID, nodeID: "node-1", nodeName: "Home Lab", vaultUUID: vaultNumber,
-            vaultName: "Photos", currentVersion: current, versions: versions
-        )
-    }
-
-    private func refusal(_ code: HelperErrorCode, _ body: () async throws -> Void) async {
-        do {
-            try await body()
-            Issue.record("expected \(code), got success")
-        } catch let error as OnePasswordHelperError {
-            #expect(error.code == code, "got \(error)")
-        } catch {
-            Issue.record("unexpected \(error)")
-        }
-    }
-
-    struct Slept: Decodable, Sendable { let slept_ms: Int }
-    struct Noisy: Decodable, Sendable { let noisy: Bool }
+/// The Swift client against the in-memory helper (FakeHelper.swift): the request lines it writes, the responses it
+/// decodes, and how it restarts, gives up and times out. Time is the fake's clock; nothing here launches a process.
+@Suite struct OnePasswordHelperTests {
     struct Empty: Decodable, Sendable {}
+    struct Noisy: Decodable, Sendable { let noisy: Bool }
+    struct Slept: Decodable, Sendable { let slept_ms: Int }
 
-    @Test func backupLifecycle() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
+    private static let vaultResult = #"{"vault_id":"opv1","title":"Vaulthalla","created":true}"#
 
-        let account = try await helper.checkAccount("Cooper")
-        #expect(account.connected && account.account == "Cooper")
-        let vault = try await helper.ensureVault()
-        #expect(vault.created && vault.title == "Vaulthalla")
-        #expect(try await helper.ensureVault().id == vault.id)
-        let (c1, c2) = (try await Self.check(helper, 1, 1), try await Self.check(helper, 2, 2))
+    /// A fake helper that answers `vault.ensure`, and a client using it.
+    private static func make(
+        requestTimeout: Duration = .seconds(120), maxConsecutiveCrashes: Int = 3
+    ) -> (FakeHelperHost, OnePasswordHelper) {
+        let host = FakeHelperHost()
+        host.on("vault.ensure") { _ in .result(vaultResult) }
+        return (host, host.client(requestTimeout: requestTimeout, maxConsecutiveCrashes: maxConsecutiveCrashes))
+    }
 
-        let first = try await helper.upsert(Self.backup(vault.id, current: 1, try await Self.version(helper, 1, 1)))
-        #expect(first.created && first.written && first.currentVersion == 1 && first.keyCheck == c1)
+    private static func b64(_ bytes: [UInt8]) -> String { Data(bytes).base64EncodedString() }
+    private static func bytes(_ secret: SecretBytes) -> [UInt8] { secret.withUnsafeBytes { Array($0) } }
 
-        let second = try await helper.upsert(Self.backup(
-            vault.id, current: 2, try await Self.version(helper, 2, 2), try await Self.version(helper, 1, 1)))
-        #expect(!second.created && second.written && second.itemID == first.itemID)
-        #expect(second.storedVersions == [
-            StoredKeyVersion(version: 2, keyCheck: c2, state: .current),
-            StoredKeyVersion(version: 1, keyCheck: c1, state: .needed),
+    private static let attestation = KeyAttestation(keyID: 7, signature: String(repeating: "A", count: 86) + "==")
+    private static let attestationJSON = #"{"key_id":7,"signature":"\#(String(repeating: "A", count: 86))=="}"#
+
+    // MARK: - Requests and results
+
+    /// Worth: catches a renamed param or result field on account.check, vault.ensure or items.list (the helper decodes strictly and refuses unknown fields).
+    @Test func simpleOpsSendTheirParamsAndDecodeTheirResults() async throws {
+        let (host, helper) = Self.make()
+        host.on("vault.ensure") { _ in .result(#"{"vault_id":"opv1","title":"Keys","created":false}"#) }
+        host.on("items.list") { _ in
+            .result(#"""
+            {"items":[{"item_id":"i1","vault_id":"opv1","title":"Vaulthalla · Photos · Home Lab","node_id":"node-1",
+            "node_name":"Home Lab","vault_uuid":"42","vault_name":"Photos","current_version":2,"key_check":"c2",
+            "versions":[{"version":2,"key_check":"c2","state":"current"},{"version":1,"key_check":"c1","state":"needed"}],
+            "issues":[]}]}
+            """#.replacingOccurrences(of: "\n", with: ""))
+        }
+
+        #expect(try await helper.checkAccount("Cooper") == OnePasswordAccountStatus(account: "Cooper", connected: true, vaultCount: 1))
+        #expect(try await helper.ensureVault(title: "Keys") == OnePasswordVault(id: "opv1", title: "Keys", created: false))
+        _ = try await helper.ensureVault()
+        let items = try await helper.listItems(onePasswordVaultID: "opv1")
+        #expect(items.map(\.itemID) == ["i1"])
+        #expect(items.first?.versions == [
+            StoredKeyVersion(version: 2, keyCheck: "c2", state: .current),
+            StoredKeyVersion(version: 1, keyCheck: "c1", state: .needed),
         ])
 
-        let again = try await helper.upsert(Self.backup(
-            vault.id, current: 2, try await Self.version(helper, 2, 2), try await Self.version(helper, 1, 1)))
-        #expect(!again.written, "an idempotent re-upsert writes nothing")
-
-        let items = try await helper.listItems(onePasswordVaultID: vault.id)
-        let item = try #require(items.first)
-        #expect(items.count == 1)
-        #expect(item.itemID == first.itemID && item.nodeID == "node-1" && item.vaultUUID == Self.vaultNumber)
-        #expect(item.title == "Vaulthalla · Photos · Home Lab" && item.currentVersion == 2 && item.issues.isEmpty)
-        #expect(item.backedUpAt != nil && item.updatedAt != nil)
-
-        let daemon = DaemonKeyStatus(vaultUUID: Self.vaultNumber, version: 2, exportedVersion: 1, keyCheck: c2, neededVersions: [1])
-        #expect(BackupStatus.evaluate(daemon: daemon, item: item) == .backedUp(confirmed: false))
-
-        let revealed = try await helper.reveal(onePasswordVaultID: vault.id, itemID: first.itemID)
-        #expect(revealed.nodeID == "node-1" && revealed.vaultUUID == Self.vaultNumber && revealed.currentVersion == 2)
-        #expect(revealed.versions.map(\.version) == [2, 1])
-        #expect(revealed.versions[0].key.withUnsafeBytes { Array($0) } == Self.key(2))
-        #expect(revealed.versions[1].key.withUnsafeBytes { Array($0) } == Self.key(1))
-        let allNeeded = revealed.versions.allSatisfy { $0.needed }
-        #expect(allNeeded)
-
-        let one = try await helper.reveal(onePasswordVaultID: vault.id, itemID: first.itemID, versions: [1])
-        #expect(one.versions.count == 1 && one.versions[0].keyCheck == c1)
-        await refusal(.notFound) { _ = try await helper.reveal(onePasswordVaultID: vault.id, itemID: first.itemID, versions: [9]) }
-
-        // Diagnostics name ops, never keys.
-        let diagnostics = await helper.diagnostics.joined(separator: "\n")
-        #expect(diagnostics.contains("op=item.upsert ok"))
-        for byte: UInt8 in [1, 2] {
-            #expect(!diagnostics.contains(Data(Self.key(byte)).base64EncodedString()))
-        }
+        let sent = try #require(host.connections.first).requests
+        #expect(sent.map { $0.op ?? "" } == ["account.check", "vault.ensure", "vault.ensure", "items.list"])
+        #expect(sent.map { Set($0.params.keys) } == [["account"], ["title"], ["title"], ["vault_id"]])
+        #expect(sent[0].params["account"] as? String == "Cooper")
+        #expect(sent[1].params["title"] as? String == "Keys" && sent[2].params["title"] as? String == "Vaulthalla")
+        #expect(sent[3].params["vault_id"] as? String == "opv1")
+        #expect(sent.map { jsonInt($0.object?["id"]) } == [1, 2, 3, 4], "ids are numbers, one per request")
     }
 
-    @Test func storedVersionsAreNeverOverwritten() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
+    /// Worth: catches an upsert request that names a field differently, sends a key other than as standard base64, writes `needed` as something other than a JSON bool, or drops an attestation; and an outcome field decoded wrongly.
+    @Test func upsertWritesEveryVersionAndDecodesTheOutcome() async throws {
+        let (host, helper) = Self.make()
+        host.on("item.upsert") { _ in
+            .result(#"{"item_id":"item1","vault_id":"opv1","created":true,"written":true,"current_version":2,"key_check":"c2","stored_versions":[{"version":2,"key_check":"c2","state":"current","attestation":\#(Self.attestationJSON)},{"version":1,"key_check":"c1","state":"needed"}],"updated_at":"2026-10-20T12:00:00Z"}"#)
+        }
+        let k2 = [UInt8](0..<32), k1 = [UInt8](repeating: 0xFB, count: 32)
         try await helper.checkAccount("Cooper")
-        let vault = try await helper.ensureVault()
-        _ = try await helper.upsert(Self.backup(vault.id, current: 1, try await Self.version(helper, 1, 1)))
-        do {
-            _ = try await helper.upsert(Self.backup(
-                vault.id, current: 2, try await Self.version(helper, 2, 2), try await Self.version(helper, 1, 9)))
-            Issue.record("conflicting version accepted")
-        } catch let OnePasswordHelperError.refused(code, _, hint, _) {
-            #expect(code == .versionConflict)
-            #expect(hint != nil)
-        }
-        let revealed = try await helper.reveal(onePasswordVaultID: vault.id, itemID: try #require(try await helper.listItems(onePasswordVaultID: vault.id).first).itemID)
-        #expect(revealed.versions.map(\.version) == [1])
-        #expect(revealed.versions[0].key.withUnsafeBytes { Array($0) } == Self.key(1))
+        let outcome = try await helper.upsert(BackupUpsert(
+            onePasswordVaultID: "opv1", nodeID: "node-1", nodeName: "Home \"Lab\"", vaultUUID: "42", vaultName: "Photos",
+            currentVersion: 2, versions: [
+                KeyVersion(version: 2, key: SecretBytes(k2), keyCheck: "c2", needed: true, attestation: Self.attestation),
+                KeyVersion(version: 1, key: SecretBytes(k1), keyCheck: "c1", needed: false),
+            ]))
+        #expect(outcome == BackupUpsertOutcome(
+            itemID: "item1", onePasswordVaultID: "opv1", created: true, written: true, currentVersion: 2, keyCheck: "c2",
+            storedVersions: [
+                StoredKeyVersion(version: 2, keyCheck: "c2", state: .current, attestation: Self.attestation),
+                StoredKeyVersion(version: 1, keyCheck: "c1", state: .needed),
+            ],
+            updatedAt: Date(timeIntervalSince1970: 1_792_497_600)))
+
+        let params = try #require(host.requests("item.upsert").first).params
+        #expect(Set(params.keys) == ["vault_id", "node_id", "node_name", "vault_uuid", "vault_name", "current_version", "versions"])
+        #expect(params["vault_id"] as? String == "opv1" && params["node_id"] as? String == "node-1")
+        #expect(params["node_name"] as? String == "Home \"Lab\"" && params["vault_uuid"] as? String == "42")
+        #expect(params["vault_name"] as? String == "Photos" && jsonInt(params["current_version"]) == 2)
+        let versions = try #require(params["versions"] as? [[String: Any]])
+        #expect(versions.count == 2)
+        #expect(Set(versions[0].keys) == ["version", "key_b64", "key_check", "needed", "attestation"])
+        #expect(Set(versions[1].keys) == ["version", "key_b64", "key_check", "needed"])
+        #expect(versions.map { jsonInt($0["version"]) } == [2, 1])
+        #expect(versions.map { $0["key_b64"] as? String } == [Self.b64(k2), Self.b64(k1)])
+        #expect(versions.map { $0["key_check"] as? String } == ["c2", "c1"])
+        #expect(versions.map { jsonBool($0["needed"]) } == [true, false])
+        let attestation = try #require(versions[0]["attestation"] as? [String: Any])
+        #expect(jsonInt(attestation["key_id"]) == 7 && attestation["signature"] as? String == Self.attestation.signature)
     }
 
-    @Test func aKeyThatDoesNotMatchItsCheckIsRefused() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
+    /// Worth: catches item.attest carrying a key or a misnamed field, and its outcome (stored/kept) decoded wrongly.
+    @Test func attestSendsMetadataOnlyAndDecodesTheOutcome() async throws {
+        let (host, helper) = Self.make()
+        host.on("item.attest") { _ in
+            .result(#"{"item_id":"item1","vault_id":"opv1","written":true,"stored":[2],"kept":[1],"stored_versions":[{"version":2,"key_check":"c2","state":"current","attestation":\#(Self.attestationJSON)},{"version":1,"key_check":"c1","state":"needed","attestation":\#(Self.attestationJSON)}]}"#)
+        }
         try await helper.checkAccount("Cooper")
-        let vault = try await helper.ensureVault()
-        // key(2) under version 1's check: the helper recomputes the check and refuses before writing anything.
-        let wrong = KeyVersion(version: 1, key: SecretBytes(Self.key(2)), keyCheck: try await Self.check(helper, 1, 1), needed: true)
-        await refusal(.keyCheckMismatch) { _ = try await helper.upsert(Self.backup(vault.id, current: 1, wrong)) }
-        #expect(try await helper.listItems(onePasswordVaultID: vault.id).isEmpty)
+        let outcome = try await helper.attest(AttestationUpdate(
+            onePasswordVaultID: "opv1", itemID: "item1", nodeID: "node-1", vaultUUID: "42",
+            versions: [.init(version: 2, keyCheck: "c2", attestation: Self.attestation)]))
+        #expect(outcome == AttestationUpdateOutcome(
+            itemID: "item1", onePasswordVaultID: "opv1", written: true, stored: [2], kept: [1],
+            storedVersions: [
+                StoredKeyVersion(version: 2, keyCheck: "c2", state: .current, attestation: Self.attestation),
+                StoredKeyVersion(version: 1, keyCheck: "c1", state: .needed, attestation: Self.attestation),
+            ]))
+
+        let request = try #require(host.requests("item.attest").first)
+        #expect(!request.text.contains("key_b64"))
+        #expect(Set(request.params.keys) == ["vault_id", "item_id", "node_id", "vault_uuid", "versions"])
+        let version = try #require((request.params["versions"] as? [[String: Any]])?.first)
+        #expect(Set(version.keys) == ["version", "key_check", "attestation"])
+        #expect(jsonInt(version["version"]) == 2 && version["key_check"] as? String == "c2")
+        let attestation = try #require(version["attestation"] as? [String: Any])
+        #expect(jsonInt(attestation["key_id"]) == 7 && attestation["signature"] as? String == Self.attestation.signature)
     }
 
-    @Test(arguments: [
-        HelperErrorCode.integrationDisabled, .appNotRunning, .appNotInstalled, .locked, .denied, .libraryBlocked,
-    ])
-    func accountFailuresMapToStableCodes(_ code: HelperErrorCode) async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
-        do {
-            try await helper.checkAccount("fake:\(code.rawValue)")
-            Issue.record("expected \(code)")
-        } catch let OnePasswordHelperError.refused(got, message, hint, _) {
-            #expect(got == code)
-            #expect(!message.isEmpty)
-            #expect(hint?.isEmpty == false)
-            if code == .integrationDisabled {
-                #expect(hint?.contains("Settings → Developer") == true && hint?.contains("Integrate with other apps") == true)
-            }
+    /// Worth: catches revealed keys attached to the wrong versions, a retired version reported as needed, or the `versions` filter sent when it should be absent (absent means all).
+    @Test func revealLiftsEachKeyOntoItsVersion() async throws {
+        let (host, helper) = Self.make()
+        let k3 = [UInt8](repeating: 3, count: 32), k1 = [UInt8](0..<17)
+        host.on("item.reveal") { _ in
+            .result(#"{"item_id":"item1","vault_id":"opv1","node_id":"node-1","vault_uuid":"42","current_version":3,"versions":[{"version":3,"key_check":"c3","state":"current","attestation":\#(Self.attestationJSON),"key_b64":"\#(Self.b64(k3))"},{"version":1,"key_check":"c1","state":"retired","key_b64":"\#(Self.b64(k1))"}]}"#)
         }
-    }
-
-    @Test func operationsNeedAnAccountCheck() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
-        await refusal(.noSession) { _ = try await helper.ensureVault() }
-    }
-
-    @Test func malformedAndUnknownRequestsAreRefused() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
         try await helper.checkAccount("Cooper")
-        await refusal(.unknownOp) { _ = try await helper.send(op: "no.such.op", as: Empty.self) }
-        await refusal(.badRequest) { _ = try await helper.send(op: "item.upsert", as: Empty.self) { w in w.field("bogus", 1) } }
-        await refusal(.badRequest) {
-            _ = try await helper.send(op: "vault.ensure", as: Empty.self) { w in w.field("title", 5) }
+        let revealed = try await helper.reveal(onePasswordVaultID: "opv1", itemID: "item1", versions: [3, 1])
+        #expect(revealed.itemID == "item1" && revealed.onePasswordVaultID == "opv1" && revealed.nodeID == "node-1")
+        #expect(revealed.vaultUUID == "42" && revealed.currentVersion == 3)
+        #expect(revealed.versions.map(\.version) == [3, 1])
+        #expect(revealed.versions.map { Self.bytes($0.key) } == [k3, k1])
+        #expect(revealed.versions.map(\.keyCheck) == ["c3", "c1"])
+        #expect(revealed.versions.map(\.needed) == [true, false], "a retired version isn't needed")
+        #expect(revealed.versions.map(\.attestation) == [Self.attestation, nil])
+        _ = try await helper.reveal(onePasswordVaultID: "opv1", itemID: "item1")
+
+        let sent = host.requests("item.reveal").map(\.params)
+        #expect(sent.map { Set($0.keys) } == [["vault_id", "item_id", "versions"], ["vault_id", "item_id"]])
+        #expect((sent[0]["versions"] as? [Any])?.map { jsonInt($0) } == [3, 1])
+        #expect(sent[0]["vault_id"] as? String == "opv1" && sent[0]["item_id"] as? String == "item1")
+    }
+
+    /// Worth: catches a reveal that hands back fewer keys than versions (a key silently missing from a restore).
+    @Test func revealWithAVersionMissingItsKeyIsAProtocolViolation() async throws {
+        let (host, helper) = Self.make()
+        host.on("item.reveal") { _ in
+            .result(#"{"item_id":"item1","vault_id":"opv1","node_id":"node-1","vault_uuid":"42","current_version":2,"versions":[{"version":2,"key_check":"c2","state":"current","key_b64":"\#(Self.b64([1, 2, 3]))"},{"version":1,"key_check":"c1","state":"needed"}]}"#)
         }
-        // A line the helper can't parse is answered with "id": null; it still reaches the request in flight.
-        await refusal(.badRequest) {
+        try await helper.checkAccount("Cooper")
+        await #expect(throws: OnePasswordHelperError.protocolViolation("reveal: 1 keys for 2 versions")) {
+            _ = try await helper.reveal(onePasswordVaultID: "opv1", itemID: "item1")
+        }
+    }
+
+    // MARK: - Errors and framing
+
+    /// Worth: catches a refusal losing its code, message, hint or detail on the way to the UI, or a newer helper's unknown code failing to decode.
+    @Test func refusalsDecodeIntoTypedErrors() async throws {
+        let (host, helper) = Self.make()
+        host.on("item.upsert") { _ in
+            .refuse(code: "version_conflict", message: "v1 is stored with another key", hint: "Restore first.", detail: "1Password said no")
+        }
+        host.on("items.list") { _ in .refuse(code: "brand_new_code", message: "something new") }
+        try await helper.checkAccount("Cooper")
+        await #expect(throws: OnePasswordHelperError.refused(
+            code: .versionConflict, message: "v1 is stored with another key", hint: "Restore first.", detail: "1Password said no"
+        )) {
+            _ = try await helper.upsert(BackupUpsert(
+                onePasswordVaultID: "opv1", nodeID: "n", nodeName: "N", vaultUUID: "42", vaultName: "V", currentVersion: 1,
+                versions: [KeyVersion(version: 1, key: SecretBytes([1]), keyCheck: "c1", needed: true)]))
+        }
+        await #expect(throws: OnePasswordHelperError.refused(
+            code: HelperErrorCode(rawValue: "brand_new_code"), message: "something new", hint: nil, detail: nil
+        )) { _ = try await helper.listItems(onePasswordVaultID: "opv1") }
+    }
+
+    /// Worth: catches the client hanging or mis-assigning an answer when the helper couldn't parse a request and replied with `"id": null`.
+    @Test func aNullIDAnswersTheRequestInFlight() async throws {
+        let (host, helper) = Self.make()
+        try await helper.checkAccount("Cooper")
+        let error = await #expect(throws: OnePasswordHelperError.self) {
             _ = try await helper.send(op: "vault.ensure", as: Empty.self) { w in w.key("title") } // {"title":}
         }
-        #expect(try await helper.ensureVault().title == "Vaulthalla", "the stream recovers")
+        #expect(error?.code == .badRequest, "got \(String(describing: error))")
+        #expect(try await helper.ensureVault().id == "opv1", "the stream recovers")
+        #expect(host.connections.count == 1)
     }
 
-    @Test func restartsAfterACrashAndReauthorizes() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
-        try await helper.checkAccount("Cooper")
-        _ = try await helper.ensureVault()
-        let first = try #require(await helper.currentProcess)
-
-        do {
-            _ = try await helper.send(op: "fake.crash", as: Empty.self) { w in w.field("code", 70) }
-            Issue.record("crash not reported")
-        } catch let error as OnePasswordHelperError {
-            guard case .exited = error else { Issue.record("got \(error)"); return }
-        }
-        #expect(await exited(first))
-
-        // No explicit account.check: the client re-runs it for the new process.
-        let vault = try await helper.ensureVault()
-        #expect(vault.created, "a new process (the fake's state is in memory)")
-        let secondPID = try #require(await helper.processIdentifier)
-        #expect(secondPID != first.processIdentifier)
-    }
-
-    @Test func stopsRestartingInACrashLoop() async throws {
-        let helper = try FakeHelper.helper(maxConsecutiveCrashes: 2)
-        defer { Task { await helper.close() } }
-        for _ in 0..<2 {
-            await #expect(throws: OnePasswordHelperError.self) { _ = try await helper.send(op: "fake.crash", as: Empty.self) }
-        }
-        await #expect(throws: OnePasswordHelperError.crashLoop) { try await helper.checkAccount("Cooper") }
-        await helper.resetFailures()
-        try await helper.checkAccount("Cooper")
-    }
-
-    @Test func timesOutAndStartsAFreshHelper() async throws {
-        // Only the request meant to hang gets a short timeout: the fresh helper's first request includes launching a
-        // process, which on a busy machine can take longer than 400 ms by itself.
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
-        try await helper.checkAccount("Cooper")
-        let stuck = try #require(await helper.currentProcess)
-        await #expect(throws: OnePasswordHelperError.timeout(op: "fake.sleep")) {
-            _ = try await helper.send(op: "fake.sleep", as: Slept.self, timeout: .milliseconds(400)) { w in
-                w.field("ms", 10_000)
-            }
-        }
-        #expect(await exited(stuck), "the stuck helper is terminated")
-        let slept = try await helper.send(op: "fake.sleep", as: Slept.self) { w in w.field("ms", 10) }
-        #expect(slept.slept_ms == 10)
-        #expect(try #require(await helper.processIdentifier) != stuck.processIdentifier)
-    }
-
-    @Test func concurrentRequestsAreSerialized() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
-        try await helper.checkAccount("Cooper")
-        let vault = try await helper.ensureVault()
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            for i in 0..<8 {
-                group.addTask {
-                    if i.isMultiple(of: 2) {
-                        _ = try await helper.send(op: "fake.sleep", as: Slept.self) { w in w.field("ms", 20) }
-                    } else {
-                        _ = try await helper.listItems(onePasswordVaultID: vault.id)
-                    }
-                }
-            }
-            try await group.waitForAll()
-        }
-    }
-
+    /// Worth: catches the client failing (or answering the wrong request) on lines it can't route: another id, a string id, non-JSON.
     @Test func linesItCannotRouteAreIgnored() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
+        let (_, helper) = Self.make()
         let noisy = try await helper.send(op: "fake.noise", as: Noisy.self)
         #expect(noisy.noisy)
     }
 
-    @Test func accountSwitchRestartsTheHelper() async throws {
-        let helper = try FakeHelper.helper()
-        defer { Task { await helper.close() } }
-        try await helper.checkAccount("Personal")
-        let pid = try #require(await helper.processIdentifier)
-        try await helper.checkAccount("Work")
-        #expect(try #require(await helper.processIdentifier) != pid)
-    }
-
-    @Test func closeStopsTheHelper() async throws {
-        let helper = try FakeHelper.helper()
+    /// Worth: catches a malformed answer (no result, wrong shape, oversize line, bad key encoding) hanging the request or killing the helper instead of failing just that request.
+    @Test func answersThatBreakTheProtocolFailOnlyTheirRequest() async throws {
+        let (host, helper) = Self.make()
         try await helper.checkAccount("Cooper")
-        let running = try #require(await helper.currentProcess)
+        let cases: [(FakeReply, OnePasswordHelperError)] = [
+            (.envelope(#""ok":true}"#), .protocolViolation("items.list: response without result or error")),
+            (.result(#"{"items":"nope"}"#), .protocolViolation("items.list: undecodable response")),
+            (.oversize, .protocolViolation("response too large")),
+            (.result(#"{"key_b64":"not base64!"}"#), .protocolViolation("malformed key in response")),
+        ]
+        for (reply, expected) in cases {
+            host.on("items.list") { _ in reply }
+            await #expect(throws: expected) { _ = try await helper.listItems(onePasswordVaultID: "opv1") }
+            #expect(try await helper.ensureVault().id == "opv1", "the same helper keeps answering")
+        }
+        #expect(host.connections.count == 1)
+    }
+
+    // MARK: - Lifecycle
+
+    /// Worth: catches a crash not surfacing as `.exited(status)`, or the restarted helper not being re-authorized (every later op would fail with no_session).
+    @Test func restartsAfterACrashAndReauthorizes() async throws {
+        let (host, helper) = Self.make()
+        try await helper.checkAccount("Cooper")
+        _ = try await helper.ensureVault()
+        await #expect(throws: OnePasswordHelperError.exited(status: 70)) {
+            _ = try await helper.send(op: "fake.crash", as: Empty.self) { w in w.field("code", 70) }
+        }
+        _ = try await helper.ensureVault() // no explicit account.check: the client re-runs it
+
+        let connections = host.connections
+        #expect(connections.count == 2)
+        #expect(connections[0].exitStatus == 70 && !connections[0].wasTerminated)
+        #expect(connections[1].ops == ["account.check", "vault.ensure"])
+        #expect(connections[1].accounts == ["Cooper"])
+    }
+
+    /// Worth: catches a helper that keeps crashing being relaunched forever, the loop not lifting on `resetFailures()`, or an answer between crashes not resetting the count.
+    @Test func stopsRestartingInACrashLoop() async throws {
+        let (host, helper) = Self.make(maxConsecutiveCrashes: 2)
+        for _ in 0..<2 {
+            await #expect(throws: OnePasswordHelperError.self) { _ = try await helper.send(op: "fake.crash", as: Empty.self) }
+        }
+        await #expect(throws: OnePasswordHelperError.crashLoop) { try await helper.checkAccount("Cooper") }
+        #expect(host.connections.count == 2, "no launch while in a crash loop")
+        await helper.resetFailures()
+        try await helper.checkAccount("Cooper")
+
+        // Crashes separated by an answer (the re-authorization of the new helper) aren't consecutive.
+        await #expect(throws: OnePasswordHelperError.self) { _ = try await helper.send(op: "fake.crash", as: Empty.self) }
+        _ = try await helper.ensureVault()
+        await #expect(throws: OnePasswordHelperError.self) { _ = try await helper.send(op: "fake.crash", as: Empty.self) }
+        _ = try await helper.ensureVault()
+        #expect(host.connections.count == 5)
+    }
+
+    /// Worth: catches a request that never times out (the app waits forever behind an unanswered 1Password prompt), one that times out early, a stuck helper left running, or the next request reusing it.
+    @Test func timesOutAndStartsAFreshHelper() async throws {
+        let (host, helper) = Self.make(requestTimeout: .seconds(30))
+        try await helper.checkAccount("Cooper")
+        let slept = try await helper.send(op: "fake.sleep", as: Slept.self) { w in w.field("ms", 29_999) }
+        #expect(slept.slept_ms == 29_999, "an answer just inside the timeout counts")
+
+        await #expect(throws: OnePasswordHelperError.timeout(op: "fake.hang")) {
+            _ = try await helper.send(op: "fake.hang", as: Empty.self) { w in w.field("ms", 30_000) }
+        }
+        let stuck = try #require(host.connections.first)
+        #expect(stuck.wasTerminated, "the stuck helper is terminated")
+
+        _ = try await helper.ensureVault()
+        #expect(host.connections.count == 2)
+        #expect(host.connections.last?.ops == ["account.check", "vault.ensure"])
+
+        // A per-request timeout overrides the configured one.
+        await #expect(throws: OnePasswordHelperError.timeout(op: "fake.hang")) {
+            _ = try await helper.send(op: "fake.hang", as: Empty.self, timeout: .milliseconds(400)) { w in w.field("ms", 400) }
+        }
+        #expect(host.connections.count == 2 && host.connections[1].wasTerminated)
+    }
+
+    /// Worth: catches two requests on the wire at once (the helper is sequential; interleaved requests would get each other's answers).
+    @Test func concurrentRequestsAreSerialized() async throws {
+        let (host, helper) = Self.make()
+        try await helper.checkAccount("Cooper")
+        let connection = try #require(host.connections.first)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<4 {
+                group.addTask { _ = try await helper.send(op: "fake.hold", as: Empty.self) }
+            }
+            for n in 1...4 {
+                guard await eventually({ connection.heldCount >= 1 }) else {
+                    Issue.record("request \(n) never reached the helper")
+                    await helper.close() // fails the rest instead of waiting for them
+                    break
+                }
+                connection.releaseHeld()
+            }
+            try await group.waitForAll()
+        }
+        #expect(connection.overlaps == 0)
+        #expect(connection.ops.filter { $0 == "fake.hold" }.count == 4)
+    }
+
+    /// Worth: catches a second account being sent to a helper bound to the first (1Password's SDK serves one account per process), or a needless restart for the same account.
+    @Test func accountSwitchRestartsTheHelper() async throws {
+        let (host, helper) = Self.make()
+        try await helper.checkAccount("Personal")
+        try await helper.checkAccount("Personal")
+        #expect(host.connections.count == 1)
+        try await helper.checkAccount("Work")
+        let connections = host.connections
+        #expect(connections.count == 2)
+        #expect(connections[0].wasTerminated && connections[0].accounts == ["Personal", "Personal"])
+        #expect(connections[1].accounts == ["Work"])
+    }
+
+    /// Worth: catches `close()` leaving the helper running, the request in flight hanging, or a later request relaunching it.
+    @Test func closeStopsTheHelperAndFailsTheRequestInFlight() async throws {
+        let (host, helper) = Self.make()
+        try await helper.checkAccount("Cooper")
+        let connection = try #require(host.connections.first)
+        let inFlight = Task { try await helper.send(op: "fake.hold", as: Empty.self) }
+        #expect(await eventually { connection.heldCount == 1 })
         await helper.close()
-        #expect(await exited(running))
+        await #expect(throws: OnePasswordHelperError.closed) { _ = try await inFlight.value }
+        #expect(connection.wasTerminated)
         await #expect(throws: OnePasswordHelperError.closed) { try await helper.checkAccount("Cooper") }
+        #expect(host.connections.count == 1)
     }
 
+    /// Worth: catches an orphaned helper process when the app drops the client without calling close().
     @Test func releasingTheClientTerminatesTheHelper() async throws {
-        var helper: OnePasswordHelper? = try FakeHelper.helper()
+        let host = FakeHelperHost()
+        var helper: OnePasswordHelper? = host.client()
         try await helper?.checkAccount("Cooper")
-        let running = try #require(await helper?.currentProcess)
+        let connection = try #require(host.connections.first)
         helper = nil
-        #expect(await exited(running))
+        #expect(helper == nil)
+        #expect(await eventually { connection.wasTerminated })
     }
 
+    /// Worth: catches the app's own environment (tokens, DYLD_* variables) leaking into the helper process.
+    @Test func theHelperGetsAMinimalEnvironment() async throws {
+        let (host, helper) = Self.make()
+        try await helper.checkAccount("Cooper")
+        let environment = try #require(host.connections.first).environment
+        #expect(Set(environment.keys).isSubset(of: ["PATH", "HOME", "TMPDIR", "LANG", "USER", "LOGNAME", "VH_OP_FAKE"]))
+        #expect(environment["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin" && environment["VH_OP_FAKE"] == "1")
+    }
+
+    /// Worth: catches a helper missing from the app bundle crashing or hanging instead of failing with `.launchFailed` (the real launcher; nothing starts).
     @Test func missingExecutableFailsToLaunch() async {
         let helper = OnePasswordHelper(configuration: .init(executableURL: URL(filePath: "/nonexistent/vaulthalla-1password")))
-        await #expect {
-            try await helper.checkAccount("Cooper")
-        } throws: { error in
-            if case OnePasswordHelperError.launchFailed = error { return true }
-            return false
+        let error = await #expect(throws: OnePasswordHelperError.self) { try await helper.checkAccount("Cooper") }
+        guard case .launchFailed? = error else {
+            Issue.record("got \(String(describing: error))")
+            return
         }
     }
 }
