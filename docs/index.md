@@ -85,7 +85,8 @@ Turn a vault on in Settings, allow Vaulthalla once in System Settings, and open 
 | Keep a vault on two servers | **All Nodes › Link Servers…**, then a node's **Mirrored Vaults** | [Linked servers](/linked-servers), [Mirrored vaults](/mirrors) |
 | Let Claude or Codex manage my servers | **Settings › Agents** | [AI apps](/ai-apps) |
 | Start Vaulthalla at login, or change notifications | **Settings › General**, **Settings › Notifications** | [Menu bar](/menu-bar) |
-| Sign out, or protect sensitive views with Touch ID | **Settings › General** | [Security](/security) |
+| Sign out | **Settings › General** | [Security](/security#signing-out) |
+| Lock the app, or ask for Touch ID before sensitive views and protected vaults | **Settings › Security** | [Security](/security#identity-checks-on-this-mac) |
 | Report or fix a problem | **Help › Report a Problem…** | [Troubleshooting](/troubleshooting) |
 
 ## All pages

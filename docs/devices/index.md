@@ -130,7 +130,7 @@ approval. This table lists every prompt Desktop can lead to:
 | You back up vault keys and the node's [key-backup grant](/recovery-keys#key-backup-from-this-mac) doesn't cover them all yet | This Mac's approval key | The same as above, once per node for the whole backup. None when every vault is covered. |
 | You choose **Set Up Approvals on This Mac…** | The node's web console | A passkey in the web console, once. |
 | You choose **Allow Apple Watch Too…** | This Mac's current approval key | Touch ID or your Mac's password, once. |
-| You open Recovery Keys, Credentials or Access with the [Touch ID setting](/security#touch-id-for-sensitive-views) on | Vaulthalla | Touch ID, or your Mac's password where there is no Touch ID. |
+| You open Recovery Keys, Credentials or Access with the [Touch ID setting](/security#sensitive-views) on | Vaulthalla | Touch ID, or your Mac's password where there is no Touch ID. |
 | Desktop reads or writes your 1Password ([Recovery keys](/recovery-keys)) | The 1Password app | 1Password's own prompt, usually Touch ID. |
 | A node wants an approval this Mac's key can't give | The node's web console | A passkey in the web console. Desktop shows the node's message and "This Mac can't give that approval." |
 | An AI app runs a destructive command | The AI app | Your answer in the conversation. See [AI apps](/ai-apps#confirmations). |

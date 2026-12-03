@@ -38,8 +38,8 @@ does for the web console and `vh`.
 | [Recovery Keys](/recovery-keys) | This node's vault keys and their 1Password backups. | Can ask for Touch ID. |
 | [Devices](/devices) | This Mac's pairing, other devices, remote connections. | |
 
-"Can ask for Touch ID" means: when **Ask for Touch ID before showing Recovery Keys, Credentials and Access** is on
-in Settings › General (see [Security](/security#touch-id-for-sensitive-views)).
+"Can ask for Touch ID" means: when **Ask before showing Recovery Keys, Credentials and Access** is on
+in Settings › Security (see [Security](/security#sensitive-views)).
 
 ### Keyboard shortcuts
 
