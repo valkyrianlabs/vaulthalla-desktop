@@ -17,8 +17,19 @@ name: Release
 #   RELEASE_FINALIZE_TOKEN                            the org-wide release token (contents:write on the org's repos),
 #                                                     reused to publish to valkyrianlabs/vaulthalla-desktop-releases
 #
+# Environment secrets of `release` (deployable from v* tags only; read by the sign job alone):
+#   RELEASE_SIGNING_KEY, RELEASE_SIGNING_KEY_PASSWORD  the minisign release-signing key (`vlr help signing`); its own
+#                                                      key, never the Sparkle key. Used once release.toml has [signing].
+#
 # The publish job runs in the Production environment (no secrets or rules of its own, as in vaulthalla-server), so each
 # release is recorded as a deployment to production.
+#
+# Signed checksums: with [signing] in release.toml, every release also carries SHA256SUMS over its assets and
+# SHA256SUMS.minisig, made by vl-release (pinned below; release.toml holds only what `vlr checksums`, `vlr sign` and
+# `vlr verify-signature` need). Without it the sign job is skipped and the releases are published as before.
+#
+#   dmg ─────┬──▶ sign (tags, [signing] only) ──▶ publish (tags; verifies the signature before anything is published)
+#   config ──┴────────────────────────────────────┘
 on:
   push:
     tags: ['v*']
@@ -26,10 +37,18 @@ on:
     paths:
       - tools/release/**
       - .github/workflows/release.yml
+      - release.toml
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  # vl-release v0.8.0 (valkyrianlabs/vl-release), checked out by full commit SHA.
+  VL_RELEASE_SHA: d0cff148c21df3733263f1be3e655cc79b08905c
+  # What goes on the GitHub releases, from the dmg job's artifact (which also carries the cask): SHA256SUMS covers
+  # exactly these files, and `vlr verify-signature` refuses any other file in release/.
+  RELEASE_ASSETS: '*.dmg *.dmg.sha256 appcast.xml'
 
 concurrency:
   group: release-${{ github.ref }}
@@ -151,23 +170,145 @@ jobs:
           if [ -n "${VH_SIGNING_KEYCHAIN:-}" ]; then security delete-keychain "$VH_SIGNING_KEYCHAIN" || true; fi
           rm -f "$RUNNER_TEMP/sparkle.key"
 
+  # Whether release.toml has [signing]; fails on a release.toml vl-release can't read.
+  config:
+    name: Release configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      signing: ${{ steps.state.outputs.signing }}
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: valkyrianlabs/vl-release
+          ref: ${{ env.VL_RELEASE_SHA }}
+          path: .vl-release
+          persist-credentials: false
+      # `vlr status` exits 1 in this repository because it doesn't stage release notes (.release/), which signing
+      # doesn't use; its JSON is complete all the same. An unreadable release.toml prints no JSON, and this step fails.
+      - id: state
+        run: |
+          state=$(/usr/bin/python3 .vl-release/bin/vlr status --json || true)
+          signing=$(printf '%s' "$state" | /usr/bin/python3 -c \
+            'import json, sys; print("true" if "signing" in json.load(sys.stdin)["channels"] else "false")')
+          echo "signing=$signing" | tee -a "$GITHUB_OUTPUT"
+
+  # The only job that can read the release-signing key (secrets of the environment `release`), and it runs nothing but
+  # vl-release on the DMG job's assets. Skipped until release.toml has [signing].
+  sign:
+    name: Sign SHA256SUMS
+    needs: [dmg, config]
+    if: startsWith(github.ref, 'refs/tags/') && needs.config.outputs.signing == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: valkyrianlabs/vl-release
+          ref: ${{ env.VL_RELEASE_SHA }}
+          path: .vl-release
+          persist-credentials: false
+      # For the system Python, which runs vlr below.
+      - name: Python cryptography
+        run: sudo apt-get update -q && sudo apt-get install -y -q python3-cryptography
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vaulthalla-desktop-dmg
+          path: ${{ runner.temp }}/dmg
+      - name: Release assets
+        run: |
+          mkdir release
+          # shellcheck disable=SC2086  # RELEASE_ASSETS is a list of globs
+          (cd "$RUNNER_TEMP/dmg" && cp $RELEASE_ASSETS "$GITHUB_WORKSPACE/release/")
+          /usr/bin/python3 .vl-release/bin/vlr checksums
+      # Signs only if SHA256SUMS matches the assets, and writes SHA256SUMS.minisig only after it verifies with a key
+      # pinned in release.toml. The key reaches this step alone.
+      - name: Sign SHA256SUMS
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          RELEASE_SIGNING_KEY_PASSWORD: ${{ secrets.RELEASE_SIGNING_KEY_PASSWORD }}
+        run: /usr/bin/python3 .vl-release/bin/vlr sign
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vaulthalla-desktop-signature
+          path: |
+            release/SHA256SUMS
+            release/SHA256SUMS.minisig
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
     name: GitHub releases
-    needs: dmg
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [dmg, config, sign]
+    # sign is skipped without [signing]; with it, the verification below refuses an unsigned release.
+    if: >-
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/')
+      && needs.dmg.result == 'success' && needs.config.result == 'success'
+      && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
     environment: Production
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      SIGNING: ${{ needs.config.outputs.signing }}
     steps:
+      # Before the downloads: a checkout empties the workspace.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: env.SIGNING == 'true'
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: env.SIGNING == 'true'
+        with:
+          repository: valkyrianlabs/vl-release
+          ref: ${{ env.VL_RELEASE_SHA }}
+          path: .vl-release
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: vaulthalla-desktop-dmg
-          path: release
+          path: dmg
+      - name: Release assets
+        run: |
+          mkdir release
+          # shellcheck disable=SC2086  # RELEASE_ASSETS is a list of globs
+          (cd dmg && cp $RELEASE_ASSETS ../release/)
       - name: The DMG matches its checksum
         run: |
           version=${GITHUB_REF_NAME#v}
           (cd release && sha256sum -c "Vaulthalla-$version.dmg.sha256")
+
+      # With [signing], nothing is published unless SHA256SUMS lists exactly the assets in release/ and
+      # SHA256SUMS.minisig verifies with a key pinned in release.toml, for this project and tag.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: env.SIGNING == 'true'
+        with:
+          name: vaulthalla-desktop-signature
+          path: release
+      - name: Verify the signed checksums
+        if: env.SIGNING == 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q python3-cryptography
+          /usr/bin/python3 .vl-release/bin/vlr verify-signature
 
       # First, so the appcast's enclosure (and the cask) never point at a DMG that isn't published yet. The releases
       # repository has no code: the tag is made on its main. Never a prerelease: releases/latest, the app's update
@@ -178,7 +319,7 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           if [ -z "$GH_TOKEN" ]; then echo "::error::no RELEASE_FINALIZE_TOKEN: the update feed can't be published"; exit 1; fi
-          gh release create "$GITHUB_REF_NAME" release/*.dmg release/*.sha256 release/appcast.xml \
+          gh release create "$GITHUB_REF_NAME" release/* \
             --repo valkyrianlabs/vaulthalla-desktop-releases --target main --latest \
             --title "Vaulthalla Desktop $version" \
             --notes "Install with \`brew install --cask valkyrianlabs/tap/vaulthalla-desktop\`, or open the DMG. Installed copies update themselves."
@@ -190,7 +331,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
-          gh release create "$GITHUB_REF_NAME" release/*.dmg release/*.sha256 release/appcast.xml \
+          gh release create "$GITHUB_REF_NAME" release/* \
             --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Vaulthalla Desktop $version" --generate-notes
 
       # After the release, so the cask never points at a DMG that isn't published yet.
@@ -203,7 +344,7 @@ jobs:
           if [ -z "$TAP_TOKEN" ]; then echo "::warning::no HOMEBREW_TAP_TOKEN: cask not updated"; exit 0; fi
           git clone -q "https://x-access-token:${TAP_TOKEN}@github.com/valkyrianlabs/homebrew-tap.git" tap
           mkdir -p tap/Casks
-          cp release/vaulthalla-desktop.rb tap/Casks/vaulthalla-desktop.rb
+          cp dmg/vaulthalla-desktop.rb tap/Casks/vaulthalla-desktop.rb
           cd tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

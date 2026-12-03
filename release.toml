@@ -1,0 +1,16 @@
+schema_version = 1
+
+[tool]
+requires = ">=0.8.0,<1"
+
+[project]
+name = "Vaulthalla Desktop"
+package = "vaulthalla-desktop"
+repository = "valkyrianlabs/vaulthalla-desktop"
+
+[version]
+canonical = "VERSION"
+
+[release]
+tag = "v{version}"
+output_dir = "release"

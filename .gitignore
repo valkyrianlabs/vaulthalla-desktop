@@ -8,3 +8,4 @@ xcuserdata/
 /~/
 /Helpers/*/bin/
 /App/Config/Signing.local.xcconfig
+/release/
