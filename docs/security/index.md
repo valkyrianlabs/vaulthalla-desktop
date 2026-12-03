@@ -185,8 +185,10 @@ already downloaded can't be revoked after the fact.
 
 ## What Desktop does not do
 
-- It doesn't encrypt vaults itself or hold their keys. The only keys it holds besides its own device and approval keys
-  are the lockbox keys described above.
+- It doesn't encrypt a node's vaults or hold their keys: the node does. The exception is Desktop-only vaults, which are
+  off by default (`cloud.desktopVaults.enabled`): Desktop encrypts those itself and holds their vault keys and bucket
+  keys. Linked to Vaulthalla Cloud, it also holds a Cloud link key and your account's holder key. Besides those, its
+  own device and approval keys, and the lockbox keys described above, it holds no keys.
 - It doesn't run in the Mac App Store sandbox. The app is signed with Developer ID, notarized and runs with the
   hardened runtime; its Finder extension is sandboxed.
 - It never sends a problem report on its own. A report stays on the Mac until you save it or copy its summary.

@@ -96,6 +96,9 @@ It pauses only Vaulthalla's bridge on this Mac. An AI app's own pairing is still
 under Devices to stop it), anything running as your macOS user can still read files already in Finder, and the node
 is unchanged. See [Identity checks on this Mac](/security#identity-checks-on-this-mac).
 
+These choices are kept in `agent-access.json` and `app-lock.json` beside Vaulthalla's settings: they are convenience
+settings, not a boundary against other software running as your macOS user.
+
 ## Keeping agents out of a vault
 
 The barrier for agents is the node's own identity check on a vault or on the whole node (it needs the next Vaulthalla
