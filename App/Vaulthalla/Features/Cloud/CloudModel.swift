@@ -518,8 +518,13 @@ final class CloudModel {
                 keyFlow = .waitingForApproval(code: code, url: id.flatMap(environment.keyRequest))
             case .applied?:
                 keyFlow = .idle
-                report("Your recovery key is set up on this Mac.")
                 keyStatus = try await account.status()
+                if (keyStatus?.held?.generation ?? 1) > 1 {
+                    // A rotation: each server holds the new generation pending until it is confirmed there.
+                    report("Your new recovery key is set up on this Mac. Each server keeps the old key until you confirm the new one: under Servers, choose Use This Account's Recovery Key on each.")
+                } else {
+                    report("Your recovery key is set up on this Mac.")
+                }
             case .closed(let status)?:
                 keyFlow = .idle
                 report("The request was \(status) in the portal.", error: true)

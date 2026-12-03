@@ -107,8 +107,10 @@ It lacks: the **key statement** (seven lines, with the signed reason `initial`, 
   request action the cloud doesn't list yet.
 - **Rotation** (a `rotate` key request, from this Mac as a holder or from the portal): a new seed and recovery code,
   shown and confirmed like the first. Desktop checks every generation is signed by the one it holds; an unsigned
-  replacement is a warning with the new fingerprint. A `routine` rotation leaves vault keys alone; `compromise` makes
-  servers rotate them, and the pane says so.
+  replacement is a warning with the new fingerprint. A server never follows a rotation by itself: it holds the new
+  generation pending until its fingerprint is confirmed (`cloud.key.confirm`), as for a replacement, so after a
+  rotation Desktop tells the person to confirm it on each server and offers "Use this account's recovery key" there.
+  A `routine` rotation leaves vault keys alone; `compromise` makes servers rotate them, and the pane says so.
 
 ## Mapping nodes to deployments
 

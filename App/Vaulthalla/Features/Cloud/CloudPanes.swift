@@ -253,14 +253,14 @@ private struct CloudServersPane: View {
                             .disabled(cloud.busy)
                     }
                 }
-                Text("Confirming asks for Touch ID on this Mac. There are no digits to compare: this Mac holds the key.")
+                Text("\(node.displayName) keeps using its current key until this is confirmed, after a rotation too. Confirming asks for Touch ID on this Mac. There are no digits to compare: this Mac holds the key.")
                     .font(.caption).foregroundStyle(.fgSubtle)
             case .mismatch(let waiting):
                 Callout(tone: .danger, systemImage: "exclamationmark.octagon") {
                     Text("\(node.displayName) waits for a recovery key that isn't the one this Mac holds (\(waiting)). Don't confirm it there.")
                 }
             case .pinnedOther(let fingerprint):
-                Text("\(node.displayName) uses another recovery key (\(fingerprint)). It follows a signed rotation on its own.")
+                Text("\(node.displayName) uses another recovery key (\(fingerprint)). After a rotation it keeps the old key until you confirm the new one here, once it has checked Vaulthalla Cloud.")
                     .foregroundStyle(.fgMuted)
             case .none(let why):
                 Text(why).foregroundStyle(.fgMuted)
