@@ -14,3 +14,15 @@ canonical = "VERSION"
 [release]
 tag = "v{version}"
 output_dir = "release"
+
+# Release checksums are signed (`vlr help signing`): SHA256SUMS.minisig, made by the release workflow's `sign` job with
+# the key held in the GitHub environment `release`. Nothing is published unless the signature verifies with a key listed
+# here. The public key is also served at https://keys.valkyrianlabs.com/minisign/8AFA8F425EA5D71E.pub.
+[signing]
+
+[[signing.trusted_keys]]
+scheme = "minisign-ed25519"
+id = "8AFA8F425EA5D71E"
+public_key = "RWQe16VeQo/6ihg/DfxyUSrYnU+TU+s6ROD2ziso4gslzXkKksMWT9J+"
+not_after = 2027-12-31
+comment = "Valkyrian Labs release signing, 2026-12"

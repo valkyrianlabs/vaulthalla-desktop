@@ -165,6 +165,29 @@ VH_NOTARY_PROFILE=<notarytool profile> tools/release/build.sh   # also notarized
 VH_SPARKLE_KEY_FILE=<key file> tools/release/build.sh            # also appcast.xml (generate_keys -x exports the key)
 ```
 
+### Verify a download
+
+Releases after v0.10.0 carry `SHA256SUMS` and `SHA256SUMS.minisig`, a [minisign](https://jedisct1.github.io/minisign/)
+signature made with the Valkyrian Labs release-signing key (`release.toml`, `[signing]`):
+
+```
+Key ID:      8AFA8F425EA5D71E
+Public key:  RWQe16VeQo/6ihg/DfxyUSrYnU+TU+s6ROD2ziso4gslzXkKksMWT9J+
+```
+
+The key is also published at <https://keys.valkyrianlabs.com/minisign/8AFA8F425EA5D71E.pub>. Take it from there or from this page,
+not from the release you are checking. In a directory with the downloads:
+
+```sh
+minisign -Vm SHA256SUMS -P 'RWQe16VeQo/6ihg/DfxyUSrYnU+TU+s6ROD2ziso4gslzXkKksMWT9J+'
+shasum -a 256 -c SHA256SUMS --ignore-missing
+```
+
+`minisign` must print `Signature and comment signature verified` and a trusted comment that names
+`project:vaulthalla-desktop` and the release tag. `shasum` must report `OK` for every file you downloaded. The release
+workflow's `sign` job makes the signature in the GitHub environment `release`, and the release is not published unless
+it verifies. The DMG is also signed with the Developer ID and notarized, and updates are checked by Sparkle as before.
+
 ## Connecting to nodes
 
 Desktop reaches each node over the best address that proves the node's pinned server key: this Mac, the local
