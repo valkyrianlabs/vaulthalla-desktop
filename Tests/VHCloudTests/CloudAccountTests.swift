@@ -57,6 +57,9 @@ struct CloudAccountTests {
         #expect(memory.names.contains(AccountKeyStore.heldItem))
         let status = try await account.status()
         #expect(status.holdsCurrent && status.fingerprint == fingerprint)
+        // A Mac without a Secure Enclave holds it in a software key, and the Cloud pane says so.
+        #expect(status.held?.holderKind == .software)
+        #expect(status.held?.holderKind.keptIn.contains("software key") == true)
         // Unlocking opens the same key.
         #expect(try await account.withAccountKey { k, s in k.matches(s) })
         #expect(try await account.exportRecoveryCode().withUnsafeBytes { Data($0) } == (try code(key)).withUnsafeBytes { Data($0) })

@@ -66,6 +66,9 @@ import VHVaultKeys
         // The key item holds the key, its public key and that template; the index names it.
         let item = try #require(try flows.store.read(node: Self.nodeID, lockbox: id))
         #expect(item.kind == .software && item.template == template && item.publicKey.count == 65)
+        // The inspector names a software key as one, never as the Secure Enclave.
+        #expect(flows.keyKind(for: id) == .software && flows.keyKind(for: UUID().uuidString) == nil)
+        #expect(LockboxKeyKind.software.displayName.hasPrefix("Software key"))
         #expect(sent["opener"]?["key_sha256"]?.stringValue == LockboxLink.keySHA256Hex(item.publicKey))
         #expect(items.names == [LockboxKeyStore.indexName(node: Self.nodeID),
                                 LockboxKeyStore.itemName(node: Self.nodeID, lockbox: id)].sorted())

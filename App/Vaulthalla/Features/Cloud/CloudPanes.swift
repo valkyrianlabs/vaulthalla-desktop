@@ -400,7 +400,7 @@ private struct CloudRecoveryKeyPane: View {
             if status?.cloud == nil {
                 Panel(title: "No recovery key yet") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Your account has no recovery key. Create it here: this Mac makes it, shows it to you once, and keeps it sealed to its Secure Enclave.")
+                        Text("Your account has no recovery key. Create it here: this Mac makes it, shows it to you once, and keeps it sealed to \(HolderKeyKind.forNewKeys.sealedTo).")
                             .foregroundStyle(.fgMuted)
                         Button("Create Recovery Key…") { Task { await cloud.startNewKey() } }
                             .buttonStyle(.borderedProminent).disabled(cloud.busy)
@@ -451,7 +451,7 @@ private struct CloudRecoveryKeyPane: View {
                 DefinitionList(items: [
                     ("Fingerprint", status.fingerprint?.text ?? ""),
                     ("Generation", "\(status.held?.generation ?? 0)"),
-                    ("Kept in", status.held?.holderKind == .secureEnclave ? "This Mac's Secure Enclave" : "This Mac's keychain"),
+                    ("Kept in", (status.held?.holderKind ?? .forNewKeys).keptIn),
                 ], monospacedValues: ["Fingerprint"])
                 if let at = status.offlineCopyConfirmedAt {
                     Label("Saved offline on \(at.formatted(date: .abbreviated, time: .omitted))", systemImage: "checkmark.circle")
@@ -527,7 +527,7 @@ private struct CloudRecoveryKeyPane: View {
                     }
                     .disabled(typedCode.isEmpty || cloud.busy)
                 }
-                Text("Typing the code sends nothing: this Mac checks it against your account's key and keeps it sealed to its Secure Enclave.")
+                Text("Typing the code sends nothing: this Mac checks it against your account's key and keeps it sealed to \(HolderKeyKind.forNewKeys.sealedTo).")
                     .font(.caption).foregroundStyle(.fgSubtle)
             }
         }
