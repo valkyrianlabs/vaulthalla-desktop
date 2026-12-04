@@ -25,6 +25,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       optimized: ${{ steps.diff.outputs.optimized }}
+      openssl: ${{ steps.diff.outputs.openssl }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -34,7 +35,12 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -z "$BASE" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"; echo "optimized=true" >> "$GITHUB_OUTPUT"; exit 0
+            {
+              echo "code=true"
+              echo "optimized=true"
+              echo "openssl=true"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           changed=$(git diff --name-only "$BASE...HEAD")
           # Anything but Markdown, docs/ and LICENSE needs the Mac.
@@ -42,6 +48,11 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -qE '^(tools/keykit/|tools/vaultfmt/|\.github/actions/frameworks/|\.github/workflows/ci\.yml$)' <<< "$changed"; then
+            echo "openssl=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "openssl=false" >> "$GITHUB_OUTPUT"
           fi
           # The optimized Recovery Keys poll test costs a whole release build of the package, so it runs only when
           # the code it guards, the package manifest or this workflow changes.
@@ -104,10 +115,15 @@ jobs:
       - name: Contract is generated, not edited
         run: python3 tools/gen-contract.py --check && python3 tools/test_gen_contract.py
       - uses: ./.github/actions/frameworks
+        with:
+          check-openssl: ${{ needs.changes.outputs.openssl }}
       - name: App build (unsigned)
+        env:
+          CONFIGURATION: ${{ needs.changes.outputs.openssl == 'true' && 'Release' || 'Debug' }}
         run: |
-          xcodebuild -project App/Vaulthalla.xcodeproj -scheme Vaulthalla -configuration Debug \
-            -derivedDataPath build/DerivedData.noindex CODE_SIGNING_ALLOWED=NO -quiet build
+          xcodebuild -project App/Vaulthalla.xcodeproj -scheme Vaulthalla -configuration "$CONFIGURATION" \
+            -destination 'generic/platform=macOS' -derivedDataPath build/DerivedData.noindex CODE_SIGNING_ALLOWED=NO -quiet build
+          tools/keykit/check-app-linkage.sh "build/DerivedData.noindex/Build/Products/$CONFIGURATION/Vaulthalla.app"
       # Optimized code only: the Recovery Keys poll's task-group child was miscompiled at -O (KeyStatusPollTests).
       - name: Recovery Keys poll, optimized
         if: needs.changes.outputs.optimized == 'true'

@@ -134,8 +134,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
-          brew install --quiet meson ninja pkg-config nlohmann-json
-          tools/keykit/openssl.sh --install
+          brew install --quiet meson ninja pkg-config gnupg nlohmann-json
           tools/keykit/build-vlkeykit.sh
       # VLVaultfmt.xcframework (the vault format and the Desktop-only engine) from the pinned vl-vaultfmt source
       # (tools/vaultfmt/vlvaultfmt.pin), built against VLKeykit's vl-keykit source; committed, so no token is needed.
