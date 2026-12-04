@@ -280,6 +280,16 @@ A call may take up to 10 minutes (`VAULTHALLA_MCP_TIMEOUT` in seconds, `0` for n
 its device keys in the login keychain, so macOS may ask whether `vaulthalla-mcp` may use them. Design:
 [`design/architecture.md`](design/architecture.md) §5.
 
+## Cryptographic sovereignty
+
+Vaulthalla's [Declaration of Sovereign Intent](https://github.com/valkyrianlabs/vaulthalla-server/blob/main/DECLARATION_OF_SOVEREIGN_INTENT.md)
+(in the vaulthalla-server repository) is binding here too, for contributors and coding agents alike. The objective is
+cryptographic sovereignty, not compliance with an institutional profile: independently developed, publicly analysed,
+published constructions; as few dependencies on government-selected parameters and agency-designed primitives as
+practical; sound mathematics kept whoever standardized it; nothing inferred without evidence; forced dependencies
+recorded as exceptions; no silent downgrade. Read it before any work that touches cryptography, key custody or trust
+boundaries, and never change an existing algorithm or default on your own initiative.
+
 ## Agent tooling
 
 Xcode 27's MCP server gives coding agents builds, tests, previews and diagnostics. Turn on Xcode → Settings →
