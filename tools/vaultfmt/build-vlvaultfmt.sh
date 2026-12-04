@@ -16,9 +16,8 @@
 # library's own scripts/build-xcframework.sh bundles its vl-keykit 0.2.0 and libcrypto instead, which would put two
 # versions of vl-keykit's C++ symbols into one binary.
 #
-# Needs Xcode, meson, ninja, pkg-config and Homebrew's openssl@3 and nlohmann-json (brew install meson ninja pkg-config
-# openssl@3 nlohmann-json), the same as VLKeykit, and openssl@3 must be the release pinned in tools/keykit/openssl.pin.
-# A static arm64 library; nothing here is signed.
+# Needs Xcode and the same tools as build-vlkeykit.sh (meson, ninja, pkg-config, gnupg, nlohmann-json).
+# The static arm64 library compiles against the pinned upstream OpenSSL headers.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -37,7 +36,8 @@ for arg in "$@"; do
     esac
 done
 
-stamp="source=$VLVAULTFMT_SOURCE version=$VLVAULTFMT_VERSION keykit=$VLKEYKIT_SOURCE openssl=$OPENSSL_VERSION archs=arm64"
+openssl_id="$("$root/tools/keykit/openssl.sh" --build-id)"
+stamp="source=$VLVAULTFMT_SOURCE version=$VLVAULTFMT_VERSION keykit=$VLKEYKIT_SOURCE openssl=$OPENSSL_VERSION:$openssl_id archs=arm64"
 if [[ $force == 0 && -f "$out/STAMP" && "$(cat "$out/STAMP")" == "$stamp" && -d "$out/VLVaultfmt.xcframework" ]]; then
     echo "VLVaultfmt.xcframework is current ($VLVAULTFMT_VERSION, $VLVAULTFMT_SOURCE, OpenSSL $OPENSSL_VERSION)"
     exit 0

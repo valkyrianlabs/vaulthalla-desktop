@@ -1,0 +1,34 @@
+name: OpenSSL upstream watch
+
+on:
+  schedule:
+    - cron: '27 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the pinned release against OpenSSL 3.5 releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source tools/keykit/openssl.pin
+          latest=$(gh release list --repo openssl/openssl --limit 100 --exclude-drafts --exclude-pre-releases \
+              --json tagName --jq '.[].tagName' |
+              sed -nE 's/^openssl-(3\.5\.[0-9]+)$/\1/p' | sort -V | tail -1)
+          if [[ -z "$latest" ]]; then
+            echo "::error::No upstream OpenSSL 3.5 release found"
+            exit 1
+          fi
+          printf 'Pinned OpenSSL %s. Latest upstream OpenSSL 3.5 release: [%s](https://github.com/openssl/openssl/releases/tag/openssl-%s).\n' \
+              "$OPENSSL_VERSION" "$latest" "$latest" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$latest" != "$OPENSSL_VERSION" && "$(printf '%s\n' "$latest" "$OPENSSL_VERSION" | sort -V | tail -1)" == "$latest" ]]; then
+            echo "::warning::Review OpenSSL $latest and authenticate its source before updating the pin"
+          fi

@@ -1,13 +1,7 @@
-# The OpenSSL release the app links: VLKeykit.xcframework carries its libcrypto statically
-# (tools/keykit/build-vlkeykit.sh) and VLVaultfmt.xcframework compiles against its headers
-# (tools/vaultfmt/build-vlvaultfmt.sh). Shell syntax, sourced. tools/keykit/openssl.sh checks it.
-#
-# The library comes from Homebrew's openssl@3 formula, which follows the OpenSSL 3.5 LTS line. Both builds fail unless
-# that formula's headers and libcrypto.a are exactly this version, and VLKeykit fails unless the archive it produces
-# carries exactly this version too, so a release never links an OpenSSL nobody chose.
-#
-# Bumping it: read the release notes of the new 3.5.x release (https://github.com/openssl/openssl/releases), change
-# OPENSSL_VERSION in a pull request of its own, and let CI build it. Homebrew installs only the formula's
-# current version, so a pin behind Homebrew's openssl@3 fails CI and the release until it is bumped; only 3.5.x
-# releases are accepted.
+# Authenticated source for the Desktop frameworks. The digest is OpenSSL's published SHA-256.
+# Review the 3.5.x release notes, then update the version, digest and release date in one PR.
+# Verify the public signing certificate independently before changing the fingerprint.
 OPENSSL_VERSION=3.5.10
+OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+OPENSSL_SOURCE_DATE_EPOCH=1796083200
+OPENSSL_RELEASE_FINGERPRINT=B146647E45A7B33947AB226B2A2C87D161692D40

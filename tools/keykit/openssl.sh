@@ -1,92 +1,144 @@
 #!/usr/bin/env bash
-# Homebrew's openssl@3 at exactly the version pinned in tools/keykit/openssl.pin, the one OpenSSL the frameworks build
-# against.
-#
-#   tools/keykit/openssl.sh                    print the openssl@3 prefix if its headers and libcrypto.a are the pin
-#   tools/keykit/openssl.sh --install          CI: install or upgrade openssl@3 when it isn't the pin, then check
-#   tools/keykit/openssl.sh --archive LIB.a    check that a built archive carries the pinned libcrypto and no other
-#
-# Fails, saying why, when the version found is not the pin or the pin is not on the 3.5 line. Locally, bring Homebrew to
-# the pin with `brew upgrade openssl@3`; Homebrew can't install an older formula version.
+# Build the pinned OpenSSL from authenticated upstream source and print its prefix.
+# --archive LIB.a verifies the OpenSSL version in the archive that will be linked.
+# --build-id identifies the pin and build recipe for the framework stamps.
+# --check-reproducible compares two clean builds made with the same SDK and compiler.
 set -euo pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=openssl.pin
-source "$root/tools/keykit/openssl.pin"
-want="$OPENSSL_VERSION"
+source "$here/openssl.pin"
 
 die() { echo "openssl.sh: $*" >&2; exit 1; }
 
-[[ "$want" =~ ^3\.5\.[0-9]+$ ]] || die "tools/keykit/openssl.pin: OPENSSL_VERSION must be a 3.5.x release, not '$want'"
+[[ "$OPENSSL_VERSION" =~ ^3\.5\.[0-9]+$ ]] || die "openssl.pin must name a 3.5.x release"
+[[ "$OPENSSL_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "openssl.pin must contain a SHA-256 digest"
+[[ "$OPENSSL_SOURCE_DATE_EPOCH" =~ ^[0-9]+$ ]] || die "openssl.pin must contain the release date as a Unix timestamp"
+[[ "$OPENSSL_RELEASE_FINGERPRINT" =~ ^[0-9A-F]{40}$ ]] || die "openssl.pin must contain a release certificate fingerprint"
 
-prefix() { brew --prefix openssl@3 2> /dev/null || true; }
+certificate="$here/openssl-release.asc"
+build_id="$(cat "$here/openssl.pin" "$here/openssl.sh" "$certificate" | shasum -a 256 | cut -d' ' -f1)"
+runtime_prefix=/opt/vaulthalla/desktop-openssl
+config_dir="$runtime_prefix/ssl"
+download="https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz"
 
-# The release a prefix's headers declare (OPENSSL_VERSION_STR in opensslv.h), or nothing.
-header_version() {
-    local h="$1/include/openssl/opensslv.h"
-    [[ -f "$h" ]] || return 0
-    sed -n 's/^# *define OPENSSL_VERSION_STR "\(.*\)"$/\1/p' "$h"
-}
-
-# Every distinct OpenSSL version text ("OpenSSL 3.5.10 1 Dec 2026") compiled into an archive, one per line.
-archive_versions() {
-    { LC_ALL=C grep -a -o -E 'OpenSSL [0-9]+\.[0-9]+\.[0-9]+[-a-z0-9.]* [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}' "$1" || true; } \
-        | awk '{print $2}' | sort -u
-}
-
-# The archive holds the pinned libcrypto and no other OpenSSL.
 check_archive() {
+    local found
     [[ -f "$1" ]] || die "$1 is missing"
-    local found shown
-    found="$(archive_versions "$1")"
-    shown="${found//$'\n'/, }"
-    [[ "$found" == "$want" ]] || die "$1 carries OpenSSL ${shown:-(none)}, tools/keykit/openssl.pin says $want"
+    found="$({ LC_ALL=C grep -a -o -E 'OpenSSL [0-9]+\.[0-9]+\.[0-9]+[-a-z0-9.]* [0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}' "$1" || true; } |
+        awk '{print $2}' | LC_ALL=C sort -u)"
+    [[ "$found" == "$OPENSSL_VERSION" ]] ||
+        die "$1 carries OpenSSL ${found//$'\n'/, } (expected only $OPENSSL_VERSION)"
 }
 
-# The prefix, if its headers and libcrypto.a are the pinned release.
-check_prefix() {
-    local p have
-    p="$(prefix)"
-    [[ -n "$p" && -f "$p/lib/libcrypto.a" && -d "$p/lib/pkgconfig" ]] ||
-        die "Homebrew's openssl@3 is missing (brew install openssl@3); tools/keykit/openssl.pin wants $want"
-    have="$(header_version "$p")"
-    [[ "$have" == "$want" ]] || die "Homebrew's openssl@3 is ${have:-unknown}, tools/keykit/openssl.pin says $want: $(advice "$have")"
-    check_archive "$p/lib/libcrypto.a"
-    echo "$p"
+verify_source() {
+    local work="$1" digest status
+    digest="$(shasum -a 256 "$work/source.tar.gz" | cut -d' ' -f1)"
+    [[ "$digest" == "$OPENSSL_SHA256" ]] || die "OpenSSL source SHA-256 is $digest (expected $OPENSSL_SHA256)"
+    local verifier=(gpg --batch --no-options --homedir "$gpg_home" --no-autostart)
+    "${verifier[@]}" --dearmor --output "$gpg_home/openssl.gpg" "$certificate" ||
+        die "cannot read OpenSSL's public verification certificate"
+    status="$("${verifier[@]}" --no-default-keyring --keyring "$gpg_home/openssl.gpg" \
+        --no-auto-key-retrieve --trust-model always --status-fd 1 \
+        --verify "$work/source.asc" "$work/source.tar.gz" 2> "$work/gpg.log")" ||
+        { cat "$work/gpg.log" >&2; die "invalid OpenSSL source signature"; }
+    awk -v anchor="$OPENSSL_RELEASE_FINGERPRINT" '
+        $1 == "[GNUPG:]" && $2 == "VALIDSIG" { valid++; if ($12 == anchor) pinned++ }
+        $1 == "[GNUPG:]" && $2 ~ /^(BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|NO_PUBKEY)$/ { bad++ }
+        END { exit !(valid == 1 && pinned == 1 && bad == 0) }
+    ' <<< "$status" || die "OpenSSL source signature must verify under the pinned release certificate"
+    echo "Verified upstream OpenSSL $OPENSSL_VERSION with SHA-256 and OpenPGP" >&2
 }
 
-advice() {
-    if [[ -n "$1" && "$(printf '%s\n%s\n' "$1" "$want" | sort -V | tail -1)" == "$1" ]]; then
-        echo "review OpenSSL $1 and bump the pin (Homebrew can't install an older openssl@3)"
-    else
-        echo "brew upgrade openssl@3"
+build_libcrypto() {
+    local work="$1"
+    local source="$work/source" stage="$work/stage"
+    mkdir -p "$source"
+    tar -xzf "$source_archive" -C "$source" --strip-components 1
+    (
+        cd "$source" || exit
+        unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH CPPFLAGS CFLAGS CXXFLAGS LDFLAGS CC CXX
+        export LC_ALL=C TZ=UTC ZERO_AR_DATE=1 SOURCE_DATE_EPOCH="$OPENSSL_SOURCE_DATE_EPOCH"
+        export MACOSX_DEPLOYMENT_TARGET=27.0
+        SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" || exit
+        export SDKROOT
+        ./Configure darwin64-arm64-cc --prefix="$runtime_prefix" --openssldir="$config_dir" --libdir=lib \
+            no-shared no-apps no-autoload-config no-module no-dso no-engine || exit
+        local jobs
+        jobs="$(sysctl -n hw.logicalcpu)" || exit
+        make -j "$jobs" build_generated || exit
+        make -j "$jobs" libcrypto.a libcrypto.pc || exit
+        mkdir -p "$stage/include/openssl" "$stage/lib/pkgconfig" || exit
+        cp include/openssl/*.h "$stage/include/openssl/" || exit
+        cp libcrypto.a "$stage/lib/" || exit
+        # Meson reads the staged headers. The prefix compiled into the library stays fixed.
+        # shellcheck disable=SC2016
+        sed 's|^prefix=.*|prefix=${pcfiledir}/../..|' libcrypto.pc > "$stage/lib/pkgconfig/libcrypto.pc"
+    ) > "$work/build.log" 2>&1 || { tail -100 "$work/build.log" >&2; die "OpenSSL build failed"; }
+    check_archive "$stage/lib/libcrypto.a"
+}
+
+build() {
+    local mode="$1" out="$here/../../build/openssl"
+    local installed="$out/$build_id"
+    if [[ "$mode" == install && -d "$installed" ]]; then
+        check_archive "$installed/lib/libcrypto.a"
+        printf '%s\n' "$installed"
+        return
     fi
+
+    for tool in gpg curl xcrun make python3; do
+        command -v "$tool" > /dev/null || die "$tool is required to build OpenSSL (brew install gnupg for gpg)"
+    done
+    mkdir -p "$out"
+    local scratch gpg_home=""
+    scratch="$(mktemp -d "$out/.build.XXXXXXXX")"
+    trap 'rm -rf "$scratch" "$gpg_home"' EXIT
+    # GnuPG's Unix socket paths must fit even when the checkout path is long.
+    gpg_home="$(mktemp -d /tmp/vh-openssl-gpg.XXXXXXXX)"
+    local source_archive="$scratch/source.tar.gz"
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 180 \
+        "$download" -o "$source_archive"
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 60 \
+        "$download.asc" -o "$scratch/source.asc"
+    verify_source "$scratch"
+
+    build_libcrypto "$scratch/first"
+    if [[ "$mode" == check ]]; then
+        build_libcrypto "$scratch/second"
+        local first="$scratch/first/stage/lib/libcrypto.a" second="$scratch/second/stage/lib/libcrypto.a"
+        if ! cmp -s "$first" "$second"; then
+            shasum -a 256 "$first" "$second" >&2
+            die "the two clean builds produced different libcrypto archives"
+        fi
+        echo "OpenSSL $OPENSSL_VERSION libcrypto builds are byte-identical ($(shasum -a 256 "$first" | cut -d' ' -f1))"
+    fi
+
+    # Publish a complete prefix at once. Another build may have published the same input while we built.
+    python3 - "$scratch/first/stage" "$installed" <<'PY'
+import errno
+import os
+import sys
+
+source, destination = sys.argv[1:]
+try:
+    os.rename(source, destination)
+except OSError as error:
+    if error.errno not in (errno.EEXIST, errno.ENOTEMPTY) or not os.path.isdir(destination):
+        raise
+PY
+    check_archive "$installed/lib/libcrypto.a"
+    if [[ "$mode" == install ]]; then
+        printf '%s\n' "$installed"
+    fi
+    rm -rf "$scratch" "$gpg_home"
+    trap - EXIT
 }
 
 case "${1:-}" in
-    "")
-        [[ $# -eq 0 ]] || die "usage: $0 [--install | --archive LIB.a]"
-        check_prefix
-        ;;
-    --install)
-        [[ $# -eq 1 ]] || die "usage: $0 [--install | --archive LIB.a]"
-        have="$(header_version "$(prefix)")"
-        # A runner image's formula data can be older than the pin: refresh it and install or upgrade. Homebrew can't go
-        # back to an older version, so a newer one fails below and the pin has to be reviewed and bumped.
-        if [[ "$have" != "$want" && ( -z "$have" || "$(printf '%s\n%s\n' "$have" "$want" | sort -V | head -1)" == "$have" ) ]]; then
-            brew update --quiet
-            if brew list --formula openssl@3 > /dev/null 2>&1; then
-                HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew upgrade --quiet openssl@3
-            else
-                HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet openssl@3
-            fi
-        fi
-        p="$(check_prefix)"
-        echo "OpenSSL $want (tools/keykit/openssl.pin) at $p"
-        ;;
-    --archive)
-        [[ $# -eq 2 ]] || die "usage: $0 --archive LIB.a"
-        check_archive "$2"
-        ;;
-    *) die "usage: $0 [--install | --archive LIB.a]" ;;
+    "" | --install) [[ $# -le 1 ]] || die "unexpected arguments"; build install ;;
+    --archive) [[ $# -eq 2 ]] || die "--archive needs a static library"; check_archive "$2" ;;
+    --build-id) [[ $# -eq 1 ]] || die "unexpected arguments"; printf '%s\n' "$build_id" ;;
+    --check-reproducible) [[ $# -eq 1 ]] || die "unexpected arguments"; build check ;;
+    *) die "usage: $0 [--archive LIB.a | --build-id | --check-reproducible]" ;;
 esac

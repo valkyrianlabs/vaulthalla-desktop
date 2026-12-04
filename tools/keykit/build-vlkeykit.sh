@@ -12,10 +12,8 @@
 #   VLKEYKIT_REPO   a local clone to take a git pin's commit from instead of the pinned URL (the commit must be in it)
 #   GH_TOKEN        only for a git or https pin of the private repository; the committed tarball needs none
 #
-# Needs Xcode, meson, ninja, pkg-config and Homebrew's openssl@3 and nlohmann-json (brew install meson ninja
-# pkg-config openssl@3 nlohmann-json). The framework is a static arm64 library with libcrypto linked in; nothing here
-# is signed. libcrypto is exactly the OpenSSL release pinned in tools/keykit/openssl.pin (tools/keykit/openssl.sh): the
-# build fails on any other version, before and after it links.
+# Needs Xcode and brew install meson ninja pkg-config gnupg nlohmann-json. The framework is a static arm64
+# library. It links the libcrypto built from authenticated upstream source by tools/keykit/openssl.sh.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -35,13 +33,14 @@ for arg in "$@"; do
     esac
 done
 
-stamp="source=$VLKEYKIT_SOURCE version=$VLKEYKIT_VERSION openssl=$OPENSSL_VERSION archs=arm64"
+openssl_id="$("$root/tools/keykit/openssl.sh" --build-id)"
+stamp="source=$VLKEYKIT_SOURCE version=$VLKEYKIT_VERSION openssl=$OPENSSL_VERSION:$openssl_id archs=arm64"
 if [[ $force == 0 && $vendor == 0 && -f "$out/STAMP" && "$(cat "$out/STAMP")" == "$stamp" && -d "$out/VLKeykit.xcframework" ]]; then
     echo "VLKeykit.xcframework is current ($VLKEYKIT_VERSION, $VLKEYKIT_SOURCE, OpenSSL $OPENSSL_VERSION)"
     exit 0
 fi
 
-# Homebrew's openssl@3, only if it is the pinned release; the library's script is told to use exactly this prefix.
+# Pass the authenticated upstream build's prefix to the library's script.
 openssl_prefix="$("$root/tools/keykit/openssl.sh")"
 
 src="$out/src"

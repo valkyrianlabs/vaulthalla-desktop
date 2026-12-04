@@ -45,6 +45,7 @@ xcodebuild -project "$repo/App/Vaulthalla.xcodeproj" -scheme Vaulthalla -configu
     -archivePath "$work/Vaulthalla.xcarchive" -xcconfig "$here/DeveloperID.xcconfig" \
     MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" -quiet archive
 app="$work/Vaulthalla.xcarchive/Products/Applications/Vaulthalla.app"
+"$repo/tools/keykit/check-app-linkage.sh" "$app"
 
 # Xcode signs Sparkle.framework on copy but leaves its helpers with Sparkle's ad hoc signatures, which notarization
 # rejects. Sign them inside-out, then reseal the framework and the app (keeping each one's entitlements).
