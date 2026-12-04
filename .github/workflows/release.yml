@@ -4,8 +4,8 @@ name: Release
 # valkyrianlabs/vaulthalla-desktop-releases repository, which holds release assets only: the app's feed (SUFeedURL:
 # releases/latest/download/appcast.xml there) and the Homebrew cask download from it, so this repository can be
 # private. The same assets also go to this repository's own release, the feed of copies up to 0.5.0, which read it
-# here until they update. A pull request that touches the release tooling rehearses the whole pipeline, notarization
-# included, and publishes nothing.
+# here until they update. A pull request that touches the release tooling or the OpenSSL pin (tools/keykit/openssl.pin)
+# rehearses the whole pipeline, notarization included, and publishes nothing.
 #
 # Organization secrets (valkyrianlabs, this repository selected):
 #   MACOS_SIGNING_P12, MACOS_SIGNING_P12_PASSWORD     the Developer ID Application identity (+ G2 intermediate)
@@ -36,6 +36,7 @@ on:
   pull_request:
     paths:
       - tools/release/**
+      - tools/keykit/openssl.*
       - .github/workflows/release.yml
       - release.toml
   workflow_dispatch:
@@ -127,11 +128,14 @@ jobs:
 
       # VLKeykit.xcframework from the pinned vl-keykit source (tools/keykit/vlkeykit.pin), before SwiftPM resolves the
       # package: Package.swift's binary target points at it. The source tarball is committed, so no token is needed.
+      # libcrypto is linked into the app: exactly the OpenSSL release in tools/keykit/openssl.pin, or the build fails
+      # (tools/keykit/openssl.sh). The version is printed here and in the job summary.
       - name: VLKeykit
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
-          brew install --quiet meson ninja pkg-config openssl@3 nlohmann-json
+          brew install --quiet meson ninja pkg-config nlohmann-json
+          tools/keykit/openssl.sh --install
           tools/keykit/build-vlkeykit.sh
       # VLVaultfmt.xcframework (the vault format and the Desktop-only engine) from the pinned vl-vaultfmt source
       # (tools/vaultfmt/vlvaultfmt.pin), built against VLKeykit's vl-keykit source; committed, so no token is needed.

@@ -52,7 +52,9 @@ vault's row into Finder).
 Needs Xcode 27 and Go (`brew install go`): the app embeds the Go 1Password helper and builds it from source. The
 account recovery key's formats come from vl-keykit's C API as `VLKeykit.xcframework`, built from the source pinned in
 `tools/keykit/vlkeykit.pin` into `build/vlkeykit/` (never committed) before the package resolves; it needs
-`brew install meson ninja pkg-config openssl@3 nlohmann-json`. The source tarball is committed under
+`brew install meson ninja pkg-config openssl@3 nlohmann-json`, with `openssl@3` at exactly the OpenSSL release pinned in
+`tools/keykit/openssl.pin`: VLKeykit links that libcrypto into the app, and both framework builds fail on any other
+version (`tools/keykit/openssl.sh`; the pin file says how to bump it). The source tarball is committed under
 `tools/keykit/vendor/`, so no access to the private `valkyrianlabs/vl-keykit` repository is needed. The vault format and
 the Desktop-only engine come the same way from vl-vaultfmt as `VLVaultfmt.xcframework` (`tools/vaultfmt/`, built into
 `build/vlvaultfmt/` against VLKeykit's vl-keykit source; its tarball is under `tools/vaultfmt/vendor/`).
