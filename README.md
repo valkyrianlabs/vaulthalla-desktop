@@ -52,7 +52,9 @@ vault's row into Finder).
 Needs Xcode 27 and Go (`brew install go`): the app embeds the Go 1Password helper and builds it from source. The
 account recovery key's formats come from vl-keykit's C API as `VLKeykit.xcframework`, built from the source pinned in
 `tools/keykit/vlkeykit.pin` into `build/vlkeykit/` (never committed) before the package resolves; it needs
-`brew install meson ninja pkg-config openssl@3 nlohmann-json`. The source tarball is committed under
+`brew install meson ninja pkg-config openssl@3 nlohmann-json`, with `openssl@3` at exactly the OpenSSL release pinned in
+`tools/keykit/openssl.pin`: VLKeykit links that libcrypto into the app, and both framework builds fail on any other
+version (`tools/keykit/openssl.sh`; the pin file says how to bump it). The source tarball is committed under
 `tools/keykit/vendor/`, so no access to the private `valkyrianlabs/vl-keykit` repository is needed. The vault format and
 the Desktop-only engine come the same way from vl-vaultfmt as `VLVaultfmt.xcframework` (`tools/vaultfmt/`, built into
 `build/vlvaultfmt/` against VLKeykit's vl-keykit source; its tarball is under `tools/vaultfmt/vendor/`).
@@ -144,8 +146,11 @@ on. Raising the baseline (dropping support for older servers) also raises `WsPro
 `.github/workflows/release.yml` builds the Developer ID release with `tools/release/build.sh`: a Release archive
 signed by `tools/release/DeveloperID.xcconfig` (each target picks its Developer ID profile by bundle id), the app
 notarized and stapled, then a signed DMG notarized and stapled too, and the Sparkle `appcast.xml` offering it
-(the DMG's signature and the feed itself signed with the EdDSA key in `SPARKLE_ED_PRIVATE_KEY`; the app doesn't require
-a signed feed yet, `SURequireSignedFeed`, so copies that read an unsigned feed keep updating). Pushing a tag `v<VERSION>` publishes the DMG, its `.sha256`
+(the DMG's signature and the feed itself signed with the EdDSA key in `SPARKLE_ED_PRIVATE_KEY`). The app sets
+`SURequireSignedFeed` and `SUVerifyUpdateBeforeExtraction` in `App/Info.plist`: Sparkle reads them from the installed copy,
+so from the release that carries them on, every feed must be signed with that key and every download must pass its
+EdDSA check (or, failing that, the Developer ID check of the DMG) before it is extracted. Releases before it update as
+they did. Pushing a tag `v<VERSION>` publishes the DMG, its `.sha256`
 and the appcast as the latest release of the public, assets-only repository
 [`valkyrianlabs/vaulthalla-desktop-releases`](https://github.com/valkyrianlabs/vaulthalla-desktop-releases) (with
 `RELEASE_FINALIZE_TOKEN`), then as this repository's latest release too, which copies up to 0.5.0 still read for
@@ -274,6 +279,16 @@ Without `--client` the bridge serves every paired node and the switches don't ap
 A call may take up to 10 minutes (`VAULTHALLA_MCP_TIMEOUT` in seconds, `0` for no limit). A development build keeps
 its device keys in the login keychain, so macOS may ask whether `vaulthalla-mcp` may use them. Design:
 [`design/architecture.md`](design/architecture.md) §5.
+
+## Cryptographic sovereignty
+
+Vaulthalla's [Declaration of Sovereign Intent](https://github.com/valkyrianlabs/vaulthalla-server/blob/main/DECLARATION_OF_SOVEREIGN_INTENT.md)
+(in the vaulthalla-server repository) is binding here too, for contributors and coding agents alike. The objective is
+cryptographic sovereignty, not compliance with an institutional profile: independently developed, publicly analysed,
+published constructions; as few dependencies on government-selected parameters and agency-designed primitives as
+practical; sound mathematics kept whoever standardized it; nothing inferred without evidence; forced dependencies
+recorded as exceptions; no silent downgrade. Read it before any work that touches cryptography, key custody or trust
+boundaries, and never change an existing algorithm or default on your own initiative.
 
 ## Agent tooling
 

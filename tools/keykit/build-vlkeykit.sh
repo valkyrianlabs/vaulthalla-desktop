@@ -14,12 +14,15 @@
 #
 # Needs Xcode, meson, ninja, pkg-config and Homebrew's openssl@3 and nlohmann-json (brew install meson ninja
 # pkg-config openssl@3 nlohmann-json). The framework is a static arm64 library with libcrypto linked in; nothing here
-# is signed.
+# is signed. libcrypto is exactly the OpenSSL release pinned in tools/keykit/openssl.pin (tools/keykit/openssl.sh): the
+# build fails on any other version, before and after it links.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=vlkeykit.pin
 source "$root/tools/keykit/vlkeykit.pin"
+# shellcheck source=openssl.pin
+source "$root/tools/keykit/openssl.pin"
 out="$root/build/vlkeykit"
 vectors_dir="$root/Tests/VHKeykitTests/Resources"
 force=0
@@ -32,11 +35,14 @@ for arg in "$@"; do
     esac
 done
 
-stamp="source=$VLKEYKIT_SOURCE version=$VLKEYKIT_VERSION archs=arm64"
+stamp="source=$VLKEYKIT_SOURCE version=$VLKEYKIT_VERSION openssl=$OPENSSL_VERSION archs=arm64"
 if [[ $force == 0 && $vendor == 0 && -f "$out/STAMP" && "$(cat "$out/STAMP")" == "$stamp" && -d "$out/VLKeykit.xcframework" ]]; then
-    echo "VLKeykit.xcframework is current ($VLKEYKIT_VERSION, $VLKEYKIT_SOURCE)"
+    echo "VLKeykit.xcframework is current ($VLKEYKIT_VERSION, $VLKEYKIT_SOURCE, OpenSSL $OPENSSL_VERSION)"
     exit 0
 fi
+
+# Homebrew's openssl@3, only if it is the pinned release; the library's script is told to use exactly this prefix.
+openssl_prefix="$("$root/tools/keykit/openssl.sh")"
 
 src="$out/src"
 rm -rf "$src" "$out/work" "$out/VLKeykit.xcframework" "$out/STAMP"
@@ -94,7 +100,10 @@ grep -q "version: '$VLKEYKIT_VERSION'" "$src/meson.build" || {
 }
 
 # The library's own script, arm64 only (Vaulthalla Desktop is Apple silicon only), for macOS 27.
-ARCHS=arm64 MACOSX_DEPLOYMENT_TARGET=27.0 "$src/scripts/build-xcframework.sh" "$out/work"
+ARCHS=arm64 MACOSX_DEPLOYMENT_TARGET=27.0 OPENSSL_PREFIX_arm64="$openssl_prefix" \
+    "$src/scripts/build-xcframework.sh" "$out/work"
+# The archive the app links must carry the pinned libcrypto and no other OpenSSL.
+"$root/tools/keykit/openssl.sh" --archive "$out/work/universal/libVLKeykit.a"
 mv "$out/work/VLKeykit.xcframework" "$out/VLKeykit.xcframework"
 
 # The golden vectors the Swift wrapper's tests read must be this source's.
@@ -109,4 +118,7 @@ for f in vhc.json vectors.json key_provenance.json; do
 done
 rm -rf "$src" "$out/work"
 echo "$stamp" > "$out/STAMP"
-echo "built $out/VLKeykit.xcframework ($VLKEYKIT_VERSION)"
+echo "built $out/VLKeykit.xcframework ($VLKEYKIT_VERSION, OpenSSL $OPENSSL_VERSION)"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    echo "VLKeykit $VLKEYKIT_VERSION links OpenSSL $OPENSSL_VERSION (tools/keykit/openssl.pin)" >> "$GITHUB_STEP_SUMMARY"
+fi

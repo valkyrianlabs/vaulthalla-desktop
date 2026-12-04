@@ -22,7 +22,13 @@ runs:
       shell: bash
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
-      run: brew install --quiet meson ninja pkg-config openssl@3 nlohmann-json
+      run: brew install --quiet meson ninja pkg-config nlohmann-json
+    # Exactly the OpenSSL release in tools/keykit/openssl.pin (part of the cache key): installed or upgraded from fresh
+    # formula data when the image has an older one, refused when Homebrew offers any other version.
+    - name: OpenSSL (pinned)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: tools/keykit/openssl.sh --install
     # VLKeykit first: VLVaultfmt builds against its vl-keykit source.
     - name: VLKeykit
       shell: bash

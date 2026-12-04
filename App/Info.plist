@@ -83,6 +83,10 @@
 	<string>https://github.com/valkyrianlabs/vaulthalla-desktop-releases/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>1IhFPeZb6pVthIsHuL+cRHhvZSinkIjauDrurua2SEg=</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 </dict>

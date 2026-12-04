@@ -6,8 +6,9 @@ import SwiftUI
 
 /// Sparkle updates (design/architecture.md D8). The feed is the `appcast.xml` of the latest release in the public
 /// valkyrianlabs/vaulthalla-desktop-releases repository (`SUFeedURL` in Info.plist); every update is verified against
-/// the EdDSA public key `SUPublicEDKey` and must carry the app's Developer ID signature. Debug builds never start the
-/// updater, so a development build can't replace itself.
+/// the EdDSA public key `SUPublicEDKey` and must carry the app's Developer ID signature. The feed must be signed with the
+/// same key (`SURequireSignedFeed`), and a download is checked before it is extracted (`SUVerifyUpdateBeforeExtraction`).
+/// Debug builds never start the updater, so a development build can't replace itself.
 @MainActor
 final class Updates {
     static let shared = Updates()

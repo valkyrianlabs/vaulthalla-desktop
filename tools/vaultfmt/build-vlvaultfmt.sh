@@ -17,7 +17,8 @@
 # versions of vl-keykit's C++ symbols into one binary.
 #
 # Needs Xcode, meson, ninja, pkg-config and Homebrew's openssl@3 and nlohmann-json (brew install meson ninja pkg-config
-# openssl@3 nlohmann-json), the same as VLKeykit. A static arm64 library; nothing here is signed.
+# openssl@3 nlohmann-json), the same as VLKeykit, and openssl@3 must be the release pinned in tools/keykit/openssl.pin.
+# A static arm64 library; nothing here is signed.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -25,6 +26,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$root/tools/vaultfmt/vlvaultfmt.pin"
 # shellcheck source=../keykit/vlkeykit.pin
 source "$root/tools/keykit/vlkeykit.pin"
+# shellcheck source=../keykit/openssl.pin
+source "$root/tools/keykit/openssl.pin"
 out="$root/build/vlvaultfmt"
 force=0
 for arg in "$@"; do
@@ -34,11 +37,14 @@ for arg in "$@"; do
     esac
 done
 
-stamp="source=$VLVAULTFMT_SOURCE version=$VLVAULTFMT_VERSION keykit=$VLKEYKIT_SOURCE archs=arm64"
+stamp="source=$VLVAULTFMT_SOURCE version=$VLVAULTFMT_VERSION keykit=$VLKEYKIT_SOURCE openssl=$OPENSSL_VERSION archs=arm64"
 if [[ $force == 0 && -f "$out/STAMP" && "$(cat "$out/STAMP")" == "$stamp" && -d "$out/VLVaultfmt.xcframework" ]]; then
-    echo "VLVaultfmt.xcframework is current ($VLVAULTFMT_VERSION, $VLVAULTFMT_SOURCE)"
+    echo "VLVaultfmt.xcframework is current ($VLVAULTFMT_VERSION, $VLVAULTFMT_SOURCE, OpenSSL $OPENSSL_VERSION)"
     exit 0
 fi
+
+# The headers of the pinned OpenSSL, the release whose libcrypto VLKeykit carries; fails on any other version.
+prefix="$("$root/tools/keykit/openssl.sh")"
 
 # A file pin's tarball, checked before it is unpacked into $2.
 unpack() {
@@ -89,8 +95,6 @@ unset CPATH LIBRARY_PATH CPPFLAGS CFLAGS CXXFLAGS LDFLAGS PKG_CONFIG_PATH CC CXX
 for tool in meson ninja xcodebuild libtool lipo pkg-config; do
     command -v "$tool" > /dev/null || { echo "build-vlvaultfmt.sh: $tool is missing" >&2; exit 1; }
 done
-prefix="$(brew --prefix openssl@3 2> /dev/null || true)"
-[[ -n "$prefix" && -d "$prefix/lib/pkgconfig" ]] || { echo "build-vlvaultfmt.sh: Homebrew's openssl@3 is missing" >&2; exit 1; }
 json_pc="$(brew --prefix nlohmann-json 2> /dev/null || true)/share/pkgconfig"
 target=27.0
 work="$out/work"
