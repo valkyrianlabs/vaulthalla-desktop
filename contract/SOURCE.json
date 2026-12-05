@@ -1,10 +1,10 @@
 {
-  "server_version": "1.30.0",
-  "server_commit": "6eda388b",
-  "server_branch": "feat/identity-gates",
+  "server_version": "1.32.0",
+  "server_commit": "9a9a4975",
+  "server_branch": "p2/recovery-policy-confirm",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "b2822132647578c0e004b9526154d7a4fd9ccd756973bf15a47b5136cec573b8",
-  "models_hash": "a864a3feecff2843893c7a64002e8c95b25a35a5c8826dd6df0eb13b70ae210f",
-  "note": "server identity gates merged with the owner rule (feat/identity-gates)"
+  "ws_hash": "48d8371bbdc6dd57ce2c51f5132ddf2b4068d9dea55e8dc230ca3564f80a4479",
+  "models_hash": "788ffc9c721abc0645024d2734205a17ae4040951725d56d48475f417cee0beb",
+  "note": "Recovery policy confirmation and current server contract"
 }
