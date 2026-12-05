@@ -149,7 +149,8 @@ server, unpaired ones too. Not a Settings tab: it holds live state and actions. 
 
 | Action | Goes to |
 | --- | --- |
-| The switch (`cloud.storage.switch`; off runs `vault.remote.detach`), accepting the offer for existing local vaults (`cloud.storage.offer.accept`) | the server, over its ws contract; no step-up; RBAC module `cloud` `storage` and the vault's Edit; progress from `vault.remote.status` `progress` |
+| Turning on managed storage for a vault, an offer or new vaults (`cloud.storage.switch`, `cloud.storage.offer.accept`, `cloud.storage.new_vaults`) | the corresponding server, with its keys step-up answered by this Mac's registered approval key; Storage permission and each vault's Edit where applicable |
+| Approving or cancelling a pending enrollment request (`cloud.storage.request.approve`, `cloud.storage.request.cancel`) | the corresponding server, with a device signature bound to the selected action, request, vault or policy and pinned key; requires Storage permission and the vault's Edit for a vault request |
 | Adding a vault to the recovery key (`vault.keys.recipients.add {account_key: true}`), BYOS attach (`vault.remote.attach`, `.abort`) | the server, with its `keys` step-up answered by this Mac's device approval key |
 | Delivering restores and transfers, registering as a holder | the cloud, signed by this Mac |
 | Creating, rotating or replacing the key | a key request, approved in the portal |
