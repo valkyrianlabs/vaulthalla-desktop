@@ -26,7 +26,12 @@
       "since": "1.23.0"
     },
     {
-      "description": "Managed storage is turned on by a native authority: the web console's cloud.storage.switch on, .offer.accept and .new_vaults on record enrollment requests (cloud.storage.status `requests`), which `vh cloud storage approve` or a paired device authorizes (cloud.storage.request.approve, a keys step-up) and the console can cancel (cloud.storage.request.cancel). The standing policy for new vaults is off for new configurations and records its consent against the pinned account key (cloud.storage.status `new_vaults_state`, `new_vaults_policy`).",
+      "description": "A paired device signs an approval or cancellation for the exact pending managed-storage request. The local vh CLI uses the host user's permissions.",
+      "name": "cloud.storage.enrollment_device_approval",
+      "since": "1.33.0"
+    },
+    {
+      "description": "Managed storage is turned on by a native authority: the web console's cloud.storage.switch on, .offer.accept and .new_vaults on record enrollment requests (cloud.storage.status `requests`), which `vh cloud storage approve` or a paired device authorizes through cloud.storage.request.approve. The standing policy for new vaults is off for new configurations and records its consent against the pinned account key (cloud.storage.status `new_vaults_state`, `new_vaults_policy`).",
       "name": "cloud.storage.enrollment_requests",
       "since": "1.33.0"
     },
@@ -32354,7 +32359,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.storage.new_vaults",
       "confirmations": [],
-      "description": "The standing policy: whether vaults created from now on use managed storage (off unless turned on). Off is immediate. On needs a pinned account recovery key (conflict otherwise) and is recorded as consent against it: from the web console it records an enrollment request (the answer's `request`) that `vh cloud storage approve` or a paired device authorizes; from a paired device it asks a keys step-up bound to the pinned key. Another key pinned later suspends it. The admin cloud Storage permission.",
+      "description": "The standing policy: whether vaults created from now on use managed storage (off unless turned on). Off is immediate. On needs a pinned account recovery key (conflict otherwise) and is recorded as consent against it: from the web console it records an enrollment request (the answer's `request`) that `vh cloud storage approve` or a paired device authorizes; from a paired device it asks for a signature bound to the pinned key. Another key pinned later suspends it. An open request must be cancelled explicitly before switching off from a client. The admin cloud Storage permission.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -32376,6 +32381,7 @@
         "invalid",
         "conflict",
         "unauthorized",
+        "storage_request_requires_device",
         "step_up_required",
         "recovery_cooldown"
       ],
@@ -32384,6 +32390,7 @@
         "invalid",
         "conflict",
         "unauthorized",
+        "storage_request_requires_device",
         "step_up_required",
         "recovery_cooldown"
       ],
@@ -32430,7 +32437,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.storage.offer.accept",
       "confirmations": [],
-      "description": "Accept the offer for vaults that existed when managed storage became available: the listed ones or, without vault_ids, every offered vault (their switches go on). Nothing is uploaded before this. In the web console it records one enrollment request per vault instead (`requests`); on a paired device it asks one keys step-up bound to the vaults. The admin cloud Storage permission and each vault's admin Edit permission.",
+      "description": "Accept the offer for vaults that existed when managed storage became available: the listed ones or, without vault_ids, every offered vault (their switches go on). Nothing is uploaded before this. In the web console it records one enrollment request per vault instead (`requests`); on a paired device it asks for one device signature bound to the vaults. The admin cloud Storage permission and each vault's admin Edit permission.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -32503,7 +32510,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.storage.offer.decline",
       "confirmations": [],
-      "description": "Decline the offer for the listed vaults (or every one still offered): they stay local; each can be switched on later. The admin cloud Storage permission.",
+      "description": "Decline the offer for the listed vaults (or every one still offered): they stay local; each can be switched on later. A client leaves pending enrollment requests open for explicit cancellation. The admin cloud Storage permission.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -32569,7 +32576,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.storage.request.approve",
       "confirmations": [],
-      "description": "Authorize a pending enrollment request made in the web console: a vault's managed storage (its switch goes on) or the standing policy for new vaults. A paired device only, with a keys step-up bound to the request, its vault or the policy and the account recovery key it was made against (storage_request_requires_device from the console; `vh cloud storage approve` on the host). Conflict when it isn't pending: approved, cancelled, expired (after 72 hours) or void (another account key was pinned since). The permissions of turning it on directly.",
+      "description": "Authorize a pending enrollment request made in the web console: a vault's managed storage (its switch goes on) or the standing policy for new vaults. A paired device only, with a device signature bound to the request, its vault or the policy and the account recovery key it was made against (storage_request_requires_device from the console; `vh cloud storage approve` on the host). Conflict when it isn't pending: approved, cancelled, expired (after 72 hours) or void (another account key was pinned since). The permissions of turning it on directly.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -32751,7 +32758,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.storage.request.cancel",
       "confirmations": [],
-      "description": "Cancel a pending enrollment request (the web console, a paired device or `vh cloud storage cancel`). The admin cloud Storage permission, and for a vault's request its admin Edit permission.",
+      "description": "Cancel a pending enrollment request with a paired-device signature or `vh cloud storage cancel` on the host. The signature names the exact request, scope and account recovery key. Requires the admin cloud Storage permission and the vault's admin Edit permission for a vault.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -32776,14 +32783,20 @@
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "storage_request_requires_device",
+        "step_up_required",
+        "recovery_cooldown"
       ],
       "refusal_kinds": [
         "denied",
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "storage_request_requires_device",
+        "step_up_required",
+        "recovery_cooldown"
       ],
       "response": [
         {
@@ -32916,6 +32929,7 @@
         }
       ],
       "response_model": "CloudStorageRequest",
+      "step_up": "keys",
       "untyped_refusals": [],
       "variants": []
     },
@@ -33593,7 +33607,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.storage.switch",
       "confirmations": [],
-      "description": "A vault's managed-storage switch. On: the vault is uploaded to a bucket of its own once it is ready (an empty vault waits for its first file); off: before a bucket exists the request stops, with one every file is fetched and verified locally and the vault becomes local again (the bucket is left in place; `confirm` with the vault's name is required then). Records the intent: the background service carries it out, and cloud.storage.status follows it. On from the web console records an enrollment request instead (the answer's `request`), which `vh cloud storage approve` or a paired device authorizes (cloud.storage.request.approve); on from a paired device asks a keys step-up bound to the vault. The admin cloud Storage permission and the vault's admin Edit permission.",
+      "description": "A vault's managed-storage switch. On: the vault is uploaded to a bucket of its own once it is ready (an empty vault waits for its first file); off: before a bucket exists the request stops, with one every file is fetched and verified locally and the vault becomes local again (the bucket is left in place; `confirm` with the vault's name is required then). Records the intent: the background service carries it out, and cloud.storage.status follows it. On from the web console records an enrollment request instead (the answer's `request`), which `vh cloud storage approve` or a paired device authorizes (cloud.storage.request.approve); on from a paired device asks for a device signature bound to the vault. An open request must be cancelled explicitly before switching off from a client. The admin cloud Storage and vault admin Edit permissions.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -33643,6 +33657,7 @@
         "conflict",
         "unauthorized",
         "managed_storage_unavailable",
+        "storage_request_requires_device",
         "step_up_required",
         "recovery_cooldown"
       ],
@@ -33653,6 +33668,7 @@
         "conflict",
         "unauthorized",
         "managed_storage_unavailable",
+        "storage_request_requires_device",
         "step_up_required",
         "recovery_cooldown"
       ],
@@ -87023,5 +87039,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "48d8371bbdc6dd57ce2c51f5132ddf2b4068d9dea55e8dc230ca3564f80a4479"
+  "ws_hash": "c76217f87197cd6f82ea76f5461908dcc98f838bf5304240e5e0041c87de0dd5"
 }

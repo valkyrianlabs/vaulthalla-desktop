@@ -683,6 +683,10 @@ final class CloudModel {
         app?.nodeProtocols[id]?.capabilities?.contains("cloud.storage.managed_remotes") == true
     }
 
+    func canResolveStorageRequests(on id: NodeID) -> Bool {
+        app?.nodeProtocols[id]?.capabilities?.contains("cloud.storage.enrollment_device_approval") == true
+    }
+
     private func storageCall(_ node: Node, _ work: (any NodeTransport) async throws -> Void) async {
         guard let transport = app?.cloudTransport(for: node.id) else { return report("\(node.displayName) isn't connected.", error: true) }
         await run {
@@ -693,26 +697,88 @@ final class CloudModel {
         }
     }
 
-    /// A vault's switch. Off with a bucket needs the vault's name as confirmation (the server fetches every file first).
-    func setStorage(_ vault: WsModel.CloudStorageVault, on: Bool, node: Node) async {
-        await storageCall(node) { t in
-            _ = try await t.send(Ws.Cloud.Storage.Switch.self,
-                                 payload: .init(vaultID: vault.vaultID, enabled: on, confirm: on ? nil : .value(vault.vaultName)))
+    private func sendStorageApproval<R: WsRequest>(_ request: R.Type, payload: R.Payload, on node: Node,
+                                                  expecting: @escaping @Sendable (String) -> Bool,
+                                                  via transport: any NodeTransport) async throws -> R.Response {
+        let context = ApprovalKeys.context(for: node)
+        let signer = try approvals.signer(for: node.id)
+        do {
+            return try await DeviceApproval.send(request, payload: payload, signer: signer, context: context,
+                                                 expecting: expecting, via: transport)
+        } catch DeviceApprovalError.consoleApprovalRequired {
+            throw DeviceApprovalError.keyUnavailable
         }
     }
 
-    func answerOffer(accept: Bool, node: Node) async {
+    func resolveStorageRequest(_ request: WsModel.CloudStorageRequest, approve: Bool, node: Node) async {
+        guard canResolveStorageRequests(on: node.id), request.state == "pending" else { return }
+        let object: String
+        switch (request.kind, request.vaultID) {
+        case ("vault", .some(let id)): object = "vault:\(id)"
+        case ("new_vaults", nil): object = "new_vaults"
+        default: return
+        }
+        let action = approve ? "approve" : "cancel"
+        let target = "cloud.storage.request.\(action):\(request.id):\(object):\(request.accountKeyFingerprint)"
+        await storageCall(node) { transport in
+            if approve {
+                _ = try await sendStorageApproval(Ws.Cloud.Storage.Request.Approve.self, payload: .init(requestID: request.id),
+                                                  on: node, expecting: { $0 == target }, via: transport)
+            } else {
+                _ = try await sendStorageApproval(Ws.Cloud.Storage.Request.Cancel.self, payload: .init(requestID: request.id),
+                                                  on: node, expecting: { $0 == target }, via: transport)
+            }
+            report(approve ? "Managed storage request approved." : "Managed storage request cancelled.")
+        }
+    }
+
+    /// A vault's switch. Off with a bucket needs the vault's name as confirmation (the server fetches every file first).
+    func setStorage(_ vault: WsModel.CloudStorageVault, on: Bool, node: Node) async {
+        let payload = Ws.Cloud.Storage.Switch.Payload(vaultID: vault.vaultID, enabled: on,
+                                                      confirm: on ? nil : .value(vault.vaultName))
+        await storageCall(node) { t in
+            if on {
+                let target = "cloud.storage.switch:\(vault.vaultID)"
+                _ = try await sendStorageApproval(Ws.Cloud.Storage.Switch.self, payload: payload, on: node,
+                                                  expecting: { $0 == target }, via: t)
+            } else {
+                _ = try await t.send(Ws.Cloud.Storage.Switch.self, payload: payload)
+            }
+        }
+    }
+
+    func answerOffer(_ offered: [WsModel.CloudStorageVault], accept: Bool, node: Node) async {
+        let ids = offered.map(\.vaultID).sorted()
+        guard !ids.isEmpty else { return }
         await storageCall(node) { t in
             if accept {
-                _ = try await t.send(Ws.Cloud.Storage.Offer.Accept.self, payload: .init())
+                let target = "cloud.storage.offer.accept:\(ids.map(String.init).joined(separator: ","))"
+                _ = try await sendStorageApproval(Ws.Cloud.Storage.Offer.Accept.self, payload: .init(vaultIDs: .value(ids)),
+                                                  on: node, expecting: { $0 == target }, via: t)
             } else {
-                _ = try await t.send(Ws.Cloud.Storage.Offer.Decline.self, payload: .init())
+                _ = try await t.send(Ws.Cloud.Storage.Offer.Decline.self, payload: .init(vaultIDs: .value(ids)))
             }
         }
     }
 
     func setNewVaults(_ enabled: Bool, node: Node) async {
-        await storageCall(node) { t in _ = try await t.send(Ws.Cloud.Storage.NewVaults.self, payload: .init(enabled: enabled)) }
+        let payload = Ws.Cloud.Storage.NewVaults.Payload(enabled: enabled)
+        let pinned = nodeFacts[node.id]?.key?.pinned?.fingerprint
+        await storageCall(node) { t in
+            if enabled {
+                let prefix = "cloud.storage.new_vaults:"
+                _ = try await sendStorageApproval(Ws.Cloud.Storage.NewVaults.self, payload: payload, on: node,
+                                                  expecting: { target in
+                    guard target.hasPrefix(prefix) else { return false }
+                    let fingerprint = String(target.dropFirst(prefix.count))
+                    // The linked user may have permission to manage storage without access to the key status.
+                    if let pinned { return fingerprint == pinned }
+                    return (try? Fingerprint(text: fingerprint)) != nil
+                }, via: t)
+            } else {
+                _ = try await t.send(Ws.Cloud.Storage.NewVaults.self, payload: payload)
+            }
+        }
     }
 
     func confirmEnded(node: Node) async {

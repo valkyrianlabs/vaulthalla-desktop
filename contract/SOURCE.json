@@ -1,10 +1,10 @@
 {
   "server_version": "1.32.0",
-  "server_commit": "9a9a4975",
-  "server_branch": "p2/recovery-policy-confirm",
+  "server_commit": "37ffe64c",
+  "server_branch": "p2/enrollment-device-approval",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "48d8371bbdc6dd57ce2c51f5132ddf2b4068d9dea55e8dc230ca3564f80a4479",
+  "ws_hash": "c76217f87197cd6f82ea76f5461908dcc98f838bf5304240e5e0041c87de0dd5",
   "models_hash": "788ffc9c721abc0645024d2734205a17ae4040951725d56d48475f417cee0beb",
-  "note": "Recovery policy confirmation and current server contract"
+  "note": "Signed managed storage enrollment decisions"
 }

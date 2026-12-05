@@ -604,7 +604,7 @@ private struct CloudRecoveryKeyPane: View {
 
 /// Managed storage, per server that has it (`cloud.storage.managed_remotes`): usage, the plan's state, the offer for
 /// vaults that existed before, the default for new vaults, each vault's switch and state, an ended plan's notice, and
-/// leaving. Every change goes to the server over its own connection (no step-up); the server carries it out.
+/// leaving. Enrollment decisions use this Mac's registered approval key on the corresponding server.
 private struct CloudStoragePane: View {
     @Environment(AppModel.self) private var app
     var cloud: CloudModel
@@ -643,6 +643,8 @@ private struct CloudStoragePane: View {
 
     @ViewBuilder
     private func serverPanels(_ s: WsModel.CloudStorageStatus, node: Node) -> some View {
+        let pending = (s.requests ?? []).filter { $0.state == "pending" }
+        let offered = s.offered.filter { $0.request?.state != "pending" }
         if let ended = s.ended {
             Callout(tone: .danger, systemImage: "exclamationmark.octagon") {
                 Text("Your plan ended. \(node.displayName)'s vaults in Vaulthalla Cloud stay attached without access until \(date(ended.convertsAt)), or until you confirm. Then they become local; files held only in their storage are listed as lost, and nothing on \(node.displayName) is deleted.")
@@ -664,7 +666,7 @@ private struct CloudStoragePane: View {
                 }
                 Text("\(ByteCountFormatter.string(fromByteCount: s.managedLocalBytes, countStyle: .decimal)) of it is also held on \(node.displayName). Usage is updated daily.")
                     .font(.caption).foregroundStyle(.fgSubtle)
-                if s.available {
+                if s.available, s.newVaultsRequest?.state != "pending" {
                     Toggle("Keep new vaults in Vaulthalla Cloud", isOn: .init(get: { s.newVaults },
                                                                             set: { v in Task { await cloud.setNewVaults(v, node: node) } }))
                         .disabled(cloud.busy)
@@ -674,11 +676,14 @@ private struct CloudStoragePane: View {
         } actions: {
             Button("Leave Managed Storage…") { cloud.leaveManagedStorage(s) }.controlSize(.small)
         }
-        if s.offerOpen, !s.offered.isEmpty {
-            Panel(title: "\(s.offered.count) existing vault\(s.offered.count == 1 ? "" : "s") on \(node.displayName) can be stored in Vaulthalla Cloud",
+        if !pending.isEmpty {
+            requestPanel(pending, storageAvailable: s.available, node: node)
+        }
+        if s.offerOpen, !offered.isEmpty {
+            Panel(title: "\(offered.count) existing vault\(offered.count == 1 ? "" : "s") on \(node.displayName) can be stored in Vaulthalla Cloud",
                   subtitle: "Nothing is uploaded until you choose. Each vault keeps its own switch afterwards.") {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(s.offered, id: \.vaultID) { v in
+                    ForEach(offered, id: \.vaultID) { v in
                         HStack {
                             Text(v.vaultName)
                             Spacer()
@@ -686,9 +691,9 @@ private struct CloudStoragePane: View {
                         }
                     }
                     HStack {
-                        Button("Store All") { Task { await cloud.answerOffer(accept: true, node: node) } }
+                        Button("Store All") { Task { await cloud.answerOffer(offered, accept: true, node: node) } }
                             .buttonStyle(.borderedProminent)
-                        Button("Keep Them Local") { Task { await cloud.answerOffer(accept: false, node: node) } }
+                        Button("Keep Them Local") { Task { await cloud.answerOffer(offered, accept: false, node: node) } }
                     }
                     .disabled(cloud.busy)
                 }
@@ -708,7 +713,7 @@ private struct CloudStoragePane: View {
                             }
                         }
                         Spacer()
-                        if v.storage != "own" {
+                        if v.storage != "own", v.request?.state != "pending" {
                             Toggle("", isOn: .init(get: { v.switch == "on" }, set: { on in
                                 if on { Task { await cloud.setStorage(v, on: true, node: node) } } else { turningOff = (v, node) }
                             }))
@@ -718,6 +723,45 @@ private struct CloudStoragePane: View {
                             .accessibilityLabel("Store \(v.vaultName) in Vaulthalla Cloud")
                         }
                     }
+                }
+            }
+        }
+    }
+
+    private func requestPanel(_ requests: [WsModel.CloudStorageRequest], storageAvailable: Bool, node: Node) -> some View {
+        let canResolve = cloud.canResolveStorageRequests(on: node.id)
+        let hasKey = cloud.approvals.hasKey(node.id)
+        return Panel(title: "Pending managed storage requests on \(node.displayName)") {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(requests, id: \.id) { request in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(request.vaultName ?? (request.kind == "new_vaults" ? "Use managed storage for new vaults" : "Managed storage request \(request.id)"))
+                            .font(.headline)
+                        let requester = request.requestedBy.hasPrefix("user:")
+                            ? String(request.requestedBy.dropFirst("user:".count)) : request.requestedBy
+                        Text("Asked by \(requester) · Expires \(date(request.expiresAt))")
+                            .font(.caption).foregroundStyle(.fgMuted)
+                        Text("Recovery key generation \(request.accountKeyGeneration) · \(request.accountKeyFingerprint)")
+                            .font(.caption.monospaced()).foregroundStyle(.fgSubtle).textSelection(.enabled)
+                        if canResolve, request.kind == "vault" && request.vaultID != nil
+                            || request.kind == "new_vaults" && request.vaultID == nil {
+                            HStack {
+                                Button("Approve") { Task { await cloud.resolveStorageRequest(request, approve: true, node: node) } }
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(!storageAvailable)
+                                Button("Cancel Request") { Task { await cloud.resolveStorageRequest(request, approve: false, node: node) } }
+                            }
+                            .controlSize(.small)
+                            .disabled(cloud.busy || !hasKey)
+                        } else {
+                            Text("On the server, run \(request.approve) or vh cloud storage cancel \(request.id).")
+                                .font(.caption).foregroundStyle(.fgMuted).textSelection(.enabled)
+                        }
+                    }
+                }
+                if canResolve, !hasKey {
+                    Button(ApprovalKeySetup.action) { Task { await cloud.setUpApprovals(on: node) } }
+                        .controlSize(.small).disabled(cloud.busy)
                 }
             }
         }
