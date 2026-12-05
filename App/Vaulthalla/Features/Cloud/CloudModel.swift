@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import LocalAuthentication
 import Observation
 import VHCloud
 import VHReports
@@ -588,6 +589,91 @@ final class CloudModel {
             case .notApproved(let state): report("The approval was \(state). Nothing was set up.", error: true)
             case .consoleApprovalNeeded: report(ApprovalKeySetup.waiting(node: node.displayName), error: true)
             }
+        }
+    }
+
+    struct RecoveryPolicyReview: Identifiable {
+        struct Destination: Identifiable {
+            let node: Node
+            let deploymentID: String
+            var id: NodeID { node.id }
+        }
+
+        let policy: SignedPolicy.Info
+        let sha256: String
+        let destinations: [Destination]
+        var id: String { sha256 }
+    }
+
+    /// The reviewed recipients come from the signed Cloud policy verified against this Mac's account key.
+    func reviewRecoveryPolicy(for id: NodeID) -> RecoveryPolicyReview? {
+        guard let app, let status = keyStatus, let held = status.held?.statement,
+              let accountID = installation?.accountPublicId, let signed = status.cloud?.policy,
+              let signature = Base64URL.decode(signed.signature),
+              let policy = try? SignedPolicy(policy: signed.policy, signature: signature).verify(against: held)
+        else { return nil }
+        let sha256 = policy.sha256.map { String(format: "%02x", $0) }.joined()
+        let destinations = app.nodes.compactMap { node -> RecoveryPolicyReview.Destination? in
+            guard let key = nodeFacts[node.id]?.key, key.accountPublicID == accountID,
+                  let pending = key.waitingPolicy, pending.sha256 == sha256,
+                  let deploymentID = key.deploymentID, ApprovalKeys.context(for: node) != nil,
+                  app.nodeProtocols[node.id]?.capabilities?.contains("cloud.recovery_policy_confirmation") == true
+            else { return nil }
+            return .init(node: node, deploymentID: deploymentID)
+        }
+        guard destinations.contains(where: { $0.id == id }) else { return nil }
+        return .init(policy: policy, sha256: sha256, destinations: destinations)
+    }
+
+    func confirmRecoveryPolicy(_ review: RecoveryPolicyReview, on selected: Set<NodeID>) async {
+        let destinations = review.destinations.filter { selected.contains($0.id) }
+        guard let app, !busy, !destinations.isEmpty else { return }
+        await run {
+            let authorization = await LocalAuthenticator().authenticate("Approve recovery policy \(review.policy.sequence)")
+            guard case .passed(let authentication) = authorization else {
+                if case .failed(let reason) = authorization { report(reason, error: true) }
+                return
+            }
+            defer { authentication.invalidate() }
+
+            var results: [String] = []
+            var failures = 0
+            for destination in destinations {
+                try Task.checkCancellation()
+                let name = destination.node.displayName
+                guard let context = ApprovalKeys.context(for: destination.node),
+                      let current = app.node(withID: destination.id),
+                      ApprovalKeys.context(for: current) == context,
+                      let transport = app.cloudTransport(for: destination.id)
+                else {
+                    results.append("\(name) — disconnected or pairing changed")
+                    failures += 1
+                    continue
+                }
+                do {
+                    let target = "cloud.key.policy.confirm:\(destination.deploymentID):\(review.policy.sequence):\(review.sha256)"
+                    let signer = try approvals.signer(for: destination.id, authenticatedBy: authentication)
+                    _ = try await DeviceApproval.send(Ws.Cloud.Key.Policy.Confirm.self,
+                        payload: .init(sha256: review.sha256, deploymentID: destination.deploymentID),
+                        signer: signer, context: context, expecting: { $0 == target }, via: transport)
+                    results.append("\(name) — applied")
+                } catch {
+                    failures += 1
+                    if let approval = error as? DeviceApprovalError {
+                        switch approval {
+                        case .consoleApprovalRequired, .keyUnavailable:
+                            results.append("\(name) — set up this Mac's approvals on this server")
+                        default:
+                            results.append("\(name) — \(Self.describe(approval))")
+                        }
+                    } else {
+                        let message = (error as? WsError)?.message ?? error.localizedDescription
+                        results.append("\(name) — \(message)")
+                    }
+                }
+            }
+            report(results.joined(separator: "\n"), error: failures > 0)
+            await refreshNodes()
         }
     }
 

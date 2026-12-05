@@ -16,9 +16,19 @@
       "since": "1.23.0"
     },
     {
+      "description": "A paired administrator can confirm the exact waiting recovery policy on this deployment with cloud.key.policy.confirm.",
+      "name": "cloud.recovery_policy_confirmation",
+      "since": "1.33.0"
+    },
+    {
       "description": "A linked server can keep an outbound connection to the cloud relay, switched by a super admin (cloud.relay.status, .enable, .disable). Browsers reach it through relayed streams on the device listener, pair like a device (device.pairing.pending `via`, device.list `paired_via`) and are held to the read-only set (data.code relay_read_only).",
       "name": "cloud.relay",
       "since": "1.23.0"
+    },
+    {
+      "description": "Managed storage is turned on by a native authority: the web console's cloud.storage.switch on, .offer.accept and .new_vaults on record enrollment requests (cloud.storage.status `requests`), which `vh cloud storage approve` or a paired device authorizes (cloud.storage.request.approve, a keys step-up) and the console can cancel (cloud.storage.request.cancel). The standing policy for new vaults is off for new configurations and records its consent against the pinned account key (cloud.storage.status `new_vaults_state`, `new_vaults_policy`).",
+      "name": "cloud.storage.enrollment_requests",
+      "since": "1.33.0"
     },
     {
       "description": "A linked server keeps vaults in managed storage: new vaults may be attached to it automatically (cloud.storage.status, .switch, .offer.accept, .offer.decline, .rotate, .new_vaults, .billing.handoff). Whether it is available is runtime state (cloud.storage.status `available`).",
@@ -1463,7 +1473,7 @@
           ]
         },
         {
-          "description": "pending: verified, waiting for a super admin's confirmation; pinned: what this server wraps to; superseded: a pin a later generation replaced; refused: a replacement waiting for a confirmation.",
+          "description": "pending: verified, waiting for a super admin's confirmation; pinned: what this server wraps to; superseded: a pin a later generation replaced; refused: a newer generation (rotation or replacement) waiting for a confirmation.",
           "enum": [
             "pending",
             "pinned",
@@ -1477,7 +1487,7 @@
           ]
         },
         {
-          "description": "How it follows the generation before it, as the signatures show.",
+          "description": "How it follows the generation before it, as the signatures show. On a refused generation: rotation when every generation from the pinned one to it is signed by the one before, replacement otherwise.",
           "enum": [
             "initial",
             "rotation",
@@ -1512,7 +1522,7 @@
           ]
         },
         {
-          "description": "user:<id> via cli|device, or chain:<previous generation>.",
+          "description": "user:<id> via cli|device, or chain:<previous generation> (a pin reached through a signed rotation before rotations needed a confirmation).",
           "name": "confirmed_by",
           "required": true,
           "types": [
@@ -1532,6 +1542,104 @@
         }
       ],
       "name": "CloudKeyGeneration"
+    },
+    {
+      "description": "A confirmed recovery policy: ops::cloud_keys::toJson(PolicyConfirmed).",
+      "fields": [
+        {
+          "description": "The policy now accepted (the floor).",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "sequence",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "generation",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "64 lowercase hex digits.",
+              "name": "sha256",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "issued_at",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "recipients",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "policy",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Its fingerprint, as confirmed.",
+          "name": "fingerprint",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Grants added across the covered vaults.",
+          "minimum": 0,
+          "name": "added",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Grants revoked across the vaults.",
+          "minimum": 0,
+          "name": "revoked",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "CloudKeyPolicyConfirm"
     },
     {
       "description": "The linked account's recovery key on this server: ops::cloud_keys::toJson(Status). Read from the database only; public values only.",
@@ -1562,6 +1670,15 @@
           ]
         },
         {
+          "description": "The Cloud deployment id this server is linked as.",
+          "name": "deployment_id",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
           "model": "CloudKeyGeneration",
           "name": "pinned",
           "required": true,
@@ -1571,7 +1688,7 @@
           ]
         },
         {
-          "description": "The first key or a replacement, waiting for a fingerprint confirmation.",
+          "description": "The first key, or a rotation or replacement (its link says which), waiting for a fingerprint confirmation.",
           "model": "CloudKeyGeneration",
           "name": "waiting",
           "required": true,
@@ -1650,6 +1767,150 @@
             }
           ],
           "name": "policy",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "A newer signed recovery policy that names recipients the accepted one doesn't, waiting for a super admin's confirmation (cloud.key.policy.confirm), or null.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "sequence",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "generation",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "64 lowercase hex digits.",
+              "name": "sha256",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "issued_at",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "recipients",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "The first 16 bytes of its SHA-256, in eight groups of four hex digits.",
+              "name": "fingerprint",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Recipients it names that the accepted policy doesn't: nothing is wrapped to them until it is confirmed.",
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "added",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "Recipients of the accepted policy it no longer names: already revoked.",
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "removed",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "Where it came from: Vaulthalla Cloud, or a restored manifest root.",
+              "name": "source",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Unix seconds.",
+              "minimum": 0,
+              "name": "stored_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "waiting_policy",
           "required": true,
           "types": [
             "object",
@@ -1767,7 +2028,7 @@
           ]
         },
         {
-          "description": "cloud_account_key_tampered or cloud_account_key_change_pending.",
+          "description": "cloud_account_key_tampered, cloud_account_key_change_pending or cloud_recovery_policy_pending (the first that applies).",
           "name": "issue",
           "required": true,
           "types": [
@@ -2046,12 +2307,58 @@
       "name": "CloudStorageHandoff"
     },
     {
+      "description": "The standing policy after a change: ops::cloud_storage::toJson(NewVaultsResult).",
+      "fields": [
+        {
+          "description": "The setting as stored.",
+          "name": "new_vaults",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "suspended: another account key is pinned now.",
+          "enum": [
+            "on",
+            "off",
+            "suspended"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Asked in the web console: waiting for approval.",
+          "model": "CloudStorageRequest",
+          "name": "request",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        }
+      ],
+      "name": "CloudStorageNewVaults"
+    },
+    {
       "description": "An answer to the offer: ops::cloud_storage::toJson(OfferResult).",
       "fields": [
         {
           "description": "The vaults the answer changed.",
           "items": "integer",
           "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Accepted in the web console: the enrollment requests made instead.",
+          "items": "integer",
+          "name": "requests",
           "required": true,
           "types": [
             "array"
@@ -2066,6 +2373,140 @@
         }
       ],
       "name": "CloudStorageOffer"
+    },
+    {
+      "description": "An enrollment request made in the web console: ops::cloud_storage::toJson(Request). It waits for `vh cloud storage approve` or a paired device (cloud.storage.request.approve).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "A vault's switch, or the standing policy.",
+          "enum": [
+            "vault",
+            "new_vaults"
+          ],
+          "name": "kind",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Who asked (user:<name>).",
+          "name": "requested_by",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Unix seconds.",
+          "minimum": 0,
+          "name": "requested_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "72 hours after it was asked.",
+          "minimum": 0,
+          "name": "expires_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The account recovery key pinned when it was asked.",
+          "minimum": 0,
+          "name": "account_key_generation",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Its fingerprint: the request is void once another key is pinned.",
+          "name": "account_key_fingerprint",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "pending",
+            "approved",
+            "cancelled",
+            "expired",
+            "void"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "resolved_by",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Unix seconds.",
+          "minimum": 0,
+          "name": "resolved_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "reason",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The command that authorizes it on the server.",
+          "name": "approve",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "name": "CloudStorageRequest"
     },
     {
       "description": "Managed storage on this server: ops::cloud_storage::toJson(Status). Reads the database only.",
@@ -2173,10 +2614,98 @@
           ]
         },
         {
+          "description": "The standing policy's setting as stored.",
           "name": "new_vaults",
           "required": true,
           "types": [
             "boolean"
+          ]
+        },
+        {
+          "description": "on: new vaults use managed storage; suspended: another account key is pinned since it was set.",
+          "enum": [
+            "on",
+            "off",
+            "suspended"
+          ],
+          "name": "new_vaults_state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Who turned the standing policy on, when, through which authority and against which account key.",
+          "fields": [
+            {
+              "name": "set_by",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Unix seconds.",
+              "minimum": 0,
+              "name": "set_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "enum": [
+                "cli",
+                "device",
+                "upgrade"
+              ],
+              "name": "channel",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "account_key_generation",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "account_key_fingerprint",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "name": "new_vaults_policy",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "A pending web console request to turn the standing policy on.",
+          "model": "CloudStorageRequest",
+          "name": "new_vaults_request",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "Pending enrollment requests, oldest first.",
+          "items": "object",
+          "model": "CloudStorageRequest",
+          "name": "requests",
+          "required": true,
+          "types": [
+            "array"
           ]
         },
         {
@@ -2572,6 +3101,16 @@
           "required": true,
           "types": [
             "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "A pending web console request to switch it on.",
+          "model": "CloudStorageRequest",
+          "name": "request",
+          "required": true,
+          "types": [
+            "object",
             "null"
           ]
         }
@@ -4238,6 +4777,15 @@
           "required": true,
           "types": [
             "string"
+          ]
+        },
+        {
+          "description": "The key exchange group of the device's latest connection since the server started (X25519MLKEM768 where both ends offer it, else a classical one such as x25519); null when it hasn't connected since.",
+          "name": "tls_group",
+          "required": true,
+          "types": [
+            "string",
+            "null"
           ]
         }
       ],
@@ -16588,12 +17136,13 @@
           ]
         },
         {
-          "description": "The linked account's recovery key as this server pinned it: a stored row that fails its integrity check (nothing is wrapped to the account key) or a replacement key waiting for a super admin's fingerprint confirmation. null otherwise. Either one makes the node at least degraded.",
+          "description": "The linked account's recovery key as this server pinned it: a stored row that fails its integrity check (nothing is wrapped to the account key), a newer key (rotation or replacement) waiting for a super admin's fingerprint confirmation, or a newer recovery policy naming new recipients waiting for a confirmation. null otherwise. Any one makes the node at least degraded.",
           "fields": [
             {
               "enum": [
                 "cloud_account_key_tampered",
-                "cloud_account_key_change_pending"
+                "cloud_account_key_change_pending",
+                "cloud_recovery_policy_pending"
               ],
               "name": "issue",
               "required": true,
@@ -25542,7 +26091,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "a864a3feecff2843893c7a64002e8c95b25a35a5c8826dd6df0eb13b70ae210f",
+  "models_hash": "788ffc9c721abc0645024d2734205a17ae4040951725d56d48475f417cee0beb",
   "protocol": {
     "min": 1,
     "version": 1
@@ -30052,7 +30601,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.key.confirm",
       "confirmations": [],
-      "description": "Pin the waiting account recovery key: the first one after linking, or a replacement. The fingerprint must be the waiting generation's (a device derives it from the key it holds); a mismatch pins nothing (cloud_key_mismatch). Super admins; a paired device only (cloud_key_requires_device otherwise), with a keys step-up.",
+      "description": "Pin the waiting account recovery key: the first one after linking, a rotation or a replacement. The fingerprint must be the waiting generation's (a device derives it from the key it holds); a mismatch pins nothing (cloud_key_mismatch). Super admins; a paired device only (cloud_key_requires_device otherwise), with a keys step-up.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -30129,9 +30678,169 @@
     {
       "auth": "human",
       "client_timeout_ms": 15000,
+      "command": "cloud.key.policy.confirm",
+      "confirmations": [],
+      "description": "Accept the account's waiting recovery policy: a newer signed policy that names recipients the accepted one doesn't (cloud.key.status waiting_policy). Until then no vault key is wrapped to them. Requires the exact policy SHA-256, the selected deployment id, super-admin RBAC on that deployment, and a signature from the paired device's approval key.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "64 lowercase hex digits.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "0000000000000000000000000000000000000000000000000000000000000000"
+            ]
+          },
+          "name": "sha256",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "This server's Cloud deployment id from cloud.key.status.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "d3p1qymnt00000000000000000"
+            ]
+          },
+          "name": "deployment_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "conflict",
+        "unauthorized",
+        "cloud_key_requires_device",
+        "cloud_key_mismatch",
+        "cloud_account_key_tampered",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "conflict",
+        "unauthorized",
+        "cloud_key_requires_device",
+        "cloud_key_mismatch",
+        "cloud_account_key_tampered",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "response": [
+        {
+          "description": "The policy now accepted (the floor).",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "sequence",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "generation",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "64 lowercase hex digits.",
+              "name": "sha256",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "issued_at",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "recipients",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "policy",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Its fingerprint, as confirmed.",
+          "name": "fingerprint",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Grants added across the covered vaults.",
+          "minimum": 0,
+          "name": "added",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Grants revoked across the vaults.",
+          "minimum": 0,
+          "name": "revoked",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "response_model": "CloudKeyPolicyConfirm",
+      "step_up": "keys",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
       "command": "cloud.key.refresh",
       "confirmations": [],
-      "description": "Ask for a check of the account recovery key and recovery policy now. The check runs in the background (this answers at once, with the status as it stands); a signed rotation is followed, anything else waits for a confirmation. Super admins.",
+      "description": "Ask for a check of the account recovery key and recovery policy now. The check runs in the background (this answers at once, with the status as it stands); a newer generation, a signed rotation included, waits for a confirmation, and so does a policy that names a new recipient. Super admins.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -30173,6 +30882,15 @@
           ]
         },
         {
+          "description": "The Cloud deployment id this server is linked as.",
+          "name": "deployment_id",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
           "model": "CloudKeyGeneration",
           "name": "pinned",
           "required": true,
@@ -30182,7 +30900,7 @@
           ]
         },
         {
-          "description": "The first key or a replacement, waiting for a fingerprint confirmation.",
+          "description": "The first key, or a rotation or replacement (its link says which), waiting for a fingerprint confirmation.",
           "model": "CloudKeyGeneration",
           "name": "waiting",
           "required": true,
@@ -30261,6 +30979,150 @@
             }
           ],
           "name": "policy",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "A newer signed recovery policy that names recipients the accepted one doesn't, waiting for a super admin's confirmation (cloud.key.policy.confirm), or null.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "sequence",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "generation",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "64 lowercase hex digits.",
+              "name": "sha256",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "issued_at",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "recipients",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "The first 16 bytes of its SHA-256, in eight groups of four hex digits.",
+              "name": "fingerprint",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Recipients it names that the accepted policy doesn't: nothing is wrapped to them until it is confirmed.",
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "added",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "Recipients of the accepted policy it no longer names: already revoked.",
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "removed",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "Where it came from: Vaulthalla Cloud, or a restored manifest root.",
+              "name": "source",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Unix seconds.",
+              "minimum": 0,
+              "name": "stored_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "waiting_policy",
           "required": true,
           "types": [
             "object",
@@ -30378,7 +31240,7 @@
           ]
         },
         {
-          "description": "cloud_account_key_tampered or cloud_account_key_change_pending.",
+          "description": "cloud_account_key_tampered, cloud_account_key_change_pending or cloud_recovery_policy_pending (the first that applies).",
           "name": "issue",
           "required": true,
           "types": [
@@ -30444,6 +31306,15 @@
           ]
         },
         {
+          "description": "The Cloud deployment id this server is linked as.",
+          "name": "deployment_id",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
           "model": "CloudKeyGeneration",
           "name": "pinned",
           "required": true,
@@ -30453,7 +31324,7 @@
           ]
         },
         {
-          "description": "The first key or a replacement, waiting for a fingerprint confirmation.",
+          "description": "The first key, or a rotation or replacement (its link says which), waiting for a fingerprint confirmation.",
           "model": "CloudKeyGeneration",
           "name": "waiting",
           "required": true,
@@ -30532,6 +31403,150 @@
             }
           ],
           "name": "policy",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "A newer signed recovery policy that names recipients the accepted one doesn't, waiting for a super admin's confirmation (cloud.key.policy.confirm), or null.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "sequence",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "generation",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "64 lowercase hex digits.",
+              "name": "sha256",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "issued_at",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "recipients",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "The first 16 bytes of its SHA-256, in eight groups of four hex digits.",
+              "name": "fingerprint",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Recipients it names that the accepted policy doesn't: nothing is wrapped to them until it is confirmed.",
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "added",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "Recipients of the accepted policy it no longer names: already revoked.",
+              "fields": [
+                {
+                  "description": "64 lowercase hex digits.",
+                  "name": "recipient_id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "label",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "removed",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "Where it came from: Vaulthalla Cloud, or a restored manifest root.",
+              "name": "source",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Unix seconds.",
+              "minimum": 0,
+              "name": "stored_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "waiting_policy",
           "required": true,
           "types": [
             "object",
@@ -30649,7 +31664,7 @@
           ]
         },
         {
-          "description": "cloud_account_key_tampered or cloud_account_key_change_pending.",
+          "description": "cloud_account_key_tampered, cloud_account_key_change_pending or cloud_recovery_policy_pending (the first that applies).",
           "name": "issue",
           "required": true,
           "types": [
@@ -31339,7 +32354,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.storage.new_vaults",
       "confirmations": [],
-      "description": "Whether vaults created from now on use managed storage by default (on unless turned off). The admin cloud Storage permission.",
+      "description": "The standing policy: whether vaults created from now on use managed storage (off unless turned on). Off is immediate. On needs a pinned account recovery key (conflict otherwise) and is recorded as consent against it: from the web console it records an enrollment request (the answer's `request`) that `vh cloud storage approve` or a paired device authorizes; from a paired device it asks a keys step-up bound to the pinned key. Another key pinned later suspends it. The admin cloud Storage permission.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -31359,23 +32374,54 @@
       "refusal_codes": [
         "denied",
         "invalid",
-        "unauthorized"
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown"
       ],
       "refusal_kinds": [
         "denied",
         "invalid",
-        "unauthorized"
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown"
       ],
       "response": [
         {
+          "description": "The setting as stored.",
           "name": "new_vaults",
           "required": true,
           "types": [
             "boolean"
           ]
+        },
+        {
+          "description": "suspended: another account key is pinned now.",
+          "enum": [
+            "on",
+            "off",
+            "suspended"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Asked in the web console: waiting for approval.",
+          "model": "CloudStorageRequest",
+          "name": "request",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
         }
       ],
-      "response_model": null,
+      "response_model": "CloudStorageNewVaults",
+      "step_up": "keys",
       "untyped_refusals": [],
       "variants": []
     },
@@ -31384,7 +32430,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.storage.offer.accept",
       "confirmations": [],
-      "description": "Accept the offer for vaults that existed when managed storage became available: the listed ones or, without vault_ids, every offered vault (their switches go on). Nothing is uploaded before this. The admin cloud Storage permission and each vault's admin Edit permission.",
+      "description": "Accept the offer for vaults that existed when managed storage became available: the listed ones or, without vault_ids, every offered vault (their switches go on). Nothing is uploaded before this. In the web console it records one enrollment request per vault instead (`requests`); on a paired device it asks one keys step-up bound to the vaults. The admin cloud Storage permission and each vault's admin Edit permission.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -31405,20 +32451,35 @@
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "managed_storage_unavailable",
+        "step_up_required",
+        "recovery_cooldown"
       ],
       "refusal_kinds": [
         "denied",
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "managed_storage_unavailable",
+        "step_up_required",
+        "recovery_cooldown"
       ],
       "response": [
         {
           "description": "The vaults the answer changed.",
           "items": "integer",
           "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Accepted in the web console: the enrollment requests made instead.",
+          "items": "integer",
+          "name": "requests",
           "required": true,
           "types": [
             "array"
@@ -31433,6 +32494,7 @@
         }
       ],
       "response_model": "CloudStorageOffer",
+      "step_up": "keys",
       "untyped_refusals": [],
       "variants": []
     },
@@ -31482,6 +32544,15 @@
           ]
         },
         {
+          "description": "Accepted in the web console: the enrollment requests made instead.",
+          "items": "integer",
+          "name": "requests",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
           "name": "offer_open",
           "required": true,
           "types": [
@@ -31490,6 +32561,361 @@
         }
       ],
       "response_model": "CloudStorageOffer",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "cloud.storage.request.approve",
+      "confirmations": [],
+      "description": "Authorize a pending enrollment request made in the web console: a vault's managed storage (its switch goes on) or the standing policy for new vaults. A paired device only, with a keys step-up bound to the request, its vault or the policy and the account recovery key it was made against (storage_request_requires_device from the console; `vh cloud storage approve` on the host). Conflict when it isn't pending: approved, cancelled, expired (after 72 hours) or void (another account key was pinned since). The permissions of turning it on directly.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The request's id (cloud.storage.status requests).",
+          "generator": {
+            "kind": "int_range",
+            "max": 1000,
+            "min": 1
+          },
+          "minimum": 0,
+          "name": "request_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "storage_request_requires_device",
+        "managed_storage_unavailable",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "storage_request_requires_device",
+        "managed_storage_unavailable",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "A vault's switch, or the standing policy.",
+          "enum": [
+            "vault",
+            "new_vaults"
+          ],
+          "name": "kind",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Who asked (user:<name>).",
+          "name": "requested_by",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Unix seconds.",
+          "minimum": 0,
+          "name": "requested_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "72 hours after it was asked.",
+          "minimum": 0,
+          "name": "expires_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The account recovery key pinned when it was asked.",
+          "minimum": 0,
+          "name": "account_key_generation",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Its fingerprint: the request is void once another key is pinned.",
+          "name": "account_key_fingerprint",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "pending",
+            "approved",
+            "cancelled",
+            "expired",
+            "void"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "resolved_by",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Unix seconds.",
+          "minimum": 0,
+          "name": "resolved_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "reason",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The command that authorizes it on the server.",
+          "name": "approve",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": "CloudStorageRequest",
+      "step_up": "keys",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "cloud.storage.request.cancel",
+      "confirmations": [],
+      "description": "Cancel a pending enrollment request (the web console, a paired device or `vh cloud storage cancel`). The admin cloud Storage permission, and for a vault's request its admin Edit permission.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The request's id (cloud.storage.status requests).",
+          "generator": {
+            "kind": "int_range",
+            "max": 1000,
+            "min": 1
+          },
+          "minimum": 0,
+          "name": "request_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "A vault's switch, or the standing policy.",
+          "enum": [
+            "vault",
+            "new_vaults"
+          ],
+          "name": "kind",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Who asked (user:<name>).",
+          "name": "requested_by",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Unix seconds.",
+          "minimum": 0,
+          "name": "requested_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "72 hours after it was asked.",
+          "minimum": 0,
+          "name": "expires_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The account recovery key pinned when it was asked.",
+          "minimum": 0,
+          "name": "account_key_generation",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Its fingerprint: the request is void once another key is pinned.",
+          "name": "account_key_fingerprint",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "pending",
+            "approved",
+            "cancelled",
+            "expired",
+            "void"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "resolved_by",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Unix seconds.",
+          "minimum": 0,
+          "name": "resolved_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "reason",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The command that authorizes it on the server.",
+          "name": "approve",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": "CloudStorageRequest",
       "untyped_refusals": [],
       "variants": []
     },
@@ -31818,6 +33244,16 @@
             "integer",
             "null"
           ]
+        },
+        {
+          "description": "A pending web console request to switch it on.",
+          "model": "CloudStorageRequest",
+          "name": "request",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
         }
       ],
       "response_model": "CloudStorageVault",
@@ -31946,10 +33382,98 @@
           ]
         },
         {
+          "description": "The standing policy's setting as stored.",
           "name": "new_vaults",
           "required": true,
           "types": [
             "boolean"
+          ]
+        },
+        {
+          "description": "on: new vaults use managed storage; suspended: another account key is pinned since it was set.",
+          "enum": [
+            "on",
+            "off",
+            "suspended"
+          ],
+          "name": "new_vaults_state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Who turned the standing policy on, when, through which authority and against which account key.",
+          "fields": [
+            {
+              "name": "set_by",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Unix seconds.",
+              "minimum": 0,
+              "name": "set_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "enum": [
+                "cli",
+                "device",
+                "upgrade"
+              ],
+              "name": "channel",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "account_key_generation",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "account_key_fingerprint",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "name": "new_vaults_policy",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "A pending web console request to turn the standing policy on.",
+          "model": "CloudStorageRequest",
+          "name": "new_vaults_request",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "Pending enrollment requests, oldest first.",
+          "items": "object",
+          "model": "CloudStorageRequest",
+          "name": "requests",
+          "required": true,
+          "types": [
+            "array"
           ]
         },
         {
@@ -32069,7 +33593,7 @@
       "client_timeout_ms": 15000,
       "command": "cloud.storage.switch",
       "confirmations": [],
-      "description": "A vault's managed-storage switch. On: the vault is uploaded to a bucket of its own once it is ready (an empty vault waits for its first file); off: before a bucket exists the request stops, with one every file is fetched and verified locally and the vault becomes local again (the bucket is left in place; `confirm` with the vault's name is required then). Records the intent: the background service carries it out, and cloud.storage.status follows it. No step-up. The admin cloud Storage permission and the vault's admin Edit permission.",
+      "description": "A vault's managed-storage switch. On: the vault is uploaded to a bucket of its own once it is ready (an empty vault waits for its first file); off: before a bucket exists the request stops, with one every file is fetched and verified locally and the vault becomes local again (the bucket is left in place; `confirm` with the vault's name is required then). Records the intent: the background service carries it out, and cloud.storage.status follows it. On from the web console records an enrollment request instead (the answer's `request`), which `vh cloud storage approve` or a paired device authorizes (cloud.storage.request.approve); on from a paired device asks a keys step-up bound to the vault. The admin cloud Storage permission and the vault's admin Edit permission.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -32118,7 +33642,9 @@
         "not_found",
         "conflict",
         "unauthorized",
-        "managed_storage_unavailable"
+        "managed_storage_unavailable",
+        "step_up_required",
+        "recovery_cooldown"
       ],
       "refusal_kinds": [
         "denied",
@@ -32126,7 +33652,9 @@
         "not_found",
         "conflict",
         "unauthorized",
-        "managed_storage_unavailable"
+        "managed_storage_unavailable",
+        "step_up_required",
+        "recovery_cooldown"
       ],
       "response": [
         {
@@ -32411,9 +33939,20 @@
             "integer",
             "null"
           ]
+        },
+        {
+          "description": "A pending web console request to switch it on.",
+          "model": "CloudStorageRequest",
+          "name": "request",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
         }
       ],
       "response_model": "CloudStorageVault",
+      "step_up": "keys",
       "untyped_refusals": [],
       "variants": []
     },
@@ -56282,6 +57821,15 @@
                   ]
                 },
                 {
+                  "description": "The key exchange group the connection's TLS handshake negotiated (X25519MLKEM768 where both servers' OpenSSL offers it, else a classical one such as x25519).",
+                  "name": "tls_group",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
                   "name": "last_error",
                   "required": true,
                   "types": [
@@ -57390,6 +58938,15 @@
                   "required": true,
                   "types": [
                     "boolean",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "The key exchange group the connection's TLS handshake negotiated (X25519MLKEM768 where both servers' OpenSSL offers it, else a classical one such as x25519).",
+                  "name": "tls_group",
+                  "required": true,
+                  "types": [
+                    "string",
                     "null"
                   ]
                 },
@@ -85466,5 +87023,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "b2822132647578c0e004b9526154d7a4fd9ccd756973bf15a47b5136cec573b8"
+  "ws_hash": "48d8371bbdc6dd57ce2c51f5132ddf2b4068d9dea55e8dc230ca3564f80a4479"
 }

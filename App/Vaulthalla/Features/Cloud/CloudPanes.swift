@@ -204,6 +204,7 @@ private struct CloudRestoresPanel: View {
 
 private struct CloudServersPane: View {
     @Environment(AppModel.self) private var app
+    @State private var policyReview: CloudModel.RecoveryPolicyReview?
     var cloud: CloudModel
 
     var body: some View {
@@ -230,6 +231,12 @@ private struct CloudServersPane: View {
                             .controlSize(.small)
                     }
                 }
+            }
+        }
+        .sheet(item: $policyReview) { review in
+            RecoveryPolicySheet(review: review) { targets in
+                policyReview = nil
+                Task { await cloud.confirmRecoveryPolicy(review, on: targets) }
             }
         }
     }
@@ -265,6 +272,20 @@ private struct CloudServersPane: View {
             case .none(let why):
                 Text(why).foregroundStyle(.fgMuted)
             }
+            if let policy = key.waitingPolicy {
+                if let review = cloud.reviewRecoveryPolicy(for: node.id) {
+                    HStack {
+                        Button("Review Recovery Policy…") { policyReview = review }
+                        if !cloud.approvals.hasKey(node.id) {
+                            Button(ApprovalKeySetup.action) { Task { await cloud.setUpApprovals(on: node) } }
+                        }
+                    }
+                    .disabled(cloud.busy)
+                } else {
+                    Text("Recovery policy \(policy.sequence) is waiting. Refresh Cloud or review it on the server with vh.")
+                        .font(.caption).foregroundStyle(.fgSubtle)
+                }
+            }
         }
     }
 
@@ -295,6 +316,51 @@ private struct CloudServersPane: View {
         case .needsUpdate: "Update Vaulthalla on this server to see its link here."
         case .unknown: "Waiting for the server to answer."
         }
+    }
+}
+
+private struct RecoveryPolicySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var selected: Set<NodeID> = []
+    let review: CloudModel.RecoveryPolicyReview
+    let confirm: (Set<NodeID>) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Approve Recovery Policy \(review.policy.sequence)").font(.title2)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("These recipients can recover the keys for vaults covered by this account policy.")
+                    ForEach(review.policy.recipients, id: \.x25519PublicKey) { recipient in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(recipient.label)
+                            Text(Base64URL.encode(recipient.x25519PublicKey)).font(.caption.monospaced())
+                                .foregroundStyle(.fgMuted).textSelection(.enabled)
+                        }
+                    }
+                    Divider()
+                    Text("Servers").font(.headline)
+                    ForEach(review.destinations) { destination in
+                        Toggle(destination.node.displayName, isOn: Binding(
+                            get: { selected.contains(destination.id) },
+                            set: { enabled in
+                                if enabled { selected.insert(destination.id) } else { selected.remove(destination.id) }
+                            }))
+                    }
+                    Text("Each server checks the permissions of the user paired to this Mac.")
+                        .font(.caption).foregroundStyle(.fgMuted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Approve on Selected Servers") { confirm(selected) }
+                    .keyboardShortcut(.defaultAction).disabled(selected.isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(width: 510, height: 420)
     }
 }
 
