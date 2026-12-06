@@ -252,6 +252,8 @@ import VHCore
             let pending = clock.pending
             return !pending.contains { $0 <= .seconds(1) } && pending.filter { $0 > .seconds(500) }.count == 2
         }
+        // The count records an arrival. Let the query timestamp its answer before advancing the virtual clock.
+        try await waitUntil("the last findings answer settled") { !pulse.findings.isFetching }
         let settled = node.count(of: Self.findingsList)
         clock.advance(by: .milliseconds(500))
         #expect(node.count(of: Self.findingsList) == settled)

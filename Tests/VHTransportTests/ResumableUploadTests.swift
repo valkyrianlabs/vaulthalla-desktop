@@ -70,4 +70,44 @@ import Testing
         #expect(ResumableUploader.contentDigest(hex: hex) == "sha-256=:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=:")
         #expect(ResumableUploader.isToken("up_1-A") && !ResumableUploader.isToken("../x") && !ResumableUploader.isToken(""))
     }
+
+    @Test func aReturningVolumeMayHaveANewMountPointAndDeviceNumber() {
+        let old = SourceIdentity(size: 4096, modifiedSeconds: 2200, modifiedNanoseconds: 1, inode: 12, device: 1)
+        var returned = old
+        returned.device = 11
+        #expect(old.matches(returned, sameVolume: true))
+        #expect(!old.matches(returned, sameVolume: false))
+        returned.inode += 1
+        #expect(!old.matches(returned, sameVolume: true))
+        let root = URL(filePath: "/Volumes/Photos 2")
+        #expect(UploadSourceVolume.path("trip/a.mov", on: root)?.path == "/Volumes/Photos 2/trip/a.mov")
+        #expect(UploadSourceVolume.path("../wrong.mov", on: root) == nil)
+        #expect(UploadSourceVolume.path("/wrong.mov", on: root) == nil)
+    }
+
+    @Test func checkpointPreservesItsShapeAndTheOriginalVolumeAcrossPages() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ResumableStore(directory: directory)
+        let files = (0 ..< 513).map {
+            ResumableUploadRecord.File(source: URL(filePath: "/Volumes/Photos/\($0).mov"), relativePath: "\($0).mov",
+                                       path: "/films/\($0).mov", size: 8192, mimeType: nil, precondition: .reject)
+        }
+        var record = ResumableUploadRecord(vaultID: 1, directory: "/films", files: files,
+                                           createdAt: Date(timeIntervalSince1970: 1_700_000_000))
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        let file = directory.appending(path: "\(record.id.uuidString.lowercased()).json")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try encoder.encode(record).write(to: file)
+        #expect(store.load(record.id) == record)
+
+        record.files[512].sourceVolume = UploadSourceVolume(uuid: "disk", relativePath: "512.mov")
+        record.files[512].stored = ByteRanges([0 ..< 4096])
+        store.save(record)
+        #expect(store.load(record.id) == record)
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 1)
+    }
 }

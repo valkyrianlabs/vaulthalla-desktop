@@ -49,6 +49,8 @@ public enum TransferError: Error, Hashable, Sendable {
     case uploadExpired
     /// The local file changed while it was uploading, so the parts already sent no longer match it.
     case sourceChanged(String)
+    /// The original volume has been ejected. Its outstanding ranges can resume when it returns.
+    case sourceVolumeUnavailable(UploadSourceVolume)
 
     /// The device listener's HTTP lanes, each announced by a capability.
     public enum Lane: String, Hashable, Sendable, CaseIterable {
@@ -103,6 +105,7 @@ public enum TransferError: Error, Hashable, Sendable {
         case .keyRotated: "The vault's key changed while the file was uploading. Upload it again."
         case .uploadExpired: "The upload expired on the server before it finished. Upload it again."
         case .sourceChanged(let name): "\(name) changed on this Mac while it was uploading."
+        case .sourceVolumeUnavailable: "Reconnect the original external drive to resume."
         }
     }
 

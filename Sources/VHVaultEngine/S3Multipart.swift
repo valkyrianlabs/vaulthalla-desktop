@@ -3,25 +3,8 @@ public import Foundation
 import OSLog
 import VLVaultfmt
 
-// Multipart uploads of content objects (design/desktop-vaults.md, "Multipart uploads"). The engine hands a content object
-// over as a stream of sealed bytes and takes back its ETag and version id (vl_vaultfmt_engine.h `content_*`; always a
-// plain PUT: no condition, the manifest names the version the upload produced). `S3Store.Upload` gathers the bytes in
-// a scratch file as before; at `finish`, an object above `Multipart.threshold` goes up as one multipart upload:
-//
-//   1. CreateMultipartUpload; its upload id recorded on this Mac (`MultipartJournal`) before any part is sent;
-//   2. the parts, `vl_vaultfmt_part_size` each (the format's own rule, as servers use it), each read from the scratch
-//      file through a buffer of `Multipart.chunk` bytes into a part file, signed with its SHA-256 as the SigV4 payload
-//      hash (which the provider checks), `Multipart.concurrency` at a time (a thread each), each retried up to
-//      `Multipart.attempts`;
-//   3. CompleteMultipartUpload naming every part's ETag as the provider answered it (a wrong one is refused);
-//   4. a HEAD of the version the completion named: its size and ETag must be what was sent and answered;
-//   5. the record removed.
-//
-// A failure before the completion is sent aborts the upload (nothing can have landed: `failed`). A completion whose
-// answer is lost (a transport failure, a bound, a 5xx, or S3's 200 carrying an error) is "outcome unknown", never a
-// guess: the store aborts the upload in case it didn't take (an abort can't remove a completed object) and the engine
-// records nothing, exactly as after a lost single PUT reply. An upload the abort couldn't reach stays recorded, and the
-// next open aborts it once it is `Multipart.staleAge` old (`cleanUpAbandonedUploads`).
+// Sealed bytes arrive from the engine in order. Small objects are signed and sent in one PUT.
+// Multipart uploads keep only the buffers in flight and the metadata needed to finish or abort.
 
 extension S3Store {
     /// How content objects above the threshold go up. The defaults are the app's; tests lower the sizes.
@@ -37,8 +20,6 @@ extension S3Store {
         public var attempts = 4
         /// The wait before the second try, doubled before each later one.
         public var retryDelay: TimeInterval = 2
-        /// The largest buffer a part is read through.
-        public var chunk = 1 << 20
         /// How old a recorded upload must be before an open aborts it.
         public var staleAge: TimeInterval = 24 * 3600
 
@@ -53,51 +34,164 @@ extension S3Store {
 
     // MARK: one upload
 
-    func multipartUpload(key: String, file: URL, size: UInt64) throws(StoreError) -> StoredObject {
-        let part = partSize(for: size)
-        let count = (size + part - 1) / part
-        guard part > 0, part <= Self.maxPartSize, count <= Self.maxParts else {
-            throw .failed("a file of this size can't be sent in parts")
+    final class Upload: ContentUpload, @unchecked Sendable {
+        private struct Run {
+            let journal: MultipartJournal
+            let record: MultipartJournal.Record
+            let partSize: Int
+            let parts: PartQueue
+            let began: Date
         }
-        let uploadID = try createUpload(key: key)
-        let journal = MultipartJournal(directory: scratch)
-        let record = MultipartJournal.Record(key: key, uploadID: uploadID, started: now().timeIntervalSince1970)
-        guard journal.add(record) else {
-            abortUpload(key: key, uploadID: uploadID, journal: journal)
-            throw .failed("the upload's record can't be written on this Mac")
+
+        private let store: S3Store
+        private let key: String
+        private let expected: UInt64?
+        private var buffer = Data()
+        private var size: UInt64 = 0
+        private var run: Run?
+        private var ended = false
+
+        init(store: S3Store, key: String, expected: UInt64?) {
+            self.store = store
+            self.key = key
+            self.expected = expected
         }
-        let began = Date()
-        let etags: [String]
-        do throws(StoreError) {
-            etags = try uploadParts(key: key, uploadID: uploadID, file: file, size: size, part: part, count: Int(count))
-        } catch {
-            // No completion was sent, so no object can exist: the upload failed, whatever a part met.
-            abortUpload(key: key, uploadID: uploadID, journal: journal)
-            throw .failed(Self.message(error))
+
+        deinit { abort() }
+
+        func write(_ bytes: UnsafeRawBufferPointer) throws(StoreError) {
+            guard !ended else { throw .failed("the upload is closed") }
+            do throws(StoreError) {
+                let nextSize = size + UInt64(bytes.count)
+                guard nextSize <= S3Store.maxObject else { throw .failed("a file over 5 TiB can't be sent") }
+                if let expected, nextSize > expected { throw .failed("the sealed stream exceeded its declared length") }
+                size = nextSize
+                if run == nil, (expected ?? size) > store.multipart.threshold {
+                    let prefix = buffer
+                    buffer = Data()
+                    let started = try startMultipart(for: expected ?? S3Store.maxObject)
+                    run = started
+                    if !prefix.isEmpty {
+                        try prefix.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) throws(StoreError) in
+                            try appendParts(bytes, to: started)
+                        }
+                    }
+                }
+                if let run {
+                    try appendParts(bytes, to: run)
+                } else {
+                    buffer.append(contentsOf: bytes)
+                }
+            } catch {
+                abort()
+                throw error
+            }
         }
-        let partsDone = Date()
-        let completed: StoredObject
-        do throws(StoreError) {
-            completed = try complete(key: key, uploadID: uploadID, etags: etags)
-        } catch {
-            // A refusal of the completion means it wasn't done; an unknown outcome may have landed or not. Either way
-            // the upload is aborted: if it completed, the abort finds no upload and changes nothing.
-            abortUpload(key: key, uploadID: uploadID, journal: journal)
-            throw error
+
+        func finish() throws(StoreError) -> StoredObject {
+            guard !ended else { throw .failed("the upload is closed") }
+            defer { abort() }
+            if let expected, size != expected { throw .failed("the sealed stream ended before its declared length") }
+            guard let run else {
+                let (body, r) = try store.send(
+                    Call(method: "PUT", key: key, payloadHash: SigV4.sha256Hex(buffer), write: true, content: true),
+                    body: .data(buffer))
+                try store.expect(body, r, write: true)
+                return S3Store.object(r)
+            }
+
+            if !buffer.isEmpty { try sendPart(run) }
+            let etags = try run.parts.result()
+            let partsDone = Date()
+            // Completion isn't automatically repeated if its answer is lost. Abort in that case is safe:
+            // the provider can't abort an upload that completed.
+            let stored = try store.complete(key: key, uploadID: run.record.uploadID, etags: etags)
+            run.journal.remove(run.record)
+            self.run = nil
+            let completionDone = Date()
+            let result = try store.verify(key: key, completed: stored, size: size)
+            store.stats.finished(parts: partsDone.timeIntervalSince(run.began),
+                                 completion: completionDone.timeIntervalSince(partsDone),
+                                 check: Date().timeIntervalSince(completionDone),
+                                 completionNamedVersion: stored.versionID != nil)
+            Self.logCompletion(etags.count, from: run.began, partsDone: partsDone, finished: completionDone)
+            return result
         }
-        journal.remove(record)
-        let completionDone = Date()
-        let checked = try verify(key: key, completed: completed, size: size)
-        let (sending, completing, checking) = (partsDone.timeIntervalSince(began), completionDone.timeIntervalSince(partsDone),
-                                               Date().timeIntervalSince(completionDone))
-        stats.finished(parts: sending, completion: completing, check: checking, completionNamedVersion: completed.versionID != nil)
-        // How long the provider takes to assemble the parts matters: past `Bounds.noProgress` it is an unknown outcome.
-        Self.multipartLog.info("an upload of \(count, privacy: .public) parts: sent in \(Int(sending), privacy: .public) s, completed in \(completing, format: .fixed(precision: 1), privacy: .public) s")
-        return checked
+
+        func abort() {
+            ended = true
+            buffer = Data()
+            guard let run else { return }
+            self.run = nil
+            run.parts.waitUntilIdle()
+            store.abortUpload(key: key, uploadID: run.record.uploadID, journal: run.journal)
+        }
+
+        private func startMultipart(for length: UInt64) throws(StoreError) -> Run {
+            let partSize = store.partSize(for: length)
+            guard partSize > 0, partSize <= S3Store.maxPartSize,
+                  expected == nil || (length + partSize - 1) / partSize <= S3Store.maxParts else {
+                throw .failed("a file of this size can't be sent in parts")
+            }
+            let id = try store.createUpload(key: key)
+            let journal = MultipartJournal(directory: store.scratch)
+            let record = MultipartJournal.Record(key: key, uploadID: id, started: store.now().timeIntervalSince1970)
+            guard journal.add(record) else {
+                store.abortUpload(key: key, uploadID: id, journal: journal)
+                throw .failed("the upload's record can't be written on this Mac")
+            }
+
+            // Large objects require wider parts. Send one at a time when a part itself exceeds the buffer budget.
+            let limit = max(1, min(store.multipart.concurrency, Int((64 << 20) / partSize)))
+            return Run(journal: journal, record: record, partSize: Int(partSize),
+                       parts: PartQueue(limit: limit), began: Date())
+        }
+
+        private func appendParts(_ bytes: UnsafeRawBufferPointer, to run: Run) throws(StoreError) {
+            var offset = 0
+            while offset < bytes.count {
+                if buffer.isEmpty {
+                    try run.parts.waitForCapacity()
+                    if expected != nil { buffer.reserveCapacity(run.partSize) }
+                }
+                let length = min(run.partSize - buffer.count, bytes.count - offset)
+                buffer.append(contentsOf: UnsafeRawBufferPointer(rebasing: bytes[offset ..< offset + length]))
+                offset += length
+                store.stats.held(buffer.count)
+                if buffer.count == run.partSize { try sendPart(run) }
+            }
+        }
+
+        private func sendPart(_ run: Run) throws(StoreError) {
+            let index = try run.parts.reservePart()
+            let part = buffer
+            buffer = Data()
+            let store = self.store
+            let key = self.key
+            let id = run.record.uploadID
+            let queue = run.parts
+            // URLSession and credential callbacks must progress even if the caller is on a constrained queue.
+            let worker = Thread {
+                do throws(StoreError) {
+                    queue.done(index, .success(try store.uploadPart(key: key, uploadID: id, number: index + 1, part)))
+                } catch {
+                    queue.done(index, .failure(error))
+                }
+            }
+            worker.name = "sh.vaulthalla.vault.s3.part"
+            worker.qualityOfService = .utility
+            worker.start()
+        }
+
+        private static func logCompletion(_ count: Int, from began: Date, partsDone: Date, finished: Date) {
+            let sending = Int(partsDone.timeIntervalSince(began))
+            let completing = finished.timeIntervalSince(partsDone)
+            S3Store.multipartLog.info("an upload of \(count, privacy: .public) parts: sent in \(sending, privacy: .public) s, completed in \(completing, format: .fixed(precision: 1), privacy: .public) s")
+        }
     }
 
     private func createUpload(key: String) throws(StoreError) -> String {
-        // Not a write of the object: an upload whose creation answer was lost holds no part and bills nothing.
+        // An upload whose creation answer was lost holds no part.
         let (data, r) = try attempt(Call(method: "POST", key: key, query: [("uploads", "")]))
         guard (200 ..< 300).contains(r.statusCode) else { throw .failed(Self.failure(data, r)) }
         guard let id = XMLRecords.parse(data, records: []).top["UploadId"], !id.isEmpty else {
@@ -106,80 +200,16 @@ extension S3Store {
         return id
     }
 
-    private func uploadParts(key: String, uploadID: String, file: URL, size: UInt64, part: UInt64, count: Int)
-        throws(StoreError) -> [String]
-    {
-        let state = PartQueue(count: count)
-        let group = DispatchGroup()
-        // A thread per part in flight, not GCD's global queues: each blocks for a whole part, and the store's callers
-        // may already hold every thread of GCD's capped constrained pool (see `BlockingExecutor`).
-        for _ in 0 ..< max(1, min(multipart.concurrency, count)) {
-            group.enter()
-            let worker = Thread {
-                defer { group.leave() }
-                while let n = state.next() {
-                    let offset = UInt64(n) * part
-                    do throws(StoreError) {
-                        let etag = try self.uploadPart(key: key, uploadID: uploadID, file: file, number: n + 1, offset: offset,
-                                                       length: min(part, size - offset))
-                        state.done(n, etag)
-                    } catch {
-                        state.fail(error)
-                    }
-                }
-            }
-            worker.name = "sh.vaulthalla.vault.s3.part"
-            worker.qualityOfService = .utility
-            worker.start()
-        }
-        group.wait()
-        return try state.result()
-    }
-
-    private func uploadPart(key: String, uploadID: String, file: URL, number: Int, offset: UInt64, length: UInt64)
-        throws(StoreError) -> String
-    {
-        let partURL = scratch.appending(path: "part-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: partURL) }
-        let digest = try copyPart(from: file, offset: offset, length: length, to: partURL)
-        let (data, r) = try attempt(Call(method: "PUT", key: key, query: [("partNumber", "\(number)"), ("uploadId", uploadID)],
-                                         payloadHash: digest, write: true, content: true), body: .file(partURL))
+    private func uploadPart(key: String, uploadID: String, number: Int, _ part: Data) throws(StoreError) -> String {
+        let call = Call(method: "PUT", key: key, query: [("partNumber", "\(number)"), ("uploadId", uploadID)],
+                        payloadHash: SigV4.sha256Hex(part), write: true, content: true)
+        let (data, r) = try attempt(call, body: .data(part))
         guard (200 ..< 300).contains(r.statusCode) else { throw .failed(Self.failure(data, r)) }
         guard let etag = r.value(forHTTPHeaderField: "ETag"), !etag.isEmpty else {
             throw .failed("the storage provider took a part without naming it")
         }
         stats.partSent()
         return etag
-    }
-
-    /// The part's bytes into their own file through one buffer of at most `chunk` bytes, and their SHA-256.
-    private func copyPart(from file: URL, offset: UInt64, length: UInt64, to partURL: URL) throws(StoreError) -> String {
-        guard FileManager.default.createFile(atPath: partURL.path(percentEncoded: false), contents: nil,
-                                             attributes: [.posixPermissions: 0o600]),
-              let out = try? FileHandle(forWritingTo: partURL), let input = try? FileHandle(forReadingFrom: file) else {
-            throw .failed("the upload's scratch file can't be read")
-        }
-        defer {
-            try? out.close()
-            try? input.close()
-        }
-        var hash = SHA256()
-        var left = length
-        do {
-            try input.seek(toOffset: offset)
-            while left > 0 {
-                guard let chunk = try input.read(upToCount: Int(min(UInt64(multipart.chunk), left))), !chunk.isEmpty else {
-                    throw StoreError.failed("the upload's scratch file ended early")
-                }
-                stats.held(chunk.count)
-                hash.update(data: chunk)
-                try out.write(contentsOf: chunk)
-                left -= UInt64(chunk.count)
-            }
-        } catch {
-            throw error as? StoreError ?? .failed("the upload's scratch file can't be read")
-        }
-        return SigV4.hex(hash.finalize())
     }
 
     private func complete(key: String, uploadID: String, etags: [String]) throws(StoreError) -> StoredObject {
@@ -378,29 +408,56 @@ extension S3Store {
     }
 }
 
-/// The parts of one upload: which to send next, their ETags, and the first failure (after which no new part starts).
+/// Backpressure and completion order for one upload. The producer is single-threaded.
 final class PartQueue: @unchecked Sendable {
-    private let lock = NSLock()
-    private var nextIndex = 0
-    private var etags: [String?]
+    private let condition = NSCondition()
+    private let limit: Int
+    private var active = 0
+    private var etags: [String?] = []
     private var failure: StoreError?
 
-    init(count: Int) { etags = Array(repeating: nil, count: count) }
+    init(limit: Int) { self.limit = limit }
 
-    func next() -> Int? {
-        lock.withLock {
-            guard failure == nil, nextIndex < etags.count else { return nil }
-            defer { nextIndex += 1 }
-            return nextIndex
-        }
+    func waitForCapacity() throws(StoreError) {
+        condition.lock()
+        defer { condition.unlock() }
+        while failure == nil, active >= limit { condition.wait() }
+        if let failure { throw .failed(S3Store.message(failure)) }
     }
 
-    func done(_ n: Int, _ etag: String) { lock.withLock { etags[n] = etag } }
-    func fail(_ e: StoreError) { lock.withLock { if failure == nil { failure = e } } }
+    func reservePart() throws(StoreError) -> Int {
+        condition.lock()
+        defer { condition.unlock() }
+        if let failure { throw .failed(S3Store.message(failure)) }
+        guard etags.count < S3Store.maxParts else { throw .failed("a file of this size can't be sent in parts") }
+        let index = etags.count
+        etags.append(nil)
+        active += 1
+        return index
+    }
+
+    func done(_ index: Int, _ outcome: Result<String, StoreError>) {
+        condition.lock()
+        defer { condition.unlock() }
+        switch outcome {
+        case .success(let etag): etags[index] = etag
+        case .failure(let error): if failure == nil { failure = error }
+        }
+        active -= 1
+        condition.broadcast()
+    }
+
+    func waitUntilIdle() {
+        condition.lock()
+        defer { condition.unlock() }
+        while active > 0 { condition.wait() }
+    }
 
     func result() throws(StoreError) -> [String] {
-        let (failure, etags) = lock.withLock { (self.failure, self.etags) }
-        if let failure { throw failure }
+        waitUntilIdle()
+        condition.lock()
+        defer { condition.unlock() }
+        if let failure { throw .failed(S3Store.message(failure)) }
         let all = etags.compactMap { $0 }
         guard all.count == etags.count else { throw .failed("a part of the upload wasn't sent") }
         return all
@@ -428,7 +485,7 @@ final class MultipartStats: @unchecked Sendable {
 }
 
 /// This installation's open multipart uploads for one vault: a file per upload in the vault's scratch folder
-/// (`multipart/`, beside the sealed bytes), written before any part is sent and removed once the provider has no
+/// (`multipart/`), written before any part is sent and removed once the provider has no
 /// such upload. Only what is recorded here is ever aborted by ``S3Store/cleanUpAbandonedUploads()``.
 struct MultipartJournal {
     struct Record: Codable, Equatable {

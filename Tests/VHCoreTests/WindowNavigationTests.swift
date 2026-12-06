@@ -17,7 +17,9 @@ import VHCore
     @Test func storedSelectionsRemainCompatible() throws {
         let selected = try #require(RestorableSelection(rawValue: #"{"allNodes":false,"node":"node","section":"files"}"#))
         #expect(selected.nodePage(availableSections: [.overview, .files]) == .section(.files))
-        #expect(RestorableSelection(rawValue: selected.rawValue) == selected)
+        let restored = try #require(RestorableSelection(rawValue: selected.rawValue))
+        #expect(restored == selected)
+        #expect(Set([selected, restored]).count == 1)
         let obsolete = try #require(RestorableSelection(rawValue: #"{"allNodes":false,"node":"node","section":"obsolete"}"#))
         #expect(obsolete.nodePage(availableSections: [.overview]) == .section(.overview))
         #expect(RestorableSelection().nodePage(availableSections: [.overview]) == .allNodes)
