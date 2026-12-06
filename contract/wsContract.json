@@ -39255,6 +39255,92 @@
     },
     {
       "auth": "human",
+      "client_timeout_ms": 30000,
+      "command": "fs.entry.duplicate.check",
+      "confirmations": [],
+      "description": "Check whether a same-folder copy can be planned and authorized. This reads the vault and its mirror state. It creates no files or operation record.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Vault-relative path (\"/docs/a.txt\").",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "name": "from",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Vault-relative path (\"/docs/a.txt\").",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "name": "to",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "conflict",
+        "invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "conflict",
+        "invalid"
+      ],
+      "response": [
+        {
+          "name": "from",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "to",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
       "client_timeout_ms": 180000,
       "command": "fs.entry.move",
       "confirmations": [],
@@ -87039,5 +87125,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "c76217f87197cd6f82ea76f5461908dcc98f838bf5304240e5e0041c87de0dd5"
+  "ws_hash": "bc0b83ec49c63c232c7c1a099c7e05fbcd476447ee1f8deaea6bf4d858102b9a"
 }

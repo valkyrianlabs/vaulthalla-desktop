@@ -1,6 +1,22 @@
 public import Foundation
 public import VHContract
 
+public extension NodeQueries {
+    /// Checks the exact sibling copy the browser is offering. A missing check leaves Duplicate unavailable.
+    func duplicateRefusal(vaultID: Int64, from: VaultPath, to: VaultPath) async -> String? {
+        guard isConnected else { return "Connect to the node to duplicate this item." }
+        let unsupported = "Update Vaulthalla on this node to check whether items can be duplicated."
+        guard supports(command: .fsEntryCopy) != .no, supports(command: .fsEntryDuplicateCheck) != .no else {
+            return unsupported
+        }
+        if let error = VaultPath.problem(withName: to.name) { return error }
+        let check = query(Ws.Fs.Entry.Duplicate.Check.self, .init(vaultID: vaultID, from: from.rawValue, to: to.rawValue))
+        await check.refresh()
+        if let error = check.error { return error.isUnknownCommand ? unsupported : error.message }
+        return check.value == nil ? "The node did not confirm that this item can be duplicated." : nil
+    }
+}
+
 /// One entry of a vault folder as the file browser shows it: the server's `FsEntry` plus what sorting and display
 /// need, computed once per listing (a folder can hold tens of thousands of entries).
 public struct FileItem: Identifiable, Hashable, Sendable {

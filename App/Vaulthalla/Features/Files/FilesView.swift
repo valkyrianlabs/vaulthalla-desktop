@@ -60,6 +60,19 @@ private struct FilesScreen: View {
     @State private var openingByID = false
     @State private var recoveryTarget: FileItem?
     @State private var problem: String?
+    @State private var duplicating = false
+    @State private var pendingDuplicates: PendingDuplicates?
+
+    private struct Duplicate {
+        var from: VaultPath
+        var to: VaultPath
+    }
+
+    private struct PendingDuplicates {
+        var location: FilesWorkspace.Location
+        var paths: Set<String>
+        var remainingRefreshes = 12
+    }
 
     var body: some View {
         let vaults = VaultChoices(queries: queries)
@@ -311,8 +324,21 @@ private struct FilesScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        StatusBar(shown: contents.items.count, total: contents.total, selected: workspace.selection.count,
-                  filtered: !workspace.filter.isEmpty)
+        folderStatus(listing, problem: problem)
+            .task(id: duplicatePollPaths(listing)) {
+                guard duplicatePollPaths(listing) != nil else { return }
+                await listing.observe(polling: .seconds(1))
+            }
+            .onChange(of: listing.updatedAt) { _, _ in selectDuplicatesIfListed(listing) }
+            .onChange(of: workspace.path) { _, _ in pendingDuplicates = nil }
+            .onChange(of: workspace.vaultID) { _, _ in pendingDuplicates = nil }
+            .onChange(of: workspace.selection) { _, _ in pendingDuplicates = nil }
+    }
+
+    private func folderStatus(_ listing: NodeQuery<Ws.Fs.Dir.List>, problem: QueryProblem?) -> some View {
+        let vaultID = listing.payload.vaultID
+        return StatusBar(shown: contents.items.count, total: contents.total, selected: workspace.selection.count,
+                         filtered: !workspace.filter.isEmpty)
         .observing(listing)
         .onChange(of: ObjectIdentifier(listing)) { refreshContents(listing) }
         .onChange(of: listing.updatedAt) { refreshContents(listing) }
@@ -325,6 +351,13 @@ private struct FilesScreen: View {
         .onChange(of: workspace.showHidden) { refreshContents(listing) }
         .onChange(of: listing.value?.vault) { _, name in if let name { workspace.vaultName = name } }
         .onAppear { refreshContents(listing) }
+    }
+
+    private func duplicatePollPaths(_ listing: NodeQuery<Ws.Fs.Dir.List>) -> Set<String>? {
+        guard let pendingDuplicates, pendingDuplicates.remainingRefreshes > 0, queries.isConnected,
+              listing.error == nil, pendingDuplicates.location.vaultID == listing.payload.vaultID,
+              pendingDuplicates.location.path.rawValue == listing.payload.path else { return nil }
+        return pendingDuplicates.paths
     }
 
     private func blockingProblem(_ listing: NodeQuery<Ws.Fs.Dir.List>) -> QueryProblem? {
@@ -422,6 +455,7 @@ private struct FilesScreen: View {
             delete: { confirmingDelete = selectedItems },
             parent: { workspace.goToParent() },
             copy: { copySelection() },
+            duplicate: { items in Task { await duplicate(items, vaultID: vaultID) } },
             paste: { move in Task { await paste(move: move) } },
             dropFiles: { urls, folder in upload(urls, into: folder) },
             dropEntries: { paths, folder, copy in Task { await transfer(paths, into: folder, copy: copy) } },
@@ -447,6 +481,78 @@ private struct FilesScreen: View {
         workspace.clipboard = .init(vaultID: vaultID, paths: selectedItems.map(\.path))
     }
 
+    private func duplicatePlan(_ items: [FileItem], vaultID: Int64) -> [Duplicate] {
+        let folder = workspace.path
+        let listing = queries.query(Ws.Fs.Dir.List.self, .init(vaultID: vaultID, path: folder.rawValue))
+        var taken = Set(listing.value?.files.map(\.name) ?? contents.items.map(\.name))
+        return items.map { item in
+            let name = VaultPath.duplicateName(item.name, taken: taken, isDirectory: item.isDirectory)
+            taken.insert(name)
+            return Duplicate(from: item.path, to: folder.appending(name))
+        }
+    }
+
+    private func duplicateRefusal(_ plan: [Duplicate], vaultID: Int64) async -> String? {
+        for item in plan {
+            if let reason = await queries.duplicateRefusal(vaultID: vaultID, from: item.from, to: item.to) {
+                return reason
+            }
+        }
+        return nil
+    }
+
+    private func duplicate(_ items: [FileItem], vaultID: Int64) async {
+        let folder = workspace.path
+        guard !duplicating, !items.isEmpty, workspace.vaultID == vaultID,
+              items.allSatisfy({ $0.path.parent == folder }) else { return }
+        duplicating = true
+        defer { duplicating = false }
+        let originalSelection = workspace.selection
+        let plan = duplicatePlan(items, vaultID: vaultID)
+        if let reason = await duplicateRefusal(plan, vaultID: vaultID) {
+            problem = reason
+            return
+        }
+        guard workspace.vaultID == vaultID, workspace.path == folder else { return }
+        var copied: Set<String> = []
+        var failures: [String] = []
+        for item in plan {
+            let error = await runMutation(Ws.Fs.Entry.Copy.self,
+                                          .init(vaultID: vaultID, from: item.from.rawValue, to: item.to.rawValue)) {
+                _ = copied.insert(VaultPath(normalizing: $0.to).rawValue)
+            }
+            if let error { failures.append("“\(item.from.name)”: \(error.message)") }
+        }
+        if !copied.isEmpty, workspace.vaultID == vaultID, workspace.path == folder,
+           workspace.selection == originalSelection {
+            pendingDuplicates = .init(location: .init(vaultID: vaultID, path: folder), paths: copied)
+            let listing = queries.query(Ws.Fs.Dir.List.self, .init(vaultID: vaultID, path: folder.rawValue))
+            selectDuplicatesIfListed(listing)
+        }
+        if !failures.isEmpty {
+            problem = "Some items couldn't be duplicated.\n" + failures.prefix(5).joined(separator: "\n")
+        }
+    }
+
+    private func selectDuplicatesIfListed(_ listing: NodeQuery<Ws.Fs.Dir.List>) {
+        guard var pending = pendingDuplicates,
+              pending.location == .init(vaultID: listing.payload.vaultID, path: workspace.path),
+              pending.location.path.rawValue == listing.payload.path,
+              let files = listing.value?.files else { return }
+        let listedPaths = Set(files.map { entry in
+            entry.path.isEmpty ? pending.location.path.appending(entry.name).rawValue
+                : VaultPath(normalizing: entry.path).rawValue
+        })
+        if pending.paths.isSubset(of: listedPaths) {
+            workspace.filter = ""
+            workspace.selection = pending.paths
+            pendingDuplicates = nil
+        } else if pending.remainingRefreshes > 0 {
+            pending.remainingRefreshes -= 1
+            pendingDuplicates = pending
+        }
+    }
+
     private func paste(move: Bool) async {
         guard let clipboard = workspace.clipboard, clipboard.vaultID == workspace.vaultID else { return }
         await transfer(clipboard.paths, into: workspace.path, copy: !move, duplicating: true)
@@ -467,11 +573,8 @@ private struct FilesScreen: View {
             }
             var name = path.name
             if copy, duplicating, path.parent == folder {
-                let ext = (name as NSString).pathExtension
-                let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
-                let isDirectory = contents.items.first { $0.path == path }?.isDirectory ?? ext.isEmpty
-                name = VaultPath.uniqueName(isDirectory || ext.isEmpty ? "\(stem) copy" : "\(stem) copy.\(ext)",
-                                            taken: taken, isDirectory: isDirectory)
+                let isDirectory = contents.items.first { $0.path == path }?.isDirectory ?? false
+                name = VaultPath.duplicateName(name, taken: taken, isDirectory: isDirectory)
                 taken.insert(name)
             }
             let target = folder.appending(name)
@@ -533,12 +636,15 @@ private struct FilesScreen: View {
 
     /// Runs a mutation with the data layer (invalidating listings), asking the daemon's confirmation when it wants
     /// one. Returns the failure, nil on success.
-    private func runMutation<R: WsRequest>(_ request: R.Type, _ payload: R.Payload) async -> WsError?
+    private func runMutation<R: WsRequest>(_ request: R.Type, _ payload: R.Payload,
+                                           onSuccess: (R.Response) -> Void = { _ in }) async -> WsError?
     where R.Payload: Decodable {
         var result = await queries.perform(R.self, payload, invalidating: ["fs.dir", "fs.list", "recovery.list"])
         while true {
             switch result {
-            case .success: return nil
+            case .success(let response):
+                onSuccess(response)
+                return nil
             case .failure(let error): return error
             case .needsConfirmation(let request):
                 guard request.isAcceptable, await ServerConfirmationPrompt.ask(request.message) else {
@@ -607,6 +713,7 @@ private struct FilesScreen: View {
 
     private func menu(for items: [FileItem], vaultID: Int64) -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
         func add(_ title: String, _ symbol: String? = nil, enabled: Bool = true, _ action: @escaping () -> Void) {
             let entry = ClosureMenuItem.make(title: title, action: action)
             if let symbol { entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
@@ -638,6 +745,7 @@ private struct FilesScreen: View {
         add(items.count == 1 ? "Copy" : "Copy \(items.count) Items", "doc.on.doc") {
             workspace.clipboard = .init(vaultID: vaultID, paths: items.map(\.path))
         }
+        addDuplicate(to: menu, items: items, vaultID: vaultID)
         if let single {
             menu.addItem(.separator())
             add("Recovery History…", "clock.arrow.circlepath") { recoveryTarget = single }
@@ -645,6 +753,28 @@ private struct FilesScreen: View {
         menu.addItem(.separator())
         add(items.count == 1 ? "Delete…" : "Delete \(items.count) Items…", "trash") { confirmingDelete = items }
         return menu
+    }
+
+    private func addDuplicate(to menu: NSMenu, items: [FileItem], vaultID: Int64) {
+        let entry = ClosureMenuItem.make(title: "Duplicate") { Task { await duplicate(items, vaultID: vaultID) } }
+        entry.image = NSImage(systemSymbolName: "plus.square.on.square", accessibilityDescription: nil)
+        entry.keyEquivalent = "d"
+        entry.isEnabled = false
+        menu.addItem(entry)
+        let reason = NSMenuItem(title: duplicating ? "Duplicating items…" : "Checking copy permission…",
+                                action: nil, keyEquivalent: "")
+        reason.isEnabled = false
+        menu.addItem(reason)
+        guard !duplicating else { return }
+        let plan = duplicatePlan(items, vaultID: vaultID)
+        Task { [weak entry, weak reason] in
+            if let refusal = await duplicateRefusal(plan, vaultID: vaultID) {
+                reason?.title = refusal
+            } else {
+                entry?.isEnabled = true
+                reason?.isHidden = true
+            }
+        }
     }
 
     private var deleteTitle: String {
