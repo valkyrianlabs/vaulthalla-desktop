@@ -12,12 +12,13 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
 
-        NavigationSplitView(columnVisibility: $model.columnVisibility) {
+        NavigationSplitView(columnVisibility: columnVisibility) {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 360)
         } detail: {
             DetailView()
         }
+        .id(model.navigationGeneration)
         .frame(minWidth: 980, minHeight: 640)
         // Window-wide items only. Add Node lives with the nodes (the sidebar's Nodes list, ⌘N, File ▸ Add Node…),
         // so the toolbar's one "+" is always the section's own titled "new" action.
@@ -75,10 +76,16 @@ struct RootView: View {
             #endif
         }
         .onChange(of: model.restorableSelection) { _, selection in
-            if restored { storedSelection = selection }
+            if restored, storedSelection != selection { storedSelection = selection }
         }
         .preferredColorScheme(.dark)
         .tint(.accentFill)
+    }
+
+    private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(get: { model.columnVisibility }, set: { visibility in
+            if model.columnVisibility != visibility { model.columnVisibility = visibility }
+        })
     }
 
     private var renameBinding: Binding<Bool> {

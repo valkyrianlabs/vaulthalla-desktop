@@ -24,7 +24,8 @@ final class FilesWorkspace {
     }
 
     let nodeID: NodeID
-    var vaultID: Int64?
+    private(set) var vaultID: Int64?
+    private(set) var browserStart: VaultBrowserStart = .automatic
     /// The vault's name as the last listing said it, for the path bar's root.
     var vaultName: String?
     private(set) var path: VaultPath = .root
@@ -66,11 +67,14 @@ final class FilesWorkspace {
         guard id != vaultID else { return }
         if let vaultID { backStack.append(Location(vaultID: vaultID, path: path)) }
         forwardStack.removeAll()
+        browserStart = .automatic
         vaultID = id
         vaultName = name
         path = .root
         selection = []
         filter = ""
+        pendingRename = nil
+        renameRequest = nil
         remember(id)
     }
 
@@ -82,12 +86,8 @@ final class FilesWorkspace {
 
     private var rememberedVaultKey: String { "files.lastVault.\(nodeID.rawValue)" }
 
-    private func remember(_ id: Int64?) {
-        if let id {
-            UserDefaults.standard.set(NSNumber(value: id), forKey: rememberedVaultKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: rememberedVaultKey)
-        }
+    private func remember(_ id: Int64) {
+        UserDefaults.standard.set(NSNumber(value: id), forKey: rememberedVaultKey)
     }
 
     func navigate(to folder: VaultPath, selecting child: VaultPath? = nil) {
@@ -122,23 +122,29 @@ final class FilesWorkspace {
 
     private func restore(_ location: Location) {
         let left = path
-        if location.vaultID != vaultID {
+        let sameVault = location.vaultID == vaultID
+        if !sameVault {
             vaultName = nil
+            pendingRename = nil
+            renameRequest = nil
             remember(location.vaultID)
         }
         vaultID = location.vaultID
         path = location.path
-        selection = location.path.contains(left) && location.path != left
+        selection = sameVault && location.path.contains(left) && location.path != left
             ? [location.path.appending(left.components[location.path.components.count]).rawValue] : []
     }
 
-    /// The vault is gone or unreachable: forget it.
-    func closeVault() {
-        remember(nil)
+    /// An explicit return to the chooser keeps it open, including when only one vault is listed.
+    func showVaultChooser() {
+        browserStart = .chooser
         vaultID = nil
         vaultName = nil
         path = .root
         selection = []
+        filter = ""
+        pendingRename = nil
+        renameRequest = nil
         backStack.removeAll()
         forwardStack.removeAll()
     }
@@ -194,22 +200,37 @@ final class FolderContents {
     private(set) var total = 0
     private(set) var generation = 0
     private(set) var isComputing = false
+    private var location: FilesWorkspace.Location?
 
-    @ObservationIgnored private var mapped: (key: String, items: [FileItem])?
+    @ObservationIgnored private var mapped: (key: ListingKey, items: [FileItem])?
     @ObservationIgnored private var lastInput: Input?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     struct Input: Equatable {
-        var listingKey: String
+        var listingKey: ListingKey
         var sort: FileSort
         var filter: String
         var showHidden: Bool
     }
 
+    struct ListingKey: Equatable {
+        var vaultID: Int64
+        var folder: VaultPath
+        var updatedAt: Date
+    }
+
+    func shows(vaultID: Int64, folder: VaultPath) -> Bool {
+        location == FilesWorkspace.Location(vaultID: vaultID, path: folder)
+    }
+
     /// Recomputes when the listing or how it is shown changed.
-    func update(listing: Ws.Fs.Dir.List.Response?, listedAt: Date?, folder: VaultPath, sort: FileSort, filter: String,
-                showHidden: Bool) {
+    func update(listing: Ws.Fs.Dir.List.Response?, listedAt: Date?, vaultID: Int64, folder: VaultPath,
+                sort: FileSort, filter: String, showHidden: Bool) {
         guard let listing, let listedAt else {
+            task?.cancel()
+            isComputing = false
+            mapped = nil
+            location = nil
             if !items.isEmpty || total != 0 {
                 items = []
                 total = 0
@@ -218,7 +239,7 @@ final class FolderContents {
             lastInput = nil
             return
         }
-        let key = "\(listing.path)|\(listedAt.timeIntervalSinceReferenceDate)|\(listing.files.count)"
+        let key = ListingKey(vaultID: vaultID, folder: folder, updatedAt: listedAt)
         let input = Input(listingKey: key, sort: sort, filter: filter, showHidden: showHidden)
         guard input != lastInput else { return }
         lastInput = input
@@ -230,6 +251,7 @@ final class FolderContents {
                                               sort: sort, filter: filter, showHidden: showHidden)
             guard !Task.isCancelled else { return }
             mapped = (key, computed.all)
+            location = FilesWorkspace.Location(vaultID: vaultID, path: folder)
             items = computed.shown
             total = computed.all.count
             generation += 1
