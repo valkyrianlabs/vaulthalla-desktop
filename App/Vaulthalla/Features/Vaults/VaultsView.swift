@@ -40,6 +40,9 @@ private struct VaultsScreen: View {
         // Owners' accounts, for which server each belongs to (a mirrored vault's owner is the other server's).
         let users = queries.query(Ws.Auth.Users.List.self)
         let rows = rows(list: list, storage: storage, users: users)
+        let finderChoices = VaultChoices(queries: queries)
+        let finderEligible = Set(finderChoices.openable.map(\.id))
+        let firstVault = list.value?.vaults.isEmpty == true
 
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(eyebrow: node.displayName, title: "Vaults", subtitle: NodeSection.vaults.summary) {
@@ -75,20 +78,24 @@ private struct VaultsScreen: View {
                     .padding(.horizontal, Theme.pagePadding)
                     Spacer(minLength: 0)
                 } else {
-                    table(rows)
+                    table(rows, finderEligible: finderEligible)
                 }
             }
         }
         .observing(list)
         .observing(storage, polling: .seconds(30))
         .observing(users)
+        .task(id: finderChoices.observation) { await finderChoices.observe() }
+        .task {
+            if model.sessions != nil { await model.finderVaults.refresh() }
+        }
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter Vaults")
         // Nothing to inspect without vaults.
         // The content's own minimum width must not reach the inspector's split view: a Table's column
         // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
         .frame(minWidth: 0, maxWidth: .infinity)
         .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
-            inspector(rows: rows)
+            inspector(rows: rows, finderEligible: finderEligible)
                 .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
         }
         .toolbar {
@@ -114,7 +121,10 @@ private struct VaultsScreen: View {
             NodeIdentitySheet(node: node, queries: queries)
                 .environment(queries)
         }
-        .newVaultSheet(isPresented: $creating, node: node, queries: queries) { selection = $0.id }
+        .newVaultSheet(isPresented: $creating, node: node, queries: queries) {
+            selection = $0.id
+            if firstVault { showsInspector = true }
+        }
         .sheet(item: $editing) { row in
             EditVaultSheet(vault: row.vault, queries: queries)
         }
@@ -130,7 +140,7 @@ private struct VaultsScreen: View {
 
     // MARK: Table
 
-    private func table(_ rows: [VaultRow]) -> some View {
+    private func table(_ rows: [VaultRow], finderEligible: Set<Int64>) -> some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.sortName) { row in
                 HStack(spacing: 10) {
@@ -198,6 +208,13 @@ private struct VaultsScreen: View {
             }
             .width(min: 80, ideal: 100)
 
+            TableColumn("Finder") { row in
+                VaultFinderControl(node: node, vaultID: row.id, name: row.vault.name,
+                                   canAdd: queries.isConnected && finderEligible.contains(row.id), includesDrag: true)
+                    .lineLimit(1)
+            }
+            .width(min: 100, ideal: 150)
+
             TableColumn("Created", value: \.vault.createdAt) { row in
                 Text(Format.day(iso: row.vault.createdAt) ?? row.vault.createdAt)
                     .foregroundStyle(.fgSubtle)
@@ -229,9 +246,10 @@ private struct VaultsScreen: View {
     // MARK: Inspector
 
     @ViewBuilder
-    private func inspector(rows: [VaultRow]) -> some View {
+    private func inspector(rows: [VaultRow], finderEligible: Set<Int64>) -> some View {
         if let selection, let row = rows.first(where: { $0.id == selection }) {
             VaultInspector(row: row, node: node, queries: queries,
+                           canShowInFinder: queries.isConnected && finderEligible.contains(row.id),
                            onEdit: { editing = row }, onDelete: { deleting = row })
                 .id(row.id)
         } else {

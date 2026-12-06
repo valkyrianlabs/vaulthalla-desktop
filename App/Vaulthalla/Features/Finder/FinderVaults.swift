@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import ServiceManagement
 import UniformTypeIdentifiers
+import VHCore
 import VHFinder
 
 /// This Mac user's vaults in Finder (design/architecture.md §7): the File Provider domains the system reports, and the
@@ -23,6 +24,7 @@ final class FinderVaults {
     @ObservationIgnored private let registrar = FileProviderDomains()
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var tail: Task<Void, Never>?
+    @ObservationIgnored private var signingOut = false
     private static let pendingKey = "finder.pendingDomains"
 
     init(defaults: UserDefaults = .standard) {
@@ -54,10 +56,39 @@ final class FinderVaults {
     /// Shows `domain` in Finder: added now, or once Vaulthalla is on in System Settings.
     func show(_ domain: VaultDomain) async {
         await serially {
-            guard !self.isShown(domain.id) else { return }
+            guard !self.signingOut, !self.isShown(domain.id) else { return }
             self.setPending(self.pending + [domain])
             await self.sync()
         }
+    }
+
+    func forgetSelections(for node: NodeID) {
+        setPending(pending.filter { $0.id.nodeID != node })
+    }
+
+    /// Keep the shared in-memory selections in step with sign-out so a refresh cannot add them again.
+    func beginSignOut() -> Bool {
+        guard !signingOut else { return false }
+        signingOut = true
+        return true
+    }
+
+    func endSignOut() {
+        signingOut = false
+    }
+
+    func removeAllForSignOut() async throws {
+        var failure: (any Error)?
+        await serially {
+            self.setPending([])
+            do {
+                try await self.registrar.removeAll()
+            } catch {
+                failure = error
+            }
+            await self.sync()
+        }
+        if let failure { throw failure }
     }
 
     /// Takes the vault out of Finder (its downloaded copies go with the domain) or drops its waiting selection.
@@ -88,6 +119,20 @@ final class FinderVaults {
     static func updateAgent() async {
         guard let current = try? await FileProviderDomains().domains() else { return }
         BackgroundAgent.update(hasDomains: !current.isEmpty)
+    }
+
+    static func openApprovalSettings() {
+        if !NSWorkspace.shared.open(FileProviderSettings.fileProvidersURL) {
+            NSWorkspace.shared.open(FileProviderSettings.loginItemsURL)
+        }
+    }
+
+    /// A Favorites drag needs the real Finder folder after the system has made the domain active.
+    func folderURL(_ id: VaultDomainID) async -> URL? {
+        guard snapshot(for: id)?.state == .active,
+              let url = try? await registrar.rootURL(identifier: id.identifier),
+              snapshot(for: id)?.state == .active else { return nil }
+        return url
     }
 
     /// Opens the vault's folder (`~/Library/CloudStorage/Vaulthalla-<name>`) in Finder.
@@ -157,9 +202,13 @@ final class FinderVaults {
             var current = try await registrar.domains()
             // Twice at most: a first domain that starts allowed (the switch was on already) admits the rest at once.
             for _ in 0..<2 {
+                guard !signingOut else { break }
                 let admitted = ConsentGate.admit(pending, existing: current)
                 guard !admitted.isEmpty else { break }
-                for domain in admitted { try await registrar.add(domain) }
+                for domain in admitted {
+                    guard !signingOut, isPending(domain.id) else { continue }
+                    try await registrar.add(domain)
+                }
                 current = try await registrar.domains()
             }
             domains = current

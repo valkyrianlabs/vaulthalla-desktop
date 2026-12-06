@@ -10,6 +10,7 @@ struct VaultInspector: View {
     var row: VaultRow
     var node: Node
     var queries: NodeQueries
+    var canShowInFinder: Bool
     var onEdit: () -> Void
     var onDelete: () -> Void
 
@@ -108,6 +109,7 @@ struct VaultInspector: View {
                 Button("Delete…", role: .destructive, action: onDelete)
             }
             .controlSize(.small)
+            VaultFinderControl(node: node, vaultID: vault.id, name: vault.name, canAdd: canShowInFinder)
         }
     }
 

@@ -25,19 +25,20 @@ your own Vaulthalla account, whatever the vault's backing: a local disk, or an S
 
 ### Choose the vaults
 
-Open **Settings › Finder**. It lists every vault of every paired node, each with a **Show in Finder** switch. Turn
-on the ones you want. A vault your account can't browse, or an inactive one, can't be switched on.
+Choose **Show in Finder** on the vault's row or in its inspector in **Vaults**, or beside the path bar in **Files**.
+After pairing, **Show a Vault in Finder…** opens your available vaults in **Files**. **Settings › Finder** still lists
+your vaults across every paired node and lets you turn off their Finder locations. Your account needs access to
+browse an active vault before you can show it.
 
 ### Allow Vaulthalla in System Settings
 
-The first time, macOS shows nothing in Finder until you allow it. The Finder tab says **Turn on Vaulthalla in
-System Settings** and links there with **Open File Providers Settings**. Turn Vaulthalla on under **System Settings ›
-General › Login Items & Extensions › File Providers**. Only the first vault is added before that; the others are
-added once it's on.
+The first time, choose **Allow in System Settings…** and turn Vaulthalla on under **System Settings › General ›
+Login Items & Extensions › File Providers**. Return to Desktop to see the updated status. Additional vaults you
+select while macOS waits for approval appear once you allow Vaulthalla.
 
 ### Open it in Finder
 
-Each row shows its state (table below). Once it says **In Finder**, choose **Open in Finder** on the row, or look
+Each row shows its state (table below). Once it says **In Finder**, click the control, or look
 under **Locations** in Finder's sidebar.
 
 :::
@@ -55,11 +56,12 @@ under **Locations** in Finder's sidebar.
 
 ## Where vaults appear
 
-Each vault is its own location, named `<vault> · <node>`. Its folder is under `~/Library/CloudStorage/`, as
-`Vaulthalla-<vault·node>` without spaces. From Settings › Finder you can also:
+Each vault appears under **Locations**, named `<vault> · <node>`. After it appears there, drag the link icon in the
+vault's **Finder** column to **Favorites** in a Finder window. Finder creates the sidebar shortcut when you drop it.
+You can also drag the vault's folder from Finder into **Favorites**.
 
-- **Open in Vaulthalla**: open the vault in Desktop's file browser;
-- **Make Alias…**, or drag the vault's row into Finder: create a Finder alias to its folder.
+From **Settings › Finder** you can open the vault in Desktop's file browser or use **Make Alias…** to save a Finder alias
+to the vault's folder. Dragging a row from Settings into a Finder window also creates an alias.
 
 ## Files on demand
 
