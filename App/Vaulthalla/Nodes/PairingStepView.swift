@@ -227,6 +227,10 @@ struct PairingStepView: View {
             }
             .keyboardShortcut(.cancelAction)
         case .approved:
+            Button("Show a Vault in Finder…", systemImage: "folder") {
+                model.selectNode(node.id, section: .files)
+                done()
+            }
             Button("Done", action: done)
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)

@@ -11,8 +11,9 @@ import VHNodes
 /// when opened. This also walks the operator through the consent gate in System Settings.
 struct FinderSettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var finder = FinderVaults()
     @State private var confirmingHide: HideRequest?
+
+    private var finder: FinderVaults { model.finderVaults }
 
     private var pairedNodes: [Node] {
         model.nodes.filter { if case .paired = $0.pairing { true } else { false } }
@@ -44,9 +45,7 @@ struct FinderSettingsView: View {
                             .foregroundStyle(.fgMuted)
                     }
                     Button("Open File Providers Settings", systemImage: "gearshape") {
-                        if !NSWorkspace.shared.open(FileProviderSettings.fileProvidersURL) {
-                            NSWorkspace.shared.open(FileProviderSettings.loginItemsURL)
-                        }
+                        FinderVaults.openApprovalSettings()
                     }
                 }
             }

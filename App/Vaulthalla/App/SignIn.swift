@@ -36,14 +36,14 @@ extension AppModel {
     /// may: it holds the keys. Returns nil when this app isn't the owner.
     @discardableResult
     func signOut() async -> SignOut.Report? {
-        guard isCredentialOwner, let keys = deviceKeys else { return nil }
+        let finder = finderVaults
+        guard isCredentialOwner, let keys = deviceKeys, finder.beginSignOut() else { return nil }
+        defer { finder.endSignOut() }
         let log = Logger(subsystem: "sh.vaulthalla.app", category: "sign-in")
         let report = await SignOut.run(nodes) { [weak self] target in
             try await self?.revokeThisMac(target)
         } removeDomains: {
-            try await FileProviderDomains().removeAll()
-            // Finder selections still waiting behind the consent gate (FinderVaults' `finder.pendingDomains`).
-            UserDefaults.standard.removeObject(forKey: "finder.pendingDomains")
+            try await finder.removeAllForSignOut()
         } forget: { [weak self] id in
             self?.prepareForPairing(id)
             try? await keys.deleteIdentity(for: id.rawValue)

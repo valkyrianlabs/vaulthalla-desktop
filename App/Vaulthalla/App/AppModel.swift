@@ -41,6 +41,8 @@ final class AppModel {
     let agents = AgentPairingCoordinator()
     /// Linked servers across the paired nodes (All Nodes, and its Link Servers sheet).
     let linkedServers = LinkedServersModel()
+    /// Shared by Settings and the vault and file browsers so one selection registers one domain.
+    let finderVaults: FinderVaults
     /// Favourites and muted notifications, by node (design/mac-experience.md §5).
     let preferences: NodePreferences
     /// Watches every node with or without a window: the menu bar item's state and what gets notified.
@@ -169,6 +171,7 @@ final class AppModel {
         self.registry = registry
         self.recoveryKeys = recoveryKeys
         self.transferStatsBoard = transferStats
+        finderVaults = FinderVaults(defaults: defaults)
         // Favourites, mutes and the notification switches are this Mac's preferences (`defaults`: previews pass a
         // throwaway suite). What was already notified is kept next to the node list; previews (no keys) keep nothing.
         let preferences = NodePreferences(defaults: defaults)
@@ -397,6 +400,7 @@ final class AppModel {
         }
         guard edit({ try store.remove(id) }) else { return }
         preferences.forget(id)
+        finderVaults.forgetSelections(for: id)
         // Removing this Mac's own server is a choice: it isn't added back on its own.
         if let removed { LocalNodeSetup.recordRemoval(of: removed) }
         liveStatus[id] = nil
@@ -695,6 +699,9 @@ final class AppModel {
         isAppActive = active
         for store in queryStores.values { store.isActive = active }
         recoveryKeys.appActivityChanged(active)
+        if active, sessions != nil, finderVaults.loaded {
+            Task { await finderVaults.refresh() }
+        }
     }
 
     /// How key backup reaches a node: its live session (or PREVIEW DATA), nil while it has none.

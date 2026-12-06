@@ -104,6 +104,9 @@ private struct FilesScreen: View {
         }
         // A daemon without storage.vault.accessible.list: keep the older list fresh instead.
         .task(id: vaults.observation) { await vaults.observe() }
+        .task {
+            if model.sessions != nil { await model.finderVaults.refresh() }
+        }
         .toolbar { toolbar(vaults) }
         .searchable(text: $workspace.filter, placement: .toolbar, prompt: "Search This Folder")
         .task(id: vaults.openable.map(\.id)) { pickInitialVault(vaults) }
@@ -217,9 +220,13 @@ private struct FilesScreen: View {
             VStack(spacing: 0) {
                 ForEach(Array(openable.enumerated()), id: \.element.id) { position, vault in
                     if position > 0 { Divider().opacity(0.5) }
-                    VaultChooserRow(vault: vault, shortcut: FilesVaultMenu.shortcutText(position),
-                                    lock: model.identityChecks.lockState(vault.identityCheck, on: node.id)) {
-                        workspace.open(vault: vault.id, name: vault.name)
+                    HStack(spacing: 8) {
+                        VaultChooserRow(vault: vault, shortcut: FilesVaultMenu.shortcutText(position),
+                                        lock: model.identityChecks.lockState(vault.identityCheck, on: node.id)) {
+                            workspace.open(vault: vault.id, name: vault.name)
+                        }
+                        VaultFinderControl(node: node, vaultID: vault.id, name: vault.name,
+                                           canAdd: queries.isConnected && vault.canOpen)
                     }
                 }
             }
@@ -286,9 +293,14 @@ private struct FilesScreen: View {
     private func unlockedBrowser(vaultID: Int64, lock: VaultLockState) -> some View {
         let listing = queries.query(Ws.Fs.Dir.List.self, .init(vaultID: vaultID, path: workspace.path.rawValue))
         let problem = blockingProblem(listing)
-        PathBar(vaultName: workspace.vaultName ?? listing.value?.vault ?? "Vault #\(vaultID)", path: workspace.path,
-                onSelect: { workspace.navigate(to: $0) },
-                onDrop: { urls, folder in upload(urls, into: folder) })
+        let name = listing.value?.vault ?? workspace.vaultName ?? "Vault #\(vaultID)"
+        HStack(spacing: 4) {
+            PathBar(vaultName: name, path: workspace.path, onSelect: { workspace.navigate(to: $0) },
+                    onDrop: { urls, folder in upload(urls, into: folder) })
+            VaultFinderControl(node: node, vaultID: vaultID, name: name,
+                               canAdd: queries.isConnected && problem == nil && listing.value != nil)
+                .padding(.trailing, 12)
+        }
         Divider().opacity(0.5)
         VaultUnlockedBar(node: node, state: lock)
         if problem == nil, let error = listing.refreshError ?? (queries.isConnected ? nil : WsError.disconnected),
