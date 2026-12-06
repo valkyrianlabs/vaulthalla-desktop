@@ -284,7 +284,7 @@ its device keys in the login keychain, so macOS may ask whether `vaulthalla-mcp`
 
 ## Cryptographic sovereignty
 
-Vaulthalla's [Declaration of Sovereign Intent](https://github.com/valkyrianlabs/vaulthalla-server/blob/main/DECLARATION_OF_SOVEREIGN_INTENT.md)
+Vaulthalla's [Declaration of Sovereign Intent](https://github.com/valkyrianlabs/vaulthalla-server/blob/main/SOVEREIGNTY.md)
 (in the vaulthalla-server repository) is binding here too, for contributors and coding agents alike. The objective is
 cryptographic sovereignty, not compliance with an institutional profile: independently developed, publicly analysed,
 published constructions; as few dependencies on government-selected parameters and agency-designed primitives as
