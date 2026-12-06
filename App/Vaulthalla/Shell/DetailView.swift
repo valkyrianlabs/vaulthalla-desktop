@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 import VHCore
 
@@ -7,9 +8,8 @@ struct DetailView: View {
 
     var body: some View {
         Group {
-            if !model.showsAllNodes, let node = model.selectedNode {
-                sectionView(model.selectedSection, node: node)
-                    .navigationTitle(model.selectedSection.title)
+            if let node = model.selectedNode, model.nodePage != .allNodes {
+                nodePage(node)
                     .navigationSubtitle(node.displayName)
                     .id(node.id)
             } else if model.allNodesPage == .cloud, model.cloud != nil {
@@ -28,6 +28,40 @@ struct DetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .vaulthallaCanvas()
+        .onChange(of: model.restorableSelection, initial: true) { _, selection in
+            let node = selection.allNodes ? "all" : selection.node ?? "missing"
+            AppModel.navigationLog.info("Window selection node=\(node, privacy: .private(mask: .hash)) section=\(selection.section.rawValue, privacy: .public)")
+        }
+        .onChange(of: model.nodePage, initial: true) { _, page in
+            if case .unavailable(let section) = page {
+                AppModel.navigationLog.notice("Selected section unavailable section=\(section.rawValue, privacy: .public)")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func nodePage(_ node: Node) -> some View {
+        switch model.nodePage {
+        case .allNodes:
+            AllNodesView().navigationTitle("All Nodes")
+        case .section(let section):
+            sectionView(section, node: node).navigationTitle(section.title)
+        case .unavailable(let section):
+            NodePage(node: node, section: section) {
+                Panel {
+                    EmptyState(
+                        "\(section.title) is unavailable",
+                        systemImage: "exclamationmark.triangle",
+                        message: "This page opens when the node supports it and reports it is available."
+                    ) {
+                        Button("Retry Connection") { model.testConnection(for: node.id) }
+                            .disabled(!model.canTestConnection(for: node.id))
+                        Button("Back to All Nodes") { model.showAllNodes() }
+                    }
+                }
+            }
+            .navigationTitle(section.title)
+        }
     }
 
     @ViewBuilder

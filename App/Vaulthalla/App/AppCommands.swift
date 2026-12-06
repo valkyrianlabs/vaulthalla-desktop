@@ -36,6 +36,8 @@ struct AppCommands: Commands {
             Button("Refresh") { model.refreshVisible() }
                 .keyboardShortcut("r")
                 .disabled(!model.canRefreshVisible)
+            Button("Reset Window Navigation") { model.resetWindowNavigation() }
+                .disabled(model.lock.isLocked)
             Divider()
             // The Overview's pages, like Activity Monitor's tabs.
             ForEach(Array(HealthPage.allCases.enumerated()), id: \.element) { position, page in

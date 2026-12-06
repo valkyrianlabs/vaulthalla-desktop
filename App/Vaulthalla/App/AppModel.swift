@@ -1,5 +1,6 @@
 import Foundation
 import LocalAuthentication
+import OSLog
 import Observation
 import SwiftUI
 import VHAppLock
@@ -69,6 +70,7 @@ final class AppModel {
     /// Acknowledge, silence or turn back on, per finding while it runs or after it was refused (`FindingActions`).
     var findingActivity: [String: FindingActivity] = [:]
     var columnVisibility: NavigationSplitViewVisibility = .all
+    private(set) var navigationGeneration = 0
     var nodePendingRename: Node?
     var nodePendingRemoval: Node?
     /// A failed edit, shown as an alert.
@@ -339,8 +341,9 @@ final class AppModel {
             registryProblem = Self.message(for: error)
         }
         if let selectedNodeID, node(withID: selectedNodeID) == nil {
+            Self.navigationLog.notice("Selected window node disappeared from the registry")
             self.selectedNodeID = nil
-            showsAllNodes = true
+            showAllNodes()
         }
         syncSessions()
     }
@@ -417,7 +420,7 @@ final class AppModel {
             selectedNodeID = nodes[min(index, nodes.count - 1)].id
         } else {
             selectedNodeID = nil
-            showsAllNodes = true
+            showAllNodes()
         }
     }
 
@@ -773,7 +776,9 @@ final class AppModel {
 
     /// The transport's hook: report what a node's connection is doing, or `nil` once nothing is connected.
     func setConnectionStatus(_ status: NodeConnectionStatus?, for id: NodeID) {
+        guard liveStatus[id] != status else { return }
         liveStatus[id] = status
+        Self.navigationLog.info("Node connection node=\(id.rawValue, privacy: .private(mask: .hash)) state=\(status?.label ?? "idle", privacy: .public)")
     }
 
     // MARK: - Menu bar and notifications
@@ -837,12 +842,14 @@ final class AppModel {
     // MARK: - Selection
 
     func showAllNodes() {
+        guard !showsAllNodes || allNodesPage != .overview else { return }
         showsAllNodes = true
         allNodesPage = .overview
     }
 
     /// Recovery Keys across every node (the All Nodes variant; the notification's action).
     func showCloud(_ section: CloudSection) {
+        guard !showsAllNodes || allNodesPage != .cloud || cloudSection != section else { return }
         showsAllNodes = true
         allNodesPage = .cloud
         cloudSection = section
@@ -855,14 +862,17 @@ final class AppModel {
     }
 
     func showAllRecoveryKeys() {
+        guard !showsAllNodes || allNodesPage != .recoveryKeys else { return }
         showsAllNodes = true
         allNodesPage = .recoveryKeys
     }
 
     func selectNode(_ id: NodeID, section: NodeSection? = nil) {
         guard node(withID: id) != nil else { return }
+        let section = section ?? selectedSection
+        guard !isCurrentNode(id) || selectedSection != section || !nodePagesExpanded else { return }
         selectedNodeID = id
-        if let section { selectedSection = section }
+        selectedSection = section
         showsAllNodes = false
         nodePagesExpanded = true
     }
@@ -880,6 +890,7 @@ final class AppModel {
     /// The sidebar's disclosure: opening a node makes it current (folding the one open before); folding the current
     /// node leaves it current, its row highlighted. Folding any other node changes nothing.
     func setPagesExpanded(_ expanded: Bool, for id: NodeID) {
+        guard expanded != pagesExpanded(for: id) else { return }
         if expanded {
             selectNode(id)
         } else if isCurrentNode(id) {
@@ -896,6 +907,7 @@ final class AppModel {
     /// keys keep walking the rows as shown (→ opens it).
     func focusNode(_ id: NodeID) {
         guard node(withID: id) != nil else { return }
+        guard !isCurrentNode(id) || nodePagesExpanded else { return }
         selectedNodeID = id
         showsAllNodes = false
         nodePagesExpanded = false
@@ -922,10 +934,8 @@ final class AppModel {
     }
 
     func select(_ section: NodeSection) {
-        guard selectedNodeID != nil else { return }
-        selectedSection = section
-        showsAllNodes = false
-        nodePagesExpanded = true
+        guard let selectedNodeID else { return }
+        selectNode(selectedNodeID, section: section)
     }
 
     func presentAddNode() {
@@ -974,20 +984,34 @@ final class AppModel {
         }
     }
 
+    /// The app menu can rebuild the split view even when its controls are unavailable.
+    func resetWindowNavigation() {
+        showAllNodes()
+        columnVisibility = .all
+        navigationGeneration += 1
+        Self.navigationLog.notice("Window navigation reset")
+    }
+
+    var nodePage: RestorableSelection.NodePage {
+        guard !showsAllNodes else { return .allNodes }
+        return restorableSelection.nodePage(availableSections: selectedNode.map(sections(for:)))
+    }
+
+    static let navigationLog = Logger(subsystem: "sh.vaulthalla.app", category: "navigation")
+
     /// The part of the selection a window restores (`@SceneStorage`).
     var restorableSelection: RestorableSelection {
         get {
             RestorableSelection(allNodes: showsAllNodes, node: selectedNodeID?.rawValue, section: selectedSection)
         }
         set {
-            selectedSection = newValue.section
-            nodePagesExpanded = true
-            if let raw = newValue.node, node(withID: NodeID(rawValue: raw)) != nil {
-                selectedNodeID = NodeID(rawValue: raw)
-                showsAllNodes = newValue.allNodes
+            if let raw = newValue.node, let node = node(withID: NodeID(rawValue: raw)) {
+                selectNode(node.id, section: newValue.section)
+                if newValue.allNodes { showAllNodes() }
             } else {
+                if newValue.node != nil { Self.navigationLog.notice("Saved window node is no longer available") }
                 selectedNodeID = nil
-                showsAllNodes = true
+                showAllNodes()
             }
         }
     }
@@ -997,42 +1021,4 @@ enum AllNodesPage: String, Hashable, Sendable {
     case overview
     case recoveryKeys
     case cloud
-}
-
-struct RestorableSelection: Codable, Hashable, RawRepresentable {
-    var allNodes = true
-    var node: String?
-    var section: NodeSection = .overview
-
-    init(allNodes: Bool = true, node: String? = nil, section: NodeSection = .overview) {
-        self.allNodes = allNodes
-        self.node = node
-        self.section = section
-    }
-
-    init?(rawValue: String) {
-        guard let value = try? JSONDecoder().decode(Self.self, from: Data(rawValue.utf8)) else { return nil }
-        self = value
-    }
-
-    var rawValue: String {
-        (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-    }
-
-    // Spelled out: RawRepresentable would otherwise route Codable through `rawValue` and recurse.
-    private enum CodingKeys: String, CodingKey { case allNodes, node, section }
-
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        allNodes = try container.decodeIfPresent(Bool.self, forKey: .allNodes) ?? true
-        node = try container.decodeIfPresent(String.self, forKey: .node)
-        section = (try? container.decodeIfPresent(NodeSection.self, forKey: .section)) ?? .overview
-    }
-
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(allNodes, forKey: .allNodes)
-        try container.encodeIfPresent(node, forKey: .node)
-        try container.encode(section, forKey: .section)
-    }
 }

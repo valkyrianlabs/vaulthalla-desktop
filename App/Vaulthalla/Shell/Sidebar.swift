@@ -136,28 +136,37 @@ struct Sidebar: View {
 
     private var selection: Binding<SidebarItem?> {
         Binding(
-            get: {
-                if model.showsAllNodes {
-                    switch model.allNodesPage {
-                    case .recoveryKeys: return .allRecoveryKeys
-                    case .cloud: return .cloud(model.cloudSection)
-                    case .overview: return .allNodes
-                    }
-                }
-                guard let id = model.selectedNodeID else { return nil }
-                return model.nodePagesExpanded ? .page(id, model.selectedSection) : .node(id)
-            },
+            get: { selectedItem },
             set: { item in
+                guard item != selectedItem else { return }
                 switch item {
                 case .allNodes: model.showAllNodes()
                 case .allRecoveryKeys: model.showAllRecoveryKeys()
                 case .cloud(let section): model.showCloud(section)
                 case .node(let id): nodeRowSelected(id)
-                case .page(let id, let section): model.selectNode(id, section: section)
+                case .page(let id, let section):
+                    guard let node = model.node(withID: id), model.sections(for: node).contains(section) else { return }
+                    model.selectNode(id, section: section)
                 case nil: break
                 }
             }
         )
+    }
+
+    private var selectedItem: SidebarItem {
+        switch model.nodePage {
+        case .allNodes:
+            switch model.allNodesPage {
+            case .recoveryKeys: return .allRecoveryKeys
+            case .cloud: return model.cloud == nil ? .allNodes : .cloud(model.cloudSection)
+            case .overview: return .allNodes
+            }
+        case .unavailable:
+            return model.selectedNodeID.map(SidebarItem.node) ?? .allNodes
+        case .section(let section):
+            guard let id = model.selectedNodeID else { return .allNodes }
+            return model.nodePagesExpanded ? .page(id, section) : .node(id)
+        }
     }
 
     /// The list moved its selection onto a node row: a click there toggles the node like the row's tap; the arrow keys

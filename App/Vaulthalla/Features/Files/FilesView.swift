@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import SwiftUI
 import UniformTypeIdentifiers
 import VHContract
@@ -19,7 +20,14 @@ struct FilesView: View {
                         workspace: FilesWorkspaces.workspace(for: node, model: model))
                 .environment(Self.queries(for: node, live: queries, model: model))
         } else {
-            PlaceholderSection(node: node, section: .files)
+            NodePage(node: node, section: .files) {
+                NodeUnavailablePanel(node: node, section: .files)
+                HStack {
+                    Button("Retry Connection") { model.testConnection(for: node.id) }
+                        .disabled(!model.canTestConnection(for: node.id))
+                    Button("Back to All Nodes") { model.showAllNodes() }
+                }
+            }
         }
     }
 
@@ -58,7 +66,26 @@ private struct FilesScreen: View {
         let vaults = VaultChoices(queries: queries)
         VStack(spacing: 0) {
             if let vaultID = workspace.vaultID {
-                browser(vaultID: vaultID, check: vaults.choices.first { $0.id == vaultID }?.identityCheck)
+                let choice = vaults.choices.first { $0.id == vaultID }
+                if let choice, !choice.canOpen {
+                    ScrollView {
+                        Panel {
+                            EmptyState(
+                                "Vault Unavailable",
+                                systemImage: "folder.badge.questionmark",
+                                message: choice.isActive
+                                    ? "Your account can no longer open files in this vault."
+                                    : "This vault is inactive."
+                            ) {
+                                Button("Retry") { Task { await vaults.refresh() } }
+                                Button("Back to Vault List") { workspace.showVaultChooser() }
+                            }
+                        }
+                        .padding(Theme.pagePadding)
+                    }
+                } else {
+                    browser(vaultID: vaultID, check: choice?.identityCheck)
+                }
             } else {
                 chooseVault(vaults)
             }
@@ -68,6 +95,10 @@ private struct FilesScreen: View {
         .toolbar { toolbar(vaults) }
         .searchable(text: $workspace.filter, placement: .toolbar, prompt: "Search This Folder")
         .task(id: vaults.openable.map(\.id)) { pickInitialVault(vaults) }
+        .onChange(of: workspace.vaultID, initial: true) { _, id in
+            let vault = id.map(String.init) ?? "chooser"
+            AppModel.navigationLog.info("Files selection node=\(node.id.rawValue, privacy: .private(mask: .hash)) vault=\(vault, privacy: .private(mask: .hash))")
+        }
         // Node ▸ Vault in the menu bar, with ⌃⌘1…⌃⌘9, while Files shows.
         .focusedSceneValue(\.filesVaultMenu, vaultMenu(vaults))
         .sheet(isPresented: $openingByID) {
@@ -195,19 +226,20 @@ private struct FilesScreen: View {
     /// none, and the chooser asks.
     private func initialVault(_ vaults: VaultChoices) -> VaultChoice? {
         let openable = vaults.openable
-        if let remembered = workspace.rememberedVaultID, let match = openable.first(where: { $0.id == remembered }) {
-            return match
+        if let id = workspace.browserStart.suggestedVault(remembered: workspace.rememberedVaultID,
+                                                          openable: openable.map(\.id)) {
+            return openable.first { $0.id == id }
         }
-        if openable.count == 1 { return openable.first }
         #if DEBUG
         // PREVIEW DATA: the first vault, as screenshots expect (`-VHDebugFilesChooser YES` shows the chooser).
-        if model.sessions == nil, !UserDefaults.standard.bool(forKey: "VHDebugFilesChooser") { return openable.first }
+        if workspace.browserStart == .automatic, model.sessions == nil,
+           !UserDefaults.standard.bool(forKey: "VHDebugFilesChooser") { return openable.first }
         #endif
         return nil
     }
 
     private func pickInitialVault(_ vaults: VaultChoices) {
-        guard workspace.vaultID == nil, let vault = initialVault(vaults) else { return }
+        guard !Task.isCancelled, workspace.vaultID == nil, let vault = initialVault(vaults) else { return }
         workspace.open(vault: vault.id, name: vault.name)
     }
 
@@ -244,46 +276,53 @@ private struct FilesScreen: View {
     @ViewBuilder
     private func unlockedBrowser(vaultID: Int64, lock: VaultLockState) -> some View {
         let listing = queries.query(Ws.Fs.Dir.List.self, .init(vaultID: vaultID, path: workspace.path.rawValue))
+        let problem = blockingProblem(listing)
         PathBar(vaultName: workspace.vaultName ?? listing.value?.vault ?? "Vault #\(vaultID)", path: workspace.path,
                 onSelect: { workspace.navigate(to: $0) },
                 onDrop: { urls, folder in upload(urls, into: folder) })
         Divider().opacity(0.5)
         VaultUnlockedBar(node: node, state: lock)
-        if let error = listing.refreshError ?? (queries.isConnected ? nil : WsError.disconnected),
+        if problem == nil, let error = listing.refreshError ?? (queries.isConnected ? nil : WsError.disconnected),
            let at = listing.updatedAt {
             StaleBanner(node: node, updatedAt: at, refreshError: error, connected: queries.isConnected)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
         }
-        ZStack {
-            switch listing.state {
-            case .idle, .loading:
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .failed(let error) where IdentityCheck.isIdentityOutcome(error):
-                // The check was dismissed, paused or couldn't run: the vault stays locked, said quietly in place.
-                VaultLockedPrompt(node: node, vaultID: vaultID, vaultName: workspace.vaultName ?? "This vault",
-                                  reason: error.message) {
-                    Task { await listing.refresh() }
-                }
-            case .failed(let error):
-                ScrollView {
-                    ProblemPanel(problem: QueryProblem(error), node: node, subject: "this folder") {
+        Group {
+            if let problem {
+                failedFolder(problem, listing: listing)
+            } else {
+                switch listing.state {
+                case .idle, .loading:
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .failed(let error) where IdentityCheck.isIdentityOutcome(error):
+                    // The check was dismissed, paused or couldn't run: the vault stays locked, said quietly in place.
+                    VaultLockedPrompt(node: node, vaultID: vaultID, vaultName: workspace.vaultName ?? "This vault",
+                                      reason: error.message) {
                         Task { await listing.refresh() }
                     }
-                    .padding(Theme.pagePadding)
+                case .failed(let error):
+                    failedFolder(QueryProblem(error), listing: listing)
+                case .loaded where !contents.shows(vaultID: vaultID, folder: workspace.path):
+                    ProgressView().controlSize(.small)
+                case .loaded:
+                    folderView(vaultID: vaultID)
+                        .overlay(alignment: .center) { emptyFolderNote }
                 }
-            case .loaded:
-                folderView(vaultID: vaultID)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .center) { emptyFolderNote }
         StatusBar(shown: contents.items.count, total: contents.total, selected: workspace.selection.count,
                   filtered: !workspace.filter.isEmpty)
         .observing(listing)
+        .onChange(of: ObjectIdentifier(listing)) { refreshContents(listing) }
         .onChange(of: listing.updatedAt) { refreshContents(listing) }
+        .onChange(of: problem) { refreshContents(listing) }
+        .onChange(of: listingPhase(listing), initial: true) { _, phase in
+            AppModel.navigationLog.info("Files listing node=\(node.id.rawValue, privacy: .private(mask: .hash)) vault=\(vaultID, privacy: .private(mask: .hash)) state=\(phase, privacy: .public)")
+        }
         .onChange(of: workspace.sort) { refreshContents(listing) }
         .onChange(of: workspace.filter) { refreshContents(listing) }
         .onChange(of: workspace.showHidden) { refreshContents(listing) }
@@ -292,9 +331,46 @@ private struct FilesScreen: View {
         .onAppear { refreshContents(listing) }
     }
 
+    private func blockingProblem(_ listing: NodeQuery<Ws.Fs.Dir.List>) -> QueryProblem? {
+        guard let error = listing.refreshError else { return nil }
+        let problem = QueryProblem(error)
+        switch problem {
+        case .denied, .notFound: return problem
+        default: return nil
+        }
+    }
+
+    private func listingPhase(_ listing: NodeQuery<Ws.Fs.Dir.List>) -> String {
+        if listing.error != nil { return "failed" }
+        switch listing.state {
+        case .idle, .loading: return "loading"
+        case .loaded: return "loaded"
+        case .failed: return "failed"
+        }
+    }
+
+    private func failedFolder(_ problem: QueryProblem, listing: NodeQuery<Ws.Fs.Dir.List>) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.stackSpacing) {
+                ProblemPanel(problem: problem, node: node, subject: "this folder") {
+                    Task { await listing.refresh() }
+                }
+                HStack {
+                    if problem == .offline {
+                        Button("Retry Connection") { model.testConnection(for: node.id) }
+                            .disabled(!model.canTestConnection(for: node.id))
+                    }
+                    Button("Back to Vault List") { workspace.showVaultChooser() }
+                }
+            }
+            .padding(Theme.pagePadding)
+        }
+    }
+
     private func refreshContents(_ listing: NodeQuery<Ws.Fs.Dir.List>) {
-        contents.update(listing: listing.value, listedAt: listing.updatedAt, folder: workspace.path, sort: workspace.sort,
-                        filter: workspace.filter, showHidden: workspace.showHidden)
+        contents.update(listing: blockingProblem(listing) == nil ? listing.value : nil,
+                        listedAt: listing.updatedAt, vaultID: listing.payload.vaultID, folder: workspace.path,
+                        sort: workspace.sort, filter: workspace.filter, showHidden: workspace.showHidden)
     }
 
     @ViewBuilder
@@ -332,7 +408,8 @@ private struct FilesScreen: View {
     }
 
     private var selectedItems: [FileItem] {
-        contents.items.filter { workspace.selection.contains($0.id) }
+        guard let id = workspace.vaultID, contents.shows(vaultID: id, folder: workspace.path) else { return [] }
+        return contents.items.filter { workspace.selection.contains($0.id) }
     }
 
     // MARK: Actions

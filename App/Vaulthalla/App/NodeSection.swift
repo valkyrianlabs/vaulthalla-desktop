@@ -1,23 +1,8 @@
-import Foundation
+import VHCore
 
-/// The per-node areas of the sidebar, in sidebar order (design/architecture.md §3).
-enum NodeSection: String, CaseIterable, Identifiable, Codable, Sendable {
-    case overview
-    case files
-    case vaults
-    case mirroredVaults
-    case credentials
-    case shares
-    case lockboxes
-    case access
-    case syncConflicts
-    case cost
-    case s3Gateway
-    case recoveryKeys
-    case devices
+typealias NodeSection = VHCore.NodeSection
 
-    var id: Self { self }
-
+extension NodeSection {
     var title: String {
         switch self {
         case .overview: "Overview"
