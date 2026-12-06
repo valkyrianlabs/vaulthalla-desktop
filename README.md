@@ -231,7 +231,8 @@ lists each node's linked servers and their health, with Rename and Unlink. Agent
 [`design/architecture.md`](design/architecture.md) §3, "Linked servers".
 
 On a node that supports them (server 1.20), uploads go in resumable parts: Retry, a dropped route or quitting the app
-picks an upload up where the node left it, and the part size and parts in flight adapt to the link. The node's
+picks an upload up where the node left it, and the part size and parts in flight adapt to the link. External-drive
+uploads read directly from the source. If a drive is disconnected, reconnect the original volume to resume. The node's
 Overview has a Connection panel: the route in use, its round trip, live throughput and tuning, an Automatic tuning
 switch (off: fixed 64 MiB parts, two at a time) and, when a better route wasn't used, why. Test Connection checks
 every address again and, where the node serves the calibration lanes, measures throughput both ways. Design:

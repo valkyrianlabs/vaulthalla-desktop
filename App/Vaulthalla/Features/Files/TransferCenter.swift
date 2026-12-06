@@ -50,7 +50,7 @@ final class TransferCenter {
         /// The row's detail line: the target, and while the upload waits to try again, why.
         var detail: String {
             guard status == .running, let waiting else { return target }
-            return "\(target) · Trying again shortly. \(waiting)"
+            return "\(target) · \(waiting)"
         }
 
         var fraction: Double? {
@@ -260,7 +260,7 @@ final class TransferCenter {
         update(id) { $0.status = .running }
         let throttle = ProgressThrottle()
         let lanes = lanes
-        let control = UploadControl()
+        let control = UploadControl { volume in await Self.waitForSource(volume) }
         controls[id] = control
         tasks[id] = Task { [weak self] in
             let outcome: Result<Set<String>, TransferError>
@@ -312,6 +312,20 @@ final class TransferCenter {
             }
             self?.finish(id, outcome)
         }
+    }
+
+    private static func waitForSource(_ volume: UploadSourceVolume) async {
+        let center = NSWorkspace.shared.notificationCenter
+        let (mounts, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let observer = center.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: nil) { _ in
+            continuation.yield(())
+        }
+        defer {
+            continuation.finish()
+            center.removeObserver(observer)
+        }
+        if volume.isMounted { return }
+        for await _ in mounts where volume.isMounted { return }
     }
 
     private func finish(_ id: UUID, _ outcome: Result<Set<String>, TransferError>) {
@@ -393,6 +407,8 @@ nonisolated enum LocalFiles {
         var files: [VaultLanes.UploadFile] = []
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .fileSizeKey, .contentTypeKey, .isSymbolicLinkKey]
         for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let values = try? url.resourceValues(forKeys: Set(keys))
             if values?.isDirectory == true {
                 let base = url.deletingLastPathComponent().standardizedFileURL.path(percentEncoded: false)

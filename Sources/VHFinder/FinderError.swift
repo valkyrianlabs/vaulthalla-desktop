@@ -148,7 +148,8 @@ public enum FinderError: Error, Hashable, Sendable, CustomStringConvertible {
         // A precondition that reaches here wasn't the replica's own check (which reads it as a conflict).
         case .preconditionFailed: self = .filenameCollision
         // Sending the file again works: the system retries.
-        case .integrity, .keyRotated, .uploadExpired, .sourceChanged: self = .transient(error.message)
+        case .integrity, .keyRotated, .uploadExpired, .sourceChanged, .sourceVolumeUnavailable:
+            self = .transient(error.message)
         case .status(let code, let text):
             if code >= 500 || code == 408 {
                 self = .transient(error.message)

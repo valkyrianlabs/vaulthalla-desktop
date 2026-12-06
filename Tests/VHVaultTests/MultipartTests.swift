@@ -26,7 +26,6 @@ struct WireFixture {
         var m = S3Store.Multipart()
         m.threshold = 4096
         m.partSize = 1024
-        m.chunk = 256
         m.concurrency = 3
         m.retryDelay = 0
         m.attempts = 3
@@ -154,18 +153,74 @@ struct WireFixture {
         #expect(f.journal.isEmpty && f.leftoverFiles.isEmpty && f.bucket.multipartUploads().isEmpty)
     }
 
-    /// Worth: catches a part read whole into memory, parts sent one at a time, or more at once than the concurrency.
-    @Test func partsAreReadThroughABoundedBufferAndAFewAtATime() throws {
+    @Test func partsStartBeforeTheStreamEndsAndUseNoPayloadFiles() throws {
         let f = WireFixture()
         defer { f.cleanUp() }
         f.endpoint.gatherParts = 3  // the first parts wait for each other: three must be in flight together
         let s = f.store()
         let data = content(40_000, seed: 11)
-        let o = try f.send(data, to: s)
-        #expect(s.stats.largestBuffer <= 256 && s.stats.largestBuffer > 0)
+        let upload = try s.beginContent("o/AAAAAAAAAAAAAAAAAAAAAAAAAA", size: UInt64(data.count))
+        try data.withUnsafeBytes { try upload.write($0) }
+        #expect(s.stats.partsSent >= 37)
+        #expect(f.journal.count == 1 && f.leftoverFiles.isEmpty)
+        let o = try upload.finish()
+        #expect(s.stats.largestBuffer == 1024)
         #expect(s.stats.partsSent == 40)
         #expect(f.endpoint.peakParts == 3)
         #expect(try f.bucket.get("o/AAAAAAAAAAAAAAAAAAAAAAAAAA", versionID: o.versionID).bytes == data)
+    }
+
+    @Test func aStreamEndingEarlyLeavesNoObjectOrPayloadFiles() throws {
+        let f = WireFixture()
+        defer { f.cleanUp() }
+        let upload = try f.store().beginContent("o/short", size: 5000)
+        try content(4000).withUnsafeBytes { try upload.write($0) }
+        #expect(throws: StoreError.self) { try upload.finish() }
+        #expect(f.bucket.currentKeys.isEmpty && f.bucket.multipartUploads().isEmpty)
+        #expect(f.journal.isEmpty && f.leftoverFiles.isEmpty)
+    }
+
+    @Test func theProviderReceivesAnExactStreamWithProductionPartSizes() throws {
+        let f = WireFixture()
+        defer { f.cleanUp() }
+        let partSize = 5 << 20
+        f.bucket.minimumPartSize = UInt64(partSize)
+        f.endpoint.gatherParts = 3
+        var multipart = S3Store.Multipart()
+        multipart.threshold = 8 << 20
+        multipart.concurrency = 3
+        let s = f.store(multipart)
+        let chunkSize = 256 << 10
+        let chunkCount = 81
+        let upload = try s.beginContent("o/large", size: UInt64(chunkSize * chunkCount))
+        for index in 0 ..< chunkCount {
+            try Data(repeating: UInt8(index), count: chunkSize).withUnsafeBytes { try upload.write($0) }
+        }
+        #expect(s.stats.partsSent >= 2)
+        #expect(f.journal.count == 1 && f.leftoverFiles.isEmpty)
+        let stored = try upload.finish()
+        #expect(s.stats.largestBuffer == partSize && s.stats.partsSent == 5 && f.endpoint.peakParts == 3)
+        let received = try f.bucket.get("o/large", versionID: stored.versionID).bytes
+        #expect(received.count == chunkSize * chunkCount)
+        for index in 0 ..< chunkCount {
+            let offset = index * chunkSize
+            #expect(received[offset ..< offset + chunkSize] == Data(repeating: UInt8(index), count: chunkSize))
+        }
+        #expect(f.journal.isEmpty && f.leftoverFiles.isEmpty)
+    }
+
+    @Test func anUnknownLengthStreamStartsPartsWhenItCrossesTheThreshold() throws {
+        let f = WireFixture()
+        defer { f.cleanUp() }
+        let upload = try f.store().beginContent("o/unknown", size: nil)
+        let prefix = content(4096, seed: 1)
+        let tail = content(2400, seed: 2)
+        try prefix.withUnsafeBytes { try upload.write($0) }
+        #expect(f.endpoint.log.isEmpty && f.leftoverFiles.isEmpty)
+        try tail.withUnsafeBytes { try upload.write($0) }
+        #expect(f.journal.count == 1 && f.leftoverFiles.isEmpty)
+        let completed = try upload.finish()
+        #expect(try f.bucket.get("o/unknown", versionID: completed.versionID).bytes == prefix + tail)
     }
 
     /// Worth: catches part sizes that differ from vl-vaultfmt's (more than 10,000 parts, or not whole MiB).

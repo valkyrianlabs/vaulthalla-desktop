@@ -26,6 +26,58 @@ public struct SourceIdentity: Codable, Hashable, Sendable {
                               modifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec), inode: UInt64(info.st_ino),
                               device: Int64(info.st_dev))
     }
+
+    func matches(_ current: SourceIdentity?, sameVolume: Bool) -> Bool {
+        guard let current else { return false }
+        return size == current.size && modifiedSeconds == current.modifiedSeconds &&
+            modifiedNanoseconds == current.modifiedNanoseconds && inode == current.inode &&
+            (sameVolume || device == current.device)
+    }
+}
+
+/// The original volume and a path within it. A reconnect may change both the mount point and st_dev.
+public struct UploadSourceVolume: Codable, Hashable, Sendable {
+    let uuid: String
+    let relativePath: String
+
+    static func of(_ source: URL) -> Self? {
+        let url = source.resolvingSymlinksInPath()
+        guard let values = try? url.resourceValues(forKeys: [.volumeURLKey, .volumeUUIDStringKey,
+                                                             .volumeIsInternalKey, .volumeIsLocalKey]),
+              values.volumeIsLocal == true, values.volumeIsInternal == false,
+              let uuid = values.volumeUUIDString, let root = values.volume?.standardizedFileURL
+        else { return nil }
+        let rootPath = root.path(percentEncoded: false)
+        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        let path = url.path(percentEncoded: false)
+        guard path.hasPrefix(prefix) else { return nil }
+        return Self(uuid: uuid, relativePath: String(path.dropFirst(prefix.count)))
+    }
+
+    func contains(_ source: URL) -> Bool {
+        let fresh = URL(filePath: source.path(percentEncoded: false)).resolvingSymlinksInPath()
+        return (try? fresh.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) == uuid
+    }
+
+    func locate(from source: URL) -> URL? {
+        if contains(source) { return source }
+        return Self.path(relativePath, on: mountedRoot())
+    }
+
+    public var isMounted: Bool { mountedRoot() != nil }
+
+    private func mountedRoot() -> URL? {
+        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeUUIDStringKey],
+                                                            options: []) ?? []
+        return volumes.first(where: contains)
+    }
+
+    static func path(_ relative: String, on root: URL?) -> URL? {
+        let components = relative.split(separator: "/", omittingEmptySubsequences: false)
+        guard let root, !components.isEmpty,
+              components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { return nil }
+        return root.appending(path: relative)
+    }
 }
 
 /// What a write may only do on the server (one per file of a resumable session).
@@ -57,6 +109,7 @@ public struct ResumableUploadRecord: Codable, Sendable, Identifiable, Hashable {
         public var path: String
         public var size: Int64
         public var mimeType: String?
+        public var sourceVolume: UploadSourceVolume?
         public var precondition: UploadPrecondition
         /// The source as it was when its first byte was sent; nil before.
         public var identity: SourceIdentity?
@@ -133,13 +186,39 @@ public final class ResumableStore: Sendable {
                                         attributes: [.posixPermissions: 0o700])
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .secondsSince1970
-            let data = try encoder.encode(record)
             let target = file(record.id)
-            try data.write(to: target, options: [.atomic])
-            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path(percentEncoded: false))
+            let temp = directory.appending(path: ".\(UUID().uuidString).tmp")
+            guard manager.createFile(atPath: temp.path(percentEncoded: false), contents: nil,
+                                     attributes: [.posixPermissions: 0o600]) else { throw CocoaError(.fileWriteUnknown) }
+            defer { try? manager.removeItem(at: temp) }
+            let handle = try FileHandle(forWritingTo: temp)
+            defer { try? handle.close() }
+            // Keep the existing JSON shape and publish it atomically. Encoding a large folder's entire manifest
+            // at once can momentarily allocate several times the size of the file list.
+            let header = Header(id: record.id, vaultID: record.vaultID, directory: record.directory, createdAt: record.createdAt)
+            try handle.write(contentsOf: encoder.encode(header).dropLast())
+            try handle.write(contentsOf: Data(",\"files\":[".utf8))
+            for start in stride(from: 0, to: record.files.count, by: 256) {
+                if start > 0 { try handle.write(contentsOf: Data(",".utf8)) }
+                let end = min(start + 256, record.files.count)
+                let page = try encoder.encode(Array(record.files[start ..< end]))
+                try handle.write(contentsOf: page.dropFirst().dropLast())
+            }
+            try handle.write(contentsOf: Data("]}".utf8))
+            try handle.close()
+            if rename(temp.path(percentEncoded: false), target.path(percentEncoded: false)) != 0 {
+                throw POSIXError(POSIXError.Code(rawValue: errno) ?? .EIO)
+            }
         } catch {
             log.error("couldn't save upload \(record.id, privacy: .public): \(error.localizedDescription, privacy: .private)")
         }
+    }
+
+    private struct Header: Encodable {
+        let id: UUID
+        let vaultID: Int64
+        let directory: String
+        let createdAt: Date
     }
 
     public func load(_ id: UUID) -> ResumableUploadRecord? {

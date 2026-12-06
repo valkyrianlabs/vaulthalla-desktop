@@ -1,5 +1,4 @@
 public import Foundation
-import CryptoKit
 import OSLog
 
 /// A bucket key lent for one request: never kept, never printed.
@@ -70,8 +69,8 @@ final class SecretBytesBox: @unchecked Sendable {
 }
 
 /// A Desktop-only vault's bucket over S3 (path-style, Signature Version 4 in Swift, ``SigV4``), with the key taken per
-/// request from an ``S3CredentialSource``. Whole objects and ranged reads in memory, content objects streamed through a
-/// file of sealed bytes (never plaintext) hashed as they arrive and sent in one PUT, or above ``Multipart/threshold`` as
+/// request from an ``S3CredentialSource``. Whole objects and ranged reads in memory, sealed content sent in one PUT
+/// or, above ``Multipart/threshold``, as bounded buffers in
 /// a multipart upload (`S3Multipart.swift`), version listings and deletes by version id, and the conditional PUT
 /// headers. A 401 or 403 tells the credential source (``DeviceAccess/providerRefusedKey()``); a write
 /// whose answer was lost, or that the provider failed with 5xx, is "outcome unknown". Nothing here logs a key, a
@@ -118,8 +117,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
     /// What the multipart path did, for tests (the largest buffer it held, parts sent).
     let stats = MultipartStats()
 
-    /// `scratch`: where streamed uploads gather their sealed bytes (beside the vault's state), and where the record of
-    /// this installation's open multipart uploads is kept.
+    /// `scratch`: where the metadata for this installation's open multipart uploads is kept.
     public convenience init(credentials: any S3CredentialSource, scratch: URL, bounds: Bounds = Bounds(),
                             multipart: Multipart = Multipart()) {
         self.init(credentials: credentials, scratch: scratch, bounds: bounds, multipart: multipart, protocolClasses: nil)
@@ -167,7 +165,6 @@ public final class S3Store: VaultStore, @unchecked Sendable {
     enum Body: Sendable {
         case none
         case data(Data)
-        case file(URL)
     }
 
     /// Signs `call` with the key in force and sends it within its bounds. Throws only for "no key", transport failures
@@ -437,61 +434,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
 
     public func beginContent(_ key: String, size: UInt64?) throws(StoreError) -> any ContentUpload {
         if let size, size > Self.maxObject { throw .failed("a file over 5 TiB can't be sent") }
-        do {
-            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true,
-                                                    attributes: [.posixPermissions: 0o700])
-        } catch {
-            throw .failed("the upload's scratch folder can't be made")
-        }
-        let url = scratch.appending(path: "upload-\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil,
-                                             attributes: [.posixPermissions: 0o600]),
-              let handle = try? FileHandle(forWritingTo: url) else {
-            throw .failed("the upload's scratch file can't be made")
-        }
-        return Upload(store: self, key: key, url: url, handle: handle)
-    }
-
-    final class Upload: ContentUpload, @unchecked Sendable {
-        let store: S3Store
-        let key: String
-        let url: URL
-        let handle: FileHandle
-        var hash = SHA256()
-        var size: UInt64 = 0
-
-        init(store: S3Store, key: String, url: URL, handle: FileHandle) {
-            self.store = store
-            self.key = key
-            self.url = url
-            self.handle = handle
-        }
-
-        deinit { try? FileManager.default.removeItem(at: url) }
-
-        func write(_ bytes: UnsafeRawBufferPointer) throws(StoreError) {
-            size += UInt64(bytes.count)
-            guard size <= S3Store.maxObject else { throw .failed("a file over 5 TiB can't be sent") }
-            hash.update(bufferPointer: bytes)
-            do { try handle.write(contentsOf: Data(bytes)) } catch { throw .failed("the upload's scratch file can't be written") }
-        }
-
-        func finish() throws(StoreError) -> StoredObject {
-            do { try handle.close() } catch { throw .failed("the upload's scratch file can't be written") }
-            defer { try? FileManager.default.removeItem(at: url) }
-            // Above the threshold, in parts; at or below it, the one PUT as before.
-            if size > store.multipart.threshold { return try store.multipartUpload(key: key, file: url, size: size) }
-            let digest = SigV4.hex(hash.finalize())
-            let (data, r) = try store.send(Call(method: "PUT", key: key, payloadHash: digest, write: true, content: true),
-                                           body: .file(url))
-            try store.expect(data, r, write: true)
-            return S3Store.object(r)
-        }
-
-        func abort() {
-            try? handle.close()
-            try? FileManager.default.removeItem(at: url)
-        }
+        return Upload(store: self, key: key, expected: size)
     }
 
     static func seconds(_ text: String?) -> Int64 {
@@ -519,7 +462,7 @@ protocol S3TransportTask: Sendable {
     func cancel()
 }
 
-/// The store's `URLSession`: a data task, or an upload task from the bytes or the file; body progress through the
+/// The store's `URLSession`: a data task, or an upload task from bytes; body progress through the
 /// task's delegate.
 struct URLSessionS3Transport: S3Transport {
     let session: URLSession
@@ -533,7 +476,6 @@ struct URLSessionS3Transport: S3Transport {
         case .data(let d):
             request.httpBody = nil
             task = session.uploadTask(with: request, from: d, completionHandler: completion)
-        case .file(let url): task = session.uploadTask(with: request, fromFile: url, completionHandler: completion)
         }
         task.delegate = BodyProgress(sentBody)
         return SessionTask(task: task)

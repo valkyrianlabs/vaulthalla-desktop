@@ -52,6 +52,17 @@ public struct RestorableSelection: Codable, Hashable, RawRepresentable {
         (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
+    // RawRepresentable's defaults compare the JSON strings, whose key order can vary.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.allNodes == rhs.allNodes && lhs.node == rhs.node && lhs.section == rhs.section
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(allNodes)
+        hasher.combine(node)
+        hasher.combine(section)
+    }
+
     // Spelled out: RawRepresentable would otherwise route Codable through `rawValue` and recurse.
     private enum CodingKeys: String, CodingKey { case allNodes, node, section }
 

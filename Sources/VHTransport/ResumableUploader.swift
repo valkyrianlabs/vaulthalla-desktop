@@ -8,8 +8,11 @@ import os
 /// on the next launch.
 public final class UploadControl: Sendable {
     private let suspended = Mutex(false)
+    let waitForSource: (@Sendable (UploadSourceVolume) async -> Void)?
 
-    public init() {}
+    public init(waitForSource: (@Sendable (UploadSourceVolume) async -> Void)? = nil) {
+        self.waitForSource = waitForSource
+    }
 
     public func suspend() {
         suspended.withLock { $0 = true }
@@ -100,8 +103,11 @@ public struct ResumableUploader: Sendable {
                             id: UUID = UUID()) -> ResumableUploadRecord {
         let target = VaultPathString.normalize(directory)
         return ResumableUploadRecord(id: id, vaultID: vaultID, directory: target, files: files.map {
-            .init(source: $0.source, relativePath: $0.relativePath, path: VaultPathString.join(target, $0.relativePath),
-                  size: $0.size, mimeType: $0.mimeType, precondition: .reject)
+            var file = ResumableUploadRecord.File(
+                source: $0.source, relativePath: $0.relativePath, path: VaultPathString.join(target, $0.relativePath),
+                size: $0.size, mimeType: $0.mimeType, precondition: .reject)
+            file.sourceVolume = UploadSourceVolume.of($0.source)
+            return file
         })
     }
 
@@ -122,6 +128,10 @@ public struct ResumableUploader: Sendable {
         async throws(TransferError) -> Outcome
     {
         var job = Job(record: record, store: store, persistInterval: policy.persistInterval)
+        var securityScoped = Set<URL>()
+        defer {
+            for source in securityScoped { source.stopAccessingSecurityScopedResource() }
+        }
         job.escalatesDrops = reroute != nil
         var reroutes = 0
         job.persist(force: true)
@@ -144,6 +154,18 @@ public struct ResumableUploader: Sendable {
                 }
                 let before = job.record.storedBytes
                 do throws(TransferError) {
+                    for index in batch {
+                        let file = job.record.files[index]
+                        var source = file.source
+                        if let volume = file.sourceVolume {
+                            guard let mounted = volume.locate(from: file.source) else { throw .sourceVolumeUnavailable(volume) }
+                            source = mounted
+                            job.record.files[index].source = source
+                        }
+                        if !securityScoped.contains(source), source.startAccessingSecurityScopedResource() {
+                            securityScoped.insert(source)
+                        }
+                    }
                     try await runSession(batch, job: &job, tally: tally, progress: progress)
                     failures = 0
                 } catch {
@@ -151,6 +173,14 @@ public struct ResumableUploader: Sendable {
                     // Not this task's cancellation: the lanes' session was invalidated under the upload (its route
                     // was replaced). The node still holds what it acknowledged.
                     let error = error == .cancelled ? TransferError.connection("the connection was closed") : error
+                    if case .sourceVolumeUnavailable(let volume) = error {
+                        job.persist(force: true)
+                        progress(tally.report().waiting(for: error))
+                        guard let wait = control?.waitForSource else { throw error }
+                        await wait(volume)
+                        progress(tally.report())
+                        continue
+                    }
                     if error == .uploadExpired {
                         // The node forgot the session: its files start over in a new one.
                         for index in batch where job.record.files[index].state == .pending {
@@ -196,7 +226,9 @@ public struct ResumableUploader: Sendable {
                 }
                 throw .cancelled
             }
-            if Self.resumable(error) {
+            if case .sourceVolumeUnavailable = error {
+                job.persist(force: true)
+            } else if Self.resumable(error) {
                 // Unreachable for now: keep the session and the record, so a retry (or the next launch) resumes.
                 job.persist(force: true)
             } else {
@@ -268,10 +300,14 @@ public struct ResumableUploader: Sendable {
             run = SessionRun(uploadID: uploadID, limits: TransferTuner.Limits(status?.part), files: [])
             for index in batch {
                 let file = job.record.files[index]
+                let current = SourceIdentity.of(file.source)
                 var entry = FileRun(index: index, fileID: file.fileID ?? "", name: file.source.lastPathComponent,
-                                    source: file.source, size: file.size, identity: file.identity,
+                                    source: file.source, size: file.size, identity: current,
                                     stored: file.stored)
-                if let identity = file.identity, SourceIdentity.of(file.source) != identity {
+                let sameVolume = file.sourceVolume?.contains(file.source) == true
+                if (file.sourceVolume != nil && !sameVolume) ||
+                    (file.identity.map { !$0.matches(current, sameVolume: sameVolume) } ?? false) {
+                    if let volume = file.sourceVolume, !volume.isMounted { throw .sourceVolumeUnavailable(volume) }
                     entry.abandoned = .sourceChanged(file.source.lastPathComponent)
                 }
                 run.files.append(entry)
@@ -303,8 +339,13 @@ public struct ResumableUploader: Sendable {
         var files: [Body.File] = []
         for index in batch {
             var file = job.record.files[index]
+            if let volume = file.sourceVolume, !volume.contains(file.source) {
+                if !volume.isMounted { throw .sourceVolumeUnavailable(volume) }
+                throw .disk("\(file.source.lastPathComponent) can't be read on the original drive")
+            }
             file.identity = SourceIdentity.of(file.source)
             guard let identity = file.identity else {
+                if let volume = file.sourceVolume, !volume.isMounted { throw .sourceVolumeUnavailable(volume) }
                 throw .disk("\(file.source.lastPathComponent) can't be read")
             }
             if identity.size != file.size {
@@ -548,6 +589,16 @@ public struct ResumableUploader: Sendable {
         case .failure(let error):
             switch error {
             case .sourceChanged, .disk:
+                if let volume = job.record.files[part.file].sourceVolume {
+                    let file = run.files[position]
+                    guard let source = volume.locate(from: file.source) else { throw .sourceVolumeUnavailable(volume) }
+                    let current = SourceIdentity.of(source)
+                    if volume.contains(source), file.identity?.matches(current, sameVolume: true) == true,
+                       source != file.source || current != file.identity {
+                        // The drive came back before this part finished. Re-read the node's ranges on the new mount.
+                        throw .sourceVolumeUnavailable(volume)
+                    }
+                }
                 run.files[position].abandoned = error
             case .connection, .timeout:
                 monitor.record(error == .timeout ? .timeout : .connection)

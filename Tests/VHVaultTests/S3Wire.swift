@@ -112,7 +112,6 @@ final class S3Wire: S3Transport, @unchecked Sendable {
             switch body {
             case .none: bytes = Data()
             case .data(let d): bytes = d
-            case .file(let url): bytes = (try? Data(contentsOf: url)) ?? Data()
             }
             if case .none = body {} else { sentBody() }
             let outcome = wire.handle(request, body: bytes)

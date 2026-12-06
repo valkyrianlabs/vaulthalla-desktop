@@ -20,7 +20,7 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 | `tools/vaultfmt/` | `VLVaultfmt.xcframework` from the vendored vl-vaultfmt 0.4.1 source (pin, tarball, build script), built against VLKeykit's vl-keykit source; the archive holds vl-vaultfmt alone (vl-keykit and libcrypto are VLKeykit's). `live-s3.sh`: the live test |
 | Modules | `VHVaultKeys` (keychain items: the app-only group and the group shared with the extension), `VHVaultEngine` (the engine, the S3 store, the Finder replica, the extension's host; **no cloud client**), `VHVault` (the lifecycle and `DeviceAccess`; re-exports `VHVaultEngine`). The File Provider extension links `VHVaultEngine` only |
 | `Sources/VHVaultEngine/Vault.swift`, `Bridge.swift` | the engine's C API (`vl_vaultfmt_engine.h`) in Swift: the store, keys and state tables, every call run off the cooperative pool, the state file `flock`ed to one process |
-| `SigV4.swift`, `S3Store.swift`, `S3Multipart.swift` | Signature Version 4 with CryptoKit; the bucket over `URLSession` (path-style, whole and ranged reads, streamed content PUTs through a file of sealed bytes, multipart uploads above 64 MiB, conditional PUT headers, version listings, deletes by version id), the key lent per request by `DeviceAccess`, a 401/403 reported through `providerRefusedKey()` |
+| `SigV4.swift`, `S3Store.swift`, `S3Multipart.swift` | Signature Version 4 with CryptoKit; the bucket over `URLSession` (path-style, whole and ranged reads, sealed buffers for content PUTs, multipart uploads above 64 MiB, conditional PUT headers, version listings, deletes by version id), the key lent per request by `DeviceAccess`, a 401/403 reported through `providerRefusedKey()` |
 | `Sources/VHVaultKeys/` | `VaultKeyStore` (`vault-key.<uid>`, `vault-key.<uid>.<version>`) and `BucketKeyStore` (`storage-key.<uid>`, `storage-key.<uid>.<key id>`) in the shared group, `VaultItems` (the move from the app-only group), `KeyRefusalSignal`, `SharedKeyState`; `Sources/VHCloud/DesktopVaultRoutes.swift`: enrollment (`PUT /v1/recovery/vaults/{uid}`) and the envelope fetch (`GET /v1/keys/vaults/{uid}/envelopes`) |
 | `DesktopVaults.swift`, `DesktopVaultSession.swift` | the lifecycle and one session per open vault (its `DeviceAccess` loop and the sync), the sealed label, the person's own key after an ejection |
 | `Sources/VHVaultEngine/VaultBucketCheck.swift` | whether a key the person brings reaches this vault's bucket: one GET of the root, `vl_vaultfmt_root_open` with the vault's keys |
@@ -174,9 +174,10 @@ sent on a version_log bucket), so the root and every conditional write stay on t
 - **Sizes.** At or below the threshold, the one PUT as before, byte for byte. Above it, parts of `vl_vaultfmt_part_size`
   (the format's own rule, as vaulthalla-server uploads: 5 MiB up to 48.8 GiB, then whatever keeps the count at 10,000),
   equal but the last (R2 requires it), at most 5 GiB each; objects up to 5 TiB (S3's and R2's largest; B2 takes 10 TB).
-- **Memory and disk.** The sealed bytes are in the scratch file already (decision 6). Each part is copied from it
-  through one buffer of at most 1 MiB into a part file of its own, hashed on the way, sent with `uploadTask(fromFile:)`
-  and removed: four parts in flight, so at most 4 MiB of buffers and four part files beside the scratch file.
+- **Memory and disk.** Sealed parts are sent as the engine produces them. Up to four buffers are in flight and
+  the producer waits for space before filling the next one. When part size increases, concurrency falls to keep
+  the nominal in-flight payload at or below 64 MiB, or one part if the provider's part count requires a larger
+  part. Each retry reuses the signed part's bytes. Only the multipart journal is written to the scratch folder.
 - **Bounds and retries.** Every request has the store's bounds (no progress for 60 s, the first byte within 30 s; parts
   and the completion, like content PUTs, no total deadline). A part, the creation, the abort and the check are tried up
   to four times (after 2, 4 and 8 s) on a transport failure or bound, a 5xx, or S3's `RequestTimeout`, `BadDigest`,
@@ -270,8 +271,8 @@ tested by `swift test`; **nothing is proven in Finder**: a File Provider extensi
    *Undo:* a vl-keykit call that copies an opened key into a caller's buffer.
 4. **Enroll before register.** Enrollment registers the vault; `POST /v1/vaults` follows as a no-op check. *Undo:* swap them.
 5. **The engine's node id is the cloud installation id.** *Undo:* any stable per-Mac id.
-6. **Uploads through a file of sealed bytes**, hashed as they arrive, one PUT up to the multipart threshold (decision
-   18). *Undo:* stream parts as the bytes arrive (needs the sealed size up front for the part size).
+6. **Uploads use sealed buffers in memory.** The engine streams them into one PUT up to the multipart threshold
+   (decision 18) or sends bounded parts as they fill. The provider checks the signed payload hash of each request.
 7. **Deletes go to the vault's trash**, as a server vault's delete does; Finder never purges. *Undo:* `purge` in `delete`.
 8. **The app runs every held vault's `DeviceAccess`; the engine runs in the extension while Finder shows the vault.**
    *Undo:* `DesktopVaults.open(_:engine:)` with `engine: true` always, and no domain.
@@ -359,8 +360,7 @@ over its C API; no Swift copy of the formats):
   the 60 s no-progress bound, with an S3-style ETag ending `-1230` and `x-amz-version-id`; read back at its ends and
   middle, and by a fresh reader; nothing left open). Not against R2, and not at 10,000 parts (48.8 GiB and above); a
   completion that answers no version id takes the HEAD's when its ETag is the completion's. A lost completion that landed leaves an unreferenced content version (as a lost single PUT does): the
-  engine's GC collects superseded segments and roots, not content objects. An upload's parts start only once the
-  whole file is sealed into the scratch file (a sealed copy of the file on disk while it is sent, plus four part files).
+  engine's GC collects superseded segments and roots, not content objects.
 - The cloud's contract on ejection: `managed-storage.md` "As built" 25 says a Mac "converts by using a key the customer
   makes in their own account", but the customer's account (and so the key) exists only after the ejection, which waits
   for the Mac's report; decision 11 settles it the server's way. Nothing tells the Mac when Backblaze hands the account
