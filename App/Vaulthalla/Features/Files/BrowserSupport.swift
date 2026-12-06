@@ -10,7 +10,7 @@ struct BrowserActions {
     var open: (FileItem) -> Void
     /// Space.
     var quickLook: () -> Void
-    /// Return in the grid (the list renames in place).
+    /// Return edits the selected name in place.
     var requestRename: (FileItem) -> Void
     var commitRename: (FileItem, String) -> Void
     /// ⌘⌫.

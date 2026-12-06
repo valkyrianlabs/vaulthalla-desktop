@@ -9,6 +9,7 @@ struct FileGridView: NSViewRepresentable {
     var items: [FileItem]
     var generation: Int
     @Binding var selection: Set<String>
+    @Binding var renameRequest: VaultPath?
     var folder: VaultPath
     var vaultID: Int64
     var actions: BrowserActions
@@ -28,7 +29,13 @@ struct FileGridView: NSViewRepresentable {
         layout.sectionInset = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
 
         let grid = BrowserCollectionView()
-        grid.coordinator = context.coordinator
+        let coordinator = context.coordinator
+        grid.coordinator = coordinator
+        grid.addGestureRecognizer(BrowserRenameGesture(
+            nameAt: { [weak coordinator] point in coordinator?.namePath(at: point) },
+            isSelected: { [weak coordinator] path in coordinator?.selectedItems.map(\.path) == [path] },
+            request: { [weak coordinator] path in coordinator?.view?.renameRequest = path }
+        ))
         grid.collectionViewLayout = layout
         grid.isSelectable = true
         grid.allowsMultipleSelection = true
@@ -61,6 +68,8 @@ struct FileGridView: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         NotificationCenter.default.removeObserver(coordinator)
+        coordinator.view = nil
+        coordinator.editor.cancel()
     }
 
     // MARK: - Coordinator
@@ -72,6 +81,15 @@ struct FileGridView: NSViewRepresentable {
         private var rows: [String: Int] = [:]
         private var generation = -1
         private var applying = false
+        lazy var editor = BrowserRenameEditor(
+            ended: { [weak self] in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let view else { return }
+                    apply(view, force: false)
+                }
+            },
+            commit: { [weak self] item, name in self?.actions?.commitRename(item, name) }
+        )
         private lazy var promises = PromiseWriter { [weak self] path, url in
             await self?.view?.actions.promiseDownload(path, url) ?? false
         }
@@ -83,7 +101,7 @@ struct FileGridView: NSViewRepresentable {
             guard let grid else { return }
             applying = true
             defer { applying = false }
-            if force || view.generation != generation {
+            if force || view.generation != generation && !editor.isEditing {
                 generation = view.generation
                 items = view.items
                 rows = Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -97,11 +115,36 @@ struct FileGridView: NSViewRepresentable {
             }
             view.quickLook.keyTarget = grid
             view.thumbnails.onChange = { [weak self] keys in self?.refresh(keys) }
+            startRequestedRename()
         }
 
         var selectedItems: [FileItem] {
             guard let grid else { return [] }
             return grid.selectionIndexPaths.sorted().compactMap { items.indices.contains($0.item) ? items[$0.item] : nil }
+        }
+
+        func startRequestedRename() {
+            guard grid?.window != nil, let request = view?.renameRequest, rows[request.rawValue] != nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.beginRename(request) }
+        }
+
+        func namePath(at point: NSPoint) -> VaultPath? {
+            guard let grid, let index = grid.indexPathForItem(at: point), items.indices.contains(index.item),
+                  let cell = grid.item(at: index) as? FileGridItem, !editor.isEditing(cell.nameField),
+                  cell.nameField.bounds.contains(cell.nameField.convert(point, from: grid)) else { return nil }
+            return items[index.item].path
+        }
+
+        private func beginRename(_ request: VaultPath) {
+            guard let grid, let view, view.renameRequest == request, let row = rows[request.rawValue] else { return }
+            let index = IndexPath(item: row, section: 0)
+            grid.selectionIndexPaths = [index]
+            selectionChanged()
+            grid.scrollToItems(at: [index], scrollPosition: .nearestVerticalEdge)
+            grid.layoutSubtreeIfNeeded()
+            guard let cell = grid.item(at: index) as? FileGridItem,
+                  editor.start(item: items[row], field: cell.nameField) else { return }
+            if view.renameRequest == request { view.renameRequest = nil }
         }
 
         // MARK: Data
@@ -124,7 +167,7 @@ struct FileGridView: NSViewRepresentable {
             guard let view else { return }
             let thumbnail = item.hasThumbnail
                 ? view.thumbnails.image(for: item, vaultID: view.vaultID, size: FileGridView.thumbnailSize) : nil
-            cell.show(item, thumbnail: thumbnail)
+            cell.show(item, thumbnail: thumbnail, updateName: !editor.isEditing(cell.nameField))
             cell.onDoubleClick = { [weak self] in self?.actions?.open(item) }
         }
 
@@ -242,6 +285,11 @@ struct FileGridView: NSViewRepresentable {
 final class BrowserCollectionView: NSCollectionView {
     weak var coordinator: FileGridView.Coordinator?
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        coordinator?.startRequestedRename()
+    }
+
     override func keyDown(with event: NSEvent) {
         if BrowserKeys.handle(event, actions: coordinator?.actions, selected: { coordinator?.selectedItems ?? [] }) {
             return
@@ -289,7 +337,7 @@ final class FileGridItem: NSCollectionViewItem {
     static let identifier = NSUserInterfaceItemIdentifier("FileGridItem")
 
     private let picture = NSImageView()
-    private let label = NSTextField(wrappingLabelWithString: "")
+    let nameField = NSTextField(wrappingLabelWithString: "")
     private let highlight = NSView()
     var onDoubleClick: () -> Void = {}
 
@@ -301,13 +349,13 @@ final class FileGridItem: NSCollectionViewItem {
         picture.wantsLayer = true
         picture.layer?.cornerRadius = 6
         picture.layer?.masksToBounds = true
-        label.alignment = .center
-        label.maximumNumberOfLines = 2
-        label.lineBreakMode = .byWordWrapping
-        label.cell?.truncatesLastVisibleLine = true
-        label.font = .systemFont(ofSize: 12)
-        label.textColor = .labelColor
-        for subview in [highlight, picture, label] {
+        nameField.alignment = .center
+        nameField.maximumNumberOfLines = 2
+        nameField.lineBreakMode = .byWordWrapping
+        nameField.cell?.truncatesLastVisibleLine = true
+        nameField.font = .systemFont(ofSize: 12)
+        nameField.textColor = .labelColor
+        for subview in [highlight, picture, nameField] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
@@ -320,17 +368,17 @@ final class FileGridItem: NSCollectionViewItem {
             picture.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             picture.widthAnchor.constraint(equalToConstant: 100),
             picture.heightAnchor.constraint(equalToConstant: 84),
-            label.topAnchor.constraint(equalTo: picture.bottomAnchor, constant: 6),
-            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
+            nameField.topAnchor.constraint(equalTo: picture.bottomAnchor, constant: 6),
+            nameField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
+            nameField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
         ])
     }
 
-    func show(_ item: FileItem, thumbnail: NSImage?) {
+    func show(_ item: FileItem, thumbnail: NSImage?, updateName: Bool) {
         picture.image = thumbnail ?? FileIcons.icon(for: item)
         picture.imageScaling = thumbnail == nil ? .scaleProportionallyUpOrDown : .scaleProportionallyDown
-        label.stringValue = item.name
-        label.toolTip = item.name
+        if updateName { nameField.stringValue = item.name }
+        nameField.toolTip = item.name
         view.alphaValue = item.entry.isHidden || item.name.hasPrefix(".") ? 0.6 : 1
         view.setAccessibilityLabel(item.name)
         updateHighlight()

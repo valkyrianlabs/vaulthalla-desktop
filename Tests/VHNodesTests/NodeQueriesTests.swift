@@ -134,6 +134,26 @@ import VHCore
         }
     }
 
+    @Test func invalidationDuringAReadRefetchesAfterThatAnswer() async throws {
+        try await withStore { store, node, _ in
+            let command = "storage.vault.list"
+            let release = Beacon()
+            node.answer(command, gate: release) { _ in .ok(["vaults": [Samples.vault(id: 1, name: "Old")]]) }
+            let list = store.query(Ws.Storage.Vault.List.self)
+            let observer = Task { await list.observe() }
+            defer { observer.cancel() }
+            try #require(await node.received(command, count: 1).wait())
+
+            list.invalidate()
+            list.invalidate()
+            node.answer(command) { _ in .ok(["vaults": [Samples.vault(id: 1, name: "New")]]) }
+            release.fire()
+
+            #expect(await until { list.value?.vaults.first?.name == "New" })
+            #expect(node.count(of: command) == 2)
+        }
+    }
+
     /// Worth: polling runs only while a view observes the query and the app is active, catches up at once when the
     /// app comes back, and stops when the last view goes away.
     @Test func pollsOnlyWhileObservedAndActive() async throws {

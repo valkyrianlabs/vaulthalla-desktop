@@ -35,15 +35,13 @@ final class FilesWorkspace {
     var filter = ""
     var showHidden = false
     var clipboard: Clipboard?
-    /// A folder just created, to rename in place once the listing shows it.
-    var pendingRename: VaultPath?
-    /// Asked by the toolbar, menus or keys; the active browser view performs it.
+    /// The name to edit when the row is present and its editor can take focus.
     var renameRequest: VaultPath?
 
     private(set) var backStack: [Location] = []
     private(set) var forwardStack: [Location] = []
 
-    struct Location: Equatable {
+    struct Location: Hashable {
         var vaultID: Int64
         var path: VaultPath
     }
@@ -73,7 +71,6 @@ final class FilesWorkspace {
         path = .root
         selection = []
         filter = ""
-        pendingRename = nil
         renameRequest = nil
         remember(id)
     }
@@ -95,6 +92,7 @@ final class FilesWorkspace {
         backStack.append(Location(vaultID: vaultID, path: path))
         forwardStack.removeAll()
         path = folder
+        renameRequest = nil
         selection = child.map { [$0.rawValue] } ?? []
         filter = ""
     }
@@ -125,10 +123,9 @@ final class FilesWorkspace {
         let sameVault = location.vaultID == vaultID
         if !sameVault {
             vaultName = nil
-            pendingRename = nil
-            renameRequest = nil
             remember(location.vaultID)
         }
+        renameRequest = nil
         vaultID = location.vaultID
         path = location.path
         selection = sameVault && location.path.contains(left) && location.path != left
@@ -143,7 +140,6 @@ final class FilesWorkspace {
         path = .root
         selection = []
         filter = ""
-        pendingRename = nil
         renameRequest = nil
         backStack.removeAll()
         forwardStack.removeAll()
