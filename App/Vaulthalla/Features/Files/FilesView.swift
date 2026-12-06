@@ -57,7 +57,6 @@ private struct FilesScreen: View {
     @Environment(AppModel.self) private var model
     @State private var contents = FolderContents()
     @State private var confirmingDelete: [FileItem] = []
-    @State private var renaming: FileItem?
     @State private var openingByID = false
     @State private var recoveryTarget: FileItem?
     @State private var problem: String?
@@ -103,9 +102,6 @@ private struct FilesScreen: View {
         .focusedSceneValue(\.filesVaultMenu, vaultMenu(vaults))
         .sheet(isPresented: $openingByID) {
             OpenVaultSheet { id in workspace.open(vault: id, name: nil) }
-        }
-        .sheet(item: $renaming) { item in
-            RenameSheet(item: item) { name in Task { await rename(item, to: name) } }
         }
         .sheet(item: $recoveryTarget) { item in
             if let vaultID = workspace.vaultID {
@@ -309,6 +305,7 @@ private struct FilesScreen: View {
                     ProgressView().controlSize(.small)
                 case .loaded:
                     folderView(vaultID: vaultID)
+                        .id(FilesWorkspace.Location(vaultID: vaultID, path: workspace.path))
                         .overlay(alignment: .center) { emptyFolderNote }
                 }
             }
@@ -327,7 +324,6 @@ private struct FilesScreen: View {
         .onChange(of: workspace.filter) { refreshContents(listing) }
         .onChange(of: workspace.showHidden) { refreshContents(listing) }
         .onChange(of: listing.value?.vault) { _, name in if let name { workspace.vaultName = name } }
-        .onChange(of: contents.generation) { renamePendingFolder() }
         .onAppear { refreshContents(listing) }
     }
 
@@ -402,6 +398,7 @@ private struct FilesScreen: View {
                          vaultID: vaultID, actions: actions(vaultID: vaultID), quickLook: workspace.quickLook)
         case .grid:
             FileGridView(items: contents.items, generation: contents.generation, selection: $workspace.selection,
+                         renameRequest: $workspace.renameRequest,
                          folder: workspace.path, vaultID: vaultID, actions: actions(vaultID: vaultID),
                          quickLook: workspace.quickLook, thumbnails: workspace.thumbnails)
         }
@@ -420,10 +417,8 @@ private struct FilesScreen: View {
         return BrowserActions(
             open: { open($0) },
             quickLook: { workspace.quickLook.toggle(selectedItems, vaultID: vaultID) },
-            requestRename: { item in
-                if workspace.viewMode == .list { workspace.renameRequest = item.path } else { renaming = item }
-            },
-            commitRename: { item, name in Task { await rename(item, to: name) } },
+            requestRename: { item in workspace.renameRequest = item.path },
+            commitRename: { item, name in Task { await rename(item, to: name, vaultID: vaultID) } },
             delete: { confirmingDelete = selectedItems },
             parent: { workspace.goToParent() },
             copy: { copySelection() },
@@ -495,8 +490,8 @@ private struct FilesScreen: View {
         }
     }
 
-    private func rename(_ item: FileItem, to name: String) async {
-        guard let vaultID = workspace.vaultID, name != item.name else { return }
+    private func rename(_ item: FileItem, to name: String, vaultID: Int64) async {
+        guard name != item.name else { return }
         if let reason = VaultPath.problem(withName: name) {
             problem = reason
             return
@@ -505,7 +500,7 @@ private struct FilesScreen: View {
         if let error = await runMutation(Ws.Fs.Entry.Rename.self,
                                          .init(vaultID: vaultID, from: item.path.rawValue, to: target.rawValue)) {
             problem = "“\(item.name)” wasn't renamed: \(error.message)"
-        } else {
+        } else if workspace.vaultID == vaultID, workspace.path == item.path.parent {
             workspace.selection = [target.rawValue]
         }
     }
@@ -529,17 +524,11 @@ private struct FilesScreen: View {
         let path = workspace.path.appending(name)
         if let error = await runMutation(Ws.Fs.Dir.Create.self, .init(vaultID: vaultID, path: path.rawValue)) {
             problem = "The folder wasn't created: \(error.message)"
-        } else {
-            workspace.pendingRename = path
+        } else if workspace.vaultID == vaultID, workspace.path == path.parent {
+            workspace.filter = ""
             workspace.selection = [path.rawValue]
+            workspace.renameRequest = path
         }
-    }
-
-    private func renamePendingFolder() {
-        guard let pending = workspace.pendingRename,
-              let item = contents.items.first(where: { $0.path == pending }) else { return }
-        workspace.pendingRename = nil
-        if workspace.viewMode == .list { workspace.renameRequest = pending } else { renaming = item }
     }
 
     /// Runs a mutation with the data layer (invalidating listings), asking the daemon's confirmation when it wants
@@ -644,9 +633,7 @@ private struct FilesScreen: View {
         add(items.count == 1 ? "Download…" : "Download \(items.count) Items…", "arrow.down.circle") { download(items) }
         menu.addItem(.separator())
         if let single {
-            add("Rename", "pencil") {
-                if workspace.viewMode == .list { workspace.renameRequest = single.path } else { renaming = single }
-            }
+            add("Rename", "pencil") { workspace.renameRequest = single.path }
         }
         add(items.count == 1 ? "Copy" : "Copy \(items.count) Items", "doc.on.doc") {
             workspace.clipboard = .init(vaultID: vaultID, paths: items.map(\.path))

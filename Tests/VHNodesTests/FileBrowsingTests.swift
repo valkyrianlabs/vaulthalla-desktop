@@ -5,6 +5,38 @@ import VHContract
 
 /// The file browser's path arithmetic, name rules and ordering.
 @Suite struct FileBrowsingTests {
+    @Test func renameHighlightsTheNameInUTF16() {
+        #expect(FileNameEditing.selection(name: "📁.𝒙", isDirectory: false) == NSRange(location: 0, length: 2))
+        #expect(FileNameEditing.selection(name: "photos.old", isDirectory: true) == NSRange(location: 0, length: 10))
+        #expect(FileNameEditing.selection(name: ".profile", isDirectory: false) == NSRange(location: 0, length: 8))
+    }
+
+    @Test func onlyASingleClickOnTheSelectedNameQueuesRename() {
+        let file = VaultPath(normalizing: "/file")
+        let other = VaultPath(normalizing: "/other")
+        var click = RenameClick()
+        click.press(on: file, selected: false, singleUnmodifiedClick: true)
+        #expect(click.release(on: file) == nil)
+        click.press(on: file, selected: true, singleUnmodifiedClick: false)
+        #expect(click.release(on: file) == nil)
+        click.press(on: file, selected: true, singleUnmodifiedClick: true)
+        #expect(click.release(on: other) == nil)
+        click.press(on: file, selected: true, singleUnmodifiedClick: true)
+        #expect(click.release(on: file) == file)
+    }
+
+    @Test func forceClickFiresOnceAndDraggingCancelsRename() {
+        let file = VaultPath(normalizing: "/file")
+        var click = RenameClick()
+        click.press(on: file, selected: false, singleUnmodifiedClick: true)
+        #expect(click.deepClick(on: file) == file)
+        #expect(click.deepClick(on: file) == nil)
+        #expect(click.release(on: file) == nil)
+        click.press(on: file, selected: true, singleUnmodifiedClick: true)
+        click.cancel()
+        #expect(click.release(on: file) == nil)
+    }
+
     @Test func normalizesPaths() {
         #expect(VaultPath(normalizing: "").rawValue == "/")
         #expect(VaultPath(normalizing: "/").rawValue == "/")

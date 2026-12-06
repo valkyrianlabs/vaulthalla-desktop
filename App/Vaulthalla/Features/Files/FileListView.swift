@@ -21,7 +21,13 @@ struct FileListView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let table = BrowserTableView()
-        table.coordinator = context.coordinator
+        let coordinator = context.coordinator
+        table.coordinator = coordinator
+        table.addGestureRecognizer(BrowserRenameGesture(
+            nameAt: { [weak coordinator] point in coordinator?.namePath(at: point) },
+            isSelected: { [weak coordinator] path in coordinator?.selectedItems.map(\.path) == [path] },
+            request: { [weak coordinator] path in coordinator?.view?.renameRequest = path }
+        ))
         table.style = .inset
         table.backgroundColor = .clear
         table.usesAlternatingRowBackgroundColors = false
@@ -67,9 +73,14 @@ struct FileListView: NSViewRepresentable {
         context.coordinator.apply(self, force: false)
     }
 
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        coordinator.view = nil
+        coordinator.editor.cancel()
+    }
+
     // MARK: - Coordinator
 
-    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         enum Column: String, CaseIterable {
             case name, modified, size, kind
 
@@ -109,7 +120,15 @@ struct FileListView: NSViewRepresentable {
         private var rows: [String: Int] = [:]
         private var generation = -1
         private var applying = false
-        private var editing: FileItem?
+        lazy var editor = BrowserRenameEditor(
+            ended: { [weak self] in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let view else { return }
+                    apply(view, force: false)
+                }
+            },
+            commit: { [weak self] item, name in self?.actions?.commitRename(item, name) }
+        )
         private lazy var promises = PromiseWriter { [weak self] path, url in
             await self?.view?.actions.promiseDownload(path, url) ?? false
         }
@@ -123,12 +142,10 @@ struct FileListView: NSViewRepresentable {
             defer { applying = false }
             let descriptor = NSSortDescriptor(key: Self.column(for: view.sort.key).rawValue, ascending: view.sort.ascending)
             if table.sortDescriptors.first != descriptor { table.sortDescriptors = [descriptor] }
-            if force || view.generation != generation {
+            if force || view.generation != generation && !editor.isEditing {
                 generation = view.generation
                 items = view.items
                 rows = Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-                if editing != nil { table.abortEditing() }
-                editing = nil
                 table.reloadData()
             }
             let wanted = IndexSet(view.selection.compactMap { rows[$0] })
@@ -137,12 +154,12 @@ struct FileListView: NSViewRepresentable {
                 if let first = wanted.first { table.scrollRowToVisible(first) }
             }
             view.quickLook.keyTarget = table
-            if let request = view.renameRequest, let row = rows[request.rawValue] {
-                DispatchQueue.main.async { [weak self] in
-                    self?.view?.renameRequest = nil
-                    self?.beginRename(row: row)
-                }
-            }
+            startRequestedRename()
+        }
+
+        func startRequestedRename() {
+            guard table?.window != nil, let request = view?.renameRequest, rows[request.rawValue] != nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.beginRename(request) }
         }
 
         static func column(for key: FileSort.Key) -> Column {
@@ -173,7 +190,6 @@ struct FileListView: NSViewRepresentable {
             case .name:
                 cell.textField?.stringValue = item.name
                 cell.imageView?.image = FileIcons.icon(for: item)
-                cell.textField?.delegate = self
                 cell.alphaValue = item.entry.isHidden || item.name.hasPrefix(".") ? 0.6 : 1
             case .modified: cell.textField?.stringValue = BrowserFormat.modified(item)
             case .size: cell.textField?.stringValue = BrowserFormat.size(item)
@@ -209,48 +225,28 @@ struct FileListView: NSViewRepresentable {
 
         // MARK: Rename in place
 
-        func beginRename(row: Int) {
-            guard let table, items.indices.contains(row),
-                  let cell = table.view(atColumn: table.column(withIdentifier: Column.name.identifier), row: row,
-                                        makeIfNecessary: true) as? FileCellView,
-                  let field = cell.textField
-            else { return }
+        func namePath(at point: NSPoint) -> VaultPath? {
+            guard let table else { return nil }
+            let row = table.row(at: point)
+            let column = table.column(withIdentifier: Column.name.identifier)
+            guard items.indices.contains(row), column >= 0,
+                  let cell = table.view(atColumn: column, row: row, makeIfNecessary: false) as? FileCellView,
+                  let field = cell.textField, !editor.isEditing(field) else { return nil }
+            let hit = field.convert(point, from: table)
+            guard field.bounds.contains(hit), hit.x <= field.intrinsicContentSize.width else { return nil }
+            return items[row].path
+        }
+
+        private func beginRename(_ request: VaultPath) {
+            guard let table, let view, view.renameRequest == request, let row = rows[request.rawValue] else { return }
+            let column = table.column(withIdentifier: Column.name.identifier)
+            guard column >= 0 else { return }
             table.selectRowIndexes([row], byExtendingSelection: false)
             table.scrollRowToVisible(row)
-            editing = items[row]
-            field.isEditable = true
-            table.window?.makeFirstResponder(field)
-            // Select the name without its extension, as Finder does.
-            if let editor = field.currentEditor() {
-                let name = items[row].name as NSString
-                let stem = items[row].isDirectory || name.pathExtension.isEmpty ? name.length
-                    : name.length - name.pathExtension.count - 1
-                editor.selectedRange = NSRange(location: 0, length: max(0, stem))
-            }
-        }
-
-        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            guard selector == #selector(NSResponder.cancelOperation(_:)), let item = editing,
-                  let field = control as? NSTextField else { return false }
-            editing = nil
-            field.stringValue = item.name
-            field.isEditable = false
-            table?.window?.makeFirstResponder(table)
-            return true
-        }
-
-        func controlTextDidEndEditing(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField else { return }
-            field.isEditable = false
-            guard let item = editing else { return }
-            editing = nil
-            let name = field.stringValue
-            table?.window?.makeFirstResponder(table)
-            guard name != item.name else { return }
-            if VaultPath.problem(withName: name) != nil {
-                field.stringValue = item.name
-            }
-            actions?.commitRename(item, name)
+            table.layoutSubtreeIfNeeded()
+            guard let cell = table.view(atColumn: column, row: row, makeIfNecessary: true) as? FileCellView,
+                  let field = cell.textField, editor.start(item: items[row], field: field) else { return }
+            if view.renameRequest == request { view.renameRequest = nil }
         }
 
         // MARK: Drag out
@@ -299,6 +295,11 @@ struct FileListView: NSViewRepresentable {
 /// The list's table: Finder's keys, the context menu, and Quick Look panel control.
 final class BrowserTableView: NSTableView {
     weak var coordinator: FileListView.Coordinator?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        coordinator?.startRequestedRename()
+    }
 
     override func keyDown(with event: NSEvent) {
         if BrowserKeys.handle(event, actions: coordinator?.actions, selected: { coordinator?.selectedItems ?? [] }) {

@@ -213,7 +213,8 @@ public final class NodeQuery<R: WsRequest> {
     @ObservationIgnored nonisolated let key: QueryKey
     @ObservationIgnored private weak var store: NodeQueries?
     @ObservationIgnored private var inflight: Task<Void, Never>?
-    @ObservationIgnored private var invalidated = false
+    @ObservationIgnored private var invalidationRevision: UInt64 = 0
+    @ObservationIgnored private var answeredRevision: UInt64 = 0
     @ObservationIgnored private var observers: [UUID: Duration?] = [:]
     @ObservationIgnored private var poller: (task: Task<Void, Never>, interval: Duration)?
     @ObservationIgnored private(set) var lastObserved: Duration
@@ -246,7 +247,7 @@ public final class NodeQuery<R: WsRequest> {
     }
 
     public var isStale: Bool {
-        guard let answeredAt, !invalidated, let store else { return true }
+        guard let answeredAt, answeredRevision == invalidationRevision, let store else { return true }
         return store.time.now() - answeredAt >= store.configuration.staleAfter
     }
 
@@ -269,13 +270,13 @@ public final class NodeQuery<R: WsRequest> {
         state = .loaded(value, at: .now)
         answeredAt = store?.time.now()
         refreshError = nil
-        invalidated = false
+        answeredRevision = invalidationRevision
     }
 
     /// Marks the value stale; refetches now if a view shows it.
     public func invalidate() {
-        invalidated = true
-        if isObserved { refetch() }
+        invalidationRevision &+= 1
+        if isObserved, inflight == nil { refetch() }
     }
 
     /// Keeps the query fresh while the calling task runs (a view's `.task`): fetches when stale, then polls every
@@ -298,7 +299,12 @@ public final class NodeQuery<R: WsRequest> {
     // MARK: Fetching
 
     private func load() async {
-        defer { inflight = nil }
+        let requestedRevision = invalidationRevision
+        defer {
+            inflight = nil
+            // A mutation may commit after this read started. Let the current read settle, then refresh once.
+            if requestedRevision != invalidationRevision, isObserved { refetch() }
+        }
         guard let store else { return }
         isFetching = true
         defer { isFetching = false }
@@ -311,7 +317,7 @@ public final class NodeQuery<R: WsRequest> {
             state = .loaded(value, at: .now)
             answeredAt = store.time.now()
             refreshError = nil
-            invalidated = false
+            answeredRevision = requestedRevision
             store.answered()
         } catch {
             switch (error, state) {
