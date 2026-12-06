@@ -19,6 +19,8 @@ struct BrowserActions {
     var parent: () -> Void
     /// ⌘C.
     var copy: () -> Void
+    /// ⌘D.
+    var duplicate: ([FileItem]) -> Void
     /// ⌘V (copy) or ⌥⌘V (move).
     var paste: (_ move: Bool) -> Void
     /// Files from Finder dropped on a folder (or the background: the open folder).
@@ -158,6 +160,11 @@ enum BrowserKeys {
         guard let actions else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.numericPad, .function, .capsLock])
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "d" {
+            let items = selected()
+            if !items.isEmpty { actions.duplicate(items) }
+            return true
+        }
         switch (event.keyCode, flags) {
         case (49, []):
             actions.quickLook()

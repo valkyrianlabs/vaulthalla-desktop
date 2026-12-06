@@ -69,6 +69,9 @@ nonisolated final class FilesPreviewTransport: NodeTransport {
             guard let copy = payload as? Ws.Fs.Entry.Copy.Payload else { throw .invalid("Bad payload.") }
             try move(copy.from, copy.to, copy: true)
             return Ws.Fs.Entry.Copy.Response(from: copy.from, to: copy.to)
+        case .fsEntryDuplicateCheck:
+            guard let check = payload as? Ws.Fs.Entry.Duplicate.Check.Payload else { throw .invalid("Bad payload.") }
+            return Ws.Fs.Entry.Duplicate.Check.Response(from: check.from, to: check.to)
         case .fsEntryDelete:
             guard let delete = payload as? Ws.Fs.Entry.Delete.Payload else { throw .invalid("Bad payload.") }
             let path = VaultPath(normalizing: delete.path)

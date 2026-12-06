@@ -1,10 +1,10 @@
 {
-  "server_version": "1.32.0",
-  "server_commit": "37ffe64c",
-  "server_branch": "p2/enrollment-device-approval",
+  "server_version": "1.34.0",
+  "server_commit": "a26ba4d0",
+  "server_branch": "fix/desktop-copy-check-120",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "c76217f87197cd6f82ea76f5461908dcc98f838bf5304240e5e0041c87de0dd5",
+  "ws_hash": "bc0b83ec49c63c232c7c1a099c7e05fbcd476447ee1f8deaea6bf4d858102b9a",
   "models_hash": "788ffc9c721abc0645024d2734205a17ae4040951725d56d48475f417cee0beb",
-  "note": "Signed managed storage enrollment decisions"
+  "note": "Read-only Duplicate availability check"
 }

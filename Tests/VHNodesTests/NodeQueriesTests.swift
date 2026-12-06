@@ -22,6 +22,26 @@ import VHCore
         try await body(NodeQueries(transport: node, configuration: configuration, clock: clock), node, clock)
     }
 
+    /// Worth: an older node or a copy denial leaves Duplicate unavailable, even after a previous allowed check.
+    @Test func duplicateAvailabilityUsesTheExactReadOnlyCheck() async throws {
+        try await withStore { store, node, _ in
+            let command = "fs.entry.duplicate.check"
+            let from = VaultPath(normalizing: "/clip.mov")
+            let to = VaultPath(normalizing: "/clip copy.mov")
+            node.answer(command) { payload in
+                #expect(payload["from"]?.stringValue == from.rawValue)
+                #expect(payload["to"]?.stringValue == to.rawValue)
+                return .ok(["from": .string(from.rawValue), "to": .string(to.rawValue)])
+            }
+            #expect(await store.duplicateRefusal(vaultID: 1, from: from, to: to) == nil)
+            node.answer(command) { _ in .refuse("Copy is denied for this path.", code: "denied") }
+            #expect(await store.duplicateRefusal(vaultID: 1, from: from, to: to) == "Copy is denied for this path.")
+            node.answer(command) { _ in .refuse("Unknown command", code: "unknown_command") }
+            #expect(await store.duplicateRefusal(vaultID: 1, from: from, to: to)?.contains("Update Vaulthalla") == true)
+            #expect(node.count(of: "fs.entry.copy") == 0)
+        }
+    }
+
     /// Worth: views asking for the same key share one value, asking alone doesn't fetch, a fresh value isn't refetched
     /// and an invalidated one is.
     @Test func cachesByKeyAndServesFreshValues() async throws {

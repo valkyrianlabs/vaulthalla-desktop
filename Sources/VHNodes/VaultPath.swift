@@ -81,4 +81,12 @@ public struct VaultPath: Hashable, Sendable, Comparable, CustomStringConvertible
         while lowered.contains("\(stem) \(number)\(ext)".lowercased()) { number += 1 }
         return "\(stem) \(number)\(ext)"
     }
+
+    /// Finder names a sibling copy `name copy.ext` and then `name copy 2.ext` if that name is taken.
+    public static func duplicateName(_ name: String, taken: Set<String>, isDirectory: Bool) -> String {
+        if !isDirectory, let dot = name.lastIndex(of: "."), dot != name.startIndex, name.index(after: dot) != name.endIndex {
+            return uniqueName("\(name[..<dot]) copy\(name[dot...])", taken: taken, isDirectory: false)
+        }
+        return uniqueName("\(name) copy", taken: taken, isDirectory: isDirectory)
+    }
 }

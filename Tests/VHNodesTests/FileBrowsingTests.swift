@@ -75,6 +75,13 @@ import VHContract
         #expect(VaultPath.uniqueName(".env", taken: [".env"], isDirectory: false) == ".env 2")
     }
 
+    /// Worth: dotted folders and hidden files must keep their entire name when Duplicate adds a suffix.
+    @Test func duplicateNamesPreserveTheKindOfEntry() {
+        #expect(VaultPath.duplicateName("Clip.MOV", taken: ["clip copy.mov"], isDirectory: false) == "Clip copy 2.MOV")
+        #expect(VaultPath.duplicateName("raw.footage", taken: [], isDirectory: true) == "raw.footage copy")
+        #expect(VaultPath.duplicateName(".env", taken: [".env copy"], isDirectory: false) == ".env copy 2")
+    }
+
     // MARK: Items and sorting
 
     static func entry(_ name: String, dir: Bool = false, size: Int64 = 0, updated: String = "2026-10-01T12:00:00Z",
