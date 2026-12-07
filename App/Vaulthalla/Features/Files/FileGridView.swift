@@ -235,9 +235,8 @@ struct FileGridView: NSViewRepresentable {
                 items.indices.contains($0.item) ? items[$0.item] : nil
             }
             view.actions.visible(visible)
-            view.thumbnails.want(visible, vaultID: view.vaultID, size: thumbnailSize,
-                                 reusingSize: thumbnailSize == FileGridView.thumbnailSize ? nil : FileGridView.thumbnailSize,
-                                 owner: ObjectIdentifier(self))
+            // Large icons ask for the 512 px thumbnail even where the 256 one stands in meanwhile.
+            view.thumbnails.want(visible, vaultID: view.vaultID, size: thumbnailSize, owner: ObjectIdentifier(self))
         }
 
         /// Redraws the visible cells whose thumbnail arrived.
