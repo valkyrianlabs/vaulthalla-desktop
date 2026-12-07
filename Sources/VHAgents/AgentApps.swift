@@ -55,6 +55,8 @@ public enum Registration: Sendable, Equatable {
     case notAdded
     /// This app's bridge with this app's `--client`.
     case current
+    /// The client reports that a saved registration is disabled.
+    case disabled
     /// This app's bridge without `--client` (added by hand): it works, but the per-node switches don't apply.
     case handMade
     /// Something else under the bridge's name, usually this app's bridge at a path it no longer has (the app moved).

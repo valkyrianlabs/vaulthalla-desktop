@@ -118,11 +118,12 @@ enum AgentBridge {
     }
 
     private func show(_ outcome: AgentActionOutcome, for client: AgentClient) async {
+        let reload = "If ChatGPT is open, select Restart in Settings → MCP servers to apply the change."
         switch outcome {
         case .done:
-            messages[client] = nil
+            messages[client] = client == .codex ? Message(text: reload, tone: .info) : nil
         case .doneWithNote(let note):
-            messages[client] = Message(text: note, tone: .warn)
+            messages[client] = Message(text: client == .codex ? "\(note) \(reload)" : note, tone: .warn)
         case .manual(let text):
             messages[client] = Message(text: text, tone: .info)
         case .failed(let text):
@@ -556,6 +557,9 @@ private struct AgentAppRow: View {
                 Button("Repair", action: add).disabled(!canAdd)
             }
             Button("Remove", role: .destructive, action: remove)
+        case .disabled?:
+            Button("Check Again", action: check)
+            Button("Remove", role: .destructive, action: remove)
         case .unknown?:
             Button("Add", action: add).disabled(!canAdd)
             Button("Check Again", action: check)
@@ -581,9 +585,12 @@ private struct AgentAppRow: View {
             case .current:
                 if let health = report.health, health != "Connected" { return ("Added; it reports: \(health)", .warn) }
                 if client == .codex, report.toolTimeout != Double(CodexIntegration.toolTimeout) {
-                    return ("Added; calls stop after Codex's default 60 seconds", .warn)
+                    let timeout = (report.toolTimeout ?? 60).formatted()
+                    return ("Configured in Codex with a \(timeout)-second timeout", .warn)
                 }
-                return ("Added", .ok)
+                return (client == .codex ? "Configured in Codex" : "Added", .ok)
+            case .disabled:
+                return ("Disabled in Codex", .warn)
             case .handMade:
                 return ("Added by hand: the switches below don't apply until it's repaired", .warn)
             case .stale(let registered):
@@ -602,8 +609,9 @@ private struct AgentAppRow: View {
         default: nil
         }
         guard let found else {
-            return client == .claudeCode || client == .codex
-                ? "Looked in ~/.local/bin, /opt/homebrew/bin, /usr/local/bin and your login shell's PATH." : nil
+            if client == .codex { return "Looked for the ChatGPT app and for Codex on your login shell's PATH." }
+            if client == .claudeCode { return "Looked in ~/.local/bin, /opt/homebrew/bin, /usr/local/bin and your login shell's PATH." }
+            return nil
         }
         let scope = switch client {
         case .claudeCode: " · also the Code tab in Claude"
