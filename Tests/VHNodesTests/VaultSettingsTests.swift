@@ -149,6 +149,38 @@ import VHCore
         #expect(!off.multipartOn && off.multipartDays == "7")
     }
 
+    /// A status whose provider reports the cleanup's bucket state (server #549); nil members are left out.
+    private static func status(multipart: JSONValue? = 7, applied: JSONValue?, reason: JSONValue? = nil) throws
+        -> WsModel.RecoveryStatus {
+        guard case .object(var root) = statusJSON(multipart: multipart), case .object(var provider)? = root["provider"]
+        else { throw TestFailure("not an object") }
+        if let applied { provider["abort_incomplete_multipart_applied"] = applied }
+        if let reason { provider["abort_incomplete_multipart_reason"] = reason }
+        root["provider"] = .object(provider)
+        return try decode(.object(root))
+    }
+
+    /// Worth: the line under the setting tells "on the bucket" from "not yet, and why" in the server's words, and says
+    /// nothing for an older node, a cleared report or the cleanup turned off.
+    @Test func multipartCleanupBucketState() throws {
+        #expect(MultipartCleanupBucketState(try Self.status(applied: true, reason: .null)) == .applied)
+        #expect(MultipartCleanupBucketState(try Self.status(applied: true))?.text == "Applied to the bucket.")
+
+        let pending = MultipartCleanupBucketState(try Self.status(
+            applied: false, reason: "Vaulthalla applies it at its next maintenance pass (within 15 minutes)"))
+        #expect(pending == .notApplied(reason: "Vaulthalla applies it at its next maintenance pass (within 15 minutes)."))
+        #expect(pending?.text == "Not applied yet: Vaulthalla applies it at its next maintenance pass (within 15 minutes).")
+        let noKey = MultipartCleanupBucketState(try Self.status(applied: false,
+                                                                reason: "the vault's API key no longer exists"))
+        #expect(noKey?.text == "Not applied yet: The vault's API key no longer exists.")
+        #expect(MultipartCleanupBucketState(try Self.status(applied: false, reason: .null))?.text == "Not applied yet.")
+
+        #expect(MultipartCleanupBucketState(try Self.status(applied: nil)) == nil)                 // older node
+        #expect(MultipartCleanupBucketState(try Self.status(applied: .null)) == nil)
+        #expect(MultipartCleanupBucketState(try Self.status(multipart: 0, applied: false, reason: "x")) == nil)
+        #expect(MultipartCleanupBucketState(try Self.status(multipart: .null, applied: .null)) == nil)
+    }
+
     // MARK: Retention and the cost disclosure
 
     /// Worth: a retention change on an active bucket sends only the retention (the console's patch), turning

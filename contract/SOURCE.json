@@ -1,10 +1,10 @@
 {
   "server_version": "1.34.2",
-  "server_commit": "f859d79c",
+  "server_commit": "e2e224aa",
   "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
   "ws_hash": "c448d6eb643e24b187e0137e7161863e8fa3d335ca3bb97c21d401e05b5a02f8",
-  "models_hash": "3b0e594a37c4278259906c5535358b39630b5a185973090bf68db121bbc2b06f",
-  "note": "Unfinished upload cleanup days on the recovery policy (server #541)"
+  "models_hash": "b1bebe5bc578afb3f765481cd7438d090a884ea1ca74e5653787f5048b221a96",
+  "note": "Unfinished upload cleanup applied state and reason on recovery status (server #549)"
 }

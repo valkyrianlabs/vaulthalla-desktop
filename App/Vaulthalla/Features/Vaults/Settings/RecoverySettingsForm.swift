@@ -248,6 +248,22 @@ struct RecoverySettingsForm: View {
         case .olderNode, .notApplicable:
             LabeledContent("Cancel unfinished uploads", value: "Not available")
         }
+        if let onBucket = MultipartCleanupBucketState(saved) {
+            cleanupBucketLine(onBucket)
+        }
+    }
+
+    /// Whether the saved setting is on the bucket's lifecycle rule (the node's last confirmation), and if not, why.
+    private func cleanupBucketLine(_ onBucket: MultipartCleanupBucketState) -> some View {
+        let applied = onBucket == .applied
+        return Label {
+            Text(onBucket.text)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: applied ? "checkmark.circle" : "clock")
+        }
+        .font(.caption)
+        .foregroundStyle(applied ? Color.fgSubtle : StatusTone.warn.color)
     }
 
     private var cleanupDays: Binding<Int64> {
