@@ -13,7 +13,8 @@ public enum PairingFailure: Error, Hashable, Sendable {
     case noPairingWindow
     /// Too many attempts (`rate_limited`).
     case rateLimited
-    /// The node already has this Mac's key as a live device (`conflict`).
+    /// The node knows this Mac's key (`conflict`): a live device, or a revoked one (the daemon doesn't say which).
+    /// ``PairingRecovery`` decides what follows; it is shown only when that can't.
     case alreadyPaired
     /// The node's check of this Mac's request failed (`invalid`), e.g. the nonce didn't match the commitment.
     case rejected
@@ -47,7 +48,8 @@ public enum PairingFailure: Error, Hashable, Sendable {
         case .rateLimited:
             "Too many pairing attempts. Wait a minute, then try again."
         case .alreadyPaired:
-            "The server already has this Mac's key as a paired device."
+            "The server already knows this Mac's key, and Vaulthalla couldn't finish pairing with it or replace it. "
+                + "Try again; if it persists, revoke this Mac under Devices on the server and pair again."
         case .rejected:
             "The server couldn't verify this Mac's pairing request. Try again."
         case .requestUnknown:
@@ -155,6 +157,11 @@ public final class PairingClient: Sendable {
 
     private let task = Mutex<Task<Void, Never>?>(nil)
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "pairing")
+    private let shown = ShownServerKey()
+
+    /// The server key the code on screen was computed with, set before ``State/awaitingApproval(code:)`` is reported:
+    /// what the app records as the `PairingAttempt` (``PairingRecovery``).
+    public var shownServerSPKI: Data? { shown.value }
 
     public init(identity: DeviceIdentity, configuration: Configuration) {
         self.identity = identity
@@ -168,8 +175,8 @@ public final class PairingClient: Sendable {
     /// Runs a new attempt and streams its states. The stream ends after a final state (`State.isFinal`).
     public func start() -> AsyncStream<State> {
         let (stream, continuation) = AsyncStream.makeStream(of: State.self, bufferingPolicy: .unbounded)
-        let attempt = Task { [identity, configuration, log] in
-            let run = Attempt(identity: identity, configuration: configuration, log: log)
+        let attempt = Task { [identity, configuration, log, shown] in
+            let run = Attempt(identity: identity, configuration: configuration, log: log, shown: shown)
             await run.run { continuation.yield($0) }
             continuation.finish()
         }
@@ -214,10 +221,18 @@ private final class ServerKeyRecord: Sendable {
     var changed: Bool { state.withLock { $0.changed } }
 }
 
+/// The server key of the attempt whose code is shown (``PairingClient/shownServerSPKI``).
+private final class ShownServerKey: Sendable {
+    private let state = Mutex<Data?>(nil)
+    var value: Data? { state.withLock { $0 } }
+    func set(_ spki: Data) { state.withLock { $0 = spki } }
+}
+
 private struct Attempt {
     let identity: DeviceIdentity
     let configuration: PairingClient.Configuration
     let log: Logger
+    let shown: ShownServerKey
 
     /// Thrown inside the attempt to restart the exchange from `device.pair.request` on a new connection.
     private struct Reconnect: Error {}
@@ -292,6 +307,7 @@ private struct Attempt {
                 let code = try PairingCode(
                     serverSPKISHA256: serverSPKI, deviceSPKISHA256: identity.spkiSHA256, deviceNonce: nonce,
                     serverNonce: serverNonce)
+                shown.set(serverSPKI)
                 emit(.awaitingApproval(code: code))
                 return try await awaitDecision(link, requestID: request.requestID, serverSPKI: serverSPKI)
             } catch is Reconnect {

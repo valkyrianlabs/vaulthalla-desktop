@@ -77,6 +77,7 @@ struct VaulthallaApp: App {
         let model = AppModel(store: NodeStore(fileURL: registry.location.registryURL, lease: registry.lease),
                              keys: DeviceKeys.standard(lease: registry.lease), registry: registry)
         model.signOutIfNotKept()
+        model.resumeInterruptedPairings()
         model.setUpLocalNode()
         model.applyLaunchDefaults()
         return model

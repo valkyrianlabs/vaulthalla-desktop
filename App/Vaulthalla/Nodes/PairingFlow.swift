@@ -7,7 +7,9 @@ import VHNodes
 import VHTransport
 
 /// One pairing sheet's attempt(s): finds or creates this Mac's key for the node, runs `PairingClient`, and records
-/// the outcome in the model. Try Again starts a new attempt with fresh nonces and the same key.
+/// the outcome in the model. Try Again starts a new attempt with fresh nonces and the same key. ``PairingRecovery``
+/// runs it: an attempt interrupted with the code on screen and approved meanwhile is finished without a new code, and
+/// a key the node knows but won't take (revoked) is replaced once, so the node never has to be removed.
 @Observable
 final class PairingFlow {
     enum Phase: Equatable {
@@ -49,6 +51,8 @@ final class PairingFlow {
     @ObservationIgnored private var client: PairingClient?
     /// Set once this flow replaced a revoked key, so Try Again keeps the new one.
     @ObservationIgnored private var replacedKey = false
+    /// The key this attempt uses now (the existing one, or the one made for the exchange).
+    @ObservationIgnored private var current: DeviceIdentity?
 
     /// The name the owner sees in the approval list.
     static var deviceName: String {
@@ -103,66 +107,119 @@ final class PairingFlow {
         }
         model.prepareForPairing(node.id)
         // A revoked key can never be approved again, and a paired node being re-paired starts clean too: pairing
-        // again always uses a new key (design/pairing.md §6). An unpaired node keeps the key of an earlier attempt.
+        // again always uses a new key (design/pairing.md §6). An unpaired node keeps the key of an earlier attempt,
+        // and PairingRecovery decides what an interrupted attempt or a key the node already knows needs.
         let replacing: Bool
         switch node.pairing {
         case .unpaired, .pending: replacing = false
         case .paired, .revoked: replacing = !replacedKey
         }
-        replacedKey = replacedKey || replacing
+        let attempt = model.node(withID: node.id)?.pairingAttempt
 
         task = Task { [weak self, weak model] in
-            let identity: DeviceIdentity
-            do {
-                identity = try await keys.identityForPairing(
-                    nodeTag: node.id.rawValue, deviceName: Self.deviceName, replacingExisting: replacing)
-            } catch {
-                self?.phase = .failed(.local("This Mac couldn't create its key for \(node.displayName): \(error)"))
-                return
-            }
+            let existing = replacing ? nil : try? await keys.identity(for: node.id.rawValue)
             guard let self, !Task.isCancelled else { return }
-            backend = identity.backend
-            deviceID = identity.deviceID
-            if let server {
-                approvingLocally = true
-                await closing?.value
-                do throws(LocalPairing.Failure) {
-                    try await server.openWindow()
-                } catch {
-                    approvingLocally = false
-                    phase = .failed(.local(error.description))
-                    return
-                }
-            }
-            var configuration = PairingClient.Configuration(
-                endpoint: node.endpoint, deviceName: Self.deviceName, appVersion: Self.appVersion)
-            // A pairing link's server key: any other is refused before anything is sent (the code still decides).
-            configuration.expectedServerSPKI = model?.pairingHint(for: node.id)?.serverSPKISHA256
-            let client = PairingClient(identity: identity, configuration: configuration)
-            self.client = client
-            for await state in client.start() {
-                switch state {
-                case .connecting:
-                    phase = .connecting
-                case .negotiated(let settled):
-                    serverRelease = settled.isLegacy ? nil : settled.productLabel
-                case .awaitingApproval(let code):
-                    phase = .awaitingApproval(code)
-                    if let server = local { await approveLocally(server, deviceID: identity.deviceID, code: code) }
-                case .approved(let nodeID, let nodeName, let deviceID, let serverSPKI):
-                    model?.pairingApproved(node.id, serverNodeID: nodeID, serverName: nodeName, deviceID: deviceID,
-                                           serverSPKI: serverSPKI, backend: identity.backend)
-                    phase = .approved(serverName: nodeName.isEmpty ? node.displayName : nodeName)
-                case .denied:
-                    phase = .denied
-                case .expired:
-                    phase = .expired
-                case .failed(let failure):
-                    phase = .failed(failure)
-                }
-                if phase.isFinished { closeLocalWindow() }
+            current = existing
+            await PairingRecovery.run(
+                attempt: attempt, deviceID: existing?.deviceID, startWithNewKey: replacing,
+                probe: { recorded in
+                    guard let identity = self.current, identity.deviceID == recorded.deviceID else {
+                        return .undecided("This Mac's key for \(node.displayName) is missing.")
+                    }
+                    self.phase = .connecting
+                    return await NodeKeyProbe().standing(of: identity, at: node.endpoint,
+                                                         pinnedTo: recorded.serverSPKISHA256)
+                },
+                finish: { recorded, serverNodeID in
+                    guard let identity = self.current, !Task.isCancelled else { return }
+                    // The owner approved this key while the app couldn't hear it; the code shown then vouched for
+                    // this server key.
+                    model?.pairingApproved(node.id, serverNodeID: serverNodeID, serverName: "",
+                                           deviceID: identity.deviceID, serverSPKI: recorded.serverSPKISHA256,
+                                           backend: identity.backend)
+                    self.backend = identity.backend
+                    self.phase = .approved(serverName: model?.node(withID: node.id)?.displayName ?? node.displayName)
+                },
+                pair: { newKey in
+                    await self.exchange(node: node, keys: keys, newKey: newKey, server: server, model: model)
+                },
+                stop: { failure in
+                    guard !Task.isCancelled else { return }
+                    self.phase = .failed(failure)
+                    self.closeLocalWindow()
+                })
+        }
+    }
+
+    /// One pairing exchange: makes a new key first when asked, then requests, shows the code and waits for the owner.
+    /// A `conflict` (the node knows this key) is handed back to ``PairingRecovery`` without being shown.
+    private func exchange(node: Node, keys: DeviceKeys, newKey: Bool, server: LocalPairing?, model: AppModel?) async
+        -> (PairingRecovery.PairResult, deviceID: String?)
+    {
+        let identity: DeviceIdentity
+        do {
+            identity = try await keys.identityForPairing(
+                nodeTag: node.id.rawValue, deviceName: Self.deviceName, replacingExisting: newKey)
+        } catch {
+            phase = .failed(.local("This Mac couldn't create its key for \(node.displayName): \(error)"))
+            return (.ended, nil)
+        }
+        guard !Task.isCancelled else { return (.ended, nil) }
+        if newKey { replacedKey = true }
+        current = identity
+        backend = identity.backend
+        deviceID = identity.deviceID
+        local = server
+        if let server {
+            approvingLocally = true
+            await closing?.value
+            do throws(LocalPairing.Failure) {
+                try await server.openWindow()
+            } catch {
+                approvingLocally = false
+                phase = .failed(.local(error.description))
+                return (.ended, identity.deviceID)
             }
         }
+        var configuration = PairingClient.Configuration(
+            endpoint: node.endpoint, deviceName: Self.deviceName, appVersion: Self.appVersion)
+        // A pairing link's server key: any other is refused before anything is sent (the code still decides).
+        configuration.expectedServerSPKI = model?.pairingHint(for: node.id)?.serverSPKISHA256
+        let client = PairingClient(identity: identity, configuration: configuration)
+        self.client = client
+        for await state in client.start() {
+            switch state {
+            case .connecting:
+                phase = .connecting
+            case .negotiated(let settled):
+                serverRelease = settled.isLegacy ? nil : settled.productLabel
+            case .awaitingApproval(let code):
+                phase = .awaitingApproval(code)
+                // Recorded before anyone can approve it: if this app dies now, the approval can still be finished.
+                if let spki = client.shownServerSPKI {
+                    model?.pairingAttemptChanged(node.id, to: PairingAttempt(serverSPKISHA256: spki,
+                                                                             deviceID: identity.deviceID, at: .now))
+                }
+                if let server = local { await approveLocally(server, deviceID: identity.deviceID, code: code) }
+            case .approved(let nodeID, let nodeName, let deviceID, let serverSPKI):
+                model?.pairingApproved(node.id, serverNodeID: nodeID, serverName: nodeName, deviceID: deviceID,
+                                       serverSPKI: serverSPKI, backend: identity.backend)
+                phase = .approved(serverName: nodeName.isEmpty ? node.displayName : nodeName)
+            case .denied:
+                model?.pairingAttemptChanged(node.id, to: nil)
+                phase = .denied
+            case .expired:
+                model?.pairingAttemptChanged(node.id, to: nil)
+                phase = .expired
+            case .failed(.alreadyPaired):
+                closeLocalWindow()
+                return (.refusedAsKnown, identity.deviceID)
+            case .failed(let failure):
+                phase = .failed(failure)
+            }
+            if phase.isFinished { closeLocalWindow() }
+        }
+        return (.ended, identity.deviceID)
     }
 
     /// `vh device approve` for this Mac's request, after `vh` confirmed the server shows this Mac's code. A failure

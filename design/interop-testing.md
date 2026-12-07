@@ -199,23 +199,33 @@ layer underneath with `swift test`: `ConsentGate`, `FreshnessPlan`, `RemovalLog`
 its mapping, and `VaultReplica` against the mock daemon.
 
 Setup, once per Mac: sign in to the node in Desktop, show the vault in Settings ▸ Finder, allow Vaulthalla under File
-Providers when asked, then quit Desktop. The background agent keeps running (`pgrep -fl 'Vaulthalla --agent'`).
+Providers when asked, then quit Desktop. The background agent keeps running (`pgrep -fl 'Vaulthalla --agent'`, and
+Settings ▸ Finder says it is running).
 
 ```sh
 tools/interop/finder-e2e.py --root ~/Library/CloudStorage/Vaulthalla-<vault>·<node> --domain <node id>.<vault id> \
     --vault <vault id> --vh "<vh as the paired account>" --agent \
-    --large 2 --restart-cmd "<restarts the node>" \
-    --stop-cmd "<stops the node>" --start-cmd "<starts it>"
+    --large 2 --restart-cmd "ssh dev 'sudo bash ~/work/vh-instance.sh restart'" \
+    --stop-cmd "echo 'block drop out quick proto tcp to <node ip> port <port>' | sudo pfctl -a com.apple/vh-e2e -f - && sudo pfctl -E" \
+    --start-cmd "sudo pfctl -a com.apple/vh-e2e -F rules"
 # last, and destructive (pair again afterwards):
 tools/interop/finder-e2e.py … --agent --revoke-cmd "<vh device revoke <device id>, as an admin>"
 ```
 
+`vh-instance.sh` has `up`, `restart [--kill]` and `down` (which drops the database), no separate stop and start, so
+the offline row cuts the Mac off from the node instead: a pf rule on the Mac (in an anchor under `com.apple/`, which
+the stock `/etc/pf.conf` loads) drops TCP to the node's device port, and flushing the anchor reconnects. On real
+hardware, turning Wi-Fi off and on does the same. The large read-back doesn't evict: `fileproviderctl evict` is gone
+on macOS 27.2 (it prints its usage and exits 64), and the File Provider API's eviction needs the app's own
+`NSFileProviderManager`, which a script can't get. The harness reads a file it made on the server instead, which is
+dataless (`SF_DATALESS`, checked first) until that first read, as an evicted file would be.
+
 | Case | How | Expected |
 | --- | --- | --- |
 | The app quit, the agent signals | `--agent` | the agent runs; a server-side file appears in Finder within its 60 s tick |
-| Multi-GiB files | `--large 2` | the write reaches the server intact (streamed hash); a read-back after eviction is intact; a partial read near the end matches |
-| Server restart mid-transfer | `--restart-cmd` | the read-back still completes intact |
-| Network loss, offline edits | `--stop-cmd`, `--start-cmd` | the edit made while the node was down reconciles: the server's edit stays, the Mac's is a conflict copy |
+| Multi-GiB files | `--large 2` | the write reaches the server intact (streamed hash); a file made on the server is dataless in Finder, a partial read near its end matches, and the whole first read is intact |
+| Server restart mid-transfer | `--restart-cmd` | that whole first read still completes intact |
+| Network loss, offline edits | `--stop-cmd`, `--start-cmd` (a pf rule) | the edit made while the Mac was cut off reconciles: the server's edit stays, the Mac's is a conflict copy |
 | Revocation fails closed | `--revoke-cmd` | the agent removes the domain; Settings ▸ Finder lists it under "Removed from Finder" with the reason |
 | Keep Downloaded | Finder ▸ right-click ▸ Keep Downloaded on a folder | its files download without being opened (`du`); Remove Download refuses until Allow Removing Download |
 | Never launched after login | restart, log in, don't open Desktop | `launchctl print gui/$(id -u)/sh.vaulthalla.app.agent` shows it running; a server change reaches Finder |
@@ -224,6 +234,43 @@ tools/interop/finder-e2e.py … --agent --revoke-cmd "<vh device revoke <device 
 | Clean Mac (moved from desktop#10) | a Mac that never ran Desktop: install the cask, sign in, show a vault | the vault is browsable in Finder |
 
 Record each run under "Findings" below and on desktop#9 (date, macOS, Desktop and server versions, node, results).
+
+## Findings: Finder E2E matrix (2026-12-07, Desktop 0.12.0, macOS 27.2 VM, server main 20ace710)
+
+Desktop 0.12.0, the notarized cask build, in a throwaway macOS 27.2 VM (Apple Virtualization, a clone of the CI runner
+image), against a private test-mode node on the dev box (server main 20ace710, reports 1.35.0), driven through the
+app's real UI. A VM, not hardware: no real Wi-Fi drop and no sleep and wake; network loss was a pf rule in the VM
+dropping TCP to the node's port. Stopped early (desktop#9).
+
+| Row | Result | Evidence |
+| --- | --- | --- |
+| Clean Mac | PASS, with defects | Vault browsable in Finder after pairing, Settings ▸ Finder, and the File Providers switch in System Settings (the domain came up enabled at once). |
+| App quit, the agent signals | **FAIL as shipped** | The agent was never registered on a clean install (22/24). Started by hand: 23/24, the server-side file appeared within the interval; the remaining failure was the harness's false positive below. |
+| Multi-GiB files | Partly | 2 GiB written through Finder reached the server intact. A partial read near the end of a server-side 2 GiB file matched. A whole read of that file ran at about 20-25 KiB/s and was abandoned. The harness's own read-back proved nothing (no eviction). |
+| Network loss, offline edits | PASS (agent started by hand) | 34/35: the Mac's offline edit became a conflict copy, the server's edit stayed. |
+| Keep Downloaded | PASS | Files downloaded without being opened; Remove Download refused until Allow Removing Download. |
+| Server restart mid-transfer, revocation, never launched after login, two macOS accounts, key rotation | NOT RUN | Stopped. |
+
+Defects, fixed rather than filed:
+
+1. **The background agent never registered on a first install.** A never-registered `SMAppService.agent` reports
+   `.notFound` (backgroundtaskmanagementd logged "record not found" for `sh.vaulthalla.app.agent.plist` on each status
+   check), which `BackgroundAgent.update(hasDomains:)` ignored, so Finder got no server changes with the app quit.
+   Fixed: `AgentRegistration` registers on `.notFound` too, and Settings ▸ Finder shows the agent's real state.
+2. **Crash while the pairing code was on screen** when the accessibility tree was read (System Events `entire
+   contents`; VoiceOver would too): a stack overflow in SwiftUI's `AccessibilityNode.accessibilityLabel()`, from the
+   code being a selectable `Text` with an accessibility label. Fixed: plain text with the label.
+3. **No way forward after the app died mid-pairing:** the node had approved the key, the relaunched app said "Not
+   paired", and pairing again failed with "already has this Mac's key" (`conflict`), even after a revocation, until
+   the node was removed and added again. Fixed: `PairingRecovery` (design/pairing.md §3, "Interrupted pairing").
+4. **Whole-file reads of large dataless files are extremely slow** (about 20-25 KiB/s; partial reads are correct).
+   Handled separately in the File Provider extension.
+
+Harness problems, fixed in `finder-e2e.py`: `fileproviderctl evict` no longer exists on macOS 27.2, so the eviction
+step always failed and the read-back proved nothing (the read-back now uses a file made on the server, checked
+dataless first); the "Desktop app not running" check matched the File Provider extension's process
+(`pgrep -fl Contents/MacOS/Vaulthalla`; now the exact executable); `vh-instance.sh` has no stop or start for the
+offline row (the matrix now documents the pf rule the run used).
 
 ## Findings: linked servers (2026-11-25, server main cc41d5d4)
 

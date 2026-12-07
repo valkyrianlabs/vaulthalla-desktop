@@ -30,24 +30,41 @@ nonisolated enum BackgroundAgent {
         AppGroup.entitledIdentifier().flatMap(UserDefaults.init(suiteName:))
     }
 
-    /// Registers the agent while vaults are in Finder and unregisters it when none is. Called by the app; a failure
-    /// is logged, since Finder works without the agent while Desktop is open.
+    /// The registration as ``AgentRegistration`` reads it.
     @MainActor
-    static func update(hasDomains: Bool) {
-        let service = service
+    static var status: AgentServiceStatus {
+        let reported = service.status
+        return switch reported {
+        case .notRegistered: .notRegistered
+        case .enabled: .enabled
+        case .requiresApproval: .requiresApproval
+        case .notFound: .notFound
+        @unknown default: .unknown(reported.rawValue)
+        }
+    }
+
+    /// Registers the agent while vaults are in Finder and unregisters it when none is (``AgentRegistration``).
+    /// Returns the failure, in the system's words, for Settings ▸ Finder; Finder works without the agent while Desktop
+    /// is open, so nothing else waits on it. Every change and every failure is logged.
+    @MainActor @discardableResult
+    static func update(hasDomains: Bool) -> String? {
+        let status = status
+        let action = AgentRegistration.action(hasDomains: hasDomains, status: status)
         do {
-            switch (hasDomains, service.status) {
-            case (true, .notRegistered):
+            switch action {
+            case .register:
                 try service.register()
-                log.notice("registered")
-            case (false, .enabled), (false, .requiresApproval):
+                log.notice("registered (was \(String(describing: status), privacy: .public), now \(String(describing: self.status), privacy: .public))")
+            case .unregister:
                 try service.unregister()
-                log.notice("unregistered")
-            default:
-                break
+                log.notice("unregistered (was \(String(describing: status), privacy: .public))")
+            case .none(let reason):
+                log.debug("unchanged: \(reason, privacy: .public)")
             }
+            return nil
         } catch {
-            log.error("\(hasDomains ? "register" : "unregister", privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            log.error("\(action == .register ? "register" : "unregister", privacy: .public) failed (status \(String(describing: status), privacy: .public)): \(error.localizedDescription, privacy: .public)")
+            return error.localizedDescription
         }
     }
 
@@ -89,6 +106,8 @@ private actor AgentLoop {
             }
             if current.isEmpty { return }
             await tick(current)
+            // The Finder tab shows the agent as running while this is recent (AgentRegistration.state).
+            if let defaults = BackgroundAgent.sharedDefaults { AgentHeartbeat.record(.now, to: defaults) }
             try? await Task.sleep(for: BackgroundAgent.interval)
         }
     }
