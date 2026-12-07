@@ -35,7 +35,6 @@ final class Updates {
 
     /// Brings the waiting update's dialog forward (the panel's row, the notification's click).
     func showPending() {
-        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         NSApp.activate()
         updater.checkForUpdates()
     }
@@ -83,7 +82,6 @@ final class UpdateReminders: NSObject, SPUStandardUserDriverDelegate {
     nonisolated func standardUserDriverWillFinishUpdateSession() {
         MainActor.assumeIsolated {
             pending = nil
-            MainWindow.updatePresence()
         }
     }
 }

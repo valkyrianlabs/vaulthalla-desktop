@@ -11,8 +11,7 @@ enum MenuBarPreferences {
     }
 }
 
-/// The app's one window, reached from code that isn't a view (a notification's click, the menu bar panel, a reopen),
-/// and the app's presence: a regular app with a Dock icon while a window is open, menu bar only while none is.
+/// The app's main window, opened by the Dock, the menu bar panel, or a notification.
 enum MainWindow {
     static let id = "main"
 
@@ -34,9 +33,8 @@ enum MainWindow {
         return window.isVisible && !window.isMiniaturized
     }
 
-    /// Brings the main window forward, opening it when it was closed, and makes the app a regular one again.
+    /// Brings the main window forward, opening it when it was closed.
     static func show() {
-        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         if let window, window.isVisible || window.isMiniaturized {
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
@@ -53,15 +51,6 @@ enum MainWindow {
         NSApp.windows.contains { isRegular($0) && ($0.isVisible || $0.isMiniaturized) }
     }
 
-    /// Matches the Dock icon to what is open: none while only the menu bar item is. Called when windows come and go.
-    static func updatePresence() {
-        let hasWindow = hasOpenWindow
-        let wanted: NSApplication.ActivationPolicy = hasWindow || !MenuBarPreferences.showsItem ? .regular : .accessory
-        guard NSApp.activationPolicy() != wanted else { return }
-        NSApp.setActivationPolicy(wanted)
-        if wanted == .regular { NSApp.activate() }
-    }
-
     /// Closes the item's panel (it has no API of its own for that): the key window when it is a panel.
     static func dismissPanel() {
         if let panel = NSApp.keyWindow, !isRegular(panel) { panel.close() }
@@ -69,7 +58,7 @@ enum MainWindow {
 }
 
 extension Launch {
-    /// `Vaulthalla --background`: start with only the menu bar item, as a login launch does.
+    /// `Vaulthalla --background`: start without opening a window, as a login launch does.
     static let backgroundFlag = "--background"
 
     /// Whether this launch should open no window: macOS started the app as a login item (it marks the launch event),
