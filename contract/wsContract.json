@@ -11233,6 +11233,16 @@
           ]
         },
         {
+          "description": "Vault's unfinished upload cleanup setting in days. Zero removes Vaulthalla's rule.",
+          "minimum": 0,
+          "name": "abort_incomplete_multipart_days",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
           "description": "Other applications' noncurrent-expiry rules (\"id: days\").",
           "items": "string",
           "name": "foreign_noncurrent_rules",
@@ -26096,7 +26106,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "788ffc9c721abc0645024d2734205a17ae4040951725d56d48475f417cee0beb",
+  "models_hash": "3b0e594a37c4278259906c5535358b39630b5a185973090bf68db121bbc2b06f",
   "protocol": {
     "min": 1,
     "version": 1
@@ -59099,6 +59109,186 @@
     {
       "auth": "peer",
       "client_timeout_ms": 15000,
+      "command": "peer.mirror.account-roles",
+      "confirmations": [],
+      "description": "Refresh the account grants and borrowed standard vault roles for this mirror. The current revision is always returned. Role and grant definitions are sent only when it changed.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The mirrored vault's uid (UUID text): the same on both servers.",
+          "generator": {
+            "attrs": [
+              "uid"
+            ],
+            "entity": "mirror.vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "vault_uid",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "revision",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "after_account",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "revision",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "element": {
+            "fields": [
+              {
+                "minimum": 0,
+                "name": "account_id",
+                "required": true,
+                "types": [
+                  "integer"
+                ]
+              },
+              {
+                "minimum": 0,
+                "name": "account_created",
+                "required": true,
+                "types": [
+                  "integer"
+                ]
+              },
+              {
+                "minimum": 0,
+                "name": "role_id",
+                "required": true,
+                "types": [
+                  "integer",
+                  "null"
+                ]
+              }
+            ],
+            "name": "",
+            "required": true,
+            "types": [
+              "object"
+            ]
+          },
+          "name": "grants",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "name": "roles",
+          "required": false,
+          "types": [
+            "object"
+          ],
+          "values": {
+            "fields": [
+              {
+                "minimum": 0,
+                "name": "id",
+                "required": true,
+                "types": [
+                  "integer"
+                ]
+              },
+              {
+                "name": "name",
+                "required": true,
+                "types": [
+                  "string"
+                ]
+              },
+              {
+                "minimum": 0,
+                "name": "files",
+                "required": true,
+                "types": [
+                  "integer"
+                ]
+              },
+              {
+                "minimum": 0,
+                "name": "directories",
+                "required": true,
+                "types": [
+                  "integer"
+                ]
+              },
+              {
+                "minimum": 0,
+                "name": "sync",
+                "required": true,
+                "types": [
+                  "integer"
+                ]
+              },
+              {
+                "minimum": 0,
+                "name": "roles",
+                "required": true,
+                "types": [
+                  "integer"
+                ]
+              }
+            ],
+            "name": "",
+            "required": true,
+            "types": [
+              "object"
+            ]
+          }
+        },
+        {
+          "name": "more",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "peer",
+      "client_timeout_ms": 15000,
       "command": "peer.mirror.ack",
       "confirmations": [],
       "description": "The mirror applied everything through (term, seq) and its digest there is `digest`. The core compares it with its own: equal, the acknowledgement is recorded (retention may pass it, the baseline is dropped); different, the vault stops as diverged on both servers.",
@@ -63646,12 +63836,367 @@
               "types": [
                 "integer"
               ]
+            },
+            {
+              "description": "The account's creation time in Unix seconds.",
+              "minimum": 0,
+              "name": "created",
+              "required": false,
+              "types": [
+                "integer"
+              ]
             }
           ],
           "generator": {
             "attrs": [
               "node",
               "id"
+            ],
+            "entity": "mirror.person",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "person",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "The position the mirror had applied when it submitted.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "term",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "seq",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "generator": {
+            "attrs": [
+              "term",
+              "seq"
+            ],
+            "entity": "mirror.position",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "at",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "enum": [
+            "mkdir",
+            "move",
+            "rename",
+            "remove",
+            "copy",
+            "write",
+            "setattr"
+          ],
+          "name": "op",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The entry the change is on (UUID text); a created folder's uid, chosen by the mirror.",
+          "generator": {
+            "attrs": [
+              "uid"
+            ],
+            "entity": "mirror.entry",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "entry_uid",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Where the entry goes (mkdir, move, rename, copy), a write's contents, setattr's values.",
+          "fields": [
+            {
+              "description": "The entry's uid, as entry_uid.",
+              "name": "uid",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The destination folder's uid (the vault's uid for its root).",
+              "name": "parent_uid",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The entry's name there.",
+              "name": "name",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "move, rename: an entry at the destination goes first (rename(2) over it).",
+              "name": "replace",
+              "required": false,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "write: the generation a replacement was based on (absent: a create).",
+              "name": "base",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "write: the new generation (its sealed bytes were PUT on the sealed lane first).",
+              "name": "generation",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "key_version",
+              "required": false,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "write: plaintext.",
+              "minimum": 0,
+              "name": "size",
+              "required": false,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "write: BLAKE2b of the sealed bytes.",
+              "name": "content_hash",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "mime",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "setattr: the permission bits.",
+              "minimum": 0,
+              "name": "mode",
+              "required": false,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "setattr: the modification time.",
+              "name": "mtime_us",
+              "required": false,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "args",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "The generation the change was based on (contents).",
+          "name": "base_generation",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized",
+        "peer_revoked",
+        "mirror_not_live",
+        "contents_missing"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized",
+        "peer_revoked",
+        "mirror_not_live",
+        "contents_missing"
+      ],
+      "response": [
+        {
+          "enum": [
+            "queued",
+            "running",
+            "executed",
+            "refused"
+          ],
+          "name": "status",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "executed: the groups the core logged for it.",
+          "minimum": 0,
+          "name": "groups",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "refused (or executed in part): the refusal's code.",
+          "name": "code",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "error",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The vault's state on the core: diverged stops the mirror too.",
+          "enum": [
+            "live",
+            "paused",
+            "diverged",
+            "expired",
+            "stopped",
+            "switching",
+            "rejoining",
+            "forked"
+          ],
+          "name": "core_state",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "peer",
+      "client_timeout_ms": 15000,
+      "command": "peer.mirror.submit-linked",
+      "confirmations": [],
+      "description": "Submit a queued change under an explicit linked account grant. Requires the account's creation time, current role permissions, and the linked server's ceiling.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The mirrored vault's uid (UUID text): the same on both servers.",
+          "generator": {
+            "attrs": [
+              "uid"
+            ],
+            "entity": "mirror.vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "vault_uid",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The mirror's id for the change (8-64 lower-case letters, digits or -).",
+          "generator": {
+            "attrs": [
+              "request_id"
+            ],
+            "entity": "mirror.submit",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "request_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "node",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 1,
+              "name": "id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 1,
+              "name": "created",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "generator": {
+            "attrs": [
+              "node",
+              "id",
+              "created"
             ],
             "entity": "mirror.person",
             "kind": "ref",
@@ -65786,6 +66331,151 @@
         }
       ],
       "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "peer.policy.account.set",
+      "confirmations": [],
+      "description": "Approve or revoke a mirror account's vault role on the core. The role applies within this link and vault, under the linked server's ceiling.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Its row id, node id, name, key (64 hex) or 8+ hex digits of its key.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "peer",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "peer",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "mirror.person",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 1,
+          "name": "account_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Creation time of the account on the mirror, in Unix seconds.",
+          "generator": {
+            "attrs": [
+              "created"
+            ],
+            "entity": "mirror.person",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 1,
+          "name": "account_created",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Vault role id or name. Null revokes the grant.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "role.vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "role",
+          "one_of": [
+            {
+              "name": "",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "required": true,
+          "types": [
+            "integer",
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "peer_forbidden",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "peer_forbidden",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "response": [
+        {
+          "name": "updated",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "step_up": "identity.admin",
       "untyped_refusals": [],
       "variants": []
     },
@@ -86021,6 +86711,15 @@
           ]
         },
         {
+          "description": "1 to 365 days. Zero removes Vaulthalla's cleanup rule.",
+          "minimum": 0,
+          "name": "abort_incomplete_multipart_days",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
           "description": "0 = no snapshot quota.",
           "minimum": 0,
           "name": "snapshot_quota_bytes",
@@ -87125,5 +87824,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "bc0b83ec49c63c232c7c1a099c7e05fbcd476447ee1f8deaea6bf4d858102b9a"
+  "ws_hash": "c448d6eb643e24b187e0137e7161863e8fa3d335ca3bb97c21d401e05b5a02f8"
 }

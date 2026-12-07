@@ -3,69 +3,6 @@ import VHContract
 import VHCore
 import VHNodes
 
-/// Rename a vault or change its description (`storage.vault.update` with only the changed members).
-struct EditVaultSheet: View {
-    var vault: WsModel.Vault
-
-    @State private var name: String
-    @State private var summary: String
-    @State private var update: NodeMutation<Ws.Storage.Vault.Update>
-    @Environment(\.dismiss) private var dismiss
-
-    init(vault: WsModel.Vault, queries: NodeQueries) {
-        self.vault = vault
-        _name = State(initialValue: vault.name)
-        _summary = State(initialValue: vault.description)
-        _update = State(initialValue: NodeMutation(Ws.Storage.Vault.Update.self, on: queries,
-                                                   invalidating: ["storage.vault", "stats.system.storage"]))
-    }
-
-    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var changed: Bool { trimmedName != vault.name || summary != vault.description }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Form {
-                Section {
-                    TextField("Name", text: $name)
-                    TextField("Description", text: $summary, axis: .vertical)
-                        .lineLimit(3...6)
-                } header: {
-                    Text("Edit “\(vault.name)”")
-                } footer: {
-                    Text("The name shows in Files, shares and the web console. The vault's mount and slug don't change.")
-                        .foregroundStyle(.fgSubtle)
-                }
-            }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-
-            MutationError(error: update.error)
-                .padding(.horizontal, 20)
-
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { Task { await save() } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!changed || trimmedName.isEmpty || update.isRunning)
-            }
-            .padding(20)
-        }
-        .frame(width: 460)
-        .serverConfirmation(update, title: "Save the change?", confirmLabel: "Save")
-    }
-
-    private func save() async {
-        var payload = Ws.Storage.Vault.Update.Payload(id: vault.id)
-        if trimmedName != vault.name { payload.name = .value(trimmedName) }
-        if summary != vault.description { payload.description = .value(summary) }
-        if await update.run(payload) != nil { dismiss() }
-    }
-}
-
 /// Deleting a vault the way the web console's DeleteVaultDialog does (#162): the server's plan says what happens
 /// and for how long; S3 upstream data is kept unless the person chooses otherwise; "Delete now" needs the vault's
 /// name typed. The daemon's own confirmations (`vault_upstream_key_loss`, `vault_delete_now`) come back through
