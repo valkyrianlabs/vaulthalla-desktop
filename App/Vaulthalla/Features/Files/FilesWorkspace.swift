@@ -26,7 +26,7 @@ final class FilesWorkspace {
     let nodeID: NodeID
     private(set) var vaultID: Int64?
     private(set) var browserStart: VaultBrowserStart = .automatic
-    /// The vault's name as the last listing said it, for the path bar's root.
+    /// The vault's name as the last listing said it, for the toolbar picker.
     var vaultName: String?
     private(set) var path: VaultPath = .root
     var viewMode: ViewMode = .list

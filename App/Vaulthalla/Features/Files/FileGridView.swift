@@ -68,6 +68,7 @@ struct FileGridView: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         NotificationCenter.default.removeObserver(coordinator)
+        coordinator.view?.thumbnails.stop(ObjectIdentifier(coordinator))
         coordinator.view = nil
         coordinator.editor.cancel()
     }
@@ -181,7 +182,8 @@ struct FileGridView: NSViewRepresentable {
                 items.indices.contains($0.item) ? items[$0.item] : nil
             }
             view.actions.visible(visible)
-            view.thumbnails.want(visible, vaultID: view.vaultID, size: FileGridView.thumbnailSize)
+            view.thumbnails.want(visible, vaultID: view.vaultID, size: FileGridView.thumbnailSize,
+                                 owner: ObjectIdentifier(self))
         }
 
         /// Redraws the visible cells whose thumbnail arrived.

@@ -440,7 +440,8 @@ private struct FilesScreen: View {
         case .list:
             FileListView(items: contents.items, generation: contents.generation, selection: $workspace.selection,
                          sort: $workspace.sort, renameRequest: $workspace.renameRequest, folder: workspace.path,
-                         vaultID: vaultID, actions: actions(vaultID: vaultID), quickLook: workspace.quickLook)
+                         vaultID: vaultID, actions: actions(vaultID: vaultID), quickLook: workspace.quickLook,
+                         thumbnails: workspace.thumbnails)
         case .grid:
             FileGridView(items: contents.items, generation: contents.generation, selection: $workspace.selection,
                          renameRequest: $workspace.renameRequest,

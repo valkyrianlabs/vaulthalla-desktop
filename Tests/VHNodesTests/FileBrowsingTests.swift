@@ -5,6 +5,14 @@ import VHContract
 
 /// The file browser's path arithmetic, name rules and ordering.
 @Suite struct FileBrowsingTests {
+    @Test func visibleRowsStayWithinTheViewportAndTheItemCount() {
+        #expect(visibleFileRows(NSRange(location: 4_000, length: 25), count: 10_000) == 4_000..<4_025)
+        #expect(visibleFileRows(NSRange(location: 9_980, length: 25), count: 10_000) == 9_980..<10_000)
+        #expect(visibleFileRows(NSRange(location: NSNotFound, length: 0), count: 10_000).isEmpty)
+        #expect(visibleFileRows(NSRange(location: 100, length: 25), count: 75).isEmpty)
+        #expect(visibleFileRows(NSRange(location: 0, length: 25), count: 0).isEmpty)
+    }
+
     @Test func renameHighlightsTheNameInUTF16() {
         #expect(FileNameEditing.selection(name: "📁.𝒙", isDirectory: false) == NSRange(location: 0, length: 2))
         #expect(FileNameEditing.selection(name: "photos.old", isDirectory: true) == NSRange(location: 0, length: 10))
