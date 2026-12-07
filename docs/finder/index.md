@@ -94,6 +94,11 @@ row from Settings into a Finder window also creates an alias.
   preview, from the server's own previews (photos, PDFs, camera RAW photos, and video posters where the server makes
   them). Nothing is downloaded for a thumbnail. Files the server has no preview for keep their icon. Opening a file,
   or a full Quick Look preview with the space bar, downloads it like any other open.
+- Desktop-only vaults (Managed Storage) have no server that can read them, so Desktop makes their thumbnails itself
+  (photos, camera RAW photos, PDFs and video posters) whenever it has a file in hand: when you add or save a file, and
+  when a file downloads. It keeps them on this Mac only, encrypted with the vault's own key, so a file macOS removes
+  to save space keeps its thumbnail. A file this Mac hasn't had in hand since it last changed shows its icon until it
+  downloads here once.
 
 To keep files on this Mac, use Finder's context menu:
 

@@ -107,7 +107,7 @@ let package = Package(
         // extension links (it reads keys from the shared group and never talks to the cloud).
         .target(
             name: "VHVaultEngine",
-            dependencies: ["VHCore", "VHRecovery", "VHFinder", "VHVaultKeys", "VLVaultfmt", "VLKeykit"],
+            dependencies: ["VHCore", "VHRecovery", "VHFinder", "VHTransport", "VHVaultKeys", "VLVaultfmt", "VLKeykit"],
             swiftSettings: strict
         ),
         .target(
