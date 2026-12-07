@@ -59,9 +59,9 @@ public enum FileIconSize {
     }
 }
 
-/// How the person likes Files to look on this Mac: the view, the icon size and the info sidebar (open or not, and its
-/// width), the same for every node and kept across launches. View preferences, nothing secret, so `UserDefaults` like
-/// ``NodePreferences``.
+/// How the person likes Files to look on this Mac: the view, the icon size, the info sidebar (open or not, and its
+/// width) and the gallery slideshow's interval, the same for every node and kept across launches. View preferences,
+/// nothing secret, so `UserDefaults` like ``NodePreferences``.
 @MainActor
 @Observable
 public final class FileBrowserPreferences {
@@ -69,6 +69,7 @@ public final class FileBrowserPreferences {
     public static let iconSizeKey = "files.iconSize"
     public static let infoShownKey = "files.info.shown"
     public static let infoWidthKey = "files.info.width"
+    public static let slideshowIntervalKey = "files.slideshow.interval"
 
     public private(set) var viewMode: FileViewMode
     public private(set) var iconSize: Double
@@ -76,6 +77,8 @@ public final class FileBrowserPreferences {
     public private(set) var infoShown: Bool
     /// The info sidebar's width as the person dragged it.
     public private(set) var infoWidth: Double
+    /// The gallery slideshow's interval, one of ``FileSlideshow/intervals``.
+    public private(set) var slideshowInterval: Duration
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -87,6 +90,16 @@ public final class FileBrowserPreferences {
         infoShown = defaults.bool(forKey: Self.infoShownKey)
         let width = defaults.double(forKey: Self.infoWidthKey)
         infoWidth = width > 0 ? FileInfoLayout.clamped(width) : FileInfoLayout.standardWidth
+        let seconds = defaults.double(forKey: Self.slideshowIntervalKey)
+        slideshowInterval = FileSlideshow.offered(seconds.isFinite && seconds > 0
+            ? .milliseconds(Int64((seconds * 1_000).rounded())) : FileSlideshow.standardInterval)
+    }
+
+    public func setSlideshowInterval(_ interval: Duration) {
+        let interval = FileSlideshow.offered(interval)
+        guard interval != slideshowInterval else { return }
+        slideshowInterval = interval
+        defaults.set(Double(interval.components.seconds), forKey: Self.slideshowIntervalKey)
     }
 
     public func setInfoShown(_ shown: Bool) {

@@ -7,7 +7,8 @@ import VHNodes
 /// shows the node's large render through ``ThumbnailStore`` (never the original), asked for the shown file and its two
 /// neighbours only (``FileGallery``); a file without a render shows its icon. Pinch and smart zoom magnify the stage,
 /// a two-finger swipe across it moves one file, the arrow keys move along the strip. Same keys, menus, drags and drops
-/// as the other views.
+/// as the other views. The controls beside the name play the folder's pictures as a slideshow, in the window or in full
+/// screen (``GallerySlideshow``).
 struct FileGalleryView: NSViewRepresentable {
     var items: [FileItem]
     var generation: Int
@@ -19,8 +20,10 @@ struct FileGalleryView: NSViewRepresentable {
     var quickLook: QuickLookController
     var thumbnails: ThumbnailStore
     var renders: ThumbnailStore
+    /// Where the slideshow's interval is kept.
+    var preferences: FileBrowserPreferences
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(preferences: preferences) }
 
     func makeNSView(context: Context) -> GalleryView {
         let gallery = GalleryView(coordinator: context.coordinator)
@@ -41,6 +44,7 @@ struct FileGalleryView: NSViewRepresentable {
         coordinator.view?.thumbnails.stop(ObjectIdentifier(coordinator))
         coordinator.view?.renders.stop(ObjectIdentifier(coordinator))
         coordinator.stopMedia()
+        coordinator.slideshow.end()
         coordinator.view = nil
         coordinator.editor.cancel()
     }
@@ -62,6 +66,8 @@ struct FileGalleryView: NSViewRepresentable {
         private var laidOut = false
         /// The focused video, playing in place on the stage (streamed; a conversion only when asked).
         private var playback: MediaPlayback?
+        /// The folder's pictures as a slideshow: it moves the strip's selection like a person would.
+        let slideshow: GallerySlideshow
         lazy var editor = BrowserRenameEditor(
             ended: { [weak self] in
                 DispatchQueue.main.async { [weak self] in
@@ -74,6 +80,18 @@ struct FileGalleryView: NSViewRepresentable {
         )
 
         var actions: BrowserActions? { view?.actions }
+
+        init(preferences: FileBrowserPreferences) {
+            slideshow = GallerySlideshow(preferences: preferences)
+            super.init()
+            slideshow.select = { [weak self] id in self?.select(id) }
+            slideshow.activityChanged = { [weak self] in self?.prefetch() }
+            slideshow.restoreFocus = { [weak self] in
+                guard let gallery = self?.gallery else { return }
+                gallery.window?.makeFirstResponder(gallery.strip)
+            }
+            slideshow.wantsPixels = { [weak self] pixels in self?.stageResized(pixels: pixels) }
+        }
 
         var focusedItem: FileItem? {
             guard let focus, items.indices.contains(focus) else { return nil }
@@ -92,7 +110,8 @@ struct FileGalleryView: NSViewRepresentable {
             guard let gallery else { return }
             applying = true
             defer { applying = false }
-            if force || view.generation != generation && !editor.isEditing {
+            let reloaded = force || view.generation != generation && !editor.isEditing
+            if reloaded {
                 generation = view.generation
                 items = view.items
                 rows = Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -108,7 +127,12 @@ struct FileGalleryView: NSViewRepresentable {
             }
             let wanted = Set(entering.compactMap { rows[$0] }.map { IndexPath(item: $0, section: 0) })
             if gallery.strip.selectionIndexPaths != wanted { gallery.strip.selectionIndexPaths = wanted }
-            refocus(FileGallery.focus(ids, selection: entering), scroll: force)
+            let focus = FileGallery.focus(ids, selection: entering)
+            if reloaded {
+                let pictures = Set(items.lazy.filter(FileSlideshow.shows).map(\.id))
+                slideshow.update(order: ids, isSlide: pictures.contains, shown: focus.map { ids[$0] })
+            }
+            refocus(focus, scroll: force)
             view.quickLook.keyTarget = gallery.strip
             view.thumbnails.onChange = { [weak self] keys in self?.thumbnailsArrived(keys) }
             view.renders.onChange = { [weak self] keys in self?.rendersArrived(keys) }
@@ -127,6 +151,7 @@ struct FileGalleryView: NSViewRepresentable {
                 }
             }
             showStage()
+            slideshow.stageMoved(focusedItem?.id)
         }
 
         /// The stage size changed: a bigger window asks for the bigger render.
@@ -147,6 +172,7 @@ struct FileGalleryView: NSViewRepresentable {
                 staged = nil
                 stageMedia(nil)
                 gallery.show(nil, image: nil, isPicture: false, updateName: true)
+                slideshow.display(nil, image: nil, isPicture: false)
                 return
             }
             if item.contentSignature != staged {
@@ -158,6 +184,7 @@ struct FileGalleryView: NSViewRepresentable {
             }
             let (image, isPicture) = stageImage(for: item)
             gallery.show(item, image: image, isPicture: isPicture, updateName: !editor.isEditing(gallery.nameField))
+            slideshow.display(item, image: image, isPicture: isPicture)
             stageMedia(item, poster: isPicture ? image : nil)
         }
 
@@ -196,10 +223,13 @@ struct FileGalleryView: NSViewRepresentable {
             return (GalleryView.bigIcon(for: item), false)
         }
 
-        /// Asks for the shown file's render and its neighbours', nothing further.
+        /// Asks for the shown file's render and its neighbours', nothing further: the strip's neighbours, or while the
+        /// slideshow plays (or is in full screen) the pictures before and after in its own order.
         private func prefetch() {
             guard laidOut, let view, let focus else { return }
-            let wanted = FileGallery.prefetch(around: focus, count: items.count).map { items[$0] }
+            let wanted = slideshow.isActive
+                ? slideshow.state.neighbours.compactMap { rows[$0].map { items[$0] } }
+                : FileGallery.prefetch(around: focus, count: items.count).map { items[$0] }
             view.renders.want(wanted, vaultID: view.vaultID, size: renderSize, owner: ObjectIdentifier(self))
         }
 
@@ -241,6 +271,13 @@ struct FileGalleryView: NSViewRepresentable {
             let next = FileGallery.step(from: focus, by: delta, count: items.count)
             guard next != focus else { return }
             gallery.strip.selectionIndexPaths = [IndexPath(item: next, section: 0)]
+            selectionChanged()
+        }
+
+        /// The slideshow's move: `id` selected in the strip, as a click would.
+        private func select(_ id: String) {
+            guard let gallery, let row = rows[id] else { return }
+            gallery.strip.selectionIndexPaths = [IndexPath(item: row, section: 0)]
             selectionChanged()
         }
 
@@ -415,6 +452,8 @@ final class GalleryView: NSView {
     let media = MediaStageView(controls: .floating)
     let nameField = NSTextField(labelWithString: "")
     private let detailField = NSTextField(labelWithString: "")
+    /// Play or pause, the interval and full screen, at the right of the name.
+    let slideshowControls = SlideshowControls(style: .inline)
     let strip = FilmstripView()
     let stripScroll = BrowserScrollView()
     weak var coordinator: FileGalleryView.Coordinator?
@@ -491,10 +530,13 @@ final class GalleryView: NSView {
         stripScroll.pages = { [weak self] in self?.coordinator?.actions }
         stripScroll.fluidPageSwipes = false
 
+        slideshowControls.actions = coordinator?.slideshow.inlineActions
+        coordinator?.slideshow.inlineControls = slideshowControls
+
         let separator = NSBox()
         separator.boxType = .separator
         media.isHidden = true
-        for subview in [stage, media, nameField, detailField, separator, stripScroll] as [NSView] {
+        for subview in [stage, media, nameField, detailField, slideshowControls, separator, stripScroll] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
         }
@@ -514,6 +556,11 @@ final class GalleryView: NSView {
             detailField.topAnchor.constraint(equalTo: nameField.bottomAnchor, constant: 2),
             detailField.centerXAnchor.constraint(equalTo: centerXAnchor),
             detailField.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -48),
+            // Centred names stop short of the controls on the right (and so as far from the left edge).
+            nameField.trailingAnchor.constraint(lessThanOrEqualTo: slideshowControls.leadingAnchor, constant: -8),
+            detailField.trailingAnchor.constraint(lessThanOrEqualTo: slideshowControls.leadingAnchor, constant: -8),
+            slideshowControls.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            slideshowControls.centerYAnchor.constraint(equalTo: nameField.bottomAnchor, constant: 1),
             separator.topAnchor.constraint(equalTo: detailField.bottomAnchor, constant: 10),
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -535,6 +582,7 @@ final class GalleryView: NSView {
         super.viewDidMoveToWindow()
         // Keys go to the strip, as they would to the list or the grid.
         BrowserFocus.claim(strip)
+        coordinator?.slideshow.galleryWindow = window
         coordinator?.startRequestedRename()
     }
 
@@ -695,6 +743,7 @@ final class FilmstripView: NSCollectionView {
 
     override func keyDown(with event: NSEvent) {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if let slideshow = coordinator?.slideshow, handleSlideshowKey(event, flags: flags, slideshow) { return }
         if flags.isEmpty, event.keyCode == 123 || event.keyCode == 124 {
             coordinator?.step(event.keyCode == 123 ? -1 : 1)
             return
@@ -709,6 +758,25 @@ final class FilmstripView: NSCollectionView {
             return
         }
         super.keyDown(with: event)
+    }
+
+    /// ⌥⌘Y plays the slideshow in full screen (Quick Look's shortcut). While it plays in the window, Space and Escape
+    /// pause it and ← → move between pictures (pausing too); paused, the keys are the gallery's again.
+    private func handleSlideshowKey(_ event: NSEvent, flags: NSEvent.ModifierFlags, _ slideshow: GallerySlideshow)
+        -> Bool
+    {
+        if flags == [.command, .option], event.charactersIgnoringModifiers?.lowercased() == "y" {
+            slideshow.toggleFullScreen()
+            return true
+        }
+        guard slideshow.state.isPlaying, flags.isEmpty else { return false }
+        switch event.keyCode {
+        case 49, 53: slideshow.pause()
+        case 123: slideshow.step(-1)
+        case 124: slideshow.step(1)
+        default: return false
+        }
+        return true
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

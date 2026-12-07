@@ -6,14 +6,14 @@ import VHNodes
 /// NSCollectionView): native type-to-select, virtualization for folders with tens of thousands of entries, file
 /// promises to Finder and the Quick Look panel all come from there.
 struct BrowserActions {
-    /// Double-click or ⌘↓: a folder opens, a file shows in Quick Look. A force click on a file opens it this way too.
+    /// Double-click, ⌘↓ or ⌘O: a folder opens, a file shows in Quick Look. A force click on a file opens it this way too.
     var open: (FileItem) -> Void
     /// Opens `folder` with `child` selected: a click in another column, or a folder springing open under a drag.
     var reveal: (_ folder: VaultPath, _ child: VaultPath?) -> Void
     /// Whether back (false) or forward (true) has somewhere to go, and going there: swipe between pages.
     var canGo: (_ forward: Bool) -> Bool
     var go: (_ forward: Bool) -> Void
-    /// Space.
+    /// Space or ⌘Y.
     var quickLook: () -> Void
     /// Return edits the selected name in place.
     var requestRename: (FileItem) -> Void
@@ -163,17 +163,30 @@ enum BrowserDrop {
     static var isCopyModifierDown: Bool { NSEvent.modifierFlags.contains(.option) }
 }
 
-/// Keys the browser views share (Finder's): Space, Return, ⌘⌫, ⌘↓, ⌘↑, ⌥⌘V.
+/// Keys the browser views share (Finder's): Space and ⌘Y, Return, ⌘⌫, ⌘↓ and ⌘O, ⌘↑, ⌘D, ⌥⌘V.
 enum BrowserKeys {
     /// Handles `event` with `actions`; false lets the view do its default (arrows, type-to-select).
     static func handle(_ event: NSEvent, actions: BrowserActions?, selected: () -> [FileItem]) -> Bool {
         guard let actions else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.numericPad, .function, .capsLock])
-        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "d" {
-            let items = selected()
-            if !items.isEmpty { actions.duplicate(items) }
-            return true
+        if flags == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "d":
+                let items = selected()
+                if !items.isEmpty { actions.duplicate(items) }
+                return true
+            case "o":
+                // Finder's File ▸ Open, as ⌘↓.
+                if let item = selected().first, selected().count == 1 { actions.open(item) }
+                return true
+            case "y":
+                // Finder's File ▸ Quick Look, as Space.
+                actions.quickLook()
+                return true
+            default:
+                break
+            }
         }
         switch (event.keyCode, flags) {
         case (49, []):
