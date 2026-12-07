@@ -20,6 +20,8 @@ struct RootView: View {
         }
         .id(model.navigationGeneration)
         .frame(minWidth: 980, minHeight: 640)
+        // Logs content laid out bigger than the window, which shows as a blank window (issue #156).
+        .background { ContentOverflowProbe { [model = self.model] in "page=\(model.pageName)" } }
         // Window-wide items only. Add Node lives with the nodes (the sidebar's Nodes list, ⌘N, File ▸ Add Node…),
         // so the toolbar's one "+" is always the section's own titled "new" action.
         .toolbar {

@@ -119,6 +119,29 @@ or "Pairing was declined" and starts over with fresh nonces (the device key is k
 Desktop records `server_spki_sha256` as the pin, closes the pairing connection and reconnects; the new connection is a
 Device session because authorization happens at handshake time.
 
+**Interrupted pairing** (Desktop, `VHNodes.PairingRecovery`; desktop#9). When the code is shown, Desktop records the
+attempt in the node's registry record (`Node.pairingAttempt`: the `server_spki_sha256` the code was computed with and
+the device id), and drops it when the request is denied or expires or the node is paired. If the app dies before it
+hears the approval, the key is a live device while the record is unpaired. Then, at launch and when the person pairs,
+Desktop probes with the node's key on a connection pinned to the recorded server key: a TLS handshake, then
+`device.server.identity` (a Device-session command; a pairing-only connection answers `device_unknown`), then
+`device.endpoints` for the node id.
+
+| Probe (recorded attempt for this key) | Desktop |
+|---|---|
+| Device session | Pin the recorded key and record the node paired. The code the person compared vouched for that key, exactly as when `approved` arrives in time. |
+| `device_unknown` | The request was lost: pair again with the same key (a new request replaces the old). |
+| Another server key at the address | Pair again with the same key: only a new code comparison can pin another key. |
+| Unreachable, or nothing decided | Pair as usual (it reports the problem in its own words). |
+
+`device.pair.request` answers `conflict` for "a key this node knows", live or revoked. After `conflict`, Desktop probes
+once (if it hasn't) and: finishes on a Device session; otherwise (`device_unknown`, another server key, or no recorded
+attempt for this key) makes a new key and pairs again, once; a node that can't be reached or an answer that decides
+nothing stops with the key and the attempt kept. A fresh key refused with `conflict` stops (`alreadyPaired`). No
+server key other than the recorded one is ever pinned without a code comparison, and a key is deleted only when the
+node refused it and no recorded attempt can pin it. A known key without a recorded attempt (what 0.12.0 left behind)
+stays a device row on the node until it is revoked there.
+
 ## 4. Device key rotation
 
 Desktop rotates every 90 days, or on demand, on an authenticated Device session:

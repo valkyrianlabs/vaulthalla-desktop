@@ -58,6 +58,7 @@ struct DeviceTable: View {
             }
 
             table(rows)
+                .fillsRemainingHeight()
         }
         .sheet(item: $renaming) { row in
             RenameDeviceSheet(device: row.device, queries: queries)

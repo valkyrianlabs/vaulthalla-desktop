@@ -40,6 +40,30 @@ nonisolated struct FileProviderDomains: DomainRegistrar {
         return kept
     }
 
+    func removeKeepingUnsyncedChanges(identifier: String) async throws -> URL? {
+        try await remove(identifier: identifier, preservingUnsyncedChanges: true)
+    }
+
+    /// The domain's pending set: items the system still has to sync. Only the first page is read (enough to say
+    /// whether and roughly how many); no answer within two seconds is `.unknown`, never `.none`.
+    func pendingChanges(identifier: String) async -> PendingChanges {
+        guard let domain = try? await NSFileProviderManager.domains().first(where: { $0.identifier.rawValue == identifier }),
+              let manager = NSFileProviderManager(for: domain)
+        else { return .unknown }
+        let enumerator = manager.enumeratorForPendingItems()
+        defer { enumerator.invalidate() }
+        let counter = PendingCounter()
+        return await withCheckedContinuation { continuation in
+            counter.start(continuation)
+            enumerator.enumerateItems(for: counter,
+                                      startingAt: NSFileProviderPage(rawValue: NSFileProviderPage.initialPageSortedByName as Data))
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                counter.finish(nil)
+            }
+        }
+    }
+
     func removeAll() async throws {
         let identifiers = try await NSFileProviderManager.domains().map(\.identifier.rawValue)
         try await NSFileProviderManager.removeAllDomains()
@@ -86,5 +110,38 @@ nonisolated struct FileProviderDomains: DomainRegistrar {
         DomainSnapshot(identifier: domain.identifier.rawValue, displayName: domain.displayName,
                        userEnabled: domain.userEnabled, isDisconnected: domain.isDisconnected,
                        isHidden: domain.isHidden)
+    }
+}
+
+/// Counts the first page of a pending-set enumeration and answers once: on the page, on an error, or on the timeout.
+private nonisolated final class PendingCounter: NSObject, NSFileProviderEnumerationObserver, @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<PendingChanges, Never>?
+    private var count = 0
+
+    func start(_ continuation: CheckedContinuation<PendingChanges, Never>) {
+        lock.withLock { self.continuation = continuation }
+    }
+
+    func didEnumerate(_ updatedItems: [any NSFileProviderItemProtocol]) {
+        lock.withLock { count += updatedItems.count }
+    }
+
+    func finishEnumerating(upTo nextPage: NSFileProviderPage?) {
+        let total = lock.withLock { count }
+        finish(total == 0 ? PendingChanges.none : .some(count: total, atLeast: nextPage != nil))
+    }
+
+    func finishEnumeratingWithError(_ error: any Error) {
+        finish(.unknown)
+    }
+
+    /// The first answer wins; nil is the timeout.
+    func finish(_ answer: PendingChanges?) {
+        let waiting = lock.withLock {
+            defer { continuation = nil }
+            return continuation
+        }
+        waiting?.resume(returning: answer ?? .unknown)
     }
 }

@@ -27,6 +27,10 @@ struct VaultInspector: View {
             VStack(alignment: .leading, spacing: 20) {
                 header(vault)
 
+                if let target = VaultFinderTarget(node: node, vaultID: vault.id, name: vault.name, canAdd: canShowInFinder) {
+                    InspectorSection("Finder") { VaultFinderSection(target: target) }
+                }
+
                 InspectorSection("Details") {
                     DefinitionList(items: details(detail.value?.vault ?? vault), monospacedValues: ["Slug", "Bucket", "Mount"],
                                    termWidth: Self.termWidth) { term in
@@ -110,7 +114,6 @@ struct VaultInspector: View {
                 Button("Delete…", role: .destructive, action: onDelete)
             }
             .controlSize(.small)
-            VaultFinderControl(node: node, vaultID: vault.id, name: vault.name, canAdd: canShowInFinder)
         }
     }
 

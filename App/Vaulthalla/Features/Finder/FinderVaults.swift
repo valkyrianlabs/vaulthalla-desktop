@@ -1,36 +1,53 @@
 import AppKit
+import FileProvider
 import Foundation
 import Observation
-import ServiceManagement
 import UniformTypeIdentifiers
 import VHCore
 import VHFinder
 
 /// This Mac user's vaults in Finder (design/architecture.md §7): the File Provider domains the system reports, and the
 /// selections still waiting behind the consent gate (``ConsentGate``). The system keeps the domains per macOS user, so
-/// they are the state; only the waiting selections are kept here, in the app's defaults. Changes run one at a time:
-/// adding a domain twice would reset its replica.
+/// they are the state, read again whenever Desktop becomes active, a Finder surface appears, the system posts
+/// `NSFileProviderDomainDidChange`, and after each change Desktop makes (``FinderLinkSync``). Only the waiting
+/// selections and the ledger (which domains Desktop saw, to tell "removed outside Desktop" from "never added") are kept
+/// here, in the app's defaults. Changes run one at a time: adding a domain twice would reset its replica.
 @MainActor @Observable
 final class FinderVaults {
     private(set) var domains: [DomainSnapshot] = []
     private(set) var pending: [VaultDomain] = []
+    private(set) var ledger = FinderLinkLedger()
     private(set) var problem: String?
     private(set) var loaded = false
+    /// The last read of the system's domains failed: `domains` is the read before it, not to be trusted.
+    private(set) var readFailed = false
     /// What the background agent removed while Desktop may have been closed, and why.
     private(set) var removals: [RemovedDomain] = []
-    /// The agent's registration: `.requiresApproval` when the operator turned it off under Login Items.
-    private(set) var agentStatus: SMAppService.Status = .notRegistered
+    /// The background agent as the Finder tab shows it: running, off in System Settings, not registered, or failed.
+    private(set) var agentState: AgentState = .notNeeded
 
     @ObservationIgnored private let registrar = FileProviderDomains()
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var tail: Task<Void, Never>?
     @ObservationIgnored private var signingOut = false
+    @ObservationIgnored private var domainObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var refreshQueued = false
     private static let pendingKey = "finder.pendingDomains"
+    private static let ledgerKey = "finder.linkLedger"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         pending = defaults.data(forKey: Self.pendingKey)
             .flatMap { try? JSONDecoder().decode([VaultDomain].self, from: $0) } ?? []
+        ledger = defaults.data(forKey: Self.ledgerKey)
+            .flatMap { try? JSONDecoder().decode(FinderLinkLedger.self, from: $0) } ?? FinderLinkLedger()
+    }
+
+    /// The vault's place in Finder, as every surface shows it.
+    func status(for id: VaultDomainID) -> FinderLinkStatus {
+        guard loaded else { return .checking }
+        if readFailed { return .unreadable }
+        return FinderLinkStatus.resolve(id, domains: domains, pending: pending, ledger: ledger)
     }
 
     func snapshot(for id: VaultDomainID) -> DomainSnapshot? {
@@ -43,10 +60,6 @@ final class FinderVaults {
 
     /// Domains exist and none is allowed: the operator still has to turn Vaulthalla on in System Settings.
     var awaitingApproval: Bool { ConsentGate.awaitingApproval(domains) }
-
-    func isStuck(_ snapshot: DomainSnapshot) -> Bool {
-        ConsentGate.stuck(domains).contains { $0.identifier == snapshot.identifier }
-    }
 
     /// Reads the domains and adds the waiting selections the gate admits now.
     func refresh() async {
@@ -64,6 +77,9 @@ final class FinderVaults {
 
     func forgetSelections(for node: NodeID) {
         setPending(pending.filter { $0.id.nodeID != node })
+        var next = ledger
+        next.forget(node: node)
+        setLedger(next)
     }
 
     /// Keep the shared in-memory selections in step with sign-out so a refresh cannot add them again.
@@ -81,6 +97,7 @@ final class FinderVaults {
         var failure: (any Error)?
         await serially {
             self.setPending([])
+            self.setLedger(FinderLinkLedger())
             do {
                 try await self.registrar.removeAll()
             } catch {
@@ -91,23 +108,50 @@ final class FinderVaults {
         if let failure { throw failure }
     }
 
-    /// Takes the vault out of Finder (its downloaded copies go with the domain) or drops its waiting selection.
-    func hide(_ id: VaultDomainID) async {
+    /// Takes the vault out of Finder or drops its waiting selection. Downloaded copies go with the domain; changes that
+    /// haven't uploaded are moved aside, and the returned URL says where (nil when there were none).
+    @discardableResult
+    func hide(_ id: VaultDomainID) async -> URL? {
         await remove(identifier: id.identifier)
     }
 
-    func remove(identifier: String) async {
+    @discardableResult
+    func remove(identifier: String) async -> URL? {
+        var kept: URL?
         await serially {
             self.setPending(self.pending.filter { $0.id.identifier != identifier })
-            await self.change { try await self.registrar.remove(identifier: identifier) }
+            await self.change {
+                var ledger = self.ledger
+                // Forgotten even if the removal fails part way: a domain that did go isn't "removed outside".
+                defer { self.setLedger(ledger) }
+                kept = try await FinderLinkSync.remove(identifier: identifier, ledger: &ledger, registrar: self.registrar)
+            }
+        }
+        return kept
+    }
+
+    /// The vault's changes that haven't reached the server, asked before Desktop removes it.
+    func pendingChanges(_ id: VaultDomainID) async -> PendingChanges {
+        guard snapshot(for: id) != nil else { return .none }
+        return await registrar.pendingChanges(identifier: id.identifier)
+    }
+
+    /// The recovery for a domain stuck behind the consent gate or turned off outside Desktop: removed and added
+    /// again, it comes up allowed.
+    func addAgain(_ snapshot: DomainSnapshot) async {
+        await serially {
+            var ledger = self.ledger
+            ledger.forget(snapshot.identifier)
+            self.setLedger(ledger)
+            await self.change { try await self.registrar.addAgain(snapshot) }
         }
     }
 
-    /// The recovery for a domain stuck behind the consent gate: removed and added again, it comes up allowed.
-    func addAgain(_ snapshot: DomainSnapshot) async {
-        await serially {
-            await self.change { try await self.registrar.addAgain(snapshot) }
-        }
+    /// Forgets that the vault was removed outside Desktop: it reads "Not in Finder" from then on.
+    func dismissRemovedOutside(_ id: VaultDomainID) {
+        var next = ledger
+        next.forget(id.identifier)
+        setLedger(next)
     }
 
     func dismissRemovals() {
@@ -197,30 +241,47 @@ final class FinderVaults {
         try URL.writeBookmarkData(bookmark, to: destination)
     }
 
+    /// Reads the system's domains and adds the waiting selections the gate admits. A failed addition no longer hides
+    /// the domains that were read (it used to leave the previous read on screen, so a vault removed outside Desktop
+    /// kept showing as in Finder for as long as a selection kept failing).
     private func sync() async {
-        do {
-            var current = try await registrar.domains()
-            // Twice at most: a first domain that starts allowed (the switch was on already) admits the rest at once.
-            for _ in 0..<2 {
-                guard !signingOut else { break }
-                let admitted = ConsentGate.admit(pending, existing: current)
-                guard !admitted.isEmpty else { break }
-                for domain in admitted {
-                    guard !signingOut, isPending(domain.id) else { continue }
-                    try await registrar.add(domain)
-                }
-                current = try await registrar.domains()
-            }
+        observeDomainChanges()
+        let agentRemovals = BackgroundAgent.sharedDefaults.map { RemovalLog.read($0) } ?? []
+        let read = await FinderLinkSync.run(pending: pending, ledger: ledger, agentRemovals: agentRemovals,
+                                            admitting: !signingOut, registrar: registrar)
+        if let current = read.domains {
             domains = current
-            BackgroundAgent.update(hasDomains: !current.isEmpty)
-            agentStatus = BackgroundAgent.service.status
-            if let defaults = BackgroundAgent.sharedDefaults { removals = RemovalLog.read(defaults) }
-            setPending(pending.filter { waiting in !current.contains { $0.identifier == waiting.id.identifier } })
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
+            readFailed = false
+            let failure = BackgroundAgent.update(hasDomains: !current.isEmpty)
+            agentState = AgentRegistration.state(hasDomains: !current.isEmpty, status: BackgroundAgent.status,
+                                                 failure: failure,
+                                                 heartbeat: BackgroundAgent.sharedDefaults.flatMap(AgentHeartbeat.read),
+                                                 now: .now)
+            removals = agentRemovals
+            setPending(read.pending)
+            setLedger(read.ledger)
+        } else {
+            readFailed = true
         }
+        problem = read.problem
         loaded = true
+    }
+
+    /// The system posts `NSFileProviderDomainDidChange` when any of the app's domains changes (removed or turned off in
+    /// Finder or System Settings, among others), once the app has asked for its domains: each one reads them again.
+    private func observeDomainChanges() {
+        guard domainObserver == nil else { return }
+        domainObserver = NotificationCenter.default.addObserver(forName: .fileProviderDomainDidChange, object: nil,
+                                                                queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.signingOut, !self.refreshQueued else { return }
+                self.refreshQueued = true
+                Task {
+                    self.refreshQueued = false
+                    await self.refresh()
+                }
+            }
+        }
     }
 
     /// Runs `body`, then reads the domains again; a failure of `body` stays the problem shown.
@@ -239,6 +300,12 @@ final class FinderVaults {
         }
         tail = next
         await next.value
+    }
+
+    private func setLedger(_ next: FinderLinkLedger) {
+        guard next != ledger else { return }
+        ledger = next
+        defaults.set(try? JSONEncoder().encode(next), forKey: Self.ledgerKey)
     }
 
     private func setPending(_ domains: [VaultDomain]) {
