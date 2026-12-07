@@ -72,6 +72,9 @@ public struct FileInfoFact: Equatable, Sendable {
         case text(String)
         case bytes(Int64)
         case date(Date)
+        /// A camera's clock reading with no time zone (a photo's "taken" time), held as that reading in GMT: shown as
+        /// written, never moved into the Mac's time zone (``PhotoFacts/wallClockStyle``).
+        case wallClock(Date)
     }
 
     public var term: String
@@ -156,9 +159,39 @@ public enum FileInfoFacts {
         return facts
     }
 
-    /// Whether the node can describe the file's media (its plan offers the `probe-json` artifact).
-    public static func probesMedia(_ item: FileItem) -> Bool {
-        !item.isDirectory && (item.plan?.derived ?? []).contains(MediaFacts.artifactKind)
+    /// What the node's photo details found (`image-meta-json`): only the fields it sent.
+    public static func photo(_ photo: PhotoFacts) -> [FileInfoFact] {
+        var facts: [FileInfoFact] = []
+        if photo.width > 0, photo.height > 0 {
+            facts.append(.init("Dimensions", .text("\(photo.width) × \(photo.height)")))
+        }
+        if let camera = PhotoFacts.camera(make: photo.make, model: photo.model) {
+            facts.append(.init("Camera", .text(camera)))
+        }
+        if let lens = PhotoFacts.trimmed(photo.lens) { facts.append(.init("Lens", .text(lens))) }
+        if let taken = PhotoFacts.trimmed(photo.takenAt) {
+            facts.append(.init("Taken", PhotoFacts.wallClock(taken).map(FileInfoFact.Value.wallClock) ?? .text(taken)))
+        }
+        if let exposure = photo.exposureTime.flatMap(PhotoFacts.exposure) {
+            facts.append(.init("Exposure", .text(exposure)))
+        }
+        if let aperture = photo.fNumber, aperture.isFinite, aperture > 0 {
+            facts.append(.init("Aperture", .text("f/" + PhotoFacts.decimal(aperture))))
+        }
+        if let iso = photo.iso, iso > 0 { facts.append(.init("ISO", .text(String(iso)))) }
+        if let focal = photo.focalLengthMm, focal.isFinite, focal > 0 {
+            facts.append(.init("Focal length", .text(PhotoFacts.decimal(focal) + " mm")))
+        }
+        return facts
+    }
+
+    /// Which details the node can give about the file, from the derived kinds its plan lists; nil (nothing is asked)
+    /// when it lists neither, as an older node never lists `image-meta-json`.
+    public static func details(_ item: FileItem) -> FileDetails? {
+        guard !item.isDirectory, let derived = item.plan?.derived else { return nil }
+        if derived.contains(MediaFacts.artifactKind) { return .media }
+        if derived.contains(PhotoFacts.artifactKind) { return .photo }
+        return nil
     }
 
     static func items(_ count: Int) -> String {
@@ -179,6 +212,29 @@ public enum FileInfoFacts {
 
     private static func place(vault: String, node: String) -> [FileInfoFact] {
         [FileInfoFact("Vault", .text(vault)), FileInfoFact("Node", .text(node))]
+    }
+}
+
+/// The details the sidebar asks the node for: a video or audio file's media probe, or a photo's details. Each is a
+/// derived artifact of `/preview/derived`, a few hundred bytes of JSON.
+public enum FileDetails: Equatable, Sendable {
+    case media
+    case photo
+
+    /// The derived kind to ask `/preview/derived` for.
+    public var artifactKind: String {
+        switch self {
+        case .media: MediaFacts.artifactKind
+        case .photo: PhotoFacts.artifactKind
+        }
+    }
+
+    /// The facts the document gives; nil when it isn't one.
+    public func facts(from document: Data) -> [FileInfoFact]? {
+        switch self {
+        case .media: MediaFacts(probe: document).map(FileInfoFacts.media)
+        case .photo: PhotoFacts(document: document).map(FileInfoFacts.photo)
+        }
     }
 }
 
@@ -295,4 +351,118 @@ public struct MediaFacts: Equatable, Sendable {
         let khz = Double(hertz) / 1000
         return khz == khz.rounded() ? "\(Int(khz)) kHz" : "\((khz * 10).rounded() / 10) kHz"
     }
+}
+
+/// A photo as the node describes it (the `image-meta-json` derived artifact from `/preview/derived`, server 1.35 on):
+/// its dimensions as displayed and, when the file records them, a few camera facts. An HTTP body, not part of the ws
+/// contract.
+public struct PhotoFacts: Equatable, Sendable, Decodable {
+    public static let artifactKind = "image-meta-json"
+
+    /// Pixels as displayed (after the photo's orientation).
+    public var width: Int
+    public var height: Int
+    public var make: String?
+    public var model: String?
+    public var lens: String?
+    /// The camera's clock as written, "YYYY:MM:DD HH:MM:SS", with no time zone.
+    public var takenAt: String?
+    public var iso: Int?
+    /// Seconds.
+    public var exposureTime: Double?
+    public var fNumber: Double?
+    public var focalLengthMm: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case width, height, make, model, lens, iso
+        case takenAt = "taken_at"
+        case exposureTime = "exposure_time"
+        case fNumber = "f_number"
+        case focalLengthMm = "focal_length_mm"
+    }
+
+    public init(width: Int, height: Int, make: String? = nil, model: String? = nil, lens: String? = nil,
+                takenAt: String? = nil, iso: Int? = nil, exposureTime: Double? = nil, fNumber: Double? = nil,
+                focalLengthMm: Double? = nil) {
+        self.width = width
+        self.height = height
+        self.make = make
+        self.model = model
+        self.lens = lens
+        self.takenAt = takenAt
+        self.iso = iso
+        self.exposureTime = exposureTime
+        self.fNumber = fNumber
+        self.focalLengthMm = focalLengthMm
+    }
+
+    /// Reads the document; nil when it isn't one.
+    public init?(document data: Data) {
+        guard let photo = try? JSONDecoder().decode(Self.self, from: data) else { return nil }
+        self = photo
+    }
+
+    /// "Canon EOS R5" from "Canon" and "Canon EOS R5", "NIKON Z 6" from "NIKON CORPORATION" and "NIKON Z 6": the
+    /// maker isn't repeated when the model already starts with it (or with its first word).
+    public static func camera(make: String?, model: String?) -> String? {
+        switch (trimmed(make), trimmed(model)) {
+        case (let make?, let model?):
+            let lowered = model.lowercased()
+            let brand = make.split(separator: " ").first.map(String.init) ?? make
+            let repeats = [make, brand].contains { lowered == $0.lowercased() || lowered.hasPrefix($0.lowercased() + " ") }
+            return repeats ? model : "\(make) \(model)"
+        case (let make?, nil): return make
+        case (nil, let model?): return model
+        case (nil, nil): return nil
+        }
+    }
+
+    /// "1/250 s" below a second when that's a whole fraction, else "0.8 s", "2 s", "1.5 s".
+    public static func exposure(_ seconds: Double) -> String? {
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        if seconds < 1 {
+            let denominator = 1 / seconds
+            if abs(denominator - denominator.rounded()) <= denominator * 0.02 {
+                return "1/\(Int(denominator.rounded())) s"
+            }
+        }
+        return decimal(seconds) + " s"
+    }
+
+    /// The camera's "YYYY:MM:DD HH:MM:SS" as that clock reading in GMT (see ``wallClockStyle``); nil when it doesn't
+    /// parse or names no real date.
+    public static func wallClock(_ text: String) -> Date? {
+        let parts = text.split(separator: " ", omittingEmptySubsequences: false)
+            .flatMap { $0.split(separator: ":", omittingEmptySubsequences: false) }
+        guard parts.map(\.count) == [4, 2, 2, 2, 2, 2], parts.allSatisfy({ $0.allSatisfy(\.isASCIIDigit) }) else {
+            return nil
+        }
+        let numbers = parts.compactMap { Int($0) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let components = DateComponents(year: numbers[0], month: numbers[1], day: numbers[2], hour: numbers[3],
+                                        minute: numbers[4], second: numbers[5])
+        guard numbers.count == 6, numbers[0] > 0, components.isValidDate(in: calendar) else { return nil }
+        return calendar.date(from: components)
+    }
+
+    /// Formats a ``wallClock(_:)`` reading in the Mac's locale, in GMT so the camera's clock shows as written.
+    public static var wallClockStyle: Date.FormatStyle {
+        Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: .gmt)
+    }
+
+    /// One decimal at most: "4", "2.8".
+    static func decimal(_ value: Double) -> String {
+        let tenths = (value * 10).rounded() / 10
+        return tenths == tenths.rounded() ? "\(Int(tenths))" : "\(tenths)"
+    }
+
+    static func trimmed(_ text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
+    }
+}
+
+private extension Character {
+    var isASCIIDigit: Bool { isASCII && isNumber }
 }

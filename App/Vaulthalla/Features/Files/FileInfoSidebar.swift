@@ -6,21 +6,22 @@ import VHContract
 import VHNodes
 import VHTransport
 
-/// The info sidebar's state for one node's browser: the media facts the node already gave (by file content, so a
-/// file selected again isn't asked twice) and the sidebar's own preview renders (its own store, so it never takes the
+/// The info sidebar's state for one node's browser: the media and photo details the node already gave (by file
+/// content, so a file selected again isn't asked twice) and the sidebar's own preview renders (its own store, so it never takes the
 /// views' viewport away from them).
 @Observable
 final class FileInfoModel {
-    enum Media: Equatable {
+    enum Details: Equatable {
         case loading
         /// The node is still reading the file.
         case pending
-        case loaded(MediaFacts)
-        /// The node can't describe it, or this account may not ask (the probe needs download permission).
+        case loaded([FileInfoFact])
+        /// The node can't describe it (no helper for a camera RAW, say), or this account may not ask (the media probe
+        /// needs download permission).
         case unavailable
     }
 
-    private(set) var media: [String: Media] = [:]
+    private(set) var details: [String: Details] = [:]
     /// Bumped when a preview render arrives, so the sidebar redraws.
     private(set) var renderArrivals = 0
 
@@ -37,44 +38,44 @@ final class FileInfoModel {
         "\(vaultID)\u{1F}\(item.contentSignature)"
     }
 
-    func media(for item: FileItem, vaultID: Int64) -> Media? {
-        media[Self.key(item, vaultID: vaultID)]
+    func details(for item: FileItem, vaultID: Int64) -> Details? {
+        details[Self.key(item, vaultID: vaultID)]
     }
 
-    /// Asks the node for the file's media facts while the calling task runs (the sidebar's, so it ends when the
-    /// selection moves on or the sidebar closes). A file the node is still probing is asked again with backoff.
-    func loadMedia(_ item: FileItem, vaultID: Int64) async {
+    /// Asks the node for the file's `kind` of details while the calling task runs (the sidebar's, so it ends when the
+    /// selection moves on or the sidebar closes). A file the node is still reading is asked again with backoff.
+    func loadDetails(_ item: FileItem, _ kind: FileDetails, vaultID: Int64) async {
         let key = Self.key(item, vaultID: vaultID)
-        switch media[key] {
+        switch details[key] {
         case .loaded, .unavailable: return
         default: break
         }
-        media[key] = .loading
+        details[key] = .loading
         for attempt in 0..<10 {
             do throws(TransferError) {
-                switch try await lanes.mediaProbe(vaultID: vaultID, path: item.path.rawValue) {
+                switch try await lanes.mediaProbe(vaultID: vaultID, path: item.path.rawValue, kind: kind.artifactKind) {
                 case .ready(let data):
-                    media[key] = MediaFacts(probe: data).map(Media.loaded) ?? .unavailable
+                    details[key] = kind.facts(from: data).map(Details.loaded) ?? .unavailable
                     return
                 case .unavailable:
-                    media[key] = .unavailable
+                    details[key] = .unavailable
                     return
                 case .pending(let retryAfter):
-                    media[key] = .pending
+                    details[key] = .pending
                     let seconds = min(5, max(1, retryAfter ?? 1) * (attempt + 1))
                     try? await Task.sleep(for: .seconds(seconds))
                 }
             } catch {
                 // Cancelled or unreachable now: asked again when the file is next selected. Refused: final.
-                media[key] = Task.isCancelled || error.isRetryable || error == .cancelled ? nil : .unavailable
+                details[key] = Task.isCancelled || error.isRetryable || error == .cancelled ? nil : .unavailable
                 return
             }
             if Task.isCancelled {
-                media[key] = nil
+                details[key] = nil
                 return
             }
         }
-        media[key] = nil
+        details[key] = nil
     }
 }
 
@@ -101,10 +102,10 @@ struct FileInfoSidebar: View {
                 if !facts.isEmpty {
                     ShareInspectorSection("Information") { FileInfoFactList(facts: facts) }
                 }
-                if case .item(let item) = subject, FileInfoFacts.probesMedia(item) {
-                    mediaSection(item)
+                if case .item(let item) = subject, let kind = FileInfoFacts.details(item) {
+                    detailsSection(item, kind)
                         .task(id: FileInfoModel.key(item, vaultID: vaultID)) {
-                            await info.loadMedia(item, vaultID: vaultID)
+                            await info.loadDetails(item, kind, vaultID: vaultID)
                         }
                 }
             }
@@ -233,25 +234,32 @@ struct FileInfoSidebar: View {
     }
 
     @ViewBuilder
-    private func mediaSection(_ item: FileItem) -> some View {
-        switch info.media(for: item, vaultID: vaultID) {
-        case .loaded(let media):
-            let facts = FileInfoFacts.media(media)
+    private func detailsSection(_ item: FileItem, _ kind: FileDetails) -> some View {
+        switch info.details(for: item, vaultID: vaultID) {
+        case .loaded(let facts):
             if !facts.isEmpty {
-                ShareInspectorSection(item.plan?.renderer == WsModel.PreviewPlan.Renderer.audio ? "Audio" : "Video") {
+                ShareInspectorSection(sectionTitle(item, kind)) {
                     FileInfoFactList(facts: facts)
                 }
             }
         case .loading, .pending, nil:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(info.media(for: item, vaultID: vaultID) == .pending
-                     ? "The node is reading this file…" : "Loading media details…")
+                Text(info.details(for: item, vaultID: vaultID) == .pending
+                     ? "The node is reading this file…"
+                     : kind == .photo ? "Loading photo details…" : "Loading media details…")
                     .font(.caption)
                     .foregroundStyle(.fgSubtle)
             }
         case .unavailable:
             EmptyView()
+        }
+    }
+
+    private func sectionTitle(_ item: FileItem, _ kind: FileDetails) -> String {
+        switch kind {
+        case .photo: "Photo"
+        case .media: item.plan?.renderer == WsModel.PreviewPlan.Renderer.audio ? "Audio" : "Video"
         }
     }
 }
@@ -285,6 +293,7 @@ private struct FileInfoFactList: View {
         case .text(let text): text
         case .bytes(let bytes): Format.bytes(bytes)
         case .date(let date): date.formatted(date: .abbreviated, time: .shortened)
+        case .wallClock(let date): date.formatted(PhotoFacts.wallClockStyle)
         }
     }
 
@@ -292,6 +301,9 @@ private struct FileInfoFactList: View {
         switch fact.value {
         case .bytes(let bytes): "\(bytes.formatted()) bytes"
         case .date(let date): date.formatted(date: .complete, time: .standard)
+        case .wallClock(let date):
+            date.formatted(Date.FormatStyle(date: .complete, time: .standard, timeZone: .gmt))
+                + " (the camera's clock)"
         case .text(let text): text
         }
     }

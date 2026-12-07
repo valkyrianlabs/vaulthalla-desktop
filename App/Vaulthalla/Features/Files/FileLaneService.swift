@@ -15,8 +15,9 @@ nonisolated protocol FileLaneService: Sendable {
         async throws(TransferError) -> VaultLanes.MediaChunk
     /// Whether a derived artifact (the H.264 transcode) is ready; asking queues it on the node.
     func derivedState(vaultID: Int64, path: String, kind: String) async throws(TransferError) -> VaultLanes.DerivedState
-    /// The node's media facts for a video or audio file (`probe-json`): a small JSON document, never the file.
-    func mediaProbe(vaultID: Int64, path: String) async throws(TransferError) -> VaultLanes.MediaProbe
+    /// The node's facts about a file as a small JSON document, never the file: `probe-json` for a video or audio file,
+    /// `image-meta-json` for a photo.
+    func mediaProbe(vaultID: Int64, path: String, kind: String) async throws(TransferError) -> VaultLanes.MediaProbe
     func download(vaultID: Int64, path: String, isDirectory: Bool, to destination: URL,
                   progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws(TransferError) -> Int64
     /// Uploads `files`. `id` names the upload: on a node with resumable uploads its progress is persisted under that
@@ -40,7 +41,8 @@ extension FileLaneService {
         async throws(TransferError) -> VaultLanes.MediaChunk { throw .laneUnavailable(.preview) }
     func derivedState(vaultID: Int64, path: String, kind: String)
         async throws(TransferError) -> VaultLanes.DerivedState { throw .laneUnavailable(.preview) }
-    func mediaProbe(vaultID: Int64, path: String) async throws(TransferError) -> VaultLanes.MediaProbe { .unavailable }
+    func mediaProbe(vaultID: Int64, path: String, kind: String)
+        async throws(TransferError) -> VaultLanes.MediaProbe { .unavailable }
     func pendingUploads() async -> [ResumableUploadRecord] { [] }
     func discardUpload(_ id: UUID) async {}
     nonisolated var transferMonitor: TransferMonitor? { nil }
@@ -203,9 +205,9 @@ actor NodeFileLanes: FileLaneService {
         }
     }
 
-    func mediaProbe(vaultID: Int64, path: String) async throws(TransferError) -> VaultLanes.MediaProbe {
+    func mediaProbe(vaultID: Int64, path: String, kind: String) async throws(TransferError) -> VaultLanes.MediaProbe {
         try await on(.preview, vaultID: vaultID, retryOnNewRoute: false) { lanes throws(TransferError) in
-            try await lanes.mediaProbe(vaultID: vaultID, path: path)
+            try await lanes.mediaProbe(vaultID: vaultID, path: path, kind: kind)
         }
     }
 

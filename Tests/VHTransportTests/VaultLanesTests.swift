@@ -262,8 +262,9 @@ import VHCore
         #expect(server.requests.last?.target == "/preview?vault_id=4&path=/a%20b.jpg&size=256")
     }
 
-    /// Worth: catches the info sidebar asking the wrong route or kind for a video's media facts, and a node still
-    /// probing (202, 503 busy) read as "no facts" so the sidebar stops asking, or a missing helper read as worth retrying.
+    /// Worth: catches the info sidebar asking the wrong route or kind for a video's media facts or a photo's details, a
+    /// node still probing (202, 503 busy) read as "no facts" so the sidebar stops asking, or a missing helper (a camera
+    /// RAW's) read as worth retrying.
     @Test func readsTheMediaProbeAnswers() async throws {
         let server = Self.start { request in
             .init(status: 202, headers: ["Content-Type": "application/json", "Retry-After": "2"],
@@ -274,6 +275,8 @@ import VHCore
         defer { lanes.invalidate() }
         #expect(try await lanes.mediaProbe(vaultID: 4, path: "/Clips/a b.mov") == .pending(retryAfter: 2))
         #expect(server.requests.last?.target == "/preview/derived?vault_id=4&path=/Clips/a%20b.mov&kind=probe-json")
+        _ = try await lanes.mediaProbe(vaultID: 4, path: "/a.cr3", kind: "image-meta-json")
+        #expect(server.requests.last?.target == "/preview/derived?vault_id=4&path=/a.cr3&kind=image-meta-json")
 
         let probe = Data(#"{"format":"mov"}"#.utf8)
         #expect(try VaultLanes.mediaProbe(status: 200, body: probe, retryAfter: nil) == .ready(probe))
@@ -281,6 +284,8 @@ import VHCore
                                           retryAfter: "3") == .pending(retryAfter: 3))
         #expect(try VaultLanes.mediaProbe(status: 503, body: Data(#"{"status":"unavailable"}"#.utf8),
                                           retryAfter: nil) == .unavailable)
+        let noHelper = Data(#"{"status":"unavailable","code":"converter_unavailable","helper":"raw"}"#.utf8)
+        #expect(try VaultLanes.mediaProbe(status: 503, body: noHelper, retryAfter: nil) == .unavailable)
         #expect(try VaultLanes.mediaProbe(status: 422, body: Data(), retryAfter: nil) == .unavailable)
         #expect(throws: TransferError.forbidden) {
             try VaultLanes.mediaProbe(status: 403, body: Data(), retryAfter: nil)
