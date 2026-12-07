@@ -21,12 +21,9 @@ struct FilesView: View {
                 .environment(Self.queries(for: node, live: queries, model: model))
         } else {
             NodePage(node: node, section: .files) {
+                // The panel offers Retry Connection while the node is connecting or offline.
                 NodeUnavailablePanel(node: node, section: .files)
-                HStack {
-                    Button("Retry Connection") { model.testConnection(for: node.id) }
-                        .disabled(!model.canTestConnection(for: node.id))
-                    Button("Back to All Nodes") { model.showAllNodes() }
-                }
+                Button("Back to All Nodes") { model.showAllNodes() }
             }
         }
     }
