@@ -112,15 +112,14 @@ private struct MenuBarSettingsSection: View {
                     .foregroundStyle(StatusTone.warn.color)
             }
         }
-        .onChange(of: showsItem) { _, _ in MainWindow.updatePresence() }
         .onChange(of: scenePhase) { _, _ in login.refresh() }
         .onAppear { login.refresh() }
     }
 
     private func loginCaption(_ status: LoginItemStatus) -> String {
-        if !showsItem { return "Needs the menu bar item: without it there is nothing to open into." }
+        if !showsItem { return "Turn on the menu bar item to let Vaulthalla start in the background at login." }
         switch status {
-        case .enabled: return "Starts with only the menu bar item, no window. Listed under Login Items in System Settings."
+        case .enabled: return "Starts in the Dock and menu bar with its window closed. Listed under Login Items in System Settings."
         case .disabled: return "Vaulthalla starts when you open it."
         case .requiresApproval: return "macOS is holding it back until you allow it under Login Items."
         case .unavailable: return "This build can't be a login item."

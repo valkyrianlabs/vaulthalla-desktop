@@ -361,7 +361,6 @@ struct MenuBarPanel: View {
             .accessibilityLabel("Add Node")
             Button {
                 MainWindow.dismissPanel()
-                NSApp.setActivationPolicy(.regular)
                 openSettings()
                 NSApp.activate()
             } label: {

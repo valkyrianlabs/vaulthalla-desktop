@@ -86,10 +86,10 @@ Everything in the panel is a figure a node reported or a state the app is in. No
 
 - **Closing the window no longer quits** while the menu bar item is shown. The app keeps its sessions, so it stays
   the credential owner and keeps watching the nodes. Quit is ⌘Q or the panel's Quit.
-- **No Dock icon without a window.** When the last window closes, the app becomes an accessory (menu bar only).
-  Opening the window from the panel, the Dock, Spotlight or a notification makes it a regular app again.
+- **The Dock shows Vaulthalla while it runs.** Closing the last window leaves the icon and running indicator in the
+  Dock. Click the icon to reopen the main window. The menu bar panel, Spotlight, and notifications can also open it.
 - **Turning the menu bar item off** restores today's behaviour exactly: closing the window quits. Opening at
-  login is then unavailable, because the app would have no visible presence.
+  login is then unavailable.
 - **"Keep me signed in" off** still signs out on quit and at logout, as today. Closing the window is not quitting.
 - **The Finder agent is unchanged.** It still runs while a vault is in Finder and still covers the time the app is
   not running. Folding it into the background app is later work, not this epic.
@@ -117,7 +117,7 @@ Everything in the panel is a figure a node reported or a state the app is in. No
   when the app becomes active. `requiresApproval` is shown as "Turned off in System Settings" with a button that
   opens Login Items.
 - **A login launch opens no window.** macOS marks the launch event (`keyAELaunchedAsLogInItem`); the app then
-  starts as an accessory with only the menu bar item. A normal launch opens the window as today.
+  appears in the Dock and menu bar with the window closed. A normal launch opens the window.
 - **Debug builds never register by default** and never record that the default was applied, because they share
   preferences with an installed release and would leave a login item pointing into a build folder.
 

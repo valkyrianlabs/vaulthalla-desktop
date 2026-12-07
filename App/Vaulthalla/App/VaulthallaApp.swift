@@ -23,7 +23,7 @@ enum Launch {
 
 struct VaulthallaApp: App {
     @State private var model = Self.makeAndRegisterModel()
-    /// Quit, reopen and the Dock icon (AppDelegate.swift); signs out on quit while "Keep me signed in" is off.
+    /// Handles opening, reopening, and quitting. Signs out on quit while "Keep me signed in" is off.
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     /// The menu bar item (design/mac-experience.md §2), on by default.
     @AppStorage(MenuBarPreferences.showsItemKey) private var showsMenuBarItem = true

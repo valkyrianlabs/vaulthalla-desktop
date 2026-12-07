@@ -93,8 +93,8 @@ Settings…**.
 
 | Switch | On (the default) | Off |
 | --- | --- | --- |
-| **Show Vaulthalla in the menu bar** | Closing the window doesn't quit. Vaulthalla keeps watching your nodes from the menu bar and leaves the Dock until you open a window again. | Closing the window quits Vaulthalla, and nothing watches your nodes while it isn't open. Open at login is unavailable. |
-| **Open at login** | Vaulthalla starts at login with only the menu bar item, no window. It is listed under Login Items in System Settings. | Vaulthalla starts when you open it. |
+| **Show Vaulthalla in the menu bar** | Closing the window keeps Vaulthalla running and watching your nodes. The Dock shows it as running. Click its Dock icon to reopen the window. | Closing the window quits Vaulthalla, and nothing watches your nodes while it isn't open. Open at login is unavailable. |
+| **Open at login** | Vaulthalla appears in the Dock and menu bar at login with the window closed. It is listed under Login Items in System Settings. | Vaulthalla starts when you open it. |
 
 Vaulthalla turns **Open at login** on once, on its first launch. If you turn it off, in the app or under **System
 Settings › General › Login Items**, it stays off. Quit with :kbd[⌘+Q] or **Quit Vaulthalla** in the panel.
@@ -103,7 +103,7 @@ The line under **Open at login** says where it stands:
 
 | Line | Meaning |
 | --- | --- |
-| Starts with only the menu bar item, no window. | On. |
+| Starts in the Dock and menu bar with its window closed. | On. |
 | Vaulthalla starts when you open it. | Off. |
 | macOS is holding it back until you allow it under Login Items. | Turned off in System Settings. **Open Login Items…** goes there. |
 | This build can't be a login item. | A build macOS won't register, such as one built from source. In version 0.7.0 the released app said this by mistake: update to 0.7.1 or later. |
