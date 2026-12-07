@@ -50,6 +50,8 @@ final class FilesWorkspace {
     /// The node's large renders (the gallery's stage, the column preview): a few at a time, never originals.
     let renders: ThumbnailStore
     let quickLook: QuickLookController
+    /// The info sidebar's media facts and preview renders, asked for only while it is open.
+    let info: FileInfoModel
     let lanes: any FileLaneService
     let preferences: FileBrowserPreferences
 
@@ -61,6 +63,7 @@ final class FilesWorkspace {
         thumbnails = ThumbnailStore(lanes: lanes)
         renders = ThumbnailStore(lanes: lanes, capacity: 24)
         quickLook = QuickLookController(lanes: lanes)
+        info = FileInfoModel(lanes: lanes)
     }
 
     // MARK: Navigation

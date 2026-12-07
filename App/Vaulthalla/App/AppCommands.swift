@@ -5,6 +5,8 @@ struct AppCommands: Commands {
     let model: AppModel
     /// Files' vaults while Files shows: Node ▸ Vault.
     @FocusedValue(\.filesVaultMenu) private var filesVaults
+    /// Files' info sidebar while Files shows: View ▸ Show Info.
+    @FocusedValue(\.filesInfoMenu) private var filesInfo
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -29,6 +31,12 @@ struct AppCommands: Commands {
                 model.toggleSidebar()
             }
             .keyboardShortcut("s", modifiers: [.command, .option])
+            // Files' info sidebar, beside the other sidebar (the Inspector shortcut other sections use).
+            if let info = filesInfo {
+                Button(info.shown ? "Hide Info" : "Show Info") { info.toggle() }
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                    .disabled(!info.available)
+            }
         }
 
         // The visible screen refetches what it shows.

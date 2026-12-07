@@ -50,6 +50,7 @@ in Settings › Security (see [Security](/security#sensitive-views)).
 | :kbd[⌘+R] | Refresh what you're looking at |
 | :kbd[⌘+N] | Add Node… |
 | :kbd[⌃+⌘+1] to :kbd[⌃+⌘+9] | In Files, the first nine vaults (**Node › Vault**) |
+| :kbd[⌥+⌘+I] | In Files, show or hide the info sidebar (**View › Show Info**) |
 | :kbd[⌥+⌘+1] to :kbd[⌥+⌘+5] | The node's Overview, then its Runtime, Filesystem, Storage and Activity pages |
 | :kbd[⌥+⌘+S] | Show or hide the sidebar |
 
@@ -108,6 +109,15 @@ you open it. The folder you're in and what you selected stay put when you switch
   is the server's preview, never the original file, and is fetched only for the file you see and the ones beside
   it. Files without a preview show their icon. :kbd[←] and :kbd[→] move along the strip. A video plays right on
   the stage, streamed from the server.
+
+**Info** at the right of the toolbar, or **View › Show Info** (:kbd[⌥+⌘+I]), opens a sidebar beside any of the four
+views with what the server knows about the selection: a preview, the name, kind, size, created and modified dates,
+path, vault and node. A video or audio file adds its duration, resolution, codecs and frame rate, which the server
+reads from the file for accounts allowed to download it. Several selected items show their count and total size;
+with nothing selected, the sidebar describes the folder you're in. It starts closed; Files then remembers whether you
+left it open and how wide you dragged it. It loads details only while it's open, never downloads the file to do so,
+never moves the selection, and steps aside while the window is too narrow for it. Photo dimensions, camera and lens
+aren't shown: the server doesn't send them yet.
 
 The trackpad works as in Finder and follows your choices in **System Settings › Trackpad**:
 
