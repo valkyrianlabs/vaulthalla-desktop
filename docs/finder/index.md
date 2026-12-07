@@ -25,10 +25,10 @@ your own Vaulthalla account, whatever the vault's backing: a local disk, or an S
 
 ### Choose the vaults
 
-Choose **Show in Finder** on the vault's row or in its inspector in **Vaults**, or beside the path bar in **Files**.
-After pairing, **Show a Vault in Finder…** opens your available vaults in **Files**. **Settings › Finder** still lists
-your vaults across every paired node and lets you turn off their Finder locations. Your account needs access to
-browse an active vault before you can show it.
+Choose **Add to Finder** in the vault's inspector in **Vaults** (or from its row's context menu), or beside the path
+bar in **Files**. After pairing, **Show a Vault in Finder…** opens your available vaults in **Files**. **Settings ›
+Finder** lists your vaults across every paired node, each with a switch. Your account needs access to browse an
+active vault before you can add it.
 
 ### Allow Vaulthalla in System Settings
 
@@ -38,30 +38,49 @@ select while macOS waits for approval appear once you allow Vaulthalla.
 
 ### Open it in Finder
 
-Each row shows its state (table below). Once it says **In Finder**, click the control, or look
-under **Locations** in Finder's sidebar.
+The **Finder** column in **Vaults** shows each vault's state as a mark (table below); hover over it for the state in
+words. Once a vault is **In Finder**, choose **Open in Finder** in its inspector, or look under **Locations** in
+Finder's sidebar.
 
 :::
 
-### What a vault's row says
+### What a vault's state means
 
-| Row says | Meaning | What to do |
-| --- | --- | --- |
-| In Finder | The vault is in Finder. | Nothing. |
-| Waiting for approval in System Settings | macOS hasn't allowed Vaulthalla's Finder extension yet. | Turn Vaulthalla on under **File Providers** in System Settings. |
-| Added once Vaulthalla is on in System Settings | Queued: only the first vault is added before you allow Vaulthalla. | The same: allow Vaulthalla, and the rest follow. |
-| Stuck waiting for approval | macOS left this vault waiting, with nothing in System Settings to approve. | Choose **Add Again** on the row. |
-| Disconnected, Hidden | macOS reports the location as disconnected, or hidden from Finder's sidebar. | Check that the node is connected; see [Troubleshooting](/troubleshooting#finder-shows-no-vault). |
-| Your account can't browse this vault, This vault is inactive | The switch can't be turned on. | Ask an admin of the node for access, or activate the vault. |
+Desktop reads each state from macOS whenever it becomes active and whenever macOS reports a change, so a vault you
+remove or turn off outside Desktop shows here too.
+
+| Mark | State | Meaning | What to do |
+| --- | --- | --- | --- |
+| Green check | In Finder | The vault is in Finder. | Nothing. |
+| Grey cross | Not in Finder | The vault isn't in Finder. | **Add to Finder** if you want it there. |
+| Clock | Adding to Finder… | macOS is adding the vault. | Wait a moment. |
+| Orange mark | Waiting for approval in System Settings | macOS hasn't allowed Vaulthalla's Finder extension yet. | Choose **Allow in System Settings…** and turn Vaulthalla on under **File Providers**. |
+| Orange mark | Added once Vaulthalla is on in System Settings | Queued: only the first vault is added before you allow Vaulthalla. | The same: allow Vaulthalla, and the rest follow. |
+| Orange mark | Turned off in System Settings | Vaulthalla was turned off under **File Providers** after the vault was in Finder. | Choose **Allow in System Settings…** and turn it back on. |
+| Orange mark | Stuck waiting for approval | macOS left this vault waiting, with nothing in System Settings to approve. | Choose **Add Again**. |
+| Orange mark | Turned off outside Vaulthalla | macOS reports this vault turned off while others are on. | Choose **Add Again**. |
+| Orange mark | Removed outside Vaulthalla | The vault left Finder without Desktop removing it, for example removed in Finder or with a command-line tool. | Choose **Add to Finder Again**, or **Dismiss** to show it as not in Finder. |
+| Orange mark | Disconnected, Hidden | macOS reports the location as disconnected, or hidden. | Check that the node is connected; see [Troubleshooting](/troubleshooting#finder-shows-no-vault). |
+
+In **Settings › Finder**, a vault your account can't browse, or an inactive vault, says so, and its switch can't be
+turned on. Ask an admin of the node for access, or activate the vault.
 
 ## Where vaults appear
 
-Each vault appears under **Locations**, named `<vault> · <node>`. After it appears there, drag the link icon in the
-vault's **Finder** column to **Favorites** in a Finder window. Finder creates the sidebar shortcut when you drop it.
-You can also drag the vault's folder from Finder into **Favorites**.
+Each vault appears under **Locations** in Finder's sidebar, named `<vault> · <node>`, for as long as it's in Finder.
+The **Sidebar** part of the vault's **Finder** section in its inspector offers what Desktop can do for the sidebar:
 
-From **Settings › Finder** you can open the vault in Desktop's file browser or use **Make Alias…** to save a Finder alias
-to the vault's folder. Dragging a row from Settings into a Finder window also creates an alias.
+- **Drag to Favorites**: drag it into **Favorites** in a Finder window's sidebar, and Finder adds the vault there. You
+  can also drag the vault's folder from Finder into **Favorites**.
+- **Make Alias…** saves a Finder alias to the vault's folder wherever you choose.
+
+macOS gives apps no way to add Favorites or sidebar items themselves, so Desktop can't do it for you: Finder adds a
+Favorite only when you drop it there. If you take the vault out of Finder's sidebar, it is still in Finder (Desktop
+keeps showing **In Finder**): show it again with **Finder › Settings › Sidebar**, or drag it into **Favorites**. To
+take the vault out of Finder for good, use **Remove from Finder** (below).
+
+From **Settings › Finder** you can also open the vault in Desktop's file browser or use **Make Alias…**. Dragging a
+row from Settings into a Finder window also creates an alias.
 
 ## Files on demand
 
@@ -104,14 +123,24 @@ Desktop, or your account lost access to the vault, Desktop removes the vault fro
 uploaded are moved aside rather than deleted. Settings › Finder lists the vault under **Removed from Finder** with
 the reason.
 
-Turning a vault off yourself (**Remove from Finder**) asks first: its files stay on the server, and the copies
-downloaded to this Mac are removed with it, so let changes finish uploading first. Signing out removes every vault
-from Finder the same way.
-
 :::callout[Downloaded copies stay downloaded]{variant="warning"}
 Anything your account may view can be downloaded to this Mac. Revoking access stops new downloads and removes the
 vault from Finder, but files already downloaded for offline use can't be revoked after the fact.
 :::
+
+## Take a vault out of Finder
+
+Choose **Remove from Finder…** in the vault's inspector, in its row's context menu in **Vaults**, from the context menu
+of the Finder control in **Files**, or turn off its switch in **Settings › Finder**. Desktop asks first:
+
+- Its files stay on the server, and the copies downloaded to this Mac are removed.
+- Desktop first asks macOS for changes that haven't finished uploading. If there are any, or macOS doesn't answer,
+  it says so, and you can cancel and let them finish.
+- If you remove it anyway, changes that hadn't uploaded aren't deleted: macOS moves them to a folder on this Mac, and
+  Desktop tells you where, with **Show in Finder**. They are not on the server until you copy them back.
+
+Afterwards the vault reads **Not in Finder**, and **Add to Finder** brings it back. Signing out removes every vault
+from Finder.
 
 ## Limits
 

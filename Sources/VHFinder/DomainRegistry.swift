@@ -108,6 +108,12 @@ public protocol DomainRegistrar: Sendable {
     func domains() async throws -> [DomainSnapshot]
     func add(_ domain: VaultDomain) async throws
     func remove(identifier: String) async throws
+    /// Removes the domain keeping changes that haven't uploaded: the system moves them out of the domain first
+    /// (`preserveDirtyUserData`). Returns where they went; nil when there were none. Desktop's own "Remove from Finder"
+    /// uses this, so a removal never deletes unsynced work.
+    func removeKeepingUnsyncedChanges(identifier: String) async throws -> URL?
+    /// The domain's changes that haven't reached the server, from the system's pending set.
+    func pendingChanges(identifier: String) async -> PendingChanges
 }
 
 /// The changes that turn the domains that exist into the ones wanted.
@@ -149,6 +155,9 @@ public struct DomainPlan: Hashable, Sendable {
 }
 
 extension DomainRegistrar {
+    /// Unknown unless the registrar can ask the system.
+    public func pendingChanges(identifier: String) async -> PendingChanges { .unknown }
+
     /// Applies `plan`: removals first, then renames (remove, add), then additions. Stops at the first failure.
     public func apply(_ plan: DomainPlan) async throws {
         for identifier in plan.remove { try await remove(identifier: identifier) }

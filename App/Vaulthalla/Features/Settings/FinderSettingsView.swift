@@ -11,7 +11,6 @@ import VHNodes
 /// when opened. This also walks the operator through the consent gate in System Settings.
 struct FinderSettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var confirmingHide: HideRequest?
 
     private var finder: FinderVaults { model.finderVaults }
 
@@ -93,9 +92,7 @@ struct FinderSettingsView: View {
                 }
             }
             ForEach(pairedNodes) { node in
-                NodeVaultsSection(node: node, queries: model.liveQueries(for: node), finder: finder) { id, name in
-                    confirmingHide = HideRequest(id: id, name: name)
-                }
+                NodeVaultsSection(node: node, queries: model.liveQueries(for: node), finder: finder)
             }
 
             if !otherDomains.isEmpty {
@@ -131,22 +128,9 @@ struct FinderSettingsView: View {
                 try? await Task.sleep(for: .seconds(3))
             }
         }
-        .confirmationDialog(
-            "Remove “\(confirmingHide?.name ?? "")” from Finder?",
-            isPresented: Binding(get: { confirmingHide != nil }, set: { if !$0 { confirmingHide = nil } }),
-            presenting: confirmingHide
-        ) { request in
-            Button("Remove from Finder", role: .destructive) { Task { await finder.hide(request.id) } }
-        } message: { _ in
-            Text("Its files stay on the server. Copies downloaded to this Mac are removed, so let changes finish "
-                + "uploading first.")
-        }
+        // Remove from Finder: checks for changes that haven't uploaded and keeps them aside.
+        .finderRemovalFlow()
     }
-}
-
-private struct HideRequest: Identifiable {
-    var id: VaultDomainID
-    var name: String
 }
 
 /// One node's vaults: what its accessible list offers, plus domains of the node the list no longer has.
@@ -154,7 +138,6 @@ private struct NodeVaultsSection: View {
     var node: Node
     var queries: NodeQueries?
     var finder: FinderVaults
-    var confirmHide: (VaultDomainID, String) -> Void
 
     private var nodeDomains: [DomainSnapshot] {
         finder.domains.filter { $0.vault?.nodeID == node.id }
@@ -163,15 +146,13 @@ private struct NodeVaultsSection: View {
     var body: some View {
         Section(node.displayName) {
             if let queries {
-                VaultList(node: node, vaults: VaultChoices(queries: queries), domains: nodeDomains, finder: finder,
-                          confirmHide: confirmHide)
+                VaultList(node: node, vaults: VaultChoices(queries: queries), domains: nodeDomains, finder: finder)
             } else {
                 Text("\(node.displayName) isn't connected. Vaults already in Finder keep working when it's back.")
                     .foregroundStyle(.fgSubtle)
                 ForEach(nodeDomains) { domain in
                     if let id = domain.vault {
-                        FinderVaultRow(name: domain.displayName, id: id, domain: nil, canShow: false, finder: finder,
-                                       confirmHide: confirmHide)
+                        FinderVaultRow(name: domain.displayName, id: id, domain: nil, canShow: false, finder: finder)
                     }
                 }
             }
@@ -184,7 +165,6 @@ private struct VaultList: View {
     var vaults: VaultChoices
     var domains: [DomainSnapshot]
     var finder: FinderVaults
-    var confirmHide: (VaultDomainID, String) -> Void
 
     var body: some View {
         Group {
@@ -203,14 +183,14 @@ private struct VaultList: View {
                 ForEach(choices) { choice in
                     if let domain = VaultDomain(node: node, vaultID: choice.id, vaultName: choice.name) {
                         FinderVaultRow(name: choice.name, id: domain.id, domain: domain, canShow: choice.canOpen,
-                                       finder: finder, confirmHide: confirmHide, unavailable: unavailable(choice))
+                                       finder: finder, unavailable: unavailable(choice))
                     }
                 }
                 // In Finder, but the list no longer has it: the vault was deleted or the account lost access.
                 ForEach(domains.filter { domain in !choices.contains { $0.id == domain.vault?.vaultID } }) { domain in
                     if let id = domain.vault {
                         FinderVaultRow(name: domain.displayName, id: id, domain: nil, canShow: false, finder: finder,
-                                       confirmHide: confirmHide, unavailable: "No longer listed for your account")
+                                       unavailable: "No longer listed for your account")
                     }
                 }
             }
@@ -242,15 +222,18 @@ private struct FinderVaultRow: View {
     var domain: VaultDomain?
     var canShow: Bool
     var finder: FinderVaults
-    var confirmHide: (VaultDomainID, String) -> Void
     var unavailable: String?
 
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.finderRemoval) private var requestRemoval
 
     private var snapshot: DomainSnapshot? { finder.snapshot(for: id) }
 
-    private var isActive: Bool { snapshot?.state == .active }
+    /// The system's own state, read again every few seconds while this tab is open.
+    private var linkStatus: FinderLinkStatus { finder.status(for: id) }
+
+    private var isActive: Bool { linkStatus == .linked }
 
     /// The vault in Desktop's file browser, in the main window.
     private func openInVaulthalla() {
@@ -268,7 +251,7 @@ private struct FinderVaultRow: View {
             if on {
                 if let domain { Task { await finder.show(domain) } }
             } else if finder.snapshot(for: id) != nil {
-                confirmHide(id, name)
+                requestRemoval(id, name)
             } else {
                 Task { await finder.hide(id) }
             }
@@ -276,19 +259,14 @@ private struct FinderVaultRow: View {
     }
 
     private var status: (label: String, tone: StatusTone)? {
-        if let snapshot {
-            switch snapshot.state {
-            case .active: return ("In Finder", .ok)
-            case .needsUserApproval:
-                return finder.isStuck(snapshot) ? ("Stuck waiting for approval", .warn)
-                    : ("Waiting for approval in System Settings", .warn)
-            case .disconnected: return ("Disconnected", .warn)
-            case .hidden: return ("Hidden", .unknown)
-            }
+        switch linkStatus {
+        case .notLinked: unavailable.map { ($0, .unknown) }
+        case .checking: nil
+        case .linked: (linkStatus.title, .ok)
+        case .adding, .queued: (linkStatus.title, .info)
+        case .hidden: (linkStatus.title, .unknown)
+        case .unreadable, .needsApproval, .stuck, .turnedOff, .removedOutside, .disconnected: (linkStatus.title, .warn)
         }
-        if finder.isPending(id) { return ("Added once Vaulthalla is on in System Settings", .info) }
-        if let unavailable { return (unavailable, .unknown) }
-        return nil
     }
 
     var body: some View {
@@ -303,11 +281,11 @@ private struct FinderVaultRow: View {
                 }
             }
             Spacer()
-            if let snapshot, finder.isStuck(snapshot) {
+            if linkStatus.primaryAction == .addAgain, let snapshot {
                 Button("Add Again") { Task { await finder.addAgain(snapshot) } }
                     .help("Remove this vault from Finder and add it again, so it comes up allowed")
             }
-            if snapshot?.state == .active {
+            if isActive {
                 Button("Open", systemImage: "folder") { Task { await finder.open(id) } }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)

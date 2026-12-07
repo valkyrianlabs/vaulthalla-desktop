@@ -39,9 +39,11 @@ Find your symptom below. Each feature page also ends with its own problems: [Pai
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | Settings › Finder says **Turn on Vaulthalla in System Settings** | macOS shows nothing until you allow Vaulthalla. | Turn it on under **System Settings › General › Login Items & Extensions › File Providers**. Settings › Finder links there. |
-| A vault is **Stuck waiting for approval** | macOS enabled one vault and left another waiting, with nothing in System Settings to approve. | Choose **Add Again** on that vault's row in Settings › Finder: removing and adding it brings it up allowed. |
+| A vault is **Stuck waiting for approval** | macOS enabled one vault and left another waiting, with nothing in System Settings to approve. | Choose **Add Again** in the vault's inspector in Vaults, or on its row in Settings › Finder: removing and adding it brings it up allowed. |
 | Changes made elsewhere don't show while Vaulthalla is closed | The background item is off. | Settings › Finder says **Keep Finder up to date while Vaulthalla is closed** and opens Login Items, where you turn it back on. |
 | A vault disappeared from Finder | The server stopped this Mac opening it, or the node was removed. | Look under **Removed from Finder** in Settings › Finder for the reason. Edits that weren't uploaded yet were moved aside, not deleted. |
+| A vault says **Removed outside Vaulthalla** or **Turned off outside Vaulthalla** | It was removed from Finder or turned off without Desktop, for example in Finder or with a command-line tool. | Choose **Add to Finder Again** or **Add Again** in the vault's inspector in Vaults. |
+| A vault says **In Finder** but isn't in Finder's sidebar | It was taken out of the sidebar only; it is still in Finder. | Show it again with **Finder › Settings › Sidebar**, or drag it into **Favorites** from **Drag to Favorites** in the vault's inspector. |
 
 :::details[Finder misbehaves after running a build from source]
 Builds from source share the app's bundle identifiers, so launching one can make macOS pick its Finder extension
