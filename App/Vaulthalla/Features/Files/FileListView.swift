@@ -62,7 +62,8 @@ struct FileListView: NSViewRepresentable {
         table.setDraggingSourceOperationMask(.copy, forLocal: false)
         table.draggingDestinationFeedbackStyle = .regular
 
-        let scroll = NSScrollView()
+        let scroll = BrowserScrollView()
+        scroll.pages = { [weak coordinator] in coordinator?.actions }
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
@@ -141,10 +142,6 @@ struct FileListView: NSViewRepresentable {
             },
             commit: { [weak self] item, name in self?.actions?.commitRename(item, name) }
         )
-        private lazy var promises = PromiseWriter { [weak self] path, url in
-            await self?.view?.actions.promiseDownload(path, url) ?? false
-        }
-
         var actions: BrowserActions? { view?.actions }
 
         func apply(_ view: FileListView, force: Bool) {
@@ -301,7 +298,24 @@ struct FileListView: NSViewRepresentable {
 
         func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
             guard items.indices.contains(row), let view else { return nil }
-            return EntryPromiseProvider(item: items[row], vaultID: view.vaultID, delegate: promises)
+            return EntryPromiseProvider(item: items[row], vaultID: view.vaultID, download: view.actions.promiseDownload)
+        }
+
+        func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
+                       willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+            BrowserDragKeeper.keep([tableView, self], for: session)
+        }
+
+        func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint,
+                       operation: NSDragOperation) {
+            BrowserDragKeeper.release(session)
+        }
+
+        /// The item under `point` (table coordinates), if any.
+        func item(at point: NSPoint) -> FileItem? {
+            guard let table else { return nil }
+            let row = table.row(at: point)
+            return items.indices.contains(row) ? items[row] : nil
         }
 
         // MARK: Drop in
@@ -348,6 +362,7 @@ final class BrowserTableView: NSTableView {
         super.viewDidMoveToWindow()
         coordinator?.startRequestedRename()
         coordinator?.reportVisible()
+        BrowserFocus.claim(self)
     }
 
     override func keyDown(with event: NSEvent) {
@@ -370,6 +385,15 @@ final class BrowserTableView: NSTableView {
     @objc func copy(_ sender: Any?) { coordinator?.actions?.copy() }
     @objc func paste(_ sender: Any?) { coordinator?.actions?.paste(false) }
 
+    /// Force click (or the person's Look Up gesture) on a row: Quick Look; on the name it renames instead.
+    override func quickLook(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if !BrowserForceClick.quickLook(coordinator?.item(at: point), onName: coordinator?.namePath(at: point) != nil,
+                                        actions: coordinator?.actions) {
+            super.quickLook(with: event)
+        }
+    }
+
     // Quick Look asks these on the main thread.
     nonisolated override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
 
@@ -379,6 +403,29 @@ final class BrowserTableView: NSTableView {
 
     nonisolated override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
         MainActor.assumeIsolated { if let panel { coordinator?.view?.quickLook.end(panel) } }
+    }
+}
+
+extension BrowserTableView: NSSpringLoadingDestination {
+    private func springFolder(_ info: any NSDraggingInfo) -> VaultPath? {
+        guard let item = coordinator?.item(at: convert(info.draggingLocation, from: nil)), item.isDirectory else {
+            return nil
+        }
+        return item.path
+    }
+
+    private func springOptions(_ info: any NSDraggingInfo) -> NSSpringLoadingOptions {
+        guard let vaultID = coordinator?.view?.vaultID else { return .disabled }
+        return BrowserSpringLoading.options(over: springFolder(info), info, vaultID: vaultID)
+    }
+
+    func springLoadingEntered(_ draggingInfo: any NSDraggingInfo) -> NSSpringLoadingOptions { springOptions(draggingInfo) }
+    func springLoadingUpdated(_ draggingInfo: any NSDraggingInfo) -> NSSpringLoadingOptions { springOptions(draggingInfo) }
+    func springLoadingHighlightChanged(_ draggingInfo: any NSDraggingInfo) {}
+
+    func springLoadingActivated(_ activated: Bool, draggingInfo: any NSDraggingInfo) {
+        guard activated, let folder = springFolder(draggingInfo) else { return }
+        coordinator?.actions?.reveal(folder, nil)
     }
 }
 
