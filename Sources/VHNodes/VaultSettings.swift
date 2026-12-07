@@ -398,13 +398,9 @@ public enum MultipartCleanupBucketState: Hashable, Sendable {
         }
     }
 
-    /// The server's reason without a lead-in that repeats "not applied yet", ending as a sentence; nil when empty.
+    /// The server's reason as a sentence; nil when empty.
     static func plain(_ reason: String) -> String? {
         var text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        for lead in ["not applied yet:", "not applied yet"] where text.lowercased().hasPrefix(lead) {
-            text = String(text.dropFirst(lead.count)).trimmingCharacters(in: .whitespaces)
-            break
-        }
         guard let first = text.first else { return nil }
         text = first.uppercased() + text.dropFirst()
         if let last = text.last, !".!?".contains(last) { text += "." }

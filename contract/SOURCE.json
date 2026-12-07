@@ -1,7 +1,7 @@
 {
   "server_version": "1.34.2",
-  "server_commit": "be0a6176",
-  "server_branch": "fix/multipart-cleanup-existing-vaults-537",
+  "server_commit": "e2e224aa",
+  "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
   "ws_hash": "c448d6eb643e24b187e0137e7161863e8fa3d335ca3bb97c21d401e05b5a02f8",

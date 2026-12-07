@@ -160,14 +160,14 @@ import VHCore
         return try decode(.object(root))
     }
 
-    /// Worth: the line under the setting tells "on the bucket" from "not yet, and why" in the server's words without
-    /// repeating "not applied yet", and says nothing for an older node, a cleared report or the cleanup turned off.
+    /// Worth: the line under the setting tells "on the bucket" from "not yet, and why" in the server's words, and says
+    /// nothing for an older node, a cleared report or the cleanup turned off.
     @Test func multipartCleanupBucketState() throws {
         #expect(MultipartCleanupBucketState(try Self.status(applied: true, reason: .null)) == .applied)
         #expect(MultipartCleanupBucketState(try Self.status(applied: true))?.text == "Applied to the bucket.")
 
         let pending = MultipartCleanupBucketState(try Self.status(
-            applied: false, reason: "not applied yet: Vaulthalla applies it at its next maintenance pass (within 15 minutes)"))
+            applied: false, reason: "Vaulthalla applies it at its next maintenance pass (within 15 minutes)"))
         #expect(pending == .notApplied(reason: "Vaulthalla applies it at its next maintenance pass (within 15 minutes)."))
         #expect(pending?.text == "Not applied yet: Vaulthalla applies it at its next maintenance pass (within 15 minutes).")
         let noKey = MultipartCleanupBucketState(try Self.status(applied: false,
