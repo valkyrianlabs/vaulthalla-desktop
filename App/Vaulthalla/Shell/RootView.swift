@@ -65,6 +65,7 @@ struct RootView: View {
             Text("This Mac forgets the node. Nothing changes on the server, where a paired device stays listed until it's revoked.")
         }
         .onAppear {
+            AppModel.navigationLog.notice("Window shell appeared generation=\(model.navigationGeneration, privacy: .public) restored=\(restored, privacy: .public)")
             if activity == nil {
                 activity = AppActivity { [model] active in model.setAppActive(active) }
             }
@@ -75,6 +76,7 @@ struct RootView: View {
             DebugSnapshot.run(model: model, openSettings: openSettings)
             #endif
         }
+        .onDisappear { AppModel.navigationLog.notice("Window shell disappeared") }
         .onChange(of: model.restorableSelection) { _, selection in
             if restored, storedSelection != selection { storedSelection = selection }
         }

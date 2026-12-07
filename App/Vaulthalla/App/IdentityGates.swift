@@ -142,6 +142,10 @@ struct AppLockGate<Content: View>: View {
         .onChange(of: appearsActive, initial: true) { _, active in
             if active, lock.isLocked { Task { await lock.windowOpened() } }
         }
+        // Which of the two the window shows, for the navigation trail (issue #156).
+        .onChange(of: lock.isLocked, initial: true) { _, locked in
+            AppModel.navigationLog.notice("Window shows \(locked ? "the lock screen" : "the app", privacy: .public)")
+        }
     }
 }
 

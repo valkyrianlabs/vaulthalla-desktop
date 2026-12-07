@@ -29,9 +29,11 @@ struct DetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .vaulthallaCanvas()
         .onChange(of: model.restorableSelection, initial: true) { _, selection in
-            let node = selection.allNodes ? "all" : selection.node ?? "missing"
-            AppModel.navigationLog.info("Window selection node=\(node, privacy: .private(mask: .hash)) section=\(selection.section.rawValue, privacy: .public)")
+            model.logSelection(selection)
         }
+        // With the sidebar's pair: whether the window's views were torn down when it went blank (issue #156).
+        .onAppear { AppModel.navigationLog.notice("Detail appeared") }
+        .onDisappear { AppModel.navigationLog.notice("Detail disappeared") }
         .onChange(of: model.nodePage, initial: true) { _, page in
             if case .unavailable(let section) = page {
                 AppModel.navigationLog.notice("Selected section unavailable section=\(section.rawValue, privacy: .public)")

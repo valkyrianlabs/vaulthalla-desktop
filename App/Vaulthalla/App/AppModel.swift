@@ -148,6 +148,8 @@ final class AppModel {
     @ObservationIgnored private var pulses: [NodeID: NodePulse] = [:]
     /// Whether the app is active with a visible window: polling runs only then (`AppActivity`).
     @ObservationIgnored private var isAppActive = true
+    /// Logs a main thread that stops answering while the app is in front (issue #156). Runs only with live sessions.
+    @ObservationIgnored private let mainThreadWatchdog = MainThreadWatchdog()
     /// Vault key backups to 1Password across every node (Recovery Keys).
     @ObservationIgnored let recoveryKeys: RecoveryKeysModel
     /// The identity gates on this Mac (Settings ▸ Security): the optional app lock, the sensitive views (desktop#7)
@@ -695,8 +697,10 @@ final class AppModel {
 
     /// The app became active or inactive, or its window was hidden or shown: polling follows.
     func setAppActive(_ active: Bool) {
+        if sessions != nil { mainThreadWatchdog.setRunning(active) }
         guard active != isAppActive else { return }
         isAppActive = active
+        Self.navigationLog.notice("App active=\(active, privacy: .public)")
         for store in queryStores.values { store.isActive = active }
         recoveryKeys.appActivityChanged(active)
         if active, sessions != nil, finderVaults.loaded {
@@ -785,7 +789,7 @@ final class AppModel {
     func setConnectionStatus(_ status: NodeConnectionStatus?, for id: NodeID) {
         guard liveStatus[id] != status else { return }
         liveStatus[id] = status
-        Self.navigationLog.info("Node connection node=\(id.rawValue, privacy: .private(mask: .hash)) state=\(status?.label ?? "idle", privacy: .public)")
+        Self.navigationLog.notice("Node connection node=\(id.rawValue, privacy: .private(mask: .hash)) state=\(status?.label ?? "idle", privacy: .public)")
     }
 
     // MARK: - Menu bar and notifications
@@ -1004,7 +1008,38 @@ final class AppModel {
         return restorableSelection.nodePage(availableSections: selectedNode.map(sections(for:)))
     }
 
+    /// The window's navigation trail. Lines that matter after the fact are notices: info lines aren't kept on disk.
     static let navigationLog = Logger(subsystem: "sh.vaulthalla.app", category: "navigation")
+
+    /// One line per window selection, with what the selected node has behind it (issue #156): its connection, whether
+    /// it has a live session, a settled protocol and server data, and the page the window resolves to. A paired node
+    /// selected without a live session is logged as an error.
+    func logSelection(_ selection: RestorableSelection) {
+        guard !selection.allNodes, let raw = selection.node else {
+            Self.navigationLog.notice("Window selection all-nodes page=\(self.allNodesPage.rawValue, privacy: .public)")
+            return
+        }
+        let id = NodeID(rawValue: raw)
+        guard let node = node(withID: id) else {
+            Self.navigationLog.error("Window selection names a node that isn't listed node=\(raw, privacy: .private(mask: .hash))")
+            return
+        }
+        let page: String
+        switch nodePage {
+        case .allNodes: page = "all-nodes"
+        case .section(let section): page = section.rawValue
+        case .unavailable(let section): page = "unavailable:\(section.rawValue)"
+        }
+        let hasSession = sessions?.session(for: id) != nil
+        let data = queryStores[id].map { $0.hasAnswered ? "answered" : "waiting" } ?? "none"
+        let facts = "section=\(selection.section.rawValue) page=\(page) status=\(status(for: node).label) "
+            + "session=\(hasSession) protocol=\(nodeProtocols[id] == nil ? "unknown" : "settled") data=\(data) "
+            + "active=\(isAppActive)"
+        Self.navigationLog.notice("Window selection node=\(raw, privacy: .private(mask: .hash)) \(facts, privacy: .public)")
+        if node.pairing.isPaired, sessions != nil, !hasSession {
+            Self.navigationLog.error("Selected node is paired but has no live session node=\(raw, privacy: .private(mask: .hash))")
+        }
+    }
 
     /// The part of the selection a window restores (`@SceneStorage`).
     var restorableSelection: RestorableSelection {

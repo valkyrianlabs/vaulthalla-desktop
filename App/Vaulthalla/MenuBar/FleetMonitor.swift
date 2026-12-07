@@ -105,6 +105,7 @@ final class FleetMonitor {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                Self.log.notice("Mac woke")
                 self?.wokeAt = .now
                 self?.evaluateSoon()
             }
