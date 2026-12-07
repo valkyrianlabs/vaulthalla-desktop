@@ -70,15 +70,31 @@ public actor EngineReplica: FinderReplica {
     let numbers: EntryNumbers
     let stateURL: URL?
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "fileprovider-engine")
+    /// Ranged fetches in extents larger than the system's pages (``ExtentReader``). No read-ahead: the engine runs one
+    /// operation at a time, and a read nobody asked for yet would hold up the ones the system did.
+    private let extents: ExtentReader
+
+    /// The extents for a Desktop-only vault's ranged fetches: up to 16 MiB, no read-ahead.
+    public static var extentConfiguration: ExtentReader.Configuration {
+        var configuration = ExtentReader.Configuration()
+        configuration.ceiling = 16 << 20
+        configuration.readAhead = false
+        return configuration
+    }
 
     /// `numbersURL`: where the item numbers live (nil: memory, for tests).
-    public init(host: any EngineHost, numbersURL: URL?) {
+    public init(host: any EngineHost, numbersURL: URL?,
+                extents: ExtentReader.Configuration = EngineReplica.extentConfiguration) {
         self.host = host
         numbers = EntryNumbers(url: numbersURL)
         stateURL = numbersURL
+        self.extents = ExtentReader(configuration: extents)
     }
 
-    public func close() async { await host.replicaClosing() }
+    public func close() async {
+        await extents.close()
+        await host.replicaClosing()
+    }
 
     // MARK: plumbing
 
@@ -289,9 +305,18 @@ public actor EngineReplica: FinderReplica {
             try await readInto(destination, uid: u, offset: 0, length: .max)
             return .make(url: destination, item: current, range: 0 ..< current.size)
         }
-        let bounds = VaultReplica.aligned(minimal, to: alignment, size: current.size)
-        try await readInto(destination, uid: u, offset: UInt64(bounds.lowerBound), length: UInt64(bounds.count))
-        return .make(url: destination, item: current, range: bounds)
+        guard let version = current.contentVersion else {
+            let bounds = VaultReplica.aligned(minimal, to: alignment, size: current.size)
+            try await readInto(destination, uid: u, offset: UInt64(bounds.lowerBound), length: UInt64(bounds.count))
+            return .make(url: destination, item: current, range: bounds)
+        }
+        let answer = try await extents.read(.init(entryID: current.entryID, version: version), size: current.size,
+                                            minimal: minimal, alignment: alignment,
+                                            into: directory) { range, file throws(FinderError) in
+            try await self.readInto(file, uid: u, offset: UInt64(range.lowerBound), length: UInt64(range.count))
+            return range
+        }
+        return .make(url: answer.url, item: current, range: answer.range)
     }
 
     /// Authenticated plaintext of `uid` into `url` at the same offsets (a sparse file for a range), mode 0600.

@@ -66,7 +66,9 @@ to the vault's folder. Dragging a row from Settings into a Finder window also cr
 ## Files on demand
 
 - A file downloads when you open it. Large files are read in ranges, so an app that reads only part of a file
-  doesn't wait for all of it.
+  doesn't wait for all of it. A small read downloads about what it reads, in pieces of at least 256 KiB. A file read
+  from start to end (copying it with `cat`, playing a video) downloads in growing pieces of up to 64 MiB, the next
+  one already on its way, so it arrives about as fast as a download in the app.
 - macOS removes downloaded copies when it needs the space. They download again when you next open them.
 - Finder shows its own cloud status icons and the server's thumbnails for files that have a preview.
 

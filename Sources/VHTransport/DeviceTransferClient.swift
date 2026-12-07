@@ -584,8 +584,9 @@ private final class RangeSink: @unchecked Sendable {
         }
     }
 
+    /// Not synced to disk: the file is a hand-over the File Provider clones at once, or a cache a crash discards; an
+    /// fsync per ranged answer only delays it.
     func close() {
-        try? handle?.synchronize()
         try? handle?.close()
         handle = nil
     }

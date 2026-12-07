@@ -1046,9 +1046,15 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     that is gone or no longer listable goes with its subtree: lost visibility arrives as deletions. An anchor from
     another store expires (`syncAnchorExpired`).
   - **Contents.** `fetchContents` streams `/download/content` (resumable) into the domain's temporary directory and
-    returns the item at the ETag of those bytes. `fetchPartialContents` widens the range to the system's alignment and
-    sends `Range` + `If-Range: <content_version>`. With `strictVersioning`, a changed file is
+    returns the item at the ETag of those bytes. `fetchPartialContents` answers through `ExtentReader` (VHFinder): a
+    POSIX read of a dataless file arrives as one fetch per fault (a few pages), so the answer is an aligned extent
+    instead, at least 256 KiB, ×4 per fetch while the read is sequential up to 64 MiB, the next extent read ahead;
+    concurrent fetches inside an extent share its download, and each answer is an APFS clone of the extent file
+    (Desktop 0.12.0 answered the faults exactly and read a 2 GiB file at ~20 KiB/s). Each extent is `Range` +
+    `If-Range: <content_version>`, keyed by that version. With `strictVersioning`, a changed file is
     `versionNoLongerAvailable` (the reader sees ESTALE and asks again); otherwise the new version is fetched whole.
+    A Desktop-only vault's engine replica uses the same extents up to 16 MiB, without read-ahead (the engine runs one
+    operation at a time).
   - **Writes.** Create: a file is `PUT /upload/content` with `If-None-Match: *` (412 or 409 is a filename collision),
     a folder `fs.dir.create` (an existing folder is the answer under `mayAlreadyExist`); symlinks and `.DS_Store` are
     excluded from sync. Modify: rename or move first (`fs.entry.rename`, or `fs.entry.move` into another folder; the
