@@ -143,6 +143,43 @@ public struct VaultLanes: Sendable {
         return data
     }
 
+    /// What `/preview/derived?kind=probe-json` answered for a video or audio file.
+    public enum MediaProbe: Sendable, Equatable {
+        /// The probe document (a few hundred bytes of JSON; never the file).
+        case ready(Data)
+        /// The node is probing it, or busy: ask again after about this many seconds.
+        case pending(retryAfter: Int?)
+        /// The node can't describe this file (no media helper, unsupported, the probe failed).
+        case unavailable
+    }
+
+    /// The node's media facts for one file (codec, resolution, duration), the derived artifact the web console's media
+    /// renderer uses. The node reads the file itself; nothing of the file comes to the Mac.
+    public func mediaProbe(vaultID: Int64, path: String) async throws(TransferError) -> MediaProbe {
+        let request = URLRequest(url: try url("/preview/derived", [
+            .init(name: "vault_id", value: String(vaultID)), .init(name: "path", value: path),
+            .init(name: "kind", value: "probe-json"),
+        ]))
+        let (data, response) = try await send(request)
+        return try Self.mediaProbe(status: response.statusCode, body: data,
+                                   retryAfter: response.value(forHTTPHeaderField: "Retry-After"))
+    }
+
+    /// Reads `/preview/derived`'s answer (core/src/protocols/http/handler/Derived.cpp): 202 queued, 503 `busy` (try
+    /// again) or `unavailable` (no helper), 415 unsupported, 422 failed.
+    static func mediaProbe(status: Int, body: Data, retryAfter: String?) throws(TransferError) -> MediaProbe {
+        struct Answer: Decodable { var status: String? }
+        let wait = retryAfter.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        switch status {
+        case 200: return .ready(body)
+        case 202: return .pending(retryAfter: wait)
+        case 503 where (try? JSONDecoder().decode(Answer.self, from: body))?.status == "busy":
+            return .pending(retryAfter: wait)
+        case 415, 422, 503: return .unavailable
+        default: throw TransferError.answer(status: status, body: body)
+        }
+    }
+
     // MARK: - Downloads
 
     /// Downloads a file's original bytes (`/download/content`) or a folder as the node's ZIP (`/download`) into

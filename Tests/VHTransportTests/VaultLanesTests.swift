@@ -261,4 +261,29 @@ import VHCore
         #expect(jpeg == Data([0xFF, 0xD8, 0xFF]))
         #expect(server.requests.last?.target == "/preview?vault_id=4&path=/a%20b.jpg&size=256")
     }
+
+    /// Worth: catches the info sidebar asking the wrong route or kind for a video's media facts, and a node still
+    /// probing (202, 503 busy) read as "no facts" so the sidebar stops asking, or a missing helper read as worth retrying.
+    @Test func readsTheMediaProbeAnswers() async throws {
+        let server = Self.start { request in
+            .init(status: 202, headers: ["Content-Type": "application/json", "Retry-After": "2"],
+                  body: Data(#"{"status":"queued"}"#.utf8))
+        }
+        defer { server.stop() }
+        let lanes = try Self.lanes(server)
+        defer { lanes.invalidate() }
+        #expect(try await lanes.mediaProbe(vaultID: 4, path: "/Clips/a b.mov") == .pending(retryAfter: 2))
+        #expect(server.requests.last?.target == "/preview/derived?vault_id=4&path=/Clips/a%20b.mov&kind=probe-json")
+
+        let probe = Data(#"{"format":"mov"}"#.utf8)
+        #expect(try VaultLanes.mediaProbe(status: 200, body: probe, retryAfter: nil) == .ready(probe))
+        #expect(try VaultLanes.mediaProbe(status: 503, body: Data(#"{"status":"busy","code":"busy"}"#.utf8),
+                                          retryAfter: "3") == .pending(retryAfter: 3))
+        #expect(try VaultLanes.mediaProbe(status: 503, body: Data(#"{"status":"unavailable"}"#.utf8),
+                                          retryAfter: nil) == .unavailable)
+        #expect(try VaultLanes.mediaProbe(status: 422, body: Data(), retryAfter: nil) == .unavailable)
+        #expect(throws: TransferError.forbidden) {
+            try VaultLanes.mediaProbe(status: 403, body: Data(), retryAfter: nil)
+        }
+    }
 }

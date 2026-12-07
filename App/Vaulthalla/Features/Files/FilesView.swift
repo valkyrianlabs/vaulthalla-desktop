@@ -62,10 +62,21 @@ private struct FilesScreen: View {
     @State private var problem: String?
     @State private var duplicating = false
     @State private var pendingDuplicates: PendingDuplicates?
+    /// The window's width for the browser and the info sidebar together (the sidebar gives way when it's narrow),
+    /// kept without redrawing Files on every step of a live resize.
+    @State private var measuredWidth = MeasuredWidth()
+    /// The sidebar's width at the last redraw: Files redraws when a resize changes it, not on every step.
+    @State private var fittedInfoWidth: Double?
+    /// The info sidebar's width while its edge is dragged; saved when the drag ends.
+    @State private var draggedInfoWidth: Double?
 
     private struct Duplicate {
         var from: VaultPath
         var to: VaultPath
+    }
+
+    private final class MeasuredWidth {
+        var value: Double = 0
     }
 
     private struct PendingDuplicates {
@@ -76,32 +87,48 @@ private struct FilesScreen: View {
 
     var body: some View {
         let vaults = VaultChoices(queries: queries)
-        VStack(spacing: 0) {
-            if let vaultID = workspace.vaultID {
-                let choice = vaults.choices.first { $0.id == vaultID }
-                if let choice, !choice.canOpen {
-                    ScrollView {
-                        Panel {
-                            EmptyState(
-                                "Vault Unavailable",
-                                systemImage: "folder.badge.questionmark",
-                                message: choice.isActive
-                                    ? "Your account can no longer open files in this vault."
-                                    : "This vault is inactive."
-                            ) {
-                                Button("Retry") { Task { await vaults.refresh() } }
-                                Button("Back to Vault List") { workspace.showVaultChooser() }
+        let _ = fittedInfoWidth
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                if let vaultID = workspace.vaultID {
+                    let choice = vaults.choices.first { $0.id == vaultID }
+                    if let choice, !choice.canOpen {
+                        ScrollView {
+                            Panel {
+                                EmptyState(
+                                    "Vault Unavailable",
+                                    systemImage: "folder.badge.questionmark",
+                                    message: choice.isActive
+                                        ? "Your account can no longer open files in this vault."
+                                        : "This vault is inactive."
+                                ) {
+                                    Button("Retry") { Task { await vaults.refresh() } }
+                                    Button("Back to Vault List") { workspace.showVaultChooser() }
+                                }
                             }
+                            .padding(Theme.pagePadding)
                         }
-                        .padding(Theme.pagePadding)
+                    } else {
+                        browser(vaultID: vaultID, check: choice?.identityCheck)
                     }
                 } else {
-                    browser(vaultID: vaultID, check: choice?.identityCheck)
+                    chooseVault(vaults)
                 }
-            } else {
-                chooseVault(vaults)
             }
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            infoSidebar(vaults)
         }
+        .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width in
+            measuredWidth.value = width
+            let fitted = fittedInfo(available: width)
+            if fitted != fittedInfoWidth { fittedInfoWidth = fitted }
+        }
+        .onChange(of: [workspace.preferences.infoShown ? 1 : 0, workspace.preferences.infoWidth,
+                       draggedInfoWidth ?? -1]) {
+            fittedInfoWidth = fittedInfo(available: measuredWidth.value)
+        }
+        // View ▸ Show Info (⌥⌘I) while Files shows.
+        .focusedSceneValue(\.filesInfoMenu, infoMenu(vaults))
         // A daemon without storage.vault.accessible.list: keep the older list fresh instead.
         .task(id: vaults.observation) { await vaults.observe() }
         .task {
@@ -150,6 +177,65 @@ private struct FilesScreen: View {
         #if DEBUG
         .task { await debugSetup() }
         #endif
+    }
+
+    // MARK: Info sidebar
+
+    /// The open vault the sidebar can describe: one this account opens and this Mac's sign-in has unlocked.
+    private func infoVault(_ vaults: VaultChoices) -> Int64? {
+        guard let vaultID = workspace.vaultID else { return nil }
+        let choice = vaults.choices.first { $0.id == vaultID }
+        if let choice, !choice.canOpen { return nil }
+        guard !model.identityChecks.lockState(choice?.identityCheck, on: node.id).isLocked else { return nil }
+        return vaultID
+    }
+
+    /// The sidebar's width in a window `available` wide, nil when it is closed or the window is too narrow for it.
+    private func fittedInfo(available: Double) -> Double? {
+        guard workspace.preferences.infoShown else { return nil }
+        return FileInfoLayout.width(preferred: draggedInfoWidth ?? workspace.preferences.infoWidth,
+                                    available: available)
+    }
+
+    /// The sidebar's width now, nil when it is closed, has nothing to describe or the window is too narrow for it.
+    private func infoWidth(_ vaults: VaultChoices) -> Double? {
+        guard infoVault(vaults) != nil else { return nil }
+        return fittedInfo(available: measuredWidth.value)
+    }
+
+    @ViewBuilder
+    private func infoSidebar(_ vaults: VaultChoices) -> some View {
+        if let width = infoWidth(vaults), let vaultID = infoVault(vaults) {
+            let preferences = workspace.preferences
+            let listing = queries.query(Ws.Fs.Dir.List.self, .init(vaultID: vaultID, path: workspace.path.rawValue))
+            let shown = contents.shows(vaultID: vaultID, folder: workspace.path)
+            FileInfoResizeHandle(width: width,
+                                 onDrag: { draggedInfoWidth = $0 },
+                                 onEnd: { width in
+                                     preferences.setInfoWidth(width)
+                                     draggedInfoWidth = nil
+                                 })
+            FileInfoSidebar(subject: shown ? FileInfoSubject.of(selection: workspace.selection, in: contents.items)
+                                : .folder,
+                            folderEntry: listing.value?.entry, folderEntries: listing.value?.files.count ?? 0,
+                            folder: workspace.path, vaultID: vaultID,
+                            vaultName: listing.value?.vault ?? workspace.vaultName ?? "Vault #\(vaultID)",
+                            nodeName: node.displayName, width: width, info: workspace.info,
+                            thumbnails: workspace.thumbnails)
+        }
+    }
+
+    private func infoMenu(_ vaults: VaultChoices) -> FilesInfoMenu {
+        let preferences = workspace.preferences
+        return FilesInfoMenu(shown: preferences.infoShown, available: infoVault(vaults) != nil,
+                             toggle: { preferences.toggleInfo() })
+    }
+
+    private func infoHelp(_ vaults: VaultChoices) -> String {
+        guard workspace.preferences.infoShown else { return "Show the info sidebar (⌥⌘I)" }
+        return infoVault(vaults) != nil && infoWidth(vaults) == nil
+            ? "The window is too narrow for the info sidebar. Widen it, or click to close the sidebar (⌥⌘I)."
+            : "Hide the info sidebar (⌥⌘I)"
     }
 
     // MARK: Vaults
@@ -863,6 +949,9 @@ private struct FilesScreen: View {
                 Button("Open Vault by ID…") { openingByID = true }
             }
             .help("More")
+            Button("Info", systemImage: "sidebar.trailing") { workspace.preferences.toggleInfo() }
+                .disabled(infoVault(vaults) == nil)
+                .help(infoHelp(vaults))
         }
     }
 
@@ -921,7 +1010,7 @@ private struct FilesScreen: View {
 
     #if DEBUG
     /// `-VHDebugFilesPath /Photos`, `-VHDebugFilesView icons|list|columns|gallery`, `-VHDebugFilesSelect <name>`,
-    /// `-VHDebugTransfers YES`
+    /// `-VHDebugFilesInfo YES`, `-VHDebugTransfers YES`
     /// (DebugSnapshot, with PREVIEW DATA). `-VHDebugFilesChooser YES` stays on the vault chooser instead.
     private func debugSetup() async {
         let defaults = UserDefaults.standard
@@ -941,6 +1030,8 @@ private struct FilesScreen: View {
         if let mode = defaults.string(forKey: "VHDebugFilesView"), let view = FileViewMode(rawValue: mode) {
             workspace.viewMode = view
         }
+        // `-VHDebugFilesInfo YES`: the info sidebar open (snapshot preferences are thrown away).
+        if defaults.bool(forKey: "VHDebugFilesInfo") { workspace.preferences.setInfoShown(true) }
         if let path = defaults.string(forKey: "VHDebugFilesPath") {
             workspace.navigate(to: VaultPath(normalizing: path))
         }

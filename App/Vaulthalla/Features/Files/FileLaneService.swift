@@ -10,6 +10,8 @@ nonisolated protocol FileLaneService: Sendable {
     func thumbnailStatus(vaultID: Int64, items: [VaultLanes.ThumbnailItem], size: Int)
         async throws(TransferError) -> [String: VaultLanes.ThumbnailStatus]
     func thumbnail(vaultID: Int64, path: String, size: Int) async throws(TransferError) -> Data
+    /// The node's media facts for a video or audio file (`probe-json`): a small JSON document, never the file.
+    func mediaProbe(vaultID: Int64, path: String) async throws(TransferError) -> VaultLanes.MediaProbe
     func download(vaultID: Int64, path: String, isDirectory: Bool, to destination: URL,
                   progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws(TransferError) -> Int64
     /// Uploads `files`. `id` names the upload: on a node with resumable uploads its progress is persisted under that
@@ -29,6 +31,7 @@ nonisolated protocol FileLaneService: Sendable {
 }
 
 extension FileLaneService {
+    func mediaProbe(vaultID: Int64, path: String) async throws(TransferError) -> VaultLanes.MediaProbe { .unavailable }
     func pendingUploads() async -> [ResumableUploadRecord] { [] }
     func discardUpload(_ id: UUID) async {}
     nonisolated var transferMonitor: TransferMonitor? { nil }
@@ -172,6 +175,12 @@ actor NodeFileLanes: FileLaneService {
     func thumbnail(vaultID: Int64, path: String, size: Int) async throws(TransferError) -> Data {
         try await on(.preview, vaultID: vaultID, retryOnNewRoute: false) { lanes throws(TransferError) in
             try await lanes.thumbnail(vaultID: vaultID, path: path, size: size)
+        }
+    }
+
+    func mediaProbe(vaultID: Int64, path: String) async throws(TransferError) -> VaultLanes.MediaProbe {
+        try await on(.preview, vaultID: vaultID, retryOnNewRoute: false) { lanes throws(TransferError) in
+            try await lanes.mediaProbe(vaultID: vaultID, path: path)
         }
     }
 
