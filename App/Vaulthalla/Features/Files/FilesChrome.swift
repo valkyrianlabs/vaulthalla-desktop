@@ -188,7 +188,7 @@ private struct TransferRow: View {
                     .font(.callout.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if item.status == .running || item.status == .queued {
+                if item.status.isActive {
                     if let fraction = item.fraction {
                         ProgressView(value: fraction)
                             .progressViewStyle(.linear)
@@ -214,7 +214,7 @@ private struct TransferRow: View {
     @ViewBuilder
     private var actions: some View {
         switch item.status {
-        case .queued, .running:
+        case .queued, .running, .waitingForDrive:
             Button("Cancel", systemImage: "xmark.circle.fill") { transfers.cancel(item.id) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -258,6 +258,7 @@ private struct TransferRow: View {
         switch item.status {
         case .queued: return "Waiting · \(item.detail)"
         case .running: return "\(bytes)\(files) · \(item.detail)"
+        case .waitingForDrive(let drive): return "Waiting for \(drive) · \(bytes)\(files) · \(item.target)"
         case .done:
             let size = item.bytesTotal.map(Format.bytes) ?? ""
             return item.kind == .download ? "Downloaded \(size) \(item.detail)" : "Uploaded \(size) \(item.detail)"

@@ -20,11 +20,18 @@ public struct SourceIdentity: Codable, Hashable, Sendable {
 
     /// The identity of the file at `url` now (following a symlink), or nil when it can't be read.
     public static func of(_ url: URL) -> SourceIdentity? {
+        try? read(url).get()
+    }
+
+    /// The identity of the file at `url` now, or why `stat(2)` failed.
+    static func read(_ url: URL) -> Result<SourceIdentity, POSIXError> {
         var info = stat()
-        guard stat(url.path(percentEncoded: false), &info) == 0 else { return nil }
-        return SourceIdentity(size: Int64(info.st_size), modifiedSeconds: Int64(info.st_mtimespec.tv_sec),
-                              modifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec), inode: UInt64(info.st_ino),
-                              device: Int64(info.st_dev))
+        guard stat(url.path(percentEncoded: false), &info) == 0 else {
+            return .failure(POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO))
+        }
+        return .success(SourceIdentity(size: Int64(info.st_size), modifiedSeconds: Int64(info.st_mtimespec.tv_sec),
+                                       modifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec),
+                                       inode: UInt64(info.st_ino), device: Int64(info.st_dev)))
     }
 
     func matches(_ current: SourceIdentity?, sameVolume: Bool) -> Bool {
@@ -39,10 +46,15 @@ public struct SourceIdentity: Codable, Hashable, Sendable {
 public struct UploadSourceVolume: Codable, Hashable, Sendable {
     let uuid: String
     let relativePath: String
+    /// The volume's name when the upload was planned ("Photos"), for "Waiting for Photos"; nil in older records.
+    var name: String? = nil
+
+    /// The drive's name for the Transfers panel.
+    public var displayName: String { name.map { "“\($0)”" } ?? "the external drive" }
 
     static func of(_ source: URL) -> Self? {
         let url = source.resolvingSymlinksInPath()
-        guard let values = try? url.resourceValues(forKeys: [.volumeURLKey, .volumeUUIDStringKey,
+        guard let values = try? url.resourceValues(forKeys: [.volumeURLKey, .volumeUUIDStringKey, .volumeLocalizedNameKey,
                                                              .volumeIsInternalKey, .volumeIsLocalKey]),
               values.volumeIsLocal == true, values.volumeIsInternal == false,
               let uuid = values.volumeUUIDString, let root = values.volume?.standardizedFileURL
@@ -51,7 +63,7 @@ public struct UploadSourceVolume: Codable, Hashable, Sendable {
         let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
         let path = url.path(percentEncoded: false)
         guard path.hasPrefix(prefix) else { return nil }
-        return Self(uuid: uuid, relativePath: String(path.dropFirst(prefix.count)))
+        return Self(uuid: uuid, relativePath: String(path.dropFirst(prefix.count)), name: values.volumeLocalizedName)
     }
 
     func contains(_ source: URL) -> Bool {
@@ -59,14 +71,34 @@ public struct UploadSourceVolume: Codable, Hashable, Sendable {
         return (try? fresh.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) == uuid
     }
 
-    func locate(from source: URL) -> URL? {
-        if contains(source) { return source }
+    /// `source` while it is still on the volume, else the same relative path under the volume's current mount point;
+    /// nil while no volume with its UUID is mounted.
+    func locate(from source: URL?) -> URL? {
+        if let source, contains(source) { return source }
         return Self.path(relativePath, on: mountedRoot())
     }
 
     public var isMounted: Bool { mountedRoot() != nil }
 
-    private func mountedRoot() -> URL? {
+    /// Whether the file can be reached again: its volume is mounted and the file can be stat'ed (or is gone from a
+    /// volume that is plainly there). False while the drive is unplugged or still going away. An upload waiting for
+    /// its drive waits until this holds.
+    public func isReachable(probe: any SourceVolumeProbe = SystemVolumeProbe()) -> Bool {
+        reachable(from: nil, probe: probe) != nil
+    }
+
+    /// Where the file is now, or nil while its drive is gone or going: the volume isn't mounted, its device no longer
+    /// answers, or the file can't be stat'ed for any reason but its absence (a mount being torn down lists its root
+    /// for a moment after its files stop answering).
+    func reachable(from source: URL?, probe: any SourceVolumeProbe) -> URL? {
+        guard let located = probe.locate(self, from: source), probe.isPresent(self) else { return nil }
+        if case .failure(let error) = probe.identity(of: located), error.code != .ENOENT, error.code != .ENOTDIR {
+            return nil
+        }
+        return located
+    }
+
+    func mountedRoot() -> URL? {
         let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeUUIDStringKey],
                                                             options: []) ?? []
         return volumes.first(where: contains)
@@ -77,6 +109,44 @@ public struct UploadSourceVolume: Codable, Hashable, Sendable {
         guard let root, !components.isEmpty,
               components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { return nil }
         return root.appending(path: relative)
+    }
+}
+
+/// What an upload asks the file system about a source on an external drive. The seam lets tests stand in for a
+/// drive being unplugged; ``SystemVolumeProbe`` is the real one.
+public protocol SourceVolumeProbe: Sendable {
+    /// `source` while it is still on the volume, else the same relative path under the volume's current mount point;
+    /// nil while no volume with its UUID is mounted.
+    func locate(_ volume: UploadSourceVolume, from source: URL?) -> URL?
+    /// `stat(2)` of `url`: the file's identity, or why it can't be read.
+    func identity(of url: URL) -> Result<SourceIdentity, POSIXError>
+    /// Whether the volume is mounted and its device still answers (a drive being unplugged loses its device node
+    /// before macOS finishes unmounting it).
+    func isPresent(_ volume: UploadSourceVolume) -> Bool
+}
+
+public struct SystemVolumeProbe: SourceVolumeProbe {
+    public init() {}
+
+    public func locate(_ volume: UploadSourceVolume, from source: URL?) -> URL? {
+        volume.locate(from: source)
+    }
+
+    public func identity(of url: URL) -> Result<SourceIdentity, POSIXError> {
+        SourceIdentity.read(url)
+    }
+
+    public func isPresent(_ volume: UploadSourceVolume) -> Bool {
+        guard let root = volume.mountedRoot() else { return false }
+        var info = statfs()
+        guard statfs(root.path(percentEncoded: false), &info) == 0 else { return false }
+        let device = withUnsafeBytes(of: info.f_mntfromname) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        // A disk's volume: its device node goes away with the drive.
+        guard device.hasPrefix("/dev/") else { return true }
+        var node = stat()
+        return stat(device, &node) == 0
     }
 }
 

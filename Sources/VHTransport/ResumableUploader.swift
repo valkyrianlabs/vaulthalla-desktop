@@ -86,6 +86,8 @@ public struct ResumableUploader: Sendable {
     public var policy: Policy
     /// Asked after a connection-class failure for lanes on a new route; nil: retry on the same endpoint.
     public var reroute: LaneReroute?
+    /// Where sources on external drives are, and whether their drive is still there.
+    public var probe: any SourceVolumeProbe = SystemVolumeProbe()
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "resumable-upload")
 
     public init(transfers: DeviceTransferClient, monitor: TransferMonitor, store: ResumableStore? = nil,
@@ -158,7 +160,9 @@ public struct ResumableUploader: Sendable {
                         let file = job.record.files[index]
                         var source = file.source
                         if let volume = file.sourceVolume {
-                            guard let mounted = volume.locate(from: file.source) else { throw .sourceVolumeUnavailable(volume) }
+                            guard let mounted = volume.reachable(from: file.source, probe: probe) else {
+                                throw .sourceVolumeUnavailable(volume)
+                            }
                             source = mounted
                             job.record.files[index].source = source
                         }
@@ -300,14 +304,16 @@ public struct ResumableUploader: Sendable {
             run = SessionRun(uploadID: uploadID, limits: TransferTuner.Limits(status?.part), files: [])
             for index in batch {
                 let file = job.record.files[index]
-                let current = SourceIdentity.of(file.source)
+                let current = try? probe.identity(of: file.source).get()
                 var entry = FileRun(index: index, fileID: file.fileID ?? "", name: file.source.lastPathComponent,
                                     source: file.source, size: file.size, identity: current,
                                     stored: file.stored)
                 let sameVolume = file.sourceVolume?.contains(file.source) == true
                 if (file.sourceVolume != nil && !sameVolume) ||
                     (file.identity.map { !$0.matches(current, sameVolume: sameVolume) } ?? false) {
-                    if let volume = file.sourceVolume, !volume.isMounted { throw .sourceVolumeUnavailable(volume) }
+                    if let volume = file.sourceVolume, volume.reachable(from: file.source, probe: probe) == nil {
+                        throw .sourceVolumeUnavailable(volume)
+                    }
                     entry.abandoned = .sourceChanged(file.source.lastPathComponent)
                 }
                 run.files.append(entry)
@@ -340,12 +346,14 @@ public struct ResumableUploader: Sendable {
         for index in batch {
             var file = job.record.files[index]
             if let volume = file.sourceVolume, !volume.contains(file.source) {
-                if !volume.isMounted { throw .sourceVolumeUnavailable(volume) }
+                if volume.reachable(from: file.source, probe: probe) == nil { throw .sourceVolumeUnavailable(volume) }
                 throw .disk("\(file.source.lastPathComponent) can't be read on the original drive")
             }
-            file.identity = SourceIdentity.of(file.source)
+            file.identity = try? probe.identity(of: file.source).get()
             guard let identity = file.identity else {
-                if let volume = file.sourceVolume, !volume.isMounted { throw .sourceVolumeUnavailable(volume) }
+                if let volume = file.sourceVolume, volume.reachable(from: file.source, probe: probe) == nil {
+                    throw .sourceVolumeUnavailable(volume)
+                }
                 throw .disk("\(file.source.lastPathComponent) can't be read")
             }
             if identity.size != file.size {
@@ -466,6 +474,30 @@ public struct ResumableUploader: Sendable {
             job.record.files[file.index] = record
         }
         job.persist(force: true)
+    }
+
+    /// What a part that couldn't read its source on an external drive means.
+    enum SourceVerdict: Equatable, Sendable {
+        /// The drive is gone or still going away (its file can't be stat'ed), or it came back on another mount
+        /// point: wait for it, then resume from the node's acknowledged ranges.
+        case waitForDrive
+        /// The file is there but isn't the one being sent (its size, modification time or inode differ on the same
+        /// volume), or it was removed from a drive that is still there.
+        case changed
+        /// The same file, in the same place, on a drive that still answers: a real read error.
+        case failed
+    }
+
+    static func verdict(source: URL, identity: SourceIdentity?, volume: UploadSourceVolume,
+                        probe: any SourceVolumeProbe) -> SourceVerdict {
+        guard let located = volume.reachable(from: source, probe: probe) else { return .waitForDrive }
+        // Reachable but not stat'able: removed from a volume that is plainly there.
+        guard case .success(let current) = probe.identity(of: located) else { return .changed }
+        guard let identity else { return .failed }
+        guard identity.matches(current, sameVolume: true) else { return .changed }
+        // The drive came back before this part finished: re-read the node's ranges on the new mount.
+        if located != source || current.device != identity.device { return .waitForDrive }
+        return .failed
     }
 
     // MARK: Parts
@@ -589,17 +621,20 @@ public struct ResumableUploader: Sendable {
         case .failure(let error):
             switch error {
             case .sourceChanged, .disk:
-                if let volume = job.record.files[part.file].sourceVolume {
-                    let file = run.files[position]
-                    guard let source = volume.locate(from: file.source) else { throw .sourceVolumeUnavailable(volume) }
-                    let current = SourceIdentity.of(source)
-                    if volume.contains(source), file.identity?.matches(current, sameVolume: true) == true,
-                       source != file.source || current != file.identity {
-                        // The drive came back before this part finished. Re-read the node's ranges on the new mount.
-                        throw .sourceVolumeUnavailable(volume)
-                    }
+                guard let volume = job.record.files[part.file].sourceVolume else {
+                    run.files[position].abandoned = error
+                    break
                 }
-                run.files[position].abandoned = error
+                let file = run.files[position]
+                switch Self.verdict(source: file.source, identity: file.identity, volume: volume, probe: probe) {
+                case .waitForDrive:
+                    // Paused, never failed: the node keeps what it acknowledged, and the file resumes from there.
+                    throw .sourceVolumeUnavailable(volume)
+                case .changed:
+                    run.files[position].abandoned = .sourceChanged(name)
+                case .failed:
+                    run.files[position].abandoned = error
+                }
             case .connection, .timeout:
                 monitor.record(error == .timeout ? .timeout : .connection)
                 // A dropped connection with another route possible: stop here and move (``reroute``); the session's
