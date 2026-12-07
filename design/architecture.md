@@ -139,9 +139,12 @@ docs/                   this plan, the pairing protocol, release notes
   the daemon's protocol range and capabilities. Response members newer than the compatibility baseline are optional
   (see "Protocol negotiation" below). Desktop degrades per command and per capability, never the whole node, except
   when the protocols don't overlap at all.
-- **Files:** a virtualized `Table`/grid backed by `fs.*`. Downloads and uploads use the HTTP lanes on the device
-  listener (URLSession with the same identity). Quick Look previews come from `/preview`, and drag-and-drop works
-  with Finder.
+- **Files:** virtualized AppKit views backed by `fs.*`, in Finder's four views (icons, list, columns, gallery; the
+  choice in `UserDefaults`, `FileBrowserPreferences`). Downloads and uploads use the HTTP lanes on the device
+  listener (URLSession with the same identity). Thumbnails and the gallery's large renders come from `/preview` for
+  what is on screen (the gallery: the shown file and its neighbours), never the original; Quick Look downloads the
+  file, and drag-and-drop works with Finder. Trackpad gestures go through AppKit's own events (Look Up, swipe
+  tracking, spring-loading), so they follow System Settings.
 - **Persistence:** node records (id, name, configured endpoint, advertised endpoints and the last good one, pinned
   server SPKI, device id) in `nodes.json`: in the App Group container for signed builds, in Application Support
   otherwise (see "Signing and the shared container" below).

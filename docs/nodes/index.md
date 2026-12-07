@@ -97,7 +97,31 @@ vault there, or from **Node › Vault** (:kbd[⌃+⌘+1] to :kbd[⌃+⌘+9]). A 
 reopens the vault you last used. With several vaults and none chosen yet, Files lists them to pick from, with
 **Open Vault by ID…** for a vault a role reaches that the list doesn't show.
 
-Browse vault files as a list or as icons, preview them with Quick Look, and drag files to and from Finder.
+Browse vault files the way Finder shows them: as **icons**, as a **list**, in **columns** or in a **gallery**, from
+the view switcher in the toolbar. Files starts on icons and keeps the view you pick, for every node, the next time
+you open it. The folder you're in and what you selected stay put when you switch views.
+
+- **Columns** list each folder from the vault root down to the one you're in. Click in any column to go there; a
+  selected folder's contents open in the next column and a selected file's preview after the last one.
+  :kbd[→] opens the selected folder and :kbd[←] goes back up.
+- **Gallery** shows the selected file large inside the window, with the folder as a filmstrip under it. The picture
+  is the server's preview, never the original file, and is fetched only for the file you see and the ones beside
+  it. Files without a preview show their icon. :kbd[←] and :kbd[→] move along the strip.
+
+The trackpad works as in Finder and follows your choices in **System Settings › Trackpad**:
+
+| Gesture | In Files |
+| --- | --- |
+| Force click a file | Quick Look (or tap with three fingers, if that's your Look Up setting) |
+| Force click a name | Rename |
+| Pinch | Bigger or smaller icons; zoom in the gallery |
+| Smart zoom (double-tap with two fingers) | Zoom the gallery in and back |
+| Swipe between pages | Back and forward through folders |
+| Swipe left or right with two fingers | Next or previous file in the gallery; scroll the columns |
+| Click with two fingers | The context menu |
+| Hover or force click while dragging onto a folder | The folder springs open |
+
+Preview files with Quick Look (:kbd[Space]), and drag files to and from Finder.
 **Upload**, **New Folder**, **Rename**, **Download** and **Delete** work as in the web console. The **Transfers**
 panel follows uploads and downloads; on servers 1.20 or later uploads resume after a dropped route, **Retry** or a
 quit. **Recovery History…** lists a vault's snapshots and file versions: plan a restore, then run it. Server side:

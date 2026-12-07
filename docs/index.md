@@ -15,7 +15,8 @@ Vaulthalla Desktop is the native Mac app for [Vaulthalla](https://vaulthalla.io/
 server is a **node**. You pair your Mac with a node once, and from then on Desktop can:
 
 - administer every paired node from one window, with a live dashboard across all of them;
-- browse vault files, preview them with Quick Look and drag them to and from Finder;
+- browse vault files as icons, a list, columns or a gallery, preview them with Quick Look and drag them to and from
+  Finder;
 - show the vaults you choose in Finder, with files that download when you open them;
 - back up vault keys to your own 1Password and restore them from there;
 - ask someone for a password or key with a one-time lockbox link that only this Mac can open, and save the answer to
