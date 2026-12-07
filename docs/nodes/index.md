@@ -116,7 +116,7 @@ path, vault and node. A video or audio file adds its duration, resolution, codec
 reads from the file for accounts allowed to download it. Several selected items show their count and total size;
 with nothing selected, the sidebar describes the folder you're in. It starts closed; Files then remembers whether you
 left it open and how wide you dragged it. It loads details only while it's open, never downloads the file to do so,
-never moves the selection, and steps aside while the window is too narrow for it. On a server running 1.35 or later,
+never moves the selection, and steps aside while the window is too narrow for it. On a server newer than 1.35.0,
 a photo adds its dimensions and, when the file records them, the camera, lens, when it was taken (by the camera's
 clock, as written), exposure, aperture, ISO and focal length.
 
