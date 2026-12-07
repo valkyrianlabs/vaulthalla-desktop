@@ -1,5 +1,5 @@
 public import Foundation
-public import VHCore
+import VHCore
 public import VHNodes
 
 /// A `vaulthalla://files?node=<id>&vault=<id>&folder=<path>&select=<name>…` link: a place in Desktop's Files, what
