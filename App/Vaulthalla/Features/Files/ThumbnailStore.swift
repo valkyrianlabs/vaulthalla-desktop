@@ -3,14 +3,14 @@ import Foundation
 import VHNodes
 import VHTransport
 
-/// Grid thumbnails, the way the web console fetches them (web/src/features/files/thumbnails.ts): only for files on
+/// Browser thumbnails, the way the web console fetches them (web/src/features/files/thumbnails.ts): only for files on
 /// screen whose plan says a thumbnail exists, readiness first through `/preview/batch` (at most 100 per request), then
 /// the image from `/preview?size=`. Files the node is still rendering are asked again with backoff; `failed`,
 /// `unsupported` and `missing` are final. Images are kept in memory, least recently used dropped first.
 final class ThumbnailStore {
     /// Thumbnails kept in memory.
     let capacity = 600
-    /// Called with the signatures whose image arrived, so the grid can redraw those cells.
+    /// Called with the keys whose images arrived so the visible cells can redraw.
     var onChange: (Set<String>) -> Void = { _ in }
 
     private let lanes: any FileLaneService
@@ -19,6 +19,8 @@ final class ThumbnailStore {
     /// Answers that won't change (no thumbnail), so they're not asked again.
     private var settled: Set<String> = []
     private var inflight: Set<String> = []
+    private var visible: Set<String> = []
+    private var owner: ObjectIdentifier?
     private var wanted: [String: (item: FileItem, vaultID: Int64, size: Int)] = [:]
     private var debounce: Task<Void, Never>?
     private let maxPolls = 12
@@ -32,8 +34,11 @@ final class ThumbnailStore {
     }
 
     /// The cached thumbnail, if any (marks it recently used).
-    func image(for item: FileItem, vaultID: Int64, size: Int) -> NSImage? {
-        let key = Self.key(item, vaultID: vaultID, size: size)
+    func image(for item: FileItem, vaultID: Int64, size: Int, reusingSize: Int? = nil) -> NSImage? {
+        var key = Self.key(item, vaultID: vaultID, size: size)
+        if images[key] == nil, let reusingSize {
+            key = Self.key(item, vaultID: vaultID, size: reusingSize)
+        }
         guard var cached = images[key] else { return nil }
         tick += 1
         cached.used = tick
@@ -42,20 +47,34 @@ final class ThumbnailStore {
     }
 
     /// The files now on screen. Asks for the missing ones after a short pause (scrolling settles first).
-    func want(_ items: [FileItem], vaultID: Int64, size: Int) {
-        wanted = [:]
+    func want(_ items: some Collection<FileItem>, vaultID: Int64, size: Int, reusingSize: Int? = nil,
+              owner: ObjectIdentifier) {
+        self.owner = owner
+        visible.removeAll(keepingCapacity: true)
+        wanted.removeAll(keepingCapacity: true)
         for item in items where item.hasThumbnail {
             let key = Self.key(item, vaultID: vaultID, size: size)
-            guard images[key] == nil, !settled.contains(key), !inflight.contains(key) else { continue }
+            visible.insert(key)
+            guard !settled.contains(key), !inflight.contains(key),
+                  image(for: item, vaultID: vaultID, size: size, reusingSize: reusingSize) == nil else { continue }
             wanted[key] = (item, vaultID, size)
         }
-        guard !wanted.isEmpty else { return }
         debounce?.cancel()
+        guard !wanted.isEmpty else { return }
         debounce = Task {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             flush()
         }
+    }
+
+    /// Only the view that reported the current viewport can clear it during a view switch.
+    func stop(_ owner: ObjectIdentifier) {
+        guard self.owner == owner else { return }
+        self.owner = nil
+        visible.removeAll()
+        wanted.removeAll()
+        debounce?.cancel()
     }
 
     private func flush() {
@@ -75,6 +94,12 @@ final class ThumbnailStore {
     }
 
     private func ask(_ entries: [(key: String, item: FileItem)], vaultID: Int64, size: Int, attempt: Int) async {
+        let entries = entries.filter { entry in
+            if visible.contains(entry.key) { return true }
+            inflight.remove(entry.key)
+            return false
+        }
+        guard !entries.isEmpty else { return }
         let statuses: [String: VaultLanes.ThumbnailStatus]
         do {
             statuses = try await lanes.thumbnailStatus(
@@ -86,6 +111,10 @@ final class ThumbnailStore {
         }
         var requeue: [(key: String, item: FileItem)] = []
         for entry in entries {
+            guard visible.contains(entry.key) else {
+                inflight.remove(entry.key)
+                continue
+            }
             switch statuses[entry.key] ?? .error {
             case .ready, .error:
                 // `error`: the batch couldn't say; the image request answers for itself. URLSession keeps the
@@ -109,6 +138,7 @@ final class ThumbnailStore {
 
     private func fetch(_ entry: (key: String, item: FileItem), vaultID: Int64, size: Int) async {
         defer { inflight.remove(entry.key) }
+        guard visible.contains(entry.key) else { return }
         do {
             let data = try await lanes.thumbnail(vaultID: vaultID, path: entry.item.path.rawValue, size: size)
             guard let image = NSImage(data: data) else {

@@ -1,6 +1,12 @@
 public import Foundation
 public import VHContract
 
+/// Clamp the native table's visible row range to the current item count without walking the item list.
+public func visibleFileRows(_ rows: NSRange, count: Int) -> Range<Int> {
+    guard rows.location >= 0, rows.location < count, rows.length > 0 else { return 0..<0 }
+    return rows.location..<(rows.location + min(rows.length, count - rows.location))
+}
+
 public extension NodeQueries {
     /// Checks the exact sibling copy the browser is offering. A missing check leaves Duplicate unavailable.
     func duplicateRefusal(vaultID: Int64, from: VaultPath, to: VaultPath) async -> String? {

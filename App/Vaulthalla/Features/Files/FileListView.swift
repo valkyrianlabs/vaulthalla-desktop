@@ -16,6 +16,10 @@ struct FileListView: NSViewRepresentable {
     var vaultID: Int64
     var actions: BrowserActions
     var quickLook: QuickLookController
+    var thumbnails: ThumbnailStore
+
+    /// The smallest standard node thumbnail size covers the 18-point image at Retina resolution.
+    static let thumbnailSize = 128
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -64,6 +68,12 @@ struct FileListView: NSViewRepresentable {
         scroll.hasHorizontalScroller = false
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scroll.contentView.postsFrameChangedNotifications = true
+        for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+            NotificationCenter.default.addObserver(coordinator, selector: #selector(Coordinator.viewportChanged(_:)),
+                                                   name: name, object: scroll.contentView)
+        }
         context.coordinator.table = table
         context.coordinator.apply(self, force: true)
         return scroll
@@ -74,6 +84,8 @@ struct FileListView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        NotificationCenter.default.removeObserver(coordinator, name: nil, object: scroll.contentView)
+        coordinator.view?.thumbnails.stop(ObjectIdentifier(coordinator))
         coordinator.view = nil
         coordinator.editor.cancel()
     }
@@ -147,6 +159,7 @@ struct FileListView: NSViewRepresentable {
                 items = view.items
                 rows = Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
                 table.reloadData()
+                DispatchQueue.main.async { [weak self] in self?.reportVisible() }
             }
             let wanted = IndexSet(view.selection.compactMap { rows[$0] })
             if table.selectedRowIndexes != wanted {
@@ -154,7 +167,42 @@ struct FileListView: NSViewRepresentable {
                 if let first = wanted.first { table.scrollRowToVisible(first) }
             }
             view.quickLook.keyTarget = table
+            view.thumbnails.onChange = { [weak self] keys in self?.refreshThumbnails(keys) }
             startRequestedRename()
+        }
+
+        @objc func viewportChanged(_ notification: Notification) { reportVisible() }
+
+        func reportVisible() {
+            guard let table, table.window != nil, let view else { return }
+            let visible = visibleFileRows(table.rows(in: table.visibleRect), count: items.count)
+            view.thumbnails.want(items[visible], vaultID: view.vaultID, size: FileListView.thumbnailSize,
+                                 reusingSize: FileGridView.thumbnailSize, owner: ObjectIdentifier(self))
+        }
+
+        private func refreshThumbnails(_ keys: Set<String>) {
+            guard let table, let view else { return }
+            let nameColumn = table.column(withIdentifier: Column.name.identifier)
+            guard nameColumn >= 0 else { return }
+            for row in visibleFileRows(table.rows(in: table.visibleRect), count: items.count) {
+                let item = items[row]
+                let listKey = ThumbnailStore.key(item, vaultID: view.vaultID, size: FileListView.thumbnailSize)
+                let gridKey = ThumbnailStore.key(item, vaultID: view.vaultID, size: FileGridView.thumbnailSize)
+                guard keys.contains(listKey) || keys.contains(gridKey),
+                      let cell = table.view(atColumn: nameColumn, row: row, makeIfNecessary: false) as? FileCellView else {
+                    continue
+                }
+                cell.imageView?.image = fileImage(for: item)
+            }
+        }
+
+        private func fileImage(for item: FileItem) -> NSImage {
+            if item.hasThumbnail, let view,
+               let image = view.thumbnails.image(for: item, vaultID: view.vaultID, size: FileListView.thumbnailSize,
+                                                 reusingSize: FileGridView.thumbnailSize) {
+                return image
+            }
+            return FileIcons.icon(for: item)
         }
 
         func startRequestedRename() {
@@ -189,7 +237,7 @@ struct FileListView: NSViewRepresentable {
             switch column {
             case .name:
                 cell.textField?.stringValue = item.name
-                cell.imageView?.image = FileIcons.icon(for: item)
+                cell.imageView?.image = fileImage(for: item)
                 cell.alphaValue = item.entry.isHidden || item.name.hasPrefix(".") ? 0.6 : 1
             case .modified: cell.textField?.stringValue = BrowserFormat.modified(item)
             case .size: cell.textField?.stringValue = BrowserFormat.size(item)
@@ -299,6 +347,7 @@ final class BrowserTableView: NSTableView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         coordinator?.startRequestedRename()
+        coordinator?.reportVisible()
     }
 
     override func keyDown(with event: NSEvent) {
