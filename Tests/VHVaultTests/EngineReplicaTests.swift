@@ -71,9 +71,10 @@ final class TestHost: EngineHost, @unchecked Sendable {
         #expect(try Data(contentsOf: whole.url) == bytes)
         let part = try await replica.fetchRange(.entry(report.entryID), version: report.version, minimal: 70_000 ..< 70_010,
                                                 alignment: 4096, strict: true, into: downloads)
-        #expect(part.range == 69_632 ..< 73_728)
+        // One 256 KiB extent covers the whole 200 000 bytes (ExtentReader's floor; the end is the file's).
+        #expect(part.range == 0 ..< 200_000)
         let sparse = try Data(contentsOf: part.url)
-        #expect(sparse[69_632 ..< 73_728] == bytes[69_632 ..< 73_728])
+        #expect(sparse[0 ..< 200_000] == bytes[0 ..< 200_000])
 
         // Rename, then move into the root under a new name.
         var moved = try await replica.modify(.entry(report.entryID), base: report.version,

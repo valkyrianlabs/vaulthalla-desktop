@@ -18,7 +18,9 @@ import VHVaultEngine
 ///
 /// - Enumeration: folders through `fs.dir.list`, the working set from the replica database; changes by listing the
 ///   enumerated folders again (no change journal yet, vaulthalla/server#259).
-/// - Contents: `/download/content`, whole or as an aligned `Range` with `If-Range` (`NSFileProviderPartialContentFetching`).
+/// - Contents: `/download/content`, whole or in aligned extents with `If-Range` (`NSFileProviderPartialContentFetching`):
+///   the replica's ``ExtentReader`` answers the system's page-sized faults with extents that grow while a file is read
+///   in order, and reads the next one ahead.
 /// - Writes: `PUT /upload/content` (`If-None-Match: *` to create, `If-Match` to replace; a conflict keeps the server's
 ///   version and uploads the local edit as a conflict copy), `fs.dir.create`, `fs.entry.rename`/`move`, and
 ///   `fs.entry.delete` (into the server's trash and recovery).

@@ -31,18 +31,23 @@ public actor VaultReplica {
     private let macName: String
     private let now: @Sendable () -> Date
     private var lastRefresh: ContinuousClock.Instant?
+    /// Ranged fetches: larger extents and read-ahead (``ExtentReader``).
+    private let extents: ExtentReader
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "fileprovider-replica")
 
     /// How long a refresh of the listed folders counts as current for the next request for changes.
     public static let refreshInterval: Duration = .seconds(1)
 
     /// `storeURL`: the replica database (nil: in memory). `macName` names conflict copies.
+    /// `extents`: how ranged fetches are sized (``ExtentReader/Configuration``).
     public init(vaultID: Int64, link: any ReplicaLink, storeURL: URL?, macName: String,
+                extents: ExtentReader.Configuration = ExtentReader.Configuration(),
                 now: @escaping @Sendable () -> Date = { Date() }) throws(FinderError) {
         self.vaultID = vaultID
         self.link = link
         self.macName = macName
         self.now = now
+        self.extents = ExtentReader(configuration: extents)
         do {
             store = try ReplicaStore(url: storeURL)
         } catch {
@@ -52,6 +57,7 @@ public actor VaultReplica {
     }
 
     public func close() async {
+        await extents.close()
         await link.close()
     }
 
@@ -261,6 +267,10 @@ public actor VaultReplica {
     /// Downloads at least `minimal` of the file, aligned to `alignment`, into a new sparse file in `directory` at the
     /// same offsets, only while the file is `version` (`If-Range` with its content version). A changed file is
     /// `.versionNoLongerAvailable` when `strict`; otherwise the whole new version is fetched.
+    ///
+    /// The range returned is usually larger than `minimal`: ``ExtentReader`` answers with extents that grow while the
+    /// file is read in order, and reads the next one ahead (a whole read of a dataless file is one fetch per page fault
+    /// otherwise). A version without a strong validator can't guard an extent, and gets exactly the aligned range.
     public func fetchRange(_ id: FinderItemID, version: FinderItemVersion, minimal: Range<Int64>, alignment: Int64,
                            strict: Bool, into directory: URL) async throws(FinderError) -> PartialFetch {
         var item = try await item(id)
@@ -274,8 +284,27 @@ public actor VaultReplica {
             if strict, let base, base != item.contentVersion { throw .versionNoLongerAvailable }
             return PartialFetch(url: destination, item: item, range: 0..<0)
         }
-        let bounds = Self.aligned(minimal, to: alignment, size: item.size)
         let (vaultID, path) = (vaultID, item.path)
+        if let validator = base, validator.hasPrefix("\"") {
+            let link = link
+            let key = ExtentReader.Key(entryID: item.entryID, version: validator)
+            do throws(FinderError) {
+                let answer = try await extents.read(key, size: item.size, minimal: minimal, alignment: alignment,
+                                                    into: directory) { range, file throws(FinderError) in
+                    try await Self.downloadExtent(link: link, vaultID: vaultID, path: path, version: validator,
+                                                  range: range, into: file)
+                }
+                if validator != item.contentVersion { item.contentVersion = validator }
+                return PartialFetch(url: answer.url, item: item, range: answer.range)
+            } catch .versionNoLongerAvailable {
+                guard !strict else {
+                    _ = try? await lookUp(path, known: .file)
+                    throw .versionNoLongerAvailable
+                }
+                // Not strict: the whole new version, below.
+            }
+        }
+        let bounds = Self.aligned(minimal, to: alignment, size: item.size)
         let answer = try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
             try await lanes.downloadRange(vaultID: vaultID, path: path, range: bounds.lowerBound...(bounds.upperBound - 1),
                                           contentVersion: base, into: destination, acceptWhole: !strict)
@@ -293,6 +322,20 @@ public actor VaultReplica {
             try? FileManager.default.removeItem(at: destination)
             _ = try? await lookUp(path, known: .file)
             throw .versionNoLongerAvailable
+        }
+    }
+
+    /// One extent of `version` of the file at `path` into `file`, only while the file is still that version.
+    private static func downloadExtent(link: any ReplicaLink, vaultID: Int64, path: String, version: String,
+                                       range: Range<Int64>, into file: URL) async throws(FinderError) -> Range<Int64> {
+        let answer = try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
+            try await lanes.downloadRange(vaultID: vaultID, path: path, range: range.lowerBound...(range.upperBound - 1),
+                                          contentVersion: version, into: file, acceptWhole: false)
+        }
+        switch answer {
+        case .partial(let offset, let length, _, _): return offset..<(offset + length)
+        case .whole(let length, _): return 0..<length
+        case .changed, .unsatisfiable: throw .versionNoLongerAvailable
         }
     }
 

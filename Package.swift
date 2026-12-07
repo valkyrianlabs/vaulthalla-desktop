@@ -188,7 +188,7 @@ let package = Package(
         // Opt-in: runs only with VH_LIVE_NODE set, against a live daemon (design/interop-testing.md).
         .testTarget(
             name: "VHNodesLiveTests",
-            dependencies: ["VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity"],
+            dependencies: ["VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity", "VHFinder"],
             swiftSettings: strict
         ),
     ]
