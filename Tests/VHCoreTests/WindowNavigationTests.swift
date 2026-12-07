@@ -32,4 +32,10 @@ import VHCore
         #expect(VaultBrowserStart.automatic.suggestedVault(remembered: 7, openable: [8]) == 8)
         #expect(VaultBrowserStart.automatic.suggestedVault(remembered: 7, openable: [8, 9]) == nil)
     }
+
+    @Test func filesVaultPickerNamesTheChooserAndAVaultOpenedByID() {
+        #expect(filesVaultTitle(vaultID: nil, name: nil) == "Choose a Vault")
+        #expect(filesVaultTitle(vaultID: 42, name: nil) == "Vault #42")
+        #expect(filesVaultTitle(vaultID: 42, name: "Studio Archive") == "Studio Archive")
+    }
 }

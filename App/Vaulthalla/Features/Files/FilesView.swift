@@ -280,7 +280,7 @@ private struct FilesScreen: View {
     private func browser(vaultID: Int64, check: WsModel.VaultIdentityCheck?) -> some View {
         let lock = model.identityChecks.lockState(check, on: node.id)
         if lock.isLocked {
-            PathBar(vaultName: workspace.vaultName ?? "Vault #\(vaultID)", path: workspace.path,
+            PathBar(path: workspace.path,
                     onSelect: { workspace.navigate(to: $0) }, onDrop: { _, _ in })
             Divider().opacity(0.5)
             VaultLockedPrompt(node: node, vaultID: vaultID, vaultName: workspace.vaultName ?? "This vault")
@@ -295,7 +295,7 @@ private struct FilesScreen: View {
         let problem = blockingProblem(listing)
         let name = listing.value?.vault ?? workspace.vaultName ?? "Vault #\(vaultID)"
         HStack(spacing: 4) {
-            PathBar(vaultName: name, path: workspace.path, onSelect: { workspace.navigate(to: $0) },
+            PathBar(path: workspace.path, onSelect: { workspace.navigate(to: $0) },
                     onDrop: { urls, folder in upload(urls, into: folder) })
             VaultFinderControl(node: node, vaultID: vaultID, name: name,
                                canAdd: queries.isConnected && problem == nil && listing.value != nil)
@@ -851,7 +851,8 @@ private struct FilesScreen: View {
     /// (greyed) so they aren't a mystery; Open Vault by ID… is under More and in Node ▸ Vault.
     private func vaultPicker(_ vaults: VaultChoices) -> some View {
         let current = workspace.vaultID
-        let currentName = workspace.vaultName ?? current.map { "Vault #\($0)" } ?? "Choose a Vault"
+        let choice = vaults.choices.first { $0.id == current }
+        let currentName = filesVaultTitle(vaultID: current, name: workspace.vaultName ?? choice?.name)
         let browsable = vaults.choices.filter { $0.access == .browse }
         let others = vaults.choices.filter { $0.access != .browse }
         let selection = Binding<Int64?>(
@@ -860,29 +861,39 @@ private struct FilesScreen: View {
                 guard let id, let vault = vaults.openable.first(where: { $0.id == id }) else { return }
                 workspace.open(vault: vault.id, name: vault.name)
             })
-        return Picker("Vault", selection: selection) {
-            // Nothing chosen yet, or a vault opened by ID that the list doesn't show: still named in the button.
-            if current == nil || !vaults.choices.contains(where: { $0.id == current }) {
-                Label(currentName, systemImage: "externaldrive").tag(current)
-                if !vaults.choices.isEmpty { Divider() }
-            }
-            ForEach(browsable) { vault in
-                Label(vault.name, systemImage: "externaldrive")
-                    .tag(Int64?.some(vault.id))
-                    .disabled(!vault.isActive)
-            }
-            if !others.isEmpty {
-                Section("Can't Open Files") {
-                    ForEach(others) { vault in
-                        Text("\(vault.name) (\(vault.access == .manageOnly ? "manage only" : "no file access"))")
-                            .tag(Int64?.some(vault.id))
-                            .disabled(true)
+        return Menu {
+            Picker("Vault", selection: selection) {
+                if current == nil || choice == nil {
+                    Text(currentName).tag(current).disabled(true)
+                    if !vaults.choices.isEmpty { Divider() }
+                }
+                ForEach(browsable) { vault in
+                    Text(vault.name)
+                        .tag(Int64?.some(vault.id))
+                        .disabled(!vault.isActive)
+                }
+                if !others.isEmpty {
+                    Section("Can't Open Files") {
+                        ForEach(others) { vault in
+                            Text("\(vault.name) (\(vault.access == .manageOnly ? "manage only" : "no file access"))")
+                                .tag(Int64?.some(vault.id))
+                                .disabled(true)
+                        }
                     }
                 }
             }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "externaldrive")
+                    .accessibilityHidden(true)
+                Text(currentName)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 180)
+            }
         }
-        .pickerStyle(.menu)
-        .fixedSize()
+        .accessibilityLabel("Vault")
         .accessibilityValue(currentName)
         .help(current == nil
               ? "Choose the vault to browse (⌃⌘1 to ⌃⌘9)"
