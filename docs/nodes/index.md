@@ -109,6 +109,15 @@ you open it. The folder you're in and what you selected stay put when you switch
   is the server's preview, never the original file, and is fetched only for the file you see and the ones beside
   it. Files without a preview show their icon. :kbd[←] and :kbd[→] move along the strip. A video plays right on
   the stage, streamed from the server.
+- **Slideshow:** the play button at the right of the gallery's file name shows the folder's pictures one after
+  another, in the gallery's order, and the pop-up beside it sets how long each one stays (2, 3, 5 or 10 seconds; Files
+  remembers your choice). The full-screen button, or :kbd[⌥+⌘+Y], plays it in full screen with its own controls,
+  which fade while it plays until you move the pointer. Pictures are photos, RAW photos and PDFs the server makes a
+  preview of; folders, videos and files without a preview are skipped. Like Quick Look's, the slideshow starts over
+  after the last picture. It uses the same server previews as the gallery and fetches only the pictures before and
+  after the one shown. Clicking or moving to another file yourself pauses it, and so does switching to another
+  window or app. While it plays, :kbd[Space] pauses it and :kbd[←] and :kbd[→] go to the previous or next picture.
+  :kbd[Esc] leaves full screen, back in the gallery on the picture you were looking at.
 
 **Info** at the right of the toolbar, or **View › Show Info** (:kbd[⌥+⌘+I]), opens a sidebar beside any of the four
 views with what the server knows about the selection: a preview, the name, kind, size, created and modified dates,
@@ -132,6 +141,26 @@ The trackpad works as in Finder and follows your choices in **System Settings �
 | Swipe left or right with two fingers | Next or previous file in the gallery; scroll the columns |
 | Click with two fingers | The context menu |
 | Hover or force click while dragging onto a folder | The folder springs open |
+
+The keyboard works as in Finder, in all four views:
+
+| Shortcut | In Files |
+| --- | --- |
+| :kbd[Space] or :kbd[⌘+Y] | Quick Look |
+| :kbd[⌘+↓] or :kbd[⌘+O] | Open the selected folder, or Quick Look the selected file |
+| :kbd[⌘+↑] | The enclosing folder |
+| :kbd[⌘+\[] and :kbd[⌘+\]] | Back and forward |
+| :kbd[Return] | Rename the selected item |
+| :kbd[⌘+D] | Duplicate |
+| :kbd[⌘+C], :kbd[⌘+V] | Copy, and paste a copy into the folder you're in |
+| :kbd[⌥+⌘+V] | Move the copied items into the folder you're in |
+| :kbd[⌘+⌫] | Delete, after you confirm |
+| :kbd[⇧+⌘+N] | New folder |
+| :kbd[⇧+⌘+.] | Show or hide hidden files |
+| :kbd[⌥+⌘+Y] | In the gallery, play a slideshow in full screen |
+
+Finder's :kbd[⌘+1] to :kbd[⌘+4] for the views aren't used here: in Desktop they choose among your nodes. Use the view
+switcher in the toolbar.
 
 Preview files with Quick Look (:kbd[Space]), and drag files to and from Finder. Quick Look never downloads a large
 file just to show it:

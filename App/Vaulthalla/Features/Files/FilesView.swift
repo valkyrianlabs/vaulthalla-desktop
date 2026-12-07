@@ -550,7 +550,8 @@ private struct FilesScreen: View {
             FileGalleryView(items: contents.items, generation: contents.generation, selection: $workspace.selection,
                             renameRequest: $workspace.renameRequest, folder: workspace.path, vaultID: vaultID,
                             actions: actions(vaultID: vaultID), quickLook: workspace.quickLook,
-                            thumbnails: workspace.thumbnails, renders: workspace.renders)
+                            thumbnails: workspace.thumbnails, renders: workspace.renders,
+                            preferences: workspace.preferences)
         }
     }
 

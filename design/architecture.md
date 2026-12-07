@@ -142,7 +142,9 @@ docs/                   this plan, the pairing protocol, release notes
 - **Files:** virtualized AppKit views backed by `fs.*`, in Finder's four views (icons, list, columns, gallery; the
   choice in `UserDefaults`, `FileBrowserPreferences`). Downloads and uploads use the HTTP lanes on the device
   listener (URLSession with the same identity). Thumbnails and the gallery's large renders come from `/preview` for
-  what is on screen (the gallery: the shown file and its neighbours), never the original. Quick Look follows
+  what is on screen (the gallery: the shown file and its neighbours; its slideshow, `FileSlideshow` in VHNodes on an
+  injected clock, moves the gallery's selection and asks for the pictures before and after in its own order), never
+  the original. Quick Look follows
   `QuickLookRoute` (VHNodes): a lone video streams in a player panel (and on the gallery stage) through an
   `AVAssetResourceLoaderDelegate` that reads bounded ranges over the lanes (`MediaRangeReader`, aligned blocks in
   memory, no temp copy): the original from `/download/content` when AVFoundation plays it, else the node's
