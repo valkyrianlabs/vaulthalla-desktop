@@ -106,7 +106,8 @@ you open it. The folder you're in and what you selected stay put when you switch
   :kbd[→] opens the selected folder and :kbd[←] goes back up.
 - **Gallery** shows the selected file large inside the window, with the folder as a filmstrip under it. The picture
   is the server's preview, never the original file, and is fetched only for the file you see and the ones beside
-  it. Files without a preview show their icon. :kbd[←] and :kbd[→] move along the strip.
+  it. Files without a preview show their icon. :kbd[←] and :kbd[→] move along the strip. A video plays right on
+  the stage, streamed from the server.
 
 The trackpad works as in Finder and follows your choices in **System Settings › Trackpad**:
 
@@ -121,7 +122,19 @@ The trackpad works as in Finder and follows your choices in **System Settings �
 | Click with two fingers | The context menu |
 | Hover or force click while dragging onto a folder | The folder springs open |
 
-Preview files with Quick Look (:kbd[Space]), and drag files to and from Finder.
+Preview files with Quick Look (:kbd[Space]), and drag files to and from Finder. Quick Look never downloads a large
+file just to show it:
+
+- **Videos** (MP4, MOV and others) play in place, streamed from the server with seeking. A format this Mac can't
+  play is converted on the server first, which needs the optional `vaulthalla-preview-media` package there; long
+  videos take a while. In the gallery, **Convert for Playback** starts that conversion.
+- **Camera RAW photos** (RW2, CR3, NEF, ARW, DNG and others), large images, and videos among several selected files
+  show the server's large preview at once. A RAW file already downloaded in this session opens at full quality.
+- **Small files** (up to 64 MB) are downloaded to a private temporary folder and shown in full, as before; nothing
+  over 1 GB is downloaded for a preview.
+
+Thumbnails, posters and RAW previews come from the server, so they need a server that makes them. When it can't,
+the file shows its icon and Quick Look says why.
 **Upload**, **New Folder**, **Rename**, **Download** and **Delete** work as in the web console. The **Transfers**
 panel follows uploads and downloads; on servers 1.20 or later uploads resume after a dropped route, **Retry** or a
 quit. **Recovery History…** lists a vault's snapshots and file versions: plan a restore, then run it. Server side:

@@ -142,8 +142,13 @@ docs/                   this plan, the pairing protocol, release notes
 - **Files:** virtualized AppKit views backed by `fs.*`, in Finder's four views (icons, list, columns, gallery; the
   choice in `UserDefaults`, `FileBrowserPreferences`). Downloads and uploads use the HTTP lanes on the device
   listener (URLSession with the same identity). Thumbnails and the gallery's large renders come from `/preview` for
-  what is on screen (the gallery: the shown file and its neighbours), never the original; Quick Look downloads the
-  file, and drag-and-drop works with Finder. Trackpad gestures go through AppKit's own events (Look Up, swipe
+  what is on screen (the gallery: the shown file and its neighbours), never the original. Quick Look follows
+  `QuickLookRoute` (VHNodes): a lone video streams in a player panel (and on the gallery stage) through an
+  `AVAssetResourceLoaderDelegate` that reads bounded ranges over the lanes (`MediaRangeReader`, aligned blocks in
+  memory, no temp copy): the original from `/download/content` when AVFoundation plays it, else the node's
+  `/preview/derived?kind=transcode-h264-*`, polled until ready; RAW photos, large images and videos among several
+  files show `/preview?size=2048`; small files (64 MiB) are downloaded whole; anything else, and every final
+  failure, is a card with the file's icon. Drag-and-drop works with Finder. Trackpad gestures go through AppKit's own events (Look Up, swipe
   tracking, spring-loading), so they follow System Settings.
 - **Persistence:** node records (id, name, configured endpoint, advertised endpoints and the last good one, pinned
   server SPKI, device id) in `nodes.json`: in the App Group container for signed builds, in Application Support
