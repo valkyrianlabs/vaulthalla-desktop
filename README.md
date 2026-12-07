@@ -24,7 +24,8 @@ per kind of notification and per node. Design and rules: [`design/mac-experience
 
 ## Finder
 
-Settings ▸ Finder lists every vault of every paired node, each with a **Show in Finder** switch. A vault you show
+A vault's inspector in Vaults adds it to Finder or removes it, and the Vaults table marks which vaults are in Finder;
+Settings ▸ Finder lists every vault of every paired node with a switch each. A vault you add
 appears in Finder under Locations, like iCloud Drive: files download when you open them, and macOS removes downloaded
 copies when it needs the space. Finder shows exactly what your Vaulthalla account may see, whatever the vault's
 backing (local, or S3 with smart cache). The first time, macOS asks you to allow Vaulthalla under System Settings ▸

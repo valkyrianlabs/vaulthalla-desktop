@@ -131,6 +131,7 @@ private struct FilesScreen: View {
         .task {
             if model.sessions != nil { await model.finderVaults.refresh() }
         }
+        .finderRemovalFlow()
         .toolbar { toolbar(vaults) }
         .searchable(text: $workspace.filter, placement: .toolbar, prompt: "Search This Folder")
         .task(id: vaults.openable.map(\.id)) { pickInitialVault(vaults) }

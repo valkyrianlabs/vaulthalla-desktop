@@ -134,6 +134,7 @@ private struct VaultsScreen: View {
                 if selection == row.id { selection = nil }
             }
         }
+        .finderRemovalFlow()
         #if DEBUG
         .task { await selectDebugVault() }
         #endif
@@ -209,12 +210,13 @@ private struct VaultsScreen: View {
             }
             .width(min: 80, ideal: 100)
 
+            // A mark per state (its words in the tooltip and for VoiceOver); the actions are in the inspector and the
+            // row's context menu.
             TableColumn("Finder") { row in
-                VaultFinderControl(node: node, vaultID: row.id, name: row.vault.name,
-                                   canAdd: queries.isConnected && finderEligible.contains(row.id), includesDrag: true)
-                    .lineLimit(1)
+                VaultFinderMark(node: node, vaultID: row.id, name: row.vault.name)
+                    .frame(maxWidth: .infinity)
             }
-            .width(min: 100, ideal: 150)
+            .width(min: 44, ideal: 48, max: 56)
 
             TableColumn("Created", value: \.vault.createdAt) { row in
                 Text(Format.day(iso: row.vault.createdAt) ?? row.vault.createdAt)
@@ -228,6 +230,12 @@ private struct VaultsScreen: View {
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
                 Button("Vault Settings…") { configuring = row }
+                if let target = VaultFinderTarget(node: node, vaultID: row.id, name: row.vault.name,
+                                                  canAdd: queries.isConnected && finderEligible.contains(row.id)) {
+                    Divider()
+                    VaultFinderMenuItems(target: target)
+                    Divider()
+                }
                 if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isProtected {
                     if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isLocked {
                         Button("Unlock…") { Task { await model.identityChecks.verify(on: node.id, vaultID: row.id) } }

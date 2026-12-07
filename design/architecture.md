@@ -1020,6 +1020,16 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     up enabled at once. Onboarding (desktop#6, #7) therefore needs an approval state per vault, adds domains only once
     the provider is on where it can, and offers "remove and add again" for a domain stuck in `needsUserApproval`
     while another domain of the provider is enabled.
+  - **Link state follows the system (desktop#35, 2026-12-07).** What every Finder surface shows comes from
+    `FinderLinkStatus.resolve` over the system's domain list, read again by `FinderLinkSync` when the app becomes
+    active, when a Finder surface appears, on `NSFileProviderDomainDidChange` and after each of Desktop's own changes.
+    A failed addition no longer hides the domains that were read. `FinderLinkLedger` (app defaults) remembers which
+    vault domains Desktop saw and whether each was ever active, so a domain that disappears without Desktop or the
+    agent removing it reads "Removed outside Vaulthalla" and one disallowed after it was on reads "Turned off" (both
+    offer to add it again), apart from the consent gate's "Waiting for approval" and "Stuck". A vault taken out of
+    Finder's sidebar keeps its domain, enabled, so it reads "In Finder": no API reports sidebar membership or adds a
+    Favorites item, and the inspector says so. Desktop's "Remove from Finder" asks the domain's pending set first,
+    warns when changes wait, and removes with `preserveDirtyUserData`, naming the folder unsynced changes went to.
 - **As built (the MVP, desktop#4).** The extension (`App/Extensions/FileProvider`) is a thin adapter: every call goes to
   the domain's `VaultReplica` (`Sources/VHFinder`; its mapping and store are tested by `swift test`, the whole path by
   `tools/interop/finder-e2e.py` against a real daemon), which maps and caches. The server decides; Swift holds no storage, encryption, RBAC or sealing logic.

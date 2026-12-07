@@ -83,6 +83,11 @@ import VHNodes
                 $0.domains.removeAll { $0.identifier == identifier }
             }
         }
+
+        func removeKeepingUnsyncedChanges(identifier: String) async throws -> URL? {
+            try await remove(identifier: identifier)
+            return nil
+        }
     }
 
     private func domain(_ node: String, _ vault: Int64, _ name: String) -> VaultDomain {
