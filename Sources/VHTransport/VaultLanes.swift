@@ -81,6 +81,16 @@ public struct VaultLanes: Sendable {
         public var isPending: Bool { self == .queued }
     }
 
+    /// The thumbnail sizes a node renders and keeps (`caching.thumbnails.sizes`, 128, 256 and 512 px on the long side
+    /// by default; the Files tab asks for these). Another size is rendered on demand for that request alone, and
+    /// `/preview/batch` never reports it ready: ask for one of these.
+    public static let thumbnailSizes = [128, 256, 512]
+
+    /// The smallest standard size that covers `pixels` on the long side; the largest when none does.
+    public static func thumbnailSize(covering pixels: Int) -> Int {
+        thumbnailSizes.first { $0 >= pixels } ?? thumbnailSizes[thumbnailSizes.count - 1]
+    }
+
     public struct ThumbnailItem: Sendable, Hashable {
         /// Echoed back by the node to match answers to requests.
         public var key: String

@@ -94,6 +94,30 @@ import VHTransport
         #expect(FinderItem(base: file).kind == .file)
     }
 
+    // MARK: Local copies
+
+    /// iCloud Drive's behaviour (desktop#35, Cooper 2026-12-07): a file added through Finder is never kept downloaded on
+    /// its own; it inherits the root's lazy, evictable policy, so it stays on this Mac after its upload and the system
+    /// may remove the copy afterwards. Only what the person keeps downloaded, and what is below it, is kept.
+    @Test func addedFilesAreEvictableUnlessThePersonKeepsThemDownloaded() {
+        #expect(FinderContentPolicy.inherited.rawValue == NSFileProviderContentPolicy.inherited.rawValue)
+        #expect(FinderContentPolicy.downloadLazily.rawValue == NSFileProviderContentPolicy.downloadLazily.rawValue)
+        #expect(FinderContentPolicy.downloadLazilyAndEvictOnRemoteUpdate.rawValue
+                == NSFileProviderContentPolicy.downloadLazilyAndEvictOnRemoteUpdate.rawValue)
+        #expect(FinderContentPolicy.downloadEagerlyAndKeepDownloaded.rawValue
+                == NSFileProviderContentPolicy.downloadEagerlyAndKeepDownloaded.rawValue)
+
+        let root = FinderItem(entry: Self.entry(1, "/", type: "directory", parent: nil), parent: nil)
+        let added = FinderItem(entry: Self.entry(42, "/photos/new.jpg", parent: 5), parent: 5)
+        let folder = FinderItem(entry: Self.entry(5, "/photos", type: "directory"), parent: 1)
+        #expect(FinderContentPolicy.of(root, keptDownloaded: false) == .downloadLazilyAndEvictOnRemoteUpdate)
+        #expect(FinderContentPolicy.of(added, keptDownloaded: false) == .inherited, "never pinned on its own")
+        #expect(FinderContentPolicy.of(folder, keptDownloaded: false) == .inherited)
+        #expect(FinderContentPolicy.of(added, keptDownloaded: true) == .downloadEagerlyAndKeepDownloaded)
+        #expect(FinderContentPolicy.of(folder, keptDownloaded: true) == .downloadEagerlyAndKeepDownloaded)
+        #expect(FinderContentPolicy.of(root, keptDownloaded: true) == .downloadEagerlyAndKeepDownloaded)
+    }
+
     // MARK: Errors
 
     @Test func aProtectedVaultAsksForASignInNotAFailure() {

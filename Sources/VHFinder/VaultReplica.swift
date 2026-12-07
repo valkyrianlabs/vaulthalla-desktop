@@ -33,17 +33,25 @@ public actor VaultReplica {
     private var lastRefresh: ContinuousClock.Instant?
     /// Ranged fetches: larger extents and read-ahead (``ExtentReader``).
     private let extents: ExtentReader
+    /// Finder's thumbnails (``ThumbnailFetcher``): its limits, and how it waits for a render still pending.
+    private let thumbnailConfiguration: ThumbnailFetcher.Configuration
+    private let thumbnailSleep: @Sendable (Duration) async throws -> Void
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "fileprovider-replica")
 
     /// How long a refresh of the listed folders counts as current for the next request for changes.
     public static let refreshInterval: Duration = .seconds(1)
 
     /// `storeURL`: the replica database (nil: in memory). `macName` names conflict copies.
-    /// `extents`: how ranged fetches are sized (``ExtentReader/Configuration``).
+    /// `extents`: how ranged fetches are sized (``ExtentReader/Configuration``). `thumbnails`, `sleep`: how Finder's
+    /// thumbnails are asked for and how their pending renders are waited for (``ThumbnailFetcher``).
     public init(vaultID: Int64, link: any ReplicaLink, storeURL: URL?, macName: String,
                 extents: ExtentReader.Configuration = ExtentReader.Configuration(),
+                thumbnails: ThumbnailFetcher.Configuration = ThumbnailFetcher.Configuration(),
+                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                 now: @escaping @Sendable () -> Date = { Date() }) throws(FinderError) {
         self.vaultID = vaultID
+        thumbnailConfiguration = thumbnails
+        thumbnailSleep = sleep
         self.link = link
         self.macName = macName
         self.now = now
@@ -588,46 +596,50 @@ public actor VaultReplica {
 
     // MARK: - Thumbnails
 
-    /// Thumbnails of the files among `ids` that the server has one for, `size` px on the long side: one call of
-    /// `each` per id, with nil data when there is none (a folder, an unsupported type, one still rendering).
+    /// Thumbnails of the files among `ids` from the node's renders, `size` px on the long side (rounded up to one of the
+    /// node's standard sizes, ``VaultLanes/thumbnailSize(covering:)``): one call of `each` per id, with nil data and no
+    /// error when there is none (a folder, a type the node doesn't render, a remote-only file, the node unreachable),
+    /// unless the task is cancelled first. See ``ThumbnailFetcher``.
     public func thumbnails(for ids: [FinderItemID], size: Int,
-                           each: @Sendable (FinderItemID, Data?, FinderError?) -> Void) async {
-        var files: [(id: FinderItemID, item: FinderItem)] = []
+                           each: @escaping @Sendable (FinderItemID, Data?, FinderError?) -> Void) async {
+        var files: [ThumbnailFetcher.File] = []
         for id in ids {
-            if case .entry(let entryID) = id, let item = try? stored(entryID), item.kind == .file {
-                files.append((id, item))
+            if case .entry(let entryID) = id, let item = try? stored(entryID), item.kind == .file, item.size > 0 {
+                files.append(.init(key: id.rawValue, path: item.path))
             } else {
                 each(id, nil, nil)
             }
         }
-        let vaultID = vaultID
-        for batch in stride(from: 0, to: files.count, by: 200).map({ Array(files[$0..<min($0 + 200, files.count)]) }) {
-            let keys = batch.map { VaultLanes.ThumbnailItem(key: $0.id.rawValue, path: $0.item.path) }
-            let statuses: [String: VaultLanes.ThumbnailStatus]
-            do throws(FinderError) {
-                statuses = try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
-                    try await lanes.thumbnailStatus(vaultID: vaultID, items: keys, size: size)
-                }
-            } catch {
-                for file in batch { each(file.id, nil, error) }
-                continue
-            }
-            for file in batch {
-                guard statuses[file.id.rawValue] == .ready else {
-                    each(file.id, nil, nil)
-                    continue
-                }
-                let path = file.item.path
-                do throws(FinderError) {
-                    let data = try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
-                        try await lanes.thumbnail(vaultID: vaultID, path: path, size: size)
-                    }
-                    each(file.id, data, nil)
-                } catch {
-                    each(file.id, nil, error)
-                }
-            }
+        guard !files.isEmpty else { return }
+        let size = VaultLanes.thumbnailSize(covering: size)
+        await thumbnailFetcher.fetch(files, size: size) { key, data in
+            guard let id = FinderItemID(rawValue: key) else { return }
+            each(id, data, nil)
         }
+    }
+
+    /// The node's thumbnail client, over this replica's link.
+    private var thumbnailFetcher: ThumbnailFetcher {
+        let (link, vaultID) = (link, vaultID)
+        return ThumbnailFetcher(
+            configuration: thumbnailConfiguration,
+            status: { items, size throws(FinderError) in
+                try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
+                    try await lanes.thumbnailStatus(vaultID: vaultID, items: items, size: size)
+                }
+            },
+            image: { path, size throws(FinderError) in
+                try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
+                    do throws(TransferError) {
+                        return .data(try await lanes.thumbnail(vaultID: vaultID, path: path, size: size))
+                    } catch .cancelled {
+                        throw .cancelled
+                    } catch {
+                        return error.isPreviewPending ? .pending : .none
+                    }
+                }
+            },
+            sleep: thumbnailSleep)
     }
 
     // MARK: - Plumbing

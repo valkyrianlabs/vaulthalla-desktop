@@ -49,12 +49,10 @@ final class ReplicaItem: NSObject, NSFileProviderItem, @unchecked Sendable {
         NSFileProviderItemCapabilities(rawValue: item.capabilities.rawValue)
     }
 
-    /// Lazy: nothing is downloaded until it is opened, and a local copy goes when the server's file changes
-    /// (vaulthalla/desktop#4). Set on the root; everything below inherits it. An item kept downloaded is fetched
-    /// eagerly and never evicted, and so is everything below a folder kept downloaded.
+    /// Lazy and evictable, like iCloud Drive, files added through Finder included; eager and kept for what the person
+    /// keeps downloaded (``FinderContentPolicy``).
     var contentPolicy: NSFileProviderContentPolicy {
-        if pinned { return .downloadEagerlyAndKeepDownloaded }
-        return item.isRoot ? .downloadLazilyAndEvictOnRemoteUpdate : .inherited
+        NSFileProviderContentPolicy(rawValue: FinderContentPolicy.of(item, keptDownloaded: pinned).rawValue) ?? .inherited
     }
 
     /// What the Finder actions' activation rules read (`userInfo.keepDownloaded`, Info.plist).

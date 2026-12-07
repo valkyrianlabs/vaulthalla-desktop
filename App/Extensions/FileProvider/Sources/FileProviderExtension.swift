@@ -282,22 +282,29 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
                          completionHandler: @escaping ((any Error)?) -> Void) -> Progress {
         let each = Reply(perThumbnailCompletionHandler)
         let done = Reply(completionHandler)
-        // Points to pixels for a Retina display; the server picks its nearest rendition.
-        let pixels = max(64, min(1024, Int(max(size.width, size.height) * 2)))
+        // Points to pixels for a Retina display; the replica rounds up to one of the node's standard renders.
+        let pixels = Int((max(size.width, size.height) * 2).rounded(.up))
         let ids = itemIdentifiers.map { ($0, FinderItemID(rawValue: $0.rawValue)) }
+        let counter = Progress(totalUnitCount: Int64(itemIdentifiers.count))
         let task = Task {
             do throws(FinderError) {
                 let replica = try serving()
-                for (identifier, id) in ids where id == nil { each.call(identifier, nil, nil) }
-                await replica.thumbnails(for: ids.compactMap(\.1), size: pixels) { id, data, error in
-                    each.call(NSFileProviderItemIdentifier(id.rawValue), data, error?.nsError)
+                for (identifier, id) in ids where id == nil {
+                    each.call(identifier, nil, nil)
+                    counter.completedUnitCount += 1
                 }
-                done.call(nil)
+                // No thumbnail is never an error: the file keeps its icon, and Finder shows no alert.
+                await replica.thumbnails(for: ids.compactMap(\.1), size: pixels) { id, data, _ in
+                    each.call(NSFileProviderItemIdentifier(id.rawValue), data, nil)
+                    counter.completedUnitCount += 1
+                }
+                done.call(Task.isCancelled ? FinderError.cancelled.nsError : nil)
             } catch {
                 done.call(error.nsError)
             }
         }
-        return progress(for: task, total: Int64(itemIdentifiers.count))
+        counter.cancellationHandler = { task.cancel() }
+        return counter
     }
 }
 

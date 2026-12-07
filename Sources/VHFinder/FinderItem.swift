@@ -122,6 +122,26 @@ public struct FinderCapabilities: OptionSet, Hashable, Sendable {
     }
 }
 
+/// How the system keeps an item's local copy (`NSFileProviderContentPolicy`, same raw values). Like iCloud Drive: the
+/// vault's root downloads lazily and lets the system remove a copy (under disk pressure, or Remove Download), and
+/// drops it when the server's file changes; everything below inherits that, files added through Finder included, so
+/// they stay on this Mac after their upload and become removable once the server has them (the system marks a file
+/// evictable only after the creation or edit it uploaded completed, which the replica reports after the server's
+/// commit). Only what the person keeps downloaded (``PinStore``) is fetched eagerly and never removed, and everything
+/// below a kept folder inherits that.
+public enum FinderContentPolicy: Int, Hashable, Sendable {
+    case inherited = 0
+    case downloadLazily = 1
+    case downloadLazilyAndEvictOnRemoteUpdate = 2
+    case downloadEagerlyAndKeepDownloaded = 3
+
+    /// The policy of `item`, kept downloaded or not.
+    public static func of(_ item: FinderItem, keptDownloaded: Bool) -> FinderContentPolicy {
+        if keptDownloaded { return .downloadEagerlyAndKeepDownloaded }
+        return item.isRoot ? .downloadLazilyAndEvictOnRemoteUpdate : .inherited
+    }
+}
+
 /// One entry of the vault as the replica keeps it: the fields of `FsEntry` the File Provider shows, plus the path the
 /// daemon's commands take. Built from listings and write answers only; nothing here is decided locally.
 public struct FinderItem: Hashable, Sendable {
