@@ -5,20 +5,34 @@ import Synchronization
 import VHNodes
 import VHTransport
 
-/// Space bar Quick Look over vault files: the selected files are downloaded (`/download/content`) into a private
-/// temporary folder (0700, one per app run) and handed to `QLPreviewPanel`, which shows images, PDFs, media and text
-/// natively. The copies are deleted when the browser closes and when the app quits.
+/// Space bar Quick Look over vault files. Each file goes the way ``QuickLookRoute`` says:
+/// - a video plays in place in ``MediaPreviewPanel``, streamed from the node (the original over HTTP ranges, or the
+///   node's H.264 transcode), when it is the only file selected;
+/// - a RAW photo, a large image or a video among several files shows the node's large render (`/preview?size=2048`,
+///   a JPEG of a few hundred KB) at once;
+/// - a small file is downloaded whole (`/download/content`), as before, and Quick Look shows it natively (a copy
+///   already here, RAW included, is reused);
+/// - anything else, and every final failure, shows a card with the file's icon and the reason: never an endless
+///   spinner.
+///
+/// Copies and renders go into a private temporary folder (0700, one per app run), deleted when the browser closes and
+/// when the app quits.
 final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
-    /// Larger files are offered for download instead: Quick Look needs the whole file on disk first.
-    static let sizeLimit: Int64 = 1024 * 1024 * 1024
-
     private let lanes: any FileLaneService
+    private let policy = QuickLookRoute.Policy()
     private var vaultID: Int64?
     private var items: [FileItem] = []
     private var previews: [String: PreviewItem] = [:]
     private var downloads: [String: Task<Void, Never>] = [:]
-    /// Forwards keys the panel doesn't handle (arrows) to the browser, so the selection moves under the panel.
-    weak var keyTarget: NSResponder?
+    /// Originals downloaded this run, by content signature: Quick Look reuses them (and decodes RAW from them).
+    private var originals: [String: URL] = [:]
+    private var player: MediaPreviewPanel?
+    private var playback: MediaPlayback?
+    private var posterTask: Task<Void, Never>?
+    /// Forwards keys the panels don't handle (arrows, Space) to the browser, so the selection moves under them.
+    weak var keyTarget: NSResponder? {
+        didSet { player?.keyTarget = keyTarget }
+    }
 
     init(lanes: any FileLaneService) {
         self.lanes = lanes
@@ -26,28 +40,58 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
 
     // MARK: Panel control
 
-    var isVisible: Bool {
+    var isVisible: Bool { isQuickLookVisible || player?.isVisible == true }
+
+    private var isQuickLookVisible: Bool {
         QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible
     }
 
-    /// Space: shows the panel for `selected`, or closes it.
+    /// Space: shows the preview for `selected`, or closes it.
     func toggle(_ selected: [FileItem], vaultID: Int64) {
         if isVisible {
-            QLPreviewPanel.shared().orderOut(nil)
+            if isQuickLookVisible { QLPreviewPanel.shared().orderOut(nil) }
+            player?.close()
             return
         }
-        update(selected, vaultID: vaultID)
-        QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
+        self.vaultID = vaultID
+        items = selected.filter { !$0.isDirectory }
+        present()
     }
 
-    /// The selection changed: the panel (if open) follows it.
+    /// The selection changed: the preview (if open) follows it, switching between the player and Quick Look when the
+    /// kind of selection changes.
     func update(_ selected: [FileItem], vaultID: Int64) {
         self.vaultID = vaultID
         let files = selected.filter { !$0.isDirectory }
         guard files.map(\.contentSignature) != items.map(\.contentSignature) else { return }
         items = files
-        guard QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible else { return }
-        QLPreviewPanel.shared().reloadData()
+        guard isVisible else { return }
+        present()
+    }
+
+    private func present() {
+        if let video = streamable(items) {
+            if isQuickLookVisible { QLPreviewPanel.shared().orderOut(nil) }
+            showPlayer(video)
+            return
+        }
+        if player?.isVisible == true { player?.close() }
+        if isQuickLookVisible {
+            QLPreviewPanel.shared().reloadData()
+        } else {
+            QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// The selection's one file when it plays in place.
+    private func streamable(_ files: [FileItem]) -> FileItem? {
+        guard files.count == 1, let file = files.first, case .stream = route(for: file) else { return nil }
+        return file
+    }
+
+    private func route(for item: FileItem) -> QuickLookRoute {
+        QuickLookRoute.route(for: item, hasLocalCopy: originals[item.contentSignature] != nil,
+                             canPlayOriginal: MediaPlayback.canPlay(item), policy: policy)
     }
 
     /// The browser view calls these from its `QLPreviewPanelController` methods.
@@ -61,6 +105,52 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         panel.delegate = nil
         for task in downloads.values { task.cancel() }
         downloads.removeAll()
+    }
+
+    // MARK: Playing in place
+
+    /// A streaming playback of `item` for another view (the gallery's stage); nil when it doesn't stream.
+    func playback(for item: FileItem, vaultID: Int64, convertsOnStart: Bool = true) -> MediaPlayback? {
+        MediaPlayback(item: item, vaultID: vaultID, lanes: lanes, convertsOnStart: convertsOnStart)
+    }
+
+    private func showPlayer(_ item: FileItem) {
+        guard let vaultID else { return }
+        if playback?.item.contentSignature != item.contentSignature {
+            stopPlayback()
+            guard let made = MediaPlayback(item: item, vaultID: vaultID, lanes: lanes) else { return }
+            playback = made
+        }
+        guard let playback else { return }
+        let panel = player ?? makePlayer()
+        panel.show(playback, poster: nil, over: (keyTarget as? NSView)?.window)
+        if item.hasThumbnail { loadPoster(for: item, vaultID: vaultID) }
+    }
+
+    private func makePlayer() -> MediaPreviewPanel {
+        let panel = MediaPreviewPanel()
+        panel.keyTarget = keyTarget
+        panel.onClose = { [weak self] in self?.stopPlayback() }
+        player = panel
+        return panel
+    }
+
+    private func loadPoster(for item: FileItem, vaultID: Int64) {
+        posterTask?.cancel()
+        posterTask = Task { [weak self, lanes] in
+            guard let data = try? await Self.render(item, size: 1024, vaultID: vaultID, lanes: lanes),
+                  let image = NSImage(data: data), !Task.isCancelled,
+                  let self, playback?.item.contentSignature == item.contentSignature else { return }
+            player?.stage.setPoster(image)
+        }
+    }
+
+    private func stopPlayback() {
+        posterTask?.cancel()
+        posterTask = nil
+        playback?.stop()
+        playback = nil
+        player?.stage.show(nil, poster: nil)
     }
 
     // MARK: Data source
@@ -80,7 +170,7 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         return true
     }
 
-    // MARK: Copies
+    // MARK: Previews
 
     private func preview(for item: FileItem) -> PreviewItem {
         let key = item.contentSignature
@@ -88,49 +178,145 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         let made = PreviewItem(title: item.name)
         previews[key] = made
         guard let vaultID else { return made }
-        if let size = item.size, size > Self.sizeLimit {
-            made.title = "\(item.name): too large to preview here. Download it instead."
-            return made
-        }
-        guard let folder = Self.copiesFolder() else {
-            made.title = "\(item.name): no private temporary folder for previews."
-            return made
-        }
-        // One folder per copy, so the file keeps its own name (and extension) and names never collide.
-        let target = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        let destination = target.appending(path: item.name, directoryHint: .notDirectory)
-        made.title = "\(item.name): downloading…"
-        let lanes = lanes
-        downloads[key] = Task { [weak self] in
-            do {
-                try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true,
-                                                        attributes: [.posixPermissions: 0o700])
-                _ = try await lanes.download(vaultID: vaultID, path: item.path.rawValue, isDirectory: false,
-                                             to: destination) { _, _ in }
-                made.url = destination
-                made.title = item.name
-            } catch let error as TransferError {
-                made.title = "\(item.name): \(error.message)"
-                if case .cancelled = error { self?.previews[key] = nil }
-            } catch {
-                made.title = "\(item.name): \(error.localizedDescription)"
+        switch route(for: item) {
+        case .local:
+            made.url = originals[key]
+        case .download:
+            startDownload(item, into: made, vaultID: vaultID)
+        case .render(let size):
+            startRender(item, size: size, into: made, vaultID: vaultID)
+        case .stream:
+            // Playing in place needs it on its own; among several files, its poster.
+            if item.hasThumbnail {
+                startRender(item, size: policy.renderSize, into: made, vaultID: vaultID)
+            } else {
+                showCard(item, "Select only this video and press Space to play it.", in: made)
             }
-            self?.downloads[key] = nil
-            if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
-                QLPreviewPanel.shared().refreshCurrentPreviewItem()
-            }
+        case .unavailable(let reason):
+            showCard(item, reason, in: made)
         }
         return made
     }
 
-    /// Deletes this browser's copies (the browser closed).
+    private func startDownload(_ item: FileItem, into made: PreviewItem, vaultID: Int64) {
+        let key = item.contentSignature
+        guard let target = Self.newCopyFolder() else {
+            showCard(item, "There's no private temporary folder for previews on this Mac.", in: made)
+            return
+        }
+        let destination = target.appending(path: item.name, directoryHint: .notDirectory)
+        made.title = "\(item.name): downloading…"
+        let lanes = lanes
+        downloads[key] = Task { [weak self] in
+            do throws(TransferError) {
+                _ = try await lanes.download(vaultID: vaultID, path: item.path.rawValue, isDirectory: false,
+                                             to: destination) { _, _ in }
+                made.url = destination
+                made.title = item.name
+                self?.originals[key] = destination
+            } catch {
+                if case .cancelled = error {
+                    self?.previews[key] = nil
+                } else {
+                    self?.showCard(item, error.message, in: made)
+                    // Shown now; asked again next time.
+                    self?.previews[key] = nil
+                }
+            }
+            self?.downloads[key] = nil
+            Self.refreshPanel()
+        }
+    }
+
+    private func startRender(_ item: FileItem, size: Int, into made: PreviewItem, vaultID: Int64) {
+        let key = item.contentSignature
+        made.title = item.name
+        let lanes = lanes
+        downloads[key] = Task { [weak self] in
+            do throws(TransferError) {
+                let data = try await Self.render(item, size: size, vaultID: vaultID, lanes: lanes)
+                guard let folder = Self.newCopyFolder() else { throw .disk("no private temporary folder") }
+                let name = (item.name as NSString).deletingPathExtension + ".jpg"
+                let file = folder.appending(path: name, directoryHint: .notDirectory)
+                do {
+                    try data.write(to: file, options: [.atomic])
+                } catch {
+                    throw .disk(error.localizedDescription)
+                }
+                made.url = file
+            } catch {
+                if case .cancelled = error {
+                    self?.previews[key] = nil
+                } else {
+                    let reason = Self.renderFailure(error, item: item)
+                    self?.showCard(item, reason, in: made)
+                    if error.isPreviewPending { self?.previews[key] = nil }
+                }
+            }
+            self?.downloads[key] = nil
+            Self.refreshPanel()
+        }
+    }
+
+    /// The node's render of `item`, waiting a little while it is still being made (202, busy).
+    static func render(_ item: FileItem, size: Int, vaultID: Int64, lanes: any FileLaneService)
+        async throws(TransferError) -> Data
+    {
+        let path = item.path.rawValue
+        let schedule = PreviewPoll.Schedule(first: .milliseconds(500), cap: .seconds(5), limit: .seconds(60))
+        return try await PreviewPoll.run(schedule, sleep: { try await Task.sleep(for: $0) }) {
+            () throws(TransferError) -> PreviewPoll.Step<Data> in
+            do throws(TransferError) {
+                return .done(try await lanes.thumbnail(vaultID: vaultID, path: path, size: size))
+            } catch {
+                if error.isPreviewPending { return .wait(after: nil) }
+                throw error
+            }
+        }
+    }
+
+    private static func renderFailure(_ error: TransferError, item: FileItem) -> String {
+        let what = item.isVideo ? "a poster for this video" : item.isCameraRaw ? "a preview of this RAW photo"
+            : "a preview of this file"
+        switch error {
+        case .status(415, _), .status(422, _), .notFound:
+            return "This node can't make \(what). Download it to open it on this Mac."
+        case .status(503, _), .busy:
+            return "The node is busy. Try again in a moment."
+        default:
+            return error.message
+        }
+    }
+
+    /// Shows the file's icon and `reason` in place of a preview (a PNG in the private folder).
+    private func showCard(_ item: FileItem, _ reason: String, in made: PreviewItem) {
+        made.title = item.name
+        guard let folder = Self.newCopyFolder(), let png = PreviewCard.png(for: item, reason: reason) else {
+            made.title = "\(item.name): \(reason)"
+            return
+        }
+        let file = folder.appending(path: "\((item.name as NSString).deletingPathExtension).png",
+                                    directoryHint: .notDirectory)
+        if (try? png.write(to: file, options: [.atomic])) != nil { made.url = file }
+    }
+
+    private static func refreshPanel() {
+        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
+            QLPreviewPanel.shared().refreshCurrentPreviewItem()
+        }
+    }
+
+    /// Deletes this browser's copies (the browser closed) and stops playback.
     func discardCopies() {
+        player?.close()
+        stopPlayback()
         for task in downloads.values { task.cancel() }
         downloads.removeAll()
-        let urls = previews.values.compactMap(\.url)
+        let urls = previews.values.compactMap(\.url) + Array(originals.values)
         previews.removeAll()
+        originals.removeAll()
         items.removeAll()
-        for url in urls { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        for url in Set(urls) { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
     }
 
     // MARK: Temporary folder
@@ -157,13 +343,55 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         }
     }
 
+    /// One new 0700 folder per copy, so each keeps its own name (and extension) and names never collide.
+    private static func newCopyFolder() -> URL? {
+        guard let folder = copiesFolder() else { return nil }
+        let target = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        do {
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            return target
+        } catch {
+            return nil
+        }
+    }
+
     /// Deletes this run's copies (the app quits).
     static func removeAllCopies() {
         try? FileManager.default.removeItem(at: runFolder)
     }
 }
 
-/// One file in the Quick Look panel: its local copy once downloaded, and a title saying what's happening until then.
+/// The picture Quick Look shows when there is no preview: the file's icon, its name and why.
+enum PreviewCard {
+    static func png(for item: FileItem, reason: String) -> Data? {
+        let size = NSSize(width: 640, height: 420)
+        let icon = FileIcons.icon(for: item)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.windowBackgroundColor.setFill()
+            rect.fill()
+            icon.draw(in: NSRect(x: (rect.width - 192) / 2, y: 170, width: 192, height: 192))
+            let centered = NSMutableParagraphStyle()
+            centered.alignment = .center
+            let name = NSAttributedString(string: item.name, attributes: [
+                .font: NSFont.systemFont(ofSize: 17, weight: .semibold), .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: centered,
+            ])
+            name.draw(in: NSRect(x: 32, y: 120, width: rect.width - 64, height: 28))
+            let words = NSAttributedString(string: reason, attributes: [
+                .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: centered,
+            ])
+            words.draw(in: NSRect(x: 48, y: 30, width: rect.width - 96, height: 84))
+            return true
+        }
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
+        return bitmap.representation(using: .png, properties: [:])
+    }
+}
+
+/// One file in the Quick Look panel: its local copy (or render, or card) once there, and a title saying what's
+/// happening until then.
 ///
 /// Quick Look reads `previewItemURL` and `previewItemTitle` from its own queues, not only the main thread: once the
 /// copy exists, `-[QLPreviewView shouldUseAsyncLoading]` asks for the URL inside a file coordination block. A

@@ -182,7 +182,8 @@ public enum PreviewPoll {
 
     /// Runs `attempt` until it is done, a final error, the schedule's limit (``TransferError/timeout`` with the
     /// node's words) or cancellation. `waited` reports the time waited so far before each wait.
-    public static func run<Value: Sendable>(
+    /// Runs on the caller's actor, so the closures may touch its state.
+    nonisolated(nonsending) public static func run<Value: Sendable>(
         _ schedule: Schedule = Schedule(),
         sleep: (Duration) async throws -> Void,
         waited: (Duration) -> Void = { _ in },

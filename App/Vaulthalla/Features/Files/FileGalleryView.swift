@@ -40,6 +40,7 @@ struct FileGalleryView: NSViewRepresentable {
         NotificationCenter.default.removeObserver(coordinator)
         coordinator.view?.thumbnails.stop(ObjectIdentifier(coordinator))
         coordinator.view?.renders.stop(ObjectIdentifier(coordinator))
+        coordinator.stopMedia()
         coordinator.view = nil
         coordinator.editor.cancel()
     }
@@ -59,6 +60,8 @@ struct FileGalleryView: NSViewRepresentable {
         /// The render size the stage asks for; grows with the window, never shrinks (the bigger render is kept).
         private var renderSize = 1024
         private var laidOut = false
+        /// The focused video, playing in place on the stage (streamed; a conversion only when asked).
+        private var playback: MediaPlayback?
         lazy var editor = BrowserRenameEditor(
             ended: { [weak self] in
                 DispatchQueue.main.async { [weak self] in
@@ -142,6 +145,7 @@ struct FileGalleryView: NSViewRepresentable {
             guard let gallery else { return }
             guard let item = focusedItem else {
                 staged = nil
+                stageMedia(nil)
                 gallery.show(nil, image: nil, isPicture: false, updateName: true)
                 return
             }
@@ -154,6 +158,29 @@ struct FileGalleryView: NSViewRepresentable {
             }
             let (image, isPicture) = stageImage(for: item)
             gallery.show(item, image: image, isPicture: isPicture, updateName: !editor.isEditing(gallery.nameField))
+            stageMedia(item, poster: isPicture ? image : nil)
+        }
+
+        /// A video on the stage plays in place over its poster; anything else stops it.
+        private func stageMedia(_ item: FileItem?, poster: NSImage? = nil) {
+            guard let gallery, let view else { return }
+            if let playback, playback.item.contentSignature == item?.contentSignature {
+                gallery.media.setPoster(poster)
+                return
+            }
+            stopMedia()
+            if let item {
+                playback = view.quickLook.playback(for: item, vaultID: view.vaultID, convertsOnStart: false)
+            }
+            gallery.media.show(playback, poster: poster)
+            gallery.media.isHidden = playback == nil
+        }
+
+        func stopMedia() {
+            playback?.stop()
+            playback = nil
+            gallery?.media.show(nil, poster: nil)
+            gallery?.media.isHidden = true
         }
 
         /// The render if it's here; a smaller one, then the strip's thumbnail, stand in while it comes; else the icon.
@@ -384,6 +411,8 @@ struct FileGalleryView: NSViewRepresentable {
 final class GalleryView: NSView {
     let stage = GalleryStageView()
     let picture = PassiveImageView()
+    /// A video's player, over the stage while a video is focused.
+    let media = MediaStageView(controls: .floating)
     let nameField = NSTextField(labelWithString: "")
     private let detailField = NSTextField(labelWithString: "")
     let strip = FilmstripView()
@@ -464,7 +493,8 @@ final class GalleryView: NSView {
 
         let separator = NSBox()
         separator.boxType = .separator
-        for subview in [stage, nameField, detailField, separator, stripScroll] as [NSView] {
+        media.isHidden = true
+        for subview in [stage, media, nameField, detailField, separator, stripScroll] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
         }
@@ -474,6 +504,10 @@ final class GalleryView: NSView {
             stage.topAnchor.constraint(equalTo: topAnchor, constant: 14),
             stage.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
             stage.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            media.topAnchor.constraint(equalTo: stage.topAnchor),
+            media.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
+            media.trailingAnchor.constraint(equalTo: stage.trailingAnchor),
+            media.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
             nameField.topAnchor.constraint(equalTo: stage.bottomAnchor, constant: 10),
             nameField.centerXAnchor.constraint(equalTo: centerXAnchor),
             nameField.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -48),

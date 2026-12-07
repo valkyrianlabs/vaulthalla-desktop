@@ -10,6 +10,11 @@ nonisolated protocol FileLaneService: Sendable {
     func thumbnailStatus(vaultID: Int64, items: [VaultLanes.ThumbnailItem], size: Int)
         async throws(TransferError) -> [String: VaultLanes.ThumbnailStatus]
     func thumbnail(vaultID: Int64, path: String, size: Int) async throws(TransferError) -> Data
+    /// A byte range of a file's original or of a derived artifact (streaming playback; nothing goes to disk).
+    func mediaRange(vaultID: Int64, path: String, source: VaultLanes.MediaSource, range: ClosedRange<Int64>)
+        async throws(TransferError) -> VaultLanes.MediaChunk
+    /// Whether a derived artifact (the H.264 transcode) is ready; asking queues it on the node.
+    func derivedState(vaultID: Int64, path: String, kind: String) async throws(TransferError) -> VaultLanes.DerivedState
     func download(vaultID: Int64, path: String, isDirectory: Bool, to destination: URL,
                   progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws(TransferError) -> Int64
     /// Uploads `files`. `id` names the upload: on a node with resumable uploads its progress is persisted under that
@@ -29,6 +34,10 @@ nonisolated protocol FileLaneService: Sendable {
 }
 
 extension FileLaneService {
+    func mediaRange(vaultID: Int64, path: String, source: VaultLanes.MediaSource, range: ClosedRange<Int64>)
+        async throws(TransferError) -> VaultLanes.MediaChunk { throw .laneUnavailable(.preview) }
+    func derivedState(vaultID: Int64, path: String, kind: String)
+        async throws(TransferError) -> VaultLanes.DerivedState { throw .laneUnavailable(.preview) }
     func pendingUploads() async -> [ResumableUploadRecord] { [] }
     func discardUpload(_ id: UUID) async {}
     nonisolated var transferMonitor: TransferMonitor? { nil }
@@ -172,6 +181,22 @@ actor NodeFileLanes: FileLaneService {
     func thumbnail(vaultID: Int64, path: String, size: Int) async throws(TransferError) -> Data {
         try await on(.preview, vaultID: vaultID, retryOnNewRoute: false) { lanes throws(TransferError) in
             try await lanes.thumbnail(vaultID: vaultID, path: path, size: size)
+        }
+    }
+
+    func mediaRange(vaultID: Int64, path: String, source: VaultLanes.MediaSource, range: ClosedRange<Int64>)
+        async throws(TransferError) -> VaultLanes.MediaChunk
+    {
+        // The original is the download lane's (Range-capable `/download/content`); artifacts live under `/preview`.
+        let lane: TransferError.Lane = source == .original ? .download : .preview
+        return try await on(lane, vaultID: vaultID) { lanes throws(TransferError) in
+            try await lanes.mediaRange(vaultID: vaultID, path: path, source: source, range: range)
+        }
+    }
+
+    func derivedState(vaultID: Int64, path: String, kind: String) async throws(TransferError) -> VaultLanes.DerivedState {
+        try await on(.preview, vaultID: vaultID, retryOnNewRoute: false) { lanes throws(TransferError) in
+            try await lanes.derivedState(vaultID: vaultID, path: path, kind: kind)
         }
     }
 
