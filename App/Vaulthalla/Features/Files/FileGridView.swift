@@ -4,7 +4,8 @@ import SwiftUI
 import VHNodes
 
 /// The icon grid: an NSCollectionView with thumbnails for files whose plan has one (``ThumbnailStore``, asked only for
-/// the items on screen) and Finder icons for the rest. Same keys, drags and drops as the list.
+/// the items on screen) and Finder icons for the rest. Same keys, drags and drops as the list. Pinching resizes the
+/// icons (``FileIconSize``); the size is kept with the view choice.
 struct FileGridView: NSViewRepresentable {
     var items: [FileItem]
     var generation: Int
@@ -15,15 +16,22 @@ struct FileGridView: NSViewRepresentable {
     var actions: BrowserActions
     var quickLook: QuickLookController
     var thumbnails: ThumbnailStore
+    var iconSize: Double
+    var setIconSize: (Double) -> Void
 
-    /// Thumbnail pixels on the long side: tiles are 112 pt, 2x on Retina.
+    /// Thumbnail pixels on the long side at the standard icon size (2x on Retina); the list reuses these.
     static let thumbnailSize = 256
+
+    /// A tile for icons `size` points tall: the picture 1.19 times as wide, the name's two lines under it.
+    static func itemSize(for size: Double) -> NSSize {
+        NSSize(width: (size * 1.19).rounded() + 24, height: size + 54)
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
         let layout = NSCollectionViewFlowLayout()
-        layout.itemSize = NSSize(width: 124, height: 138)
+        layout.itemSize = Self.itemSize(for: iconSize)
         layout.minimumInteritemSpacing = 8
         layout.minimumLineSpacing = 10
         layout.sectionInset = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
@@ -49,7 +57,8 @@ struct FileGridView: NSViewRepresentable {
         grid.setDraggingSourceOperationMask(.copy, forLocal: false)
         grid.setAccessibilityLabel("Files")
 
-        let scroll = NSScrollView()
+        let scroll = BrowserScrollView()
+        scroll.pages = { [weak coordinator] in coordinator?.actions }
         scroll.documentView = grid
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -91,17 +100,22 @@ struct FileGridView: NSViewRepresentable {
             },
             commit: { [weak self] item, name in self?.actions?.commitRename(item, name) }
         )
-        private lazy var promises = PromiseWriter { [weak self] path, url in
-            await self?.view?.actions.promiseDownload(path, url) ?? false
-        }
+        /// The size while a pinch runs (and until the saved size catches up), else the saved one.
+        private var pinchSize: Double?
+        private var pinching = false
+        private var shownIconSize = 0.0
+        private(set) var thumbnailSize = FileGridView.thumbnailSize
 
         var actions: BrowserActions? { view?.actions }
+        var iconSize: Double { pinchSize ?? view?.iconSize ?? FileIconSize.standard }
 
         func apply(_ view: FileGridView, force: Bool) {
             self.view = view
             guard let grid else { return }
             applying = true
             defer { applying = false }
+            if !pinching, let pinchSize, abs(pinchSize - view.iconSize) < 0.01 { self.pinchSize = nil }
+            applyIconSize()
             if force || view.generation != generation && !editor.isEditing {
                 generation = view.generation
                 items = view.items
@@ -122,6 +136,43 @@ struct FileGridView: NSViewRepresentable {
         var selectedItems: [FileItem] {
             guard let grid else { return [] }
             return grid.selectionIndexPaths.sorted().compactMap { items.indices.contains($0.item) ? items[$0.item] : nil }
+        }
+
+        /// The item under `point` (grid coordinates), if any.
+        func item(at point: NSPoint) -> FileItem? {
+            guard let index = grid?.indexPathForItem(at: point), items.indices.contains(index.item) else { return nil }
+            return items[index.item]
+        }
+
+        // MARK: Pinch
+
+        /// A pinch on the grid: the icons follow it live, the trackpad taps at the standard size and the ends, and
+        /// the size is saved when the fingers lift.
+        func pinch(_ event: NSEvent) {
+            if event.phase.contains(.began) { pinching = true }
+            let old = iconSize
+            let new = FileIconSize.pinched(old, by: event.magnification)
+            if FileIconSize.reachesDetent(from: old, to: new) { BrowserHaptics.snap() }
+            pinchSize = new
+            applyIconSize()
+            if event.phase.contains(.ended) || event.phase.contains(.cancelled) || event.phase.isEmpty {
+                pinching = false
+                view?.setIconSize(new)
+            }
+        }
+
+        private func applyIconSize() {
+            guard let grid, let layout = grid.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
+            let size = iconSize
+            guard size != shownIconSize else { return }
+            shownIconSize = size
+            layout.itemSize = FileGridView.itemSize(for: size)
+            layout.invalidateLayout()
+            for case let cell as FileGridItem in grid.visibleItems() { cell.setIconSize(size) }
+            let pixels = FileIconSize.thumbnailPixels(for: size)
+            guard pixels != thumbnailSize else { return }
+            thumbnailSize = pixels
+            DispatchQueue.main.async { [weak self] in self?.reportVisible() }
         }
 
         func startRequestedRename() {
@@ -167,7 +218,9 @@ struct FileGridView: NSViewRepresentable {
         private func configure(_ cell: FileGridItem, with item: FileItem) {
             guard let view else { return }
             let thumbnail = item.hasThumbnail
-                ? view.thumbnails.image(for: item, vaultID: view.vaultID, size: FileGridView.thumbnailSize) : nil
+                ? view.thumbnails.image(for: item, vaultID: view.vaultID, size: thumbnailSize,
+                                        reusingSize: FileGridView.thumbnailSize) : nil
+            cell.setIconSize(iconSize)
             cell.show(item, thumbnail: thumbnail, updateName: !editor.isEditing(cell.nameField))
             cell.onDoubleClick = { [weak self] in self?.actions?.open(item) }
         }
@@ -182,8 +235,8 @@ struct FileGridView: NSViewRepresentable {
                 items.indices.contains($0.item) ? items[$0.item] : nil
             }
             view.actions.visible(visible)
-            view.thumbnails.want(visible, vaultID: view.vaultID, size: FileGridView.thumbnailSize,
-                                 owner: ObjectIdentifier(self))
+            // Large icons ask for the 512 px thumbnail even where the 256 one stands in meanwhile.
+            view.thumbnails.want(visible, vaultID: view.vaultID, size: thumbnailSize, owner: ObjectIdentifier(self))
         }
 
         /// Redraws the visible cells whose thumbnail arrived.
@@ -191,7 +244,7 @@ struct FileGridView: NSViewRepresentable {
             guard let grid, let view else { return }
             for path in grid.indexPathsForVisibleItems() where items.indices.contains(path.item) {
                 let item = items[path.item]
-                let key = ThumbnailStore.key(item, vaultID: view.vaultID, size: FileGridView.thumbnailSize)
+                let key = ThumbnailStore.key(item, vaultID: view.vaultID, size: thumbnailSize)
                 guard keys.contains(key), let cell = grid.item(at: path) as? FileGridItem else { continue }
                 configure(cell, with: item)
             }
@@ -221,7 +274,18 @@ struct FileGridView: NSViewRepresentable {
             -> (any NSPasteboardWriting)?
         {
             guard items.indices.contains(indexPath.item), let view else { return nil }
-            return EntryPromiseProvider(item: items[indexPath.item], vaultID: view.vaultID, delegate: promises)
+            return EntryPromiseProvider(item: items[indexPath.item], vaultID: view.vaultID,
+                                        download: view.actions.promiseDownload)
+        }
+
+        func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
+                            willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
+            BrowserDragKeeper.keep([collectionView, self], for: session)
+        }
+
+        func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
+                            endedAt screenPoint: NSPoint, dragOperation operation: NSDragOperation) {
+            BrowserDragKeeper.release(session)
         }
 
         // MARK: Drop in
@@ -290,6 +354,7 @@ final class BrowserCollectionView: NSCollectionView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         coordinator?.startRequestedRename()
+        BrowserFocus.claim(self)
     }
 
     override func keyDown(with event: NSEvent) {
@@ -322,6 +387,22 @@ final class BrowserCollectionView: NSCollectionView {
     @objc func copy(_ sender: Any?) { coordinator?.actions?.copy() }
     @objc func paste(_ sender: Any?) { coordinator?.actions?.paste(false) }
 
+    /// Pinch: bigger or smaller icons (only sent when the person has "Zoom in or out" on).
+    override func magnify(with event: NSEvent) {
+        guard let coordinator else { return super.magnify(with: event) }
+        coordinator.pinch(event)
+    }
+
+    /// Force click (or the person's Look Up gesture) on a tile: Quick Look; on the name it renames instead.
+    override func quickLook(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let onName = BrowserForceClick.isForceClick(event) && coordinator?.namePath(at: point) != nil
+        if !BrowserForceClick.quickLook(coordinator?.item(at: point), onName: onName,
+                                        actions: coordinator?.actions) {
+            super.quickLook(with: event)
+        }
+    }
+
     // Quick Look asks these on the main thread.
     nonisolated override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
 
@@ -334,6 +415,29 @@ final class BrowserCollectionView: NSCollectionView {
     }
 }
 
+extension BrowserCollectionView: NSSpringLoadingDestination {
+    private func springFolder(_ info: any NSDraggingInfo) -> VaultPath? {
+        guard let item = coordinator?.item(at: convert(info.draggingLocation, from: nil)), item.isDirectory else {
+            return nil
+        }
+        return item.path
+    }
+
+    private func springOptions(_ info: any NSDraggingInfo) -> NSSpringLoadingOptions {
+        guard let vaultID = coordinator?.view?.vaultID else { return .disabled }
+        return BrowserSpringLoading.options(over: springFolder(info), info, vaultID: vaultID)
+    }
+
+    func springLoadingEntered(_ draggingInfo: any NSDraggingInfo) -> NSSpringLoadingOptions { springOptions(draggingInfo) }
+    func springLoadingUpdated(_ draggingInfo: any NSDraggingInfo) -> NSSpringLoadingOptions { springOptions(draggingInfo) }
+    func springLoadingHighlightChanged(_ draggingInfo: any NSDraggingInfo) {}
+
+    func springLoadingActivated(_ activated: Bool, draggingInfo: any NSDraggingInfo) {
+        guard activated, let folder = springFolder(draggingInfo) else { return }
+        coordinator?.actions?.reveal(folder, nil)
+    }
+}
+
 /// One tile: the thumbnail (or icon) above the name, highlighted when selected.
 final class FileGridItem: NSCollectionViewItem {
     static let identifier = NSUserInterfaceItemIdentifier("FileGridItem")
@@ -341,6 +445,8 @@ final class FileGridItem: NSCollectionViewItem {
     private let picture = NSImageView()
     let nameField = NSTextField(wrappingLabelWithString: "")
     private let highlight = NSView()
+    private var pictureWidth: NSLayoutConstraint?
+    private var pictureHeight: NSLayoutConstraint?
     var onDoubleClick: () -> Void = {}
 
     override func loadView() {
@@ -361,6 +467,10 @@ final class FileGridItem: NSCollectionViewItem {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
+        let width = picture.widthAnchor.constraint(equalToConstant: 100)
+        let height = picture.heightAnchor.constraint(equalToConstant: 84)
+        pictureWidth = width
+        pictureHeight = height
         NSLayoutConstraint.activate([
             highlight.topAnchor.constraint(equalTo: view.topAnchor),
             highlight.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -368,12 +478,23 @@ final class FileGridItem: NSCollectionViewItem {
             highlight.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             picture.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
             picture.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            picture.widthAnchor.constraint(equalToConstant: 100),
-            picture.heightAnchor.constraint(equalToConstant: 84),
+            width,
+            height,
             nameField.topAnchor.constraint(equalTo: picture.bottomAnchor, constant: 6),
             nameField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             nameField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
         ])
+    }
+
+    /// The picture box for icons `size` points tall (``FileGridView/itemSize(for:)``).
+    func setIconSize(_ size: Double) {
+        if pictureWidth == nil { _ = view }
+        let width = CGFloat((size * 1.19).rounded())
+        let height = CGFloat(size)
+        guard pictureWidth?.constant != width || pictureHeight?.constant != height else { return }
+        pictureWidth?.constant = width
+        pictureHeight?.constant = height
+        picture.layer?.cornerRadius = max(4, height / 14)
     }
 
     func show(_ item: FileItem, thumbnail: NSImage?, updateName: Bool) {

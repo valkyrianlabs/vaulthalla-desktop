@@ -312,6 +312,11 @@ private struct FilesScreen: View {
         Group {
             if let problem {
                 failedFolder(problem, listing: listing)
+            } else if workspace.viewMode == .columns, !Self.isIdentityOutcome(listing) {
+                // Columns stay on screen while a folder loads: each column says its own state.
+                FileColumnsBrowser(queries: queries, workspace: workspace, vaultID: vaultID, current: contents,
+                                   listing: listing, actions: actions(vaultID: vaultID))
+                    .id(vaultID)
             } else {
                 switch listing.state {
                 case .idle, .loading:
@@ -345,6 +350,11 @@ private struct FilesScreen: View {
             .onChange(of: workspace.path) { _, _ in pendingDuplicates = nil }
             .onChange(of: workspace.vaultID) { _, _ in pendingDuplicates = nil }
             .onChange(of: workspace.selection) { _, _ in pendingDuplicates = nil }
+    }
+
+    private static func isIdentityOutcome(_ listing: NodeQuery<Ws.Fs.Dir.List>) -> Bool {
+        if case .failed(let error) = listing.state { return IdentityCheck.isIdentityOutcome(error) }
+        return false
     }
 
     private func folderStatus(_ listing: NodeQuery<Ws.Fs.Dir.List>, problem: QueryProblem?) -> some View {
@@ -434,19 +444,27 @@ private struct FilesScreen: View {
         }
     }
 
+    /// Icons, list or gallery for the open folder (columns list several folders: ``FileColumnsBrowser``).
     @ViewBuilder
     private func folderView(vaultID: Int64) -> some View {
         switch workspace.viewMode {
+        case .icons, .columns:
+            let preferences = workspace.preferences
+            FileGridView(items: contents.items, generation: contents.generation, selection: $workspace.selection,
+                         renameRequest: $workspace.renameRequest,
+                         folder: workspace.path, vaultID: vaultID, actions: actions(vaultID: vaultID),
+                         quickLook: workspace.quickLook, thumbnails: workspace.thumbnails,
+                         iconSize: preferences.iconSize, setIconSize: { preferences.setIconSize($0) })
         case .list:
             FileListView(items: contents.items, generation: contents.generation, selection: $workspace.selection,
                          sort: $workspace.sort, renameRequest: $workspace.renameRequest, folder: workspace.path,
                          vaultID: vaultID, actions: actions(vaultID: vaultID), quickLook: workspace.quickLook,
                          thumbnails: workspace.thumbnails)
-        case .grid:
-            FileGridView(items: contents.items, generation: contents.generation, selection: $workspace.selection,
-                         renameRequest: $workspace.renameRequest,
-                         folder: workspace.path, vaultID: vaultID, actions: actions(vaultID: vaultID),
-                         quickLook: workspace.quickLook, thumbnails: workspace.thumbnails)
+        case .gallery:
+            FileGalleryView(items: contents.items, generation: contents.generation, selection: $workspace.selection,
+                            renameRequest: $workspace.renameRequest, folder: workspace.path, vaultID: vaultID,
+                            actions: actions(vaultID: vaultID), quickLook: workspace.quickLook,
+                            thumbnails: workspace.thumbnails, renders: workspace.renders)
         }
     }
 
@@ -459,9 +477,11 @@ private struct FilesScreen: View {
 
     private func actions(vaultID: Int64) -> BrowserActions {
         let transfers = workspace.transfers
-        let lookup = contents
         return BrowserActions(
             open: { open($0) },
+            reveal: { folder, child in workspace.navigate(to: folder, selecting: child) },
+            canGo: { forward in forward ? workspace.canGoForward : workspace.canGoBack },
+            go: { forward in forward ? workspace.goForward() : workspace.goBack() },
             quickLook: { workspace.quickLook.toggle(selectedItems, vaultID: vaultID) },
             requestRename: { item in workspace.renameRequest = item.path },
             commitRename: { item, name in Task { await rename(item, to: name, vaultID: vaultID) } },
@@ -472,10 +492,7 @@ private struct FilesScreen: View {
             paste: { move in Task { await paste(move: move) } },
             dropFiles: { urls, folder in upload(urls, into: folder) },
             dropEntries: { paths, folder, copy in Task { await transfer(paths, into: folder, copy: copy) } },
-            promiseDownload: { path, url in
-                guard let item = lookup.items.first(where: { $0.path == path }) else { return false }
-                return await transfers.download(item, vaultID: vaultID, to: url)
-            },
+            promiseDownload: { item, url in await transfers.download(item, vaultID: vaultID, to: url) },
             menu: { items in menu(for: items, vaultID: vaultID) },
             visible: { _ in })
     }
@@ -815,11 +832,12 @@ private struct FilesScreen: View {
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Picker("View", selection: $workspace.viewMode) {
-                Label("List", systemImage: "list.bullet").tag(FilesWorkspace.ViewMode.list)
-                Label("Icons", systemImage: "square.grid.2x2").tag(FilesWorkspace.ViewMode.grid)
+                ForEach(FileViewMode.allCases) { mode in
+                    Label(mode.title, systemImage: mode.systemImage).tag(mode)
+                }
             }
             .pickerStyle(.segmented)
-            .help("Show items as a list or as icons")
+            .help("Show items as icons, in a list, in columns or in a gallery")
 
             Button("New Folder", systemImage: "folder.badge.plus") { Task { await newFolder() } }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
@@ -902,7 +920,8 @@ private struct FilesScreen: View {
     }
 
     #if DEBUG
-    /// `-VHDebugFilesPath /Photos`, `-VHDebugFilesView grid`, `-VHDebugFilesSelect <name>`, `-VHDebugTransfers YES`
+    /// `-VHDebugFilesPath /Photos`, `-VHDebugFilesView icons|list|columns|gallery`, `-VHDebugFilesSelect <name>`,
+    /// `-VHDebugTransfers YES`
     /// (DebugSnapshot, with PREVIEW DATA). `-VHDebugFilesChooser YES` stays on the vault chooser instead.
     private func debugSetup() async {
         let defaults = UserDefaults.standard
@@ -919,7 +938,7 @@ private struct FilesScreen: View {
         if defaults.string(forKey: "VHDebugIdentity") == "cancelled" {
             model.identityChecks.seed(node.id, notice: IdentityCheckCopy.cancelled)
         }
-        if let mode = defaults.string(forKey: "VHDebugFilesView"), let view = FilesWorkspace.ViewMode(rawValue: mode) {
+        if let mode = defaults.string(forKey: "VHDebugFilesView"), let view = FileViewMode(rawValue: mode) {
             workspace.viewMode = view
         }
         if let path = defaults.string(forKey: "VHDebugFilesPath") {

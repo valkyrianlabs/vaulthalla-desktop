@@ -12,11 +12,6 @@ import VHTransport
 /// same vault, folder, selection and transfers. Views get it from ``FilesWorkspaces``.
 @Observable
 final class FilesWorkspace {
-    enum ViewMode: String, CaseIterable, Identifiable {
-        case list, grid
-        var id: Self { self }
-    }
-
     /// Entries copied with ⌘C, pasted with ⌘V (copy) or ⌥⌘V (move) through the node's own commands.
     struct Clipboard: Equatable {
         var vaultID: Int64
@@ -29,7 +24,11 @@ final class FilesWorkspace {
     /// The vault's name as the last listing said it, for the toolbar picker.
     var vaultName: String?
     private(set) var path: VaultPath = .root
-    var viewMode: ViewMode = .list
+    /// Icons, list, columns or gallery: the person's choice, the same on every node and kept across launches.
+    var viewMode: FileViewMode {
+        get { preferences.viewMode }
+        set { preferences.show(newValue) }
+    }
     var sort = FileSort()
     var selection: Set<String> = []
     var filter = ""
@@ -48,14 +47,19 @@ final class FilesWorkspace {
 
     let transfers: TransferCenter
     let thumbnails: ThumbnailStore
+    /// The node's large renders (the gallery's stage, the column preview): a few at a time, never originals.
+    let renders: ThumbnailStore
     let quickLook: QuickLookController
     let lanes: any FileLaneService
+    let preferences: FileBrowserPreferences
 
-    init(nodeID: NodeID, lanes: any FileLaneService) {
+    init(nodeID: NodeID, lanes: any FileLaneService, preferences: FileBrowserPreferences) {
         self.nodeID = nodeID
         self.lanes = lanes
+        self.preferences = preferences
         transfers = TransferCenter(lanes: lanes)
         thumbnails = ThumbnailStore(lanes: lanes)
+        renders = ThumbnailStore(lanes: lanes, capacity: 24)
         quickLook = QuickLookController(lanes: lanes)
     }
 
@@ -151,6 +155,20 @@ enum FilesWorkspaces {
     private static var byNode: [NodeID: FilesWorkspace] = [:]
     private static var terminationObserver: (any NSObjectProtocol)?
 
+    /// The view and icon size, shared by every node's browser.
+    static let preferences: FileBrowserPreferences = {
+        #if DEBUG
+        // Snapshots (DebugSnapshot) pick the view with `-VHDebugFilesView` and never change this Mac's saved choice.
+        if UserDefaults.standard.string(forKey: "VHDebugSnapshot") != nil {
+            let suite = "sh.vaulthalla.app.debug-files"
+            let throwaway = UserDefaults(suiteName: suite) ?? .standard
+            throwaway.removePersistentDomain(forName: suite)
+            return FileBrowserPreferences(defaults: throwaway)
+        }
+        #endif
+        return FileBrowserPreferences()
+    }()
+
     static func workspace(for node: Node, model: AppModel) -> FilesWorkspace {
         if let existing = byNode[node.id] { return existing }
         let lanes: any FileLaneService
@@ -159,7 +177,7 @@ enum FilesWorkspaces {
         #else
         lanes = model.fileLanes(for: node.id)
         #endif
-        let made = FilesWorkspace(nodeID: node.id, lanes: lanes)
+        let made = FilesWorkspace(nodeID: node.id, lanes: lanes, preferences: preferences)
         byNode[node.id] = made
         // Uploads the last run didn't finish carry on where the node left them.
         made.transfers.restorePending()

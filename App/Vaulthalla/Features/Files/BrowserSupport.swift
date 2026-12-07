@@ -2,12 +2,17 @@ import AppKit
 import UniformTypeIdentifiers
 import VHNodes
 
-/// What the list and grid views ask of the browser. The views are AppKit (NSTableView, NSCollectionView): native
-/// type-to-select, virtualization for folders with tens of thousands of entries, file promises to Finder and the
-/// Quick Look panel all come from there.
+/// What the icon, list, column and gallery views ask of the browser. The views are AppKit (NSTableView,
+/// NSCollectionView): native type-to-select, virtualization for folders with tens of thousands of entries, file
+/// promises to Finder and the Quick Look panel all come from there.
 struct BrowserActions {
-    /// Double-click or ⌘↓: a folder opens, a file shows in Quick Look.
+    /// Double-click or ⌘↓: a folder opens, a file shows in Quick Look. A force click on a file opens it this way too.
     var open: (FileItem) -> Void
+    /// Opens `folder` with `child` selected: a click in another column, or a folder springing open under a drag.
+    var reveal: (_ folder: VaultPath, _ child: VaultPath?) -> Void
+    /// Whether back (false) or forward (true) has somewhere to go, and going there: swipe between pages.
+    var canGo: (_ forward: Bool) -> Bool
+    var go: (_ forward: Bool) -> Void
     /// Space.
     var quickLook: () -> Void
     /// Return edits the selected name in place.
@@ -28,7 +33,7 @@ struct BrowserActions {
     /// Entries of this vault dragged onto a folder: moved, or copied with ⌥.
     var dropEntries: ([VaultPath], VaultPath, _ copy: Bool) -> Void
     /// A Finder drop's file promise: download `item` to the URL; true when the file is there.
-    var promiseDownload: @MainActor @Sendable (_ path: VaultPath, _ to: URL) async -> Bool
+    var promiseDownload: @MainActor @Sendable (_ item: FileItem, _ to: URL) async -> Bool
     /// The context menu for these items (empty: the folder's background).
     var menu: ([FileItem]) -> NSMenu?
     /// Items now on screen (thumbnails for the grid).
@@ -41,18 +46,22 @@ extension NSPasteboard.PasteboardType {
 }
 
 /// A dragged entry: a file promise for Finder (written on drop, through the Transfers panel) plus the entry itself
-/// for drops inside the browser.
+/// for drops inside the browser. The promise carries the item and the download it was dragged with, so it is kept
+/// when the browser moves on before Finder asks (a folder sprang open mid-drag, another view took over).
 nonisolated final class EntryPromiseProvider: NSFilePromiseProvider {
     let entryData: Data
+    /// NSFilePromiseProvider holds its delegate weakly; the provider lives until the promise is written.
+    private let writer: PromiseWriter
 
-    init(item: FileItem, vaultID: Int64, delegate: any NSFilePromiseProviderDelegate) {
+    init(item: FileItem, vaultID: Int64, download: @escaping @MainActor @Sendable (FileItem, URL) async -> Bool) {
         let type: UTType = item.isDirectory
             ? .zip : FileKinds.type(name: item.name, mime: item.mimeType, isDirectory: false)
         entryData = (try? JSONSerialization.data(withJSONObject: ["vault": vaultID, "path": item.path.rawValue])) ?? Data()
+        writer = PromiseWriter(download: download)
         super.init()
         fileType = type.identifier
-        self.delegate = delegate
-        userInfo = PromiseInfo(path: item.path, fileName: TransferCenter.downloadName(for: item))
+        self.delegate = writer
+        userInfo = PromiseInfo(item: item, fileName: TransferCenter.downloadName(for: item))
     }
 
     override func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
@@ -71,14 +80,15 @@ nonisolated final class EntryPromiseProvider: NSFilePromiseProvider {
 }
 
 nonisolated struct PromiseInfo: Sendable {
-    var path: VaultPath
+    var item: FileItem
     var fileName: String
 }
 
 /// Writes promised files when Finder asks: on its own queue, waiting for the download to finish.
 nonisolated final class PromiseWriter: NSObject, NSFilePromiseProviderDelegate, Sendable {
-    private let download: @MainActor @Sendable (VaultPath, URL) async -> Bool
-    private let queue: OperationQueue = {
+    private let download: @MainActor @Sendable (FileItem, URL) async -> Bool
+    /// One queue for every promise, at most three written at once.
+    private static let queue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "sh.vaulthalla.app.file-promises"
         queue.qualityOfService = .userInitiated
@@ -86,7 +96,7 @@ nonisolated final class PromiseWriter: NSObject, NSFilePromiseProviderDelegate, 
         return queue
     }()
 
-    init(download: @escaping @MainActor @Sendable (VaultPath, URL) async -> Bool) {
+    init(download: @escaping @MainActor @Sendable (FileItem, URL) async -> Bool) {
         self.download = download
     }
 
@@ -105,7 +115,7 @@ nonisolated final class PromiseWriter: NSObject, NSFilePromiseProviderDelegate, 
         // Finder waits on this queue's operation; the transfer itself runs (and shows) in the Transfers panel.
         let semaphore = DispatchSemaphore(value: 0)
         Task { @MainActor in
-            let ok = await download(info.path, url)
+            let ok = await download(info.item, url)
             done.call(ok ? nil : CocoaError(.fileWriteUnknown))
             semaphore.signal()
         }
@@ -113,7 +123,7 @@ nonisolated final class PromiseWriter: NSObject, NSFilePromiseProviderDelegate, 
     }
 
     func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
-        queue
+        Self.queue
     }
 }
 

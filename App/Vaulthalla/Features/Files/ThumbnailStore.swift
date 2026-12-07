@@ -8,8 +8,8 @@ import VHTransport
 /// the image from `/preview?size=`. Files the node is still rendering are asked again with backoff; `failed`,
 /// `unsupported` and `missing` are final. Images are kept in memory, least recently used dropped first.
 final class ThumbnailStore {
-    /// Thumbnails kept in memory.
-    let capacity = 600
+    /// Thumbnails kept in memory (the gallery's large renders keep far fewer).
+    let capacity: Int
     /// Called with the keys whose images arrived so the visible cells can redraw.
     var onChange: (Set<String>) -> Void = { _ in }
 
@@ -25,8 +25,9 @@ final class ThumbnailStore {
     private var debounce: Task<Void, Never>?
     private let maxPolls = 12
 
-    init(lanes: any FileLaneService) {
+    init(lanes: any FileLaneService, capacity: Int = 600) {
         self.lanes = lanes
+        self.capacity = capacity
     }
 
     static func key(_ item: FileItem, vaultID: Int64, size: Int) -> String {
