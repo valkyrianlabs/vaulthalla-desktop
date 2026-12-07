@@ -16,11 +16,14 @@ design/interop-testing.md, "Finder (File Provider)" and "Finder E2E matrix" (des
 Matrix groups (desktop#9), each opt-in:
   --agent                 Release build: no developer signal; the agent must run, and a server change must reach Finder
                           with the app quit.
-  --large GIB             a GIB GiB file written through Finder reaches the server intact, and reads back intact after
-                          eviction, with a partial read near its end.
-  --restart-cmd CMD       restarts the node during that read-back (needs --large); the read still completes intact.
-  --stop-cmd/--start-cmd  an edit made while the node is down reconciles on reconnect: the server's own edit from before
-                          stays, the Mac's edit becomes a conflict copy.
+  --large GIB             a GIB GiB file written through Finder reaches the server intact; a GIB GiB file made on the
+                          server is dataless in Finder, and a partial read near its end, then a whole first read, are
+                          intact. (`fileproviderctl evict` is gone on macOS 27.2 and the File Provider API's eviction
+                          needs the app's own manager, so the read-back uses a file never downloaded.)
+  --restart-cmd CMD       restarts the node during that whole read (needs --large); the read still completes intact.
+  --stop-cmd/--start-cmd  cut this Mac off from the node and reconnect it (a pf rule dropping TCP to the node's port, or
+                          stopping the node): an edit made meanwhile reconciles on reconnect, the server's own edit
+                          from before stays, the Mac's edit becomes a conflict copy.
   --revoke-cmd CMD        last and destructive: revokes this Mac; the agent must remove the domain (needs --agent).
 """
 from __future__ import annotations
@@ -50,11 +53,13 @@ class Node:
     def __init__(self, prefix: str, vault: int):
         self.prefix, self.vault = shlex.split(prefix), vault
 
-    def run(self, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess:
+    def argv(self, *args: str) -> list[str]:
         # Through ssh the arguments become one remote shell line: quote them (names have spaces and parentheses).
         remote = self.prefix and self.prefix[0] == "ssh"
-        argv = [shlex.quote(a) for a in args] if remote else list(args)
-        return subprocess.run(self.prefix + argv, input=stdin, capture_output=True, timeout=120)
+        return self.prefix + ([shlex.quote(a) for a in args] if remote else list(args))
+
+    def run(self, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(self.argv(*args), input=stdin, capture_output=True, timeout=120)
 
     def exists(self, path: str) -> bool:
         """A folder lists (exit 0), or a file downloads."""
@@ -79,13 +84,26 @@ class Node:
     def put(self, path: str, data: bytes) -> bool:
         return self.run("fs", "put", str(self.vault), "-", path, "--overwrite", stdin=data).returncode == 0
 
+    def put_stream(self, path: str, chunks) -> bool:
+        """`vh fs put` from a stream: multi-GiB files never sit in memory."""
+        argv = self.argv("fs", "put", str(self.vault), "-", path, "--overwrite")
+        with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL) as proc:
+            assert proc.stdin
+            for chunk in chunks:
+                proc.stdin.write(chunk)
+            proc.stdin.close()
+        return proc.returncode == 0
+
+    def listed(self, path: str, name: str) -> bool:
+        """Whether a folder lists `name`, without downloading it (a multi-GiB `vh fs get` would)."""
+        return name in (self.ls(path) or [])
 
     def sha256(self, path: str) -> str | None:
         """`vh fs get` streamed into a hash: multi-GiB files never sit in memory."""
-        argv = self.prefix + ([shlex.quote(a) for a in ("fs", "get", str(self.vault), path)]
-                              if self.prefix and self.prefix[0] == "ssh" else ["fs", "get", str(self.vault), path])
         digest = hashlib.sha256()
-        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        with subprocess.Popen(self.argv("fs", "get", str(self.vault), path), stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL) as proc:
             assert proc.stdout
             while chunk := proc.stdout.read(8 << 20):
                 digest.update(chunk)
@@ -131,6 +149,26 @@ def wait(what, timeout: float = 90, every: float = 1.5, domain: str | None = Non
         time.sleep(every)
 
 
+SF_DATALESS = 0x40000000  # <sys/stat.h>: the file's contents aren't on disk (File Provider, iCloud)
+
+
+def dataless(path: Path) -> bool:
+    """`stat` reads the flag without downloading anything."""
+    return bool(getattr(os.stat(path), "st_flags", 0) & SF_DATALESS)
+
+
+def app_processes() -> list[str]:
+    """`pid args` of every process running the app's own executable (the app, `--agent`, `--developer`).
+
+    Matched by the exact process name and the path's last component: `pgrep -fl Contents/MacOS/Vaulthalla` also matched
+    `VaulthallaFileProvider.appex/Contents/MacOS/VaulthallaFileProvider` (desktop#9)."""
+    pids = subprocess.run(["pgrep", "-x", "Vaulthalla"], capture_output=True).stdout.decode().split()
+    if not pids:
+        return []
+    out = subprocess.run(["ps", "-o", "pid=,args=", "-p", ",".join(pids)], capture_output=True).stdout.decode()
+    return [line.strip() for line in out.splitlines() if re.search(r"/Contents/MacOS/Vaulthalla(\s|$)", line)]
+
+
 def local_ls(path: Path) -> list[str]:
     return sorted(p.name for p in path.iterdir() if p.name != ".Trash")
 
@@ -149,8 +187,8 @@ def main() -> int:
     ap.add_argument("--agent", action="store_true", help="Release build: the background agent signals")
     ap.add_argument("--large", type=float, metavar="GIB", help="round-trip a file this many GiB through Finder")
     ap.add_argument("--restart-cmd", help="restarts the node, during the large read-back")
-    ap.add_argument("--stop-cmd", help="stops the node (with --start-cmd: an offline edit)")
-    ap.add_argument("--start-cmd", help="starts the node again")
+    ap.add_argument("--stop-cmd", help="cuts this Mac off from the node (with --start-cmd: an offline edit)")
+    ap.add_argument("--start-cmd", help="reconnects this Mac to the node")
     ap.add_argument("--revoke-cmd", help="revokes this Mac on the node; destructive, runs last (needs --agent)")
     args = ap.parse_args()
     global APP, AGENT
@@ -167,11 +205,11 @@ def main() -> int:
     tag = str(int(time.time()))
 
     # The app's executable also runs as the agent (`Vaulthalla --agent`): only an instance without it is the app.
-    procs = subprocess.run(["pgrep", "-fl", "Contents/MacOS/Vaulthalla"], capture_output=True).stdout.decode()
-    app = [line for line in procs.splitlines() if "--agent" not in line and "--developer" not in line]
+    procs = app_processes()
+    app = [line for line in procs if "--agent" not in line and "--developer" not in line]
     step("Desktop app not running", not app, "; ".join(app) or "only the extension and the agent")
     if AGENT:
-        agent = [line for line in procs.splitlines() if "--agent" in line]
+        agent = [line for line in procs if "--agent" in line]
         step("background agent running (desktop#5)", bool(agent), "; ".join(agent) or
              "not running: show a vault in Finder from Desktop once, and check Login Items")
 
@@ -257,33 +295,50 @@ def main() -> int:
         if step("it appears in Finder within the agent's interval", wait(lambda: fresh in local_ls(root), 180) is True):
             (root / fresh).unlink()  # `vh` has no delete: tidy through Finder
 
-    # 7. A large file through Finder and back; a node restart during the read (desktop#9).
+    # 7. Large files: one written through Finder, one made on the server and read through Finder the first time, with
+    # a node restart during that read (desktop#9). The read-back doesn't evict the written file: `fileproviderctl evict`
+    # is gone on macOS 27.2, and the File Provider API's eviction needs the app's own NSFileProviderManager. A file made
+    # on the server is dataless until read, which is what an eviction would leave.
     if args.large:
         size = int(args.large * (1 << 30))
-        large = root / f"large-{tag}.bin"
         block = os.urandom(8 << 20)
-        with large.open("wb") as f:
+
+        def chunks():
             for i in range(0, size, len(block)):
-                f.write(block[: min(len(block), size - i)])
+                yield block[: min(len(block), size - i)]
+
+        large = root / f"large-{tag}.bin"
+        with large.open("wb") as f:
+            for chunk in chunks():
+                f.write(chunk)
         local = file_sha256(large)
         step(f"large write: {args.large:g} GiB reaches the server intact",
              wait(lambda: node.sha256(f"/{large.name}") == local, 1800, every=20) is True, local[:16])
-        evicted = subprocess.run(["fileproviderctl", "evict", str(large)], capture_output=True)
-        step("evict the local copy (fileproviderctl evict)", evicted.returncode == 0,
-             evicted.stderr.decode().strip()[:200])
+        large.unlink()
+        step("large file deleted through Finder", wait(lambda: not node.listed("/", large.name), 120) is True)
+
+        remote = root / f"large-server-{tag}.bin"
+        step(f"server-side large file: {args.large:g} GiB (vh fs put, streamed)",
+             node.put_stream(f"/{remote.name}", chunks()))
+        step("it appears in Finder", wait(lambda: remote.name in local_ls(root), 180, domain=domain) is True)
+        step("it is dataless before the first read", remote.exists() and dataless(remote))
+        tail = max(0, size - (3 << 20))
+        step("partial read near the end matches", file_sha256(remote, 1 << 20, tail) ==
+             hashlib.sha256((block * 2)[tail % len(block): tail % len(block) + (1 << 20)]).hexdigest())
         restarted: list[bool] = []
         if args.restart_cmd:
             import threading
             threading.Timer(2.0, lambda: restarted.append(shell(args.restart_cmd))).start()
-        step("large read-back is intact" + (" across a node restart" if args.restart_cmd else ""),
-             file_sha256(large) == local)
+        started = time.monotonic()
+        read = file_sha256(remote)
+        seconds = time.monotonic() - started
+        step("whole first read is intact" + (" across a node restart" if args.restart_cmd else ""), read == local,
+             f"{size / max(seconds, 0.001) / (1 << 20):.1f} MiB/s")
         if args.restart_cmd:
             step("the restart command ran", restarted == [True])
-        tail = max(0, size - (3 << 20))
-        step("partial read near the end matches", file_sha256(large, 1 << 20, tail) ==
-             hashlib.sha256((block * 2)[tail % len(block): tail % len(block) + (1 << 20)]).hexdigest())
-        large.unlink()
-        step("large file deleted through Finder", wait(lambda: node.get(f"/{large.name}") is None, 120) is True)
+        remote.unlink()
+        step("server-side large file deleted through Finder",
+             wait(lambda: not node.listed("/", remote.name), 120) is True)
 
     # 8. An edit made while the node is down reconciles on reconnect, without overwriting the server (desktop#9).
     if args.stop_cmd:
@@ -292,10 +347,10 @@ def main() -> int:
         (root / offline).write_bytes(b"base\n")
         step("offline: base file on the server", wait(lambda: node.get("/" + offline) == b"base\n") is True)
         step("offline: server edits it (vh fs put)", node.put("/" + offline, server_side))
-        step("offline: node stopped", shell(args.stop_cmd))
+        step("offline: cut off from the node", shell(args.stop_cmd))
         (root / offline).write_bytes(mac_side)
         time.sleep(10)
-        step("offline: node started", shell(args.start_cmd))
+        step("offline: reconnected to the node", shell(args.start_cmd))
         def reconciled():
             names = [n for n in local_ls(root) if n.startswith("offline-") and "(conflict from " in n]
             return [n for n in names if node.get("/" + n) == mac_side] or None
