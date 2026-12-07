@@ -59,16 +59,23 @@ public enum FileIconSize {
     }
 }
 
-/// How the person likes Files to look on this Mac: the view and the icon size, the same for every node and kept
-/// across launches. View preferences, nothing secret, so `UserDefaults` like ``NodePreferences``.
+/// How the person likes Files to look on this Mac: the view, the icon size and the info sidebar (open or not, and its
+/// width), the same for every node and kept across launches. View preferences, nothing secret, so `UserDefaults` like
+/// ``NodePreferences``.
 @MainActor
 @Observable
 public final class FileBrowserPreferences {
     public static let viewModeKey = "files.viewMode"
     public static let iconSizeKey = "files.iconSize"
+    public static let infoShownKey = "files.info.shown"
+    public static let infoWidthKey = "files.info.width"
 
     public private(set) var viewMode: FileViewMode
     public private(set) var iconSize: Double
+    /// Whether the info sidebar is open: closed until the person opens it, then as they left it.
+    public private(set) var infoShown: Bool
+    /// The info sidebar's width as the person dragged it.
+    public private(set) var infoWidth: Double
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -77,6 +84,26 @@ public final class FileBrowserPreferences {
         viewMode = defaults.string(forKey: Self.viewModeKey).flatMap(FileViewMode.init(rawValue:)) ?? .standard
         let saved = defaults.double(forKey: Self.iconSizeKey)
         iconSize = saved > 0 ? FileIconSize.clamped(saved) : FileIconSize.standard
+        infoShown = defaults.bool(forKey: Self.infoShownKey)
+        let width = defaults.double(forKey: Self.infoWidthKey)
+        infoWidth = width > 0 ? FileInfoLayout.clamped(width) : FileInfoLayout.standardWidth
+    }
+
+    public func setInfoShown(_ shown: Bool) {
+        guard shown != infoShown else { return }
+        infoShown = shown
+        defaults.set(shown, forKey: Self.infoShownKey)
+    }
+
+    public func toggleInfo() {
+        setInfoShown(!infoShown)
+    }
+
+    public func setInfoWidth(_ width: Double) {
+        let width = FileInfoLayout.clamped(width)
+        guard width != infoWidth else { return }
+        infoWidth = width
+        defaults.set(width, forKey: Self.infoWidthKey)
     }
 
     public func show(_ mode: FileViewMode) {
