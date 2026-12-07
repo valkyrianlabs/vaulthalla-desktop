@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIO
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 import VHContract
@@ -13,7 +14,8 @@ import VHTransport
 
 /// A file added through Finder, through the extension's own write code (``VaultReplica/create(_:contents:mayAlreadyExist:)``
 /// and ``VaultReplica/modify(_:base:changes:failOnConflict:)``) against a real daemon: the server has its thumbnails
-/// soon after, without anyone asking for them first, as for a web upload.
+/// soon after, without anyone asking for them first, as for a web upload; and the extension's thumbnail fetch
+/// (``VaultReplica/thumbnails(for:size:each:)``, ``ThumbnailFetcher``) hands them to Finder.
 ///
 /// Covers the three ways the system hands a new file over: created with its contents (small: one `PUT`; over 8 MiB: a
 /// resumable session), and created empty, its contents following as a modification.
@@ -74,6 +76,18 @@ struct LiveFinderUploadTests {
                         "\(item.name): \(String(describing: first["e\(item.entryID)"])) 4 s after its upload")
             }
 
+            // The extension's fetch hands Finder the node's render: a JPEG for each. 280 px (140 pt at 2x) isn't a size
+            // the node keeps; it is rounded up to 512 (0.12.0 asked for 280, which the node never reports ready).
+            let got = Got()
+            await replica.thumbnails(for: made.map { .entry($0.entryID) }, size: 280) {
+                got.add($0, $1, $2)
+            }
+            for item in made {
+                let answer = got.answers[.entry(item.entryID)]
+                #expect(answer?.data.map { $0.starts(with: [0xFF, 0xD8]) } == true,
+                        "\(item.name): no thumbnail (\(String(describing: answer)))")
+            }
+
             for item in made {
                 let current = try await replica.item(.entry(item.entryID))
                 try await replica.delete(.entry(item.entryID), base: current.version, recursive: false)
@@ -82,8 +96,8 @@ struct LiveFinderUploadTests {
         }
     }
 
-    /// A video added the same way: whether the node made its poster at upload (the first ask says), and that it has
-    /// one once asked (the media helper must be installed; skipped otherwise).
+    /// A video added the same way: whether the node made its poster at upload (the first ask says), and that Finder's
+    /// thumbnail fetch gets it once asked (the media helper must be installed; skipped otherwise).
     @Test func videoAddedThroughTheReplicaGetsItsPosterWhenAsked() async throws {
         try await LiveDevice.with(tag: "live-finder-upload") { device in
             let files = try LiveFiles()
@@ -105,17 +119,17 @@ struct LiveFinderUploadTests {
                                                       parent: .entry(folder.entryID), kind: .file), contents: movie)
             try await Task.sleep(for: .seconds(4))
             let key = VaultLanes.ThumbnailItem(key: "v", path: made.path)
-            var status = try await lanes.thumbnailStatus(vaultID: device.vault, items: [key], size: 256)["v"]
+            let status = try await lanes.thumbnailStatus(vaultID: device.vault, items: [key], size: 256)["v"]
             print("[live] video poster status 4 s after upload: \(status.map(\.rawValue) ?? "none")")
             if status == .unsupported {
                 print("[live] the node has no media helper: poster not checked")
             } else {
-                for _ in 0..<40 where status == .queued {
-                    try await Task.sleep(for: .milliseconds(500))
-                    status = try await lanes.thumbnailStatus(vaultID: device.vault, items: [key], size: 256)["v"]
-                }
-                print("[live] video poster status once asked: \(status.map(\.rawValue) ?? "none")")
-                #expect(status == .ready)
+                // Finder's thumbnail fetch waits for a render still queued.
+                let got = Got()
+                await replica.thumbnails(for: [.entry(made.entryID)], size: 256) { got.add($0, $1, $2) }
+                let answer = got.answers[.entry(made.entryID)]
+                print("[live] video poster through the replica: \(answer?.data.map { "\($0.count) bytes" } ?? "none")")
+                #expect(answer?.data.map { $0.starts(with: [0xFF, 0xD8]) } == true)
             }
             let current = try await replica.item(.entry(made.entryID))
             try await replica.delete(.entry(made.entryID), base: current.version, recursive: false)
@@ -173,5 +187,18 @@ struct LiveFinderUploadTests {
         CGImageDestinationAddImage(destination, image, nil)
         try #require(CGImageDestinationFinalize(destination))
         return url
+    }
+
+    final class Got: Sendable {
+        struct Answer: Sendable {
+            var data: Data?
+            var error: FinderError?
+        }
+
+        private let state = Mutex<[FinderItemID: Answer]>([:])
+        var answers: [FinderItemID: Answer] { state.withLock { $0 } }
+        func add(_ id: FinderItemID, _ data: Data?, _ error: FinderError?) {
+            state.withLock { $0[id] = Answer(data: data, error: error) }
+        }
     }
 }

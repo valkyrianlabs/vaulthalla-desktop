@@ -1086,8 +1086,16 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     declare `NSExtensionFileProviderSupportsFailingUploadOnConflict` yet, so the conflict copy is the path in use.
   - **Delete.** `fs.entry.delete`, into the server's trash and recovery (`recovery.*`). A file changed on the server
     since the base is `deletionRejected`; a non-empty folder without `.recursive` is `directoryNotEmpty`.
-  - **Thumbnails.** `NSFileProviderThumbnailing` asks `/preview/batch` for readiness and fetches `/preview` for the
-    ready ones; others get none.
+  - **Thumbnails.** `NSFileProviderThumbnailing` (asked by the system for dataless files; it makes its own from
+    materialized ones) goes to `ThumbnailFetcher` (VHFinder), which asks like the Files tab's `ThumbnailStore` and
+    through the same `VaultLanes` client: `/preview/batch` for readiness (100 files a request), then `/preview` for the
+    ready ones, never the original. The requested points ×2 are rounded up to one of the node's kept sizes
+    (`VaultLanes.thumbnailSizes`, 128/256/512; another size is rendered per request and never reported ready). A
+    render still `queued` (or a 202) is asked again after 0.25, 0.5, 1 and 2 s, since the system keeps what it gets
+    until the content version changes; at most 4 image requests run at once; cancelling the returned `Progress` stops
+    at once. Every file without a thumbnail (`missing`, `unsupported`, `failed`, a refusal, an unreachable node) is
+    answered with nil data and no error, so Finder keeps the icon and shows no alert. No image cache in the extension:
+    the system caches thumbnails, the node its renders.
   - **Errors.** `FinderError` maps refusals: `notAuthenticated`, `serverUnreachable`, `noSuchItem`,
     `filenameCollision`, `insufficientQuota`, `cannotSynchronize` (a write the server refused), a Cocoa read-permission
     error for a refused read, `deletionRejected`, `versionNoLongerAvailable`, `syncAnchorExpired`, `excludedFromSync`,

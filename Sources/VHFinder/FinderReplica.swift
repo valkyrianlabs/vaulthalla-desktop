@@ -21,7 +21,8 @@ public protocol FinderReplica: Actor {
     func modify(_ id: FinderItemID, base: FinderItemVersion, changes: VaultReplica.Changeset, failOnConflict: Bool)
         async throws(FinderError) -> VaultReplica.Modified
     func delete(_ id: FinderItemID, base: FinderItemVersion, recursive: Bool) async throws(FinderError)
-    func thumbnails(for ids: [FinderItemID], size: Int, each: @Sendable (FinderItemID, Data?, FinderError?) -> Void) async
+    func thumbnails(for ids: [FinderItemID], size: Int, each: @escaping @Sendable (FinderItemID, Data?, FinderError?) -> Void)
+        async
     func close() async
 }
 

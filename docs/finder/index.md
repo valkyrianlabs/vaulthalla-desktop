@@ -71,6 +71,10 @@ to the vault's folder. Dragging a row from Settings into a Finder window also cr
   one already on its way, so it arrives about as fast as a download in the app.
 - macOS removes downloaded copies when it needs the space. They download again when you next open them.
 - Finder shows its own cloud status icons.
+- Files that are only on the server still get thumbnails in Finder's icon and list views and in the column view's
+  preview, from the server's own previews (photos, PDFs, camera RAW photos, and video posters where the server makes
+  them). Nothing is downloaded for a thumbnail. Files the server has no preview for keep their icon. Opening a file,
+  or a full Quick Look preview with the space bar, downloads it like any other open.
 
 To keep files on this Mac, use Finder's context menu:
 

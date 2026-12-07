@@ -443,7 +443,8 @@ public actor EngineReplica: FinderReplica {
         }
     }
 
-    public func thumbnails(for ids: [FinderItemID], size: Int, each: @Sendable (FinderItemID, Data?, FinderError?) -> Void) async {
+    public func thumbnails(for ids: [FinderItemID], size: Int,
+                           each: @escaping @Sendable (FinderItemID, Data?, FinderError?) -> Void) async {
         for id in ids { each(id, nil, nil) }  // the system makes its own from downloaded contents
     }
 }
