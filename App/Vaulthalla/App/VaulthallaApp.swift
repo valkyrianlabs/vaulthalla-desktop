@@ -99,8 +99,9 @@ struct VaulthallaApp: App {
                 .environment(model)
                 // The background agent runs while any vault is in Finder (desktop#5), locked or not.
                 .task { await FinderVaults.updateAgent() }
-                // `vaulthalla://pair?…` from the web console's Pair a Device dialog (untrusted: parsed defensively).
-                .onOpenURL { model.openPairLink($0) }
+                // `vaulthalla://pair?…` from the web console's Pair a Device dialog, `vaulthalla://files?…` from
+                // Finder's Open in Vaulthalla (untrusted: parsed defensively, and they only navigate).
+                .onOpenURL { model.openLink($0) }
         }
         .defaultSize(width: 1180, height: 760)
         .windowResizability(.contentMinSize)

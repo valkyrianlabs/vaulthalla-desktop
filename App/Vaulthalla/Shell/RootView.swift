@@ -45,6 +45,11 @@ struct RootView: View {
         } message: {
             Text(model.pairLinkProblem ?? "")
         }
+        .alert("Can't open this item in Vaulthalla", isPresented: filesLinkBinding) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.filesLinkProblem ?? "")
+        }
         .alert("Rename Node", isPresented: renameBinding, presenting: model.nodePendingRename) { node in
             TextField("Name", text: $renameText)
             Button("Rename") { model.rename(node.id, to: renameText) }
@@ -111,6 +116,13 @@ struct RootView: View {
         Binding(
             get: { model.pairLinkProblem != nil },
             set: { if !$0 { model.pairLinkProblem = nil } }
+        )
+    }
+
+    private var filesLinkBinding: Binding<Bool> {
+        Binding(
+            get: { model.filesLinkProblem != nil },
+            set: { if !$0 { model.filesLinkProblem = nil } }
         )
     }
 }

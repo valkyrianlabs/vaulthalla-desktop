@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VHContract
 import VHCore
+import VHFinder
 import VHNodes
 import VHTransport
 
@@ -87,6 +88,9 @@ private struct FilesScreen: View {
         let _ = fittedInfoWidth
         HStack(spacing: 0) {
             VStack(spacing: 0) {
+                if let notice = workspace.linkNotice {
+                    LinkNoticeBar(text: notice) { workspace.linkNotice = nil }
+                }
                 if let vaultID = workspace.vaultID {
                     let choice = vaults.choices.first { $0.id == vaultID }
                     if let choice, !choice.canOpen {
@@ -135,6 +139,10 @@ private struct FilesScreen: View {
         .toolbar { toolbar(vaults) }
         .searchable(text: $workspace.filter, placement: .toolbar, prompt: "Search This Folder")
         .task(id: vaults.openable.map(\.id)) { pickInitialVault(vaults) }
+        // Finder's Open in Vaulthalla: the waiting link, once the vault list is known.
+        .task(id: LinkFollow(link: workspace.pendingLink, settled: Self.isSettled(vaults.state))) {
+            await followLink(vaults)
+        }
         .onChange(of: workspace.vaultID, initial: true) { _, id in
             let vault = id.map(String.init) ?? "chooser"
             AppModel.navigationLog.info("Files selection node=\(node.id.rawValue, privacy: .private(mask: .hash)) vault=\(vault, privacy: .private(mask: .hash))")
@@ -339,8 +347,55 @@ private struct FilesScreen: View {
     }
 
     private func pickInitialVault(_ vaults: VaultChoices) {
-        guard !Task.isCancelled, workspace.vaultID == nil, let vault = initialVault(vaults) else { return }
+        guard !Task.isCancelled, workspace.vaultID == nil, workspace.pendingLink == nil,
+              let vault = initialVault(vaults) else { return }
         workspace.open(vault: vault.id, name: vault.name)
+    }
+
+    // MARK: Links
+
+    private struct LinkFollow: Hashable {
+        var link: FilesLink?
+        var settled: Bool
+    }
+
+    /// Whether the vault list answered (or failed): a link waits until then.
+    private static func isSettled(_ state: QueryState<[VaultChoice]>) -> Bool {
+        switch state {
+        case .idle, .loading: false
+        case .loaded, .failed: true
+        }
+    }
+
+    /// Follows the waiting `vaulthalla://files` link (``FilesLinkResolver``): the vault, then the nearest folder that
+    /// exists, asking the node with the listing Files shows anyway (`fs.dir.list`).
+    private func followLink(_ vaults: VaultChoices) async {
+        guard let link = workspace.pendingLink, Self.isSettled(vaults.state) else { return }
+        var known: [Int64: Bool]?
+        if case .loaded(let choices, _) = vaults.state {
+            known = Dictionary(choices.map { ($0.id, $0.canOpen) }, uniquingKeysWith: { $0 || $1 })
+        }
+        let queries = queries
+        let vaultID = link.vault.vaultID
+        let landing = await FilesLinkResolver.land(link, vaults: known) { folder in
+            await Self.probe(queries, vaultID: vaultID, folder: folder)
+        }
+        guard !Task.isCancelled else { return }
+        workspace.finish(link, at: landing, vaultName: vaults.choices.first { $0.id == vaultID }?.name)
+    }
+
+    private static func probe(_ queries: NodeQueries, vaultID: Int64, folder: VaultPath) async -> FolderProbe {
+        let listing = queries.query(Ws.Fs.Dir.List.self, .init(vaultID: vaultID, path: folder.rawValue))
+        await listing.refresh()
+        switch listing.error {
+        case nil:
+            guard let value = listing.value else { return .failed }
+            return .listed(Set(value.files.map(\.name)))
+        case .notFound, .invalid:
+            return .missing
+        default:
+            return .failed
+        }
     }
 
     /// What the menu bar's Node ▸ Vault offers: the vaults the browser can open, in the chooser's order.
@@ -1101,3 +1156,24 @@ enum ServerConfirmationPrompt {
         .frame(width: 1100, height: 640)
 }
 #endif
+
+/// Why Files isn't showing exactly what Finder's Open in Vaulthalla named, above the browser until dismissed.
+private struct LinkNoticeBar: View {
+    var text: String
+    var dismiss: () -> Void
+
+    var body: some View {
+        Callout(tone: .info, systemImage: "info.circle") {
+            HStack(alignment: .firstTextBaseline) {
+                Text(text)
+                Spacer(minLength: 8)
+                Button("Dismiss", systemImage: "xmark", action: dismiss)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Dismiss")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}

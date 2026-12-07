@@ -6,6 +6,7 @@ import SwiftUI
 import VHAppLock
 import VHCloud
 import VHCore
+import VHFinder
 import VHIdentity
 import VHNodes
 import VHTransport
@@ -85,6 +86,9 @@ final class AppModel {
     @ObservationIgnored private var localNodeSetup: LocalNodeSetup?
     /// Why a `vaulthalla://pair` link couldn't be used, shown as an alert.
     var pairLinkProblem: String?
+    /// Why a `vaulthalla://files` link (Finder's Open in Vaulthalla) couldn't be followed at all, shown as one alert.
+    /// When it could be followed part of the way, Files says so in place instead (``FilesWorkspace/linkNotice``).
+    var filesLinkProblem: String?
     /// What a pairing link said about a node added from it: the server key to insist on while pairing (the code
     /// still decides) and the server id it named. Kept in memory only, until that node pairs or is removed.
     @ObservationIgnored private var pairingHints: [NodeID: PairingHint] = [:]
@@ -1002,6 +1006,33 @@ final class AppModel {
     /// The server key a pairing link named for this node, to refuse any other while pairing.
     func pairingHint(for id: NodeID) -> PairingHint? {
         pairingHints[id]
+    }
+
+    /// A `vaulthalla:` link opened from anywhere (untrusted): a place in Files, or pairing.
+    func openLink(_ url: URL) {
+        if FilesLink.claims(url) { openFilesLink(url) } else { openPairLink(url) }
+    }
+
+    /// Follows a `vaulthalla://files` link (untrusted; Finder's Open in Vaulthalla): the node's Files, where the vault,
+    /// folder and selection are followed once the node's vault list is known (``FilesLinkResolver``). It only
+    /// navigates. A node this Mac no longer has lands on All Nodes, with one alert.
+    func openFilesLink(_ url: URL) {
+        defer { MainWindow.show() }
+        let link: FilesLink
+        do {
+            link = try FilesLink(url: url)
+        } catch {
+            filesLinkProblem = error.description
+            return
+        }
+        guard let node = node(withID: link.vault.nodeID) else {
+            showAllNodes()
+            filesLinkProblem = FilesLinkResolver.nodeProblem(link, hasNode: false)
+            return
+        }
+        Self.navigationLog.notice("Files link node=\(node.id.rawValue, privacy: .private(mask: .hash))")
+        selectNode(node.id, section: .files)
+        FilesWorkspaces.workspace(for: node, model: self).follow(link)
     }
 
     /// Opens a `vaulthalla://pair` link (untrusted): Add Node prefilled from it, or the node it names when this Mac

@@ -86,6 +86,16 @@
 				<key>NSExtensionFileProviderActionActivationRule</key>
 				<string>SUBQUERY ( fileproviderItems, $fileproviderItem, $fileproviderItem.userInfo.keepDownloaded == YES ).@count &gt; 0</string>
 			</dict>
+			<!-- Opens Desktop's Files at the items (a vaulthalla://files link, FilesLink). Not in a Desktop-only vault,
+			     whose items carry userInfo.desktopVault: Files doesn't show those. -->
+			<dict>
+				<key>NSExtensionFileProviderActionIdentifier</key>
+				<string>sh.vaulthalla.app.fileprovider.openInVaulthalla</string>
+				<key>NSExtensionFileProviderActionName</key>
+				<string>Open in Vaulthalla</string>
+				<key>NSExtensionFileProviderActionActivationRule</key>
+				<string>SUBQUERY ( fileproviderItems, $fileproviderItem, $fileproviderItem.userInfo.desktopVault == nil ).@count &gt; 0</string>
+			</dict>
 		</array>
 		<key>NSExtensionFileProviderDocumentGroup</key>
 		<string>$(VH_APP_GROUP)</string>
