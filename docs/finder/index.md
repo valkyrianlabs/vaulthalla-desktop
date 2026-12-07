@@ -103,6 +103,18 @@ To keep files on this Mac, use Finder's context menu:
 | **Allow Removing Download** | Lets macOS remove the downloaded copy again when it needs space. |
 | **Download Now**, **Remove Download** | The system's own commands, for one-off downloads and removals. |
 
+## Open in Vaulthalla
+
+Choose **Open in Vaulthalla** in Finder's context menu on a file or folder in a vault to see it in Desktop: Vaulthalla
+comes to the front on that node's **Files**, with a folder opened, or a file's folder opened and the file selected.
+With several items selected, their folder opens with them selected. If Vaulthalla wasn't running, it opens first.
+
+If the item has moved on since Finder last showed it, Desktop lands on the nearest thing that still exists and says
+so in one line above the browser: the closest folder above one that's gone, the folder without a file that's gone,
+or the vault list when the vault is gone. When the Mac no longer has the node at all, Desktop shows All Nodes and
+says why. A vault with an identity check still asks for it first. Desktop-only vaults (Managed Storage) don't have
+this item, since Desktop's Files doesn't show them.
+
 ## Files you add
 
 A file you drag, copy or save into a vault in Finder uploads right away, as soon as macOS hands it over, up to four

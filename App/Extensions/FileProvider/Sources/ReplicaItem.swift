@@ -10,11 +10,14 @@ final class ReplicaItem: NSObject, NSFileProviderItem, @unchecked Sendable {
     private let root: Int64?
     /// Kept downloaded: Finder's Keep Downloaded (desktop#35, ``PinStore``).
     private let pinned: Bool
+    /// In a Desktop-only vault, which Desktop's Files doesn't show: no Open in Vaulthalla.
+    private let desktopVault: Bool
 
-    init(_ item: FinderItem, root: Int64?, pinned: Bool = false) {
+    init(_ item: FinderItem, root: Int64?, pinned: Bool = false, desktopVault: Bool = false) {
         self.item = item
         self.root = root
         self.pinned = pinned
+        self.desktopVault = desktopVault
     }
 
     var itemIdentifier: NSFileProviderItemIdentifier {
@@ -55,21 +58,30 @@ final class ReplicaItem: NSObject, NSFileProviderItem, @unchecked Sendable {
         NSFileProviderContentPolicy(rawValue: FinderContentPolicy.of(item, keptDownloaded: pinned).rawValue) ?? .inherited
     }
 
-    /// What the Finder actions' activation rules read (`userInfo.keepDownloaded`, Info.plist).
+    /// What the Finder actions' activation rules read (`userInfo.keepDownloaded`, `userInfo.desktopVault`,
+    /// Info.plist). Open in Vaulthalla is ruled out by a key that is present, not one that is missing, so items
+    /// enumerated before the action existed (no key at all) offer it in a server vault.
     var userInfo: [AnyHashable: Any]? {
-        pinned ? ["keepDownloaded": true] : nil
+        var info: [AnyHashable: Any] = [:]
+        if pinned { info["keepDownloaded"] = true }
+        if desktopVault { info["desktopVault"] = true }
+        return info.isEmpty ? nil : info
     }
 }
 
 extension FinderReplica {
+    /// Whether Desktop's Files shows this replica's vault: a server vault's does, a Desktop-only vault's doesn't.
+    nonisolated var opensInFiles: Bool { self is VaultReplica }
+
     /// `item` as the system sees it, kept downloaded or not.
     func present(_ item: FinderItem) async -> ReplicaItem {
-        ReplicaItem(item, root: await rootEntryID, pinned: await pinnedEntries.contains(item.entryID))
+        ReplicaItem(item, root: await rootEntryID, pinned: await pinnedEntries.contains(item.entryID),
+                    desktopVault: !opensInFiles)
     }
 
     func present(_ items: [FinderItem]) async -> [ReplicaItem] {
         let (root, pins) = (await rootEntryID, await pinnedEntries)
-        return items.map { ReplicaItem($0, root: root, pinned: pins.contains($0.entryID)) }
+        return items.map { ReplicaItem($0, root: root, pinned: pins.contains($0.entryID), desktopVault: !opensInFiles) }
     }
 }
 

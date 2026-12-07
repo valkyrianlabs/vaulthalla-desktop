@@ -1,3 +1,4 @@
+import AppKit
 import FileProvider
 import Foundation
 import os
@@ -310,22 +311,35 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
 
 // MARK: - Finder actions
 
-/// Finder's context menu (desktop#35): Keep Downloaded and its reverse, declared under `NSExtensionFileProviderActions`
-/// in Info.plist. Removing a download and downloading now are the system's own items.
+/// Finder's context menu (desktop#35), declared under `NSExtensionFileProviderActions` in Info.plist: Keep Downloaded
+/// and its reverse, and Open in Vaulthalla. Removing a download and downloading now are the system's own items.
 extension FileProviderExtension: NSFileProviderCustomAction {
     static let keepDownloadedAction = "sh.vaulthalla.app.fileprovider.keepDownloaded"
     static let allowRemovingDownloadAction = "sh.vaulthalla.app.fileprovider.allowRemovingDownload"
+    static let openInVaulthallaAction = "sh.vaulthalla.app.fileprovider.openInVaulthalla"
 
     func performAction(identifier actionIdentifier: NSFileProviderExtensionActionIdentifier,
                        onItemsWithIdentifiers itemIdentifiers: [NSFileProviderItemIdentifier],
                        completionHandler: @escaping ((any Error)?) -> Void) -> Progress {
         let reply = Reply(completionHandler)
+        let ids = itemIdentifiers.compactMap { FinderItemID(rawValue: $0.rawValue) }
+        if actionIdentifier.rawValue == Self.openInVaulthallaAction {
+            let vault = VaultDomainID(identifier: domain.identifier.rawValue)
+            let task = Task {
+                do throws(FinderError) {
+                    try await openInVaulthalla(ids, vault: vault)
+                    reply.call(nil)
+                } catch {
+                    reply.call(error.nsError)
+                }
+            }
+            return progress(for: task)
+        }
         let keep: Bool? = switch actionIdentifier.rawValue {
         case Self.keepDownloadedAction: true
         case Self.allowRemovingDownloadAction: false
         default: nil
         }
-        let ids = itemIdentifiers.compactMap { FinderItemID(rawValue: $0.rawValue) }
         let task = Task {
             do throws(FinderError) {
                 guard let keep else { throw .transient("Unknown action \(actionIdentifier.rawValue).") }
@@ -338,5 +352,53 @@ extension FileProviderExtension: NSFileProviderCustomAction {
             }
         }
         return progress(for: task)
+    }
+
+    /// Open in Vaulthalla: a `vaulthalla://files` link to the items (``FilesLink``), opened with the app this
+    /// extension is part of. The extension only hands over the place; the app decides what to show.
+    private func openInVaulthalla(_ ids: [FinderItemID], vault: VaultDomainID?) async throws(FinderError) {
+        let replica = try serving()
+        guard let vault, replica.opensInFiles else {
+            throw .cannotSynchronize("Desktop's Files doesn't show Desktop-only vaults.")
+        }
+        var items: [FinderItem] = []
+        for id in ids.prefix(FilesLink.maxSelection) {
+            items.append(try await replica.item(id))
+        }
+        guard let link = FilesLink(items: items, in: vault) else { throw .noSuchItem }
+        try await ContainingApp.open(link.url)
+    }
+}
+
+/// The app this extension is embedded in (`Vaulthalla.app/Contents/PlugIns/<extension>.appex`).
+///
+/// A sandboxed extension may ask Launch Services to open a URL (no entitlement: the same path as any sandboxed app's
+/// `NSWorkspace.open`). It names its own containing app rather than letting the `vaulthalla:` scheme pick one, so a
+/// second copy of Vaulthalla on the Mac never receives another copy's Finder items.
+enum ContainingApp {
+    /// nil when the extension isn't inside an app bundle (never in a built app).
+    static var url: URL? {
+        let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return app.pathExtension == "app" ? app : nil
+    }
+
+    @MainActor
+    static func open(_ link: URL) async throws(FinderError) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        if let app = url {
+            do {
+                _ = try await NSWorkspace.shared.open([link], withApplicationAt: app, configuration: configuration)
+                return
+            } catch {
+                ExtensionContext.log.error(
+                    "opening the containing app failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        // The scheme's registered handler: Vaulthalla, wherever Launch Services found it.
+        guard NSWorkspace.shared.open(link) else {
+            throw .cannotSynchronize("macOS didn't open Vaulthalla. Open it from Applications and try again.")
+        }
     }
 }

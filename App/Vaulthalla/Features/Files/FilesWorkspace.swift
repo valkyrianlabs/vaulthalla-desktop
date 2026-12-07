@@ -5,6 +5,7 @@ import Synchronization
 import UniformTypeIdentifiers
 import VHContract
 import VHCore
+import VHFinder
 import VHNodes
 import VHTransport
 
@@ -36,6 +37,12 @@ final class FilesWorkspace {
     var clipboard: Clipboard?
     /// The name to edit when the row is present and its editor can take focus.
     var renameRequest: VaultPath?
+    /// A `vaulthalla://files` link (Finder's Open in Vaulthalla) waiting for the node's vault list; Files follows it
+    /// (``FilesLinkResolver``) once it is known, the node connected.
+    private(set) var pendingLink: FilesLink?
+    /// Why Files isn't showing exactly the place the last link named (a vault, folder or file that's gone), until
+    /// dismissed or the next navigation.
+    var linkNotice: String?
 
     private(set) var backStack: [Location] = []
     private(set) var forwardStack: [Location] = []
@@ -70,6 +77,7 @@ final class FilesWorkspace {
 
     func open(vault id: Int64, name: String?) {
         guard id != vaultID else { return }
+        dropLink()
         if let vaultID { backStack.append(Location(vaultID: vaultID, path: path)) }
         forwardStack.removeAll()
         browserStart = .automatic
@@ -96,6 +104,7 @@ final class FilesWorkspace {
 
     func navigate(to folder: VaultPath, selecting child: VaultPath? = nil) {
         guard let vaultID, folder != path else { return }
+        dropLink()
         backStack.append(Location(vaultID: vaultID, path: path))
         forwardStack.removeAll()
         path = folder
@@ -126,6 +135,7 @@ final class FilesWorkspace {
     }
 
     private func restore(_ location: Location) {
+        dropLink()
         let left = path
         let sameVault = location.vaultID == vaultID
         if !sameVault {
@@ -139,8 +149,50 @@ final class FilesWorkspace {
             ? [location.path.appending(left.components[location.path.components.count]).rawValue] : []
     }
 
+    // MARK: Links
+
+    /// A navigation of the person's own supersedes a waiting link and its notice.
+    private func dropLink() {
+        pendingLink = nil
+        linkNotice = nil
+    }
+
+    /// Follows `link` when Files next shows this node with its vault list (now, if it does).
+    func follow(_ link: FilesLink) {
+        pendingLink = link
+        linkNotice = nil
+    }
+
+    /// Where `link` landed (``FilesLinkResolver/land(_:vaults:probe:)``). Ignored when another link replaced it.
+    func finish(_ link: FilesLink, at landing: FilesLanding, vaultName: String?) {
+        guard pendingLink == link else { return }
+        pendingLink = nil
+        switch landing.place {
+        case .vaultChooser:
+            showVaultChooser()
+        case .folder(let folder, let selection):
+            reveal(vault: link.vault.vaultID, name: vaultName, folder: folder, selecting: selection)
+        }
+        linkNotice = landing.notice
+    }
+
+    /// The vault at `folder` with `children` selected, as one step back can undo.
+    private func reveal(vault id: Int64, name: String?, folder: VaultPath, selecting children: [VaultPath]) {
+        if id != vaultID {
+            open(vault: id, name: name)
+        } else if folder != path, let vaultID {
+            backStack.append(Location(vaultID: vaultID, path: path))
+            forwardStack.removeAll()
+        }
+        path = folder
+        selection = Set(children.map(\.rawValue))
+        filter = ""
+        renameRequest = nil
+    }
+
     /// An explicit return to the chooser keeps it open, including when only one vault is listed.
     func showVaultChooser() {
+        dropLink()
         browserStart = .chooser
         vaultID = nil
         vaultName = nil

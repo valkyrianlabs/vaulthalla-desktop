@@ -1125,7 +1125,17 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     apart from the cache so a rebuild keeps it, deleted with the domain), the item reports
     `downloadEagerlyAndKeepDownloaded` (what is below a kept folder inherits it) and `userInfo.keepDownloaded`, which the
     actions' activation rules read, and `ReplicaStore.touch` gives it a revision so the working set's changes carry
-    the new policy. In Settings ▸ Finder a vault row opens in Finder or in Desktop's file browser, and makes a Finder
+    the new policy. **Open in Vaulthalla** (a third action) builds a `vaulthalla://files?node=&vault=&folder=&select=…`
+    link from the selected items (`FilesLink` in `Sources/VHFinder`: node and vault from the domain identifier,
+    folder and names from the replica's items; nothing secret) and opens it with
+    `NSWorkspace.open(_:withApplicationAt:)` on the app that contains the extension, so another copy of Vaulthalla
+    never receives it. That needs no entitlement: a sandboxed process may ask Launch Services to open a URL. The app
+    treats the link as untrusted and only navigates: it selects the node's Files, and once the vault list answers,
+    `FilesLinkResolver` lands on the vault, the nearest existing folder (probed with `fs.dir.list`, at most
+    `maxWalk` folders up) and the entries still there, with one line in Files when that isn't exactly the place named
+    (an alert only when the node is gone or the link doesn't parse). A Desktop-only vault's items carry
+    `userInfo.desktopVault`, which the action's rule excludes (a present key, so items enumerated before the action
+    existed still offer it). In Settings ▸ Finder a vault row opens in Finder or in Desktop's file browser, and makes a Finder
     alias to its CloudStorage folder (Make Alias…, or drag the row into Finder). "Open in web console" waits for the
     server to announce its console's address: Desktop knows only the device listener.
   - **Developer commands.** `Vaulthalla.app/Contents/MacOS/Vaulthalla --developer registry|domains|add-domain|
