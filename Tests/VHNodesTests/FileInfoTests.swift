@@ -134,6 +134,73 @@ import VHContract
 
         let items = Self.items([Self.entry("a.mov", derived: ["poster-jpg", "probe-json"]), Self.entry("b.mov"),
                                 Self.entry("Clips", dir: true)])
-        #expect(items.map(FileInfoFacts.probesMedia) == [true, false, false])
+        #expect(items.map(FileInfoFacts.details) == [.media, nil, nil])
+    }
+
+    /// Worth: catches a photo's details lost to a decoding slip (a snake_case key, a field made required that a PNG
+    /// never has), rows shown for fields the node didn't send, or a camera named "Canon Canon EOS R5".
+    @Test func readsThePhotoDetails() throws {
+        let full = #"""
+        {"width":4000,"height":6000,"make":"Canon","model":"Canon EOS R5","lens":"RF24-105mm F4 L IS USM",
+         "taken_at":"2026:07:04 14:05:09","iso":200,"exposure_time":0.004,"f_number":4.0,"focal_length_mm":50.0}
+        """#
+        let photo = try #require(PhotoFacts(document: Data(full.utf8)))
+        let facts = FileInfoFacts.photo(photo)
+        #expect(facts.map(\.term) == ["Dimensions", "Camera", "Lens", "Taken", "Exposure", "Aperture", "ISO",
+                                       "Focal length"])
+        let taken = try #require(PhotoFacts.wallClock("2026:07:04 14:05:09"))
+        #expect(facts.map(\.value) == [.text("4000 × 6000"), .text("Canon EOS R5"), .text("RF24-105mm F4 L IS USM"),
+                                       .wallClock(taken), .text("1/250 s"), .text("f/4"), .text("200"),
+                                       .text("50 mm")])
+
+        let png = try #require(PhotoFacts(document: Data(#"{"width":800,"height":600}"#.utf8)))
+        #expect(png == PhotoFacts(width: 800, height: 600))
+        #expect(FileInfoFacts.photo(png) == [FileInfoFact("Dimensions", .text("800 × 600"))])
+        #expect(PhotoFacts(document: Data(#"{"make":"Canon"}"#.utf8)) == nil, "size is always sent")
+        #expect(PhotoFacts(document: Data("<html>".utf8)) == nil)
+    }
+
+    /// Worth: catches exposures printed as raw seconds ("0.004 s") or bogus fractions ("1/1 s" for 0.8 s), a maker
+    /// repeated or dropped, and a "taken" time moved into the Mac's time zone or hidden when it doesn't parse.
+    @Test func formatsPhotoRows() throws {
+        #expect(PhotoFacts.exposure(1.0 / 250) == "1/250 s")
+        #expect(PhotoFacts.exposure(1.0 / 30) == "1/30 s")
+        #expect(PhotoFacts.exposure(0.5) == "1/2 s")
+        #expect(PhotoFacts.exposure(0.8) == "0.8 s")
+        #expect(PhotoFacts.exposure(1) == "1 s")
+        #expect(PhotoFacts.exposure(2) == "2 s")
+        #expect(PhotoFacts.exposure(1.5) == "1.5 s")
+        #expect(PhotoFacts.exposure(0) == nil)
+        #expect(FileInfoFacts.photo(PhotoFacts(width: 1, height: 1, fNumber: 2.8, focalLengthMm: 4.25)).map(\.value)
+                    .suffix(2) == [.text("f/2.8"), .text("4.3 mm")])
+
+        #expect(PhotoFacts.camera(make: "Canon", model: "Canon EOS R5") == "Canon EOS R5")
+        #expect(PhotoFacts.camera(make: "NIKON CORPORATION", model: "NIKON Z 6") == "NIKON Z 6")
+        #expect(PhotoFacts.camera(make: "Apple", model: "iPhone 15 Pro") == "Apple iPhone 15 Pro")
+        #expect(PhotoFacts.camera(make: "Sony ", model: nil) == "Sony")
+        #expect(PhotoFacts.camera(make: "", model: "X100V") == "X100V")
+        #expect(PhotoFacts.camera(make: nil, model: nil) == nil)
+
+        let taken = try #require(PhotoFacts.wallClock("2026:07:04 14:05:09"))
+        var gmt = Calendar(identifier: .gregorian)
+        gmt.timeZone = .gmt
+        let clock = gmt.dateComponents([.year, .month, .day, .hour, .minute, .second], from: taken)
+        #expect([clock.year, clock.month, clock.day, clock.hour, clock.minute, clock.second] == [2026, 7, 4, 14, 5, 9])
+        #expect(PhotoFacts.wallClockStyle.timeZone == .gmt, "shown as the camera wrote it, whatever the Mac's zone")
+        #expect(PhotoFacts.wallClock("0000:00:00 00:00:00") == nil)
+        #expect(PhotoFacts.wallClock("2026-07-04T14:05:09") == nil)
+        let odd = FileInfoFacts.photo(PhotoFacts(width: 1, height: 1, takenAt: "2026:02:30 25:00:00"))
+        #expect(odd.last == FileInfoFact("Taken", .text("2026:02:30 25:00:00")))
+    }
+
+    /// Worth: catches the sidebar asking a node for photo details it never offered (an older node, a format it can't
+    /// read), which would cost a request per selection and show an error, or a video asked for photo details.
+    @Test func asksForPhotoDetailsOnlyWhenListed() throws {
+        let items = Self.items([Self.entry("a.jpg", derived: ["image-meta-json"]), Self.entry("b.jpg", derived: []),
+                                Self.entry("c.jpg"), Self.entry("d.mov", derived: ["probe-json", "image-meta-json"])])
+        #expect(items.map(FileInfoFacts.details) == [.photo, nil, nil, .media])
+        #expect(FileDetails.photo.artifactKind == "image-meta-json")
+        let facts = FileDetails.photo.facts(from: Data(#"{"width":3,"height":2}"#.utf8))
+        #expect(facts == [FileInfoFact("Dimensions", .text("3 × 2"))])
     }
 }

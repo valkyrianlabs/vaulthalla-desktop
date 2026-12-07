@@ -143,7 +143,8 @@ public struct VaultLanes: Sendable {
         return data
     }
 
-    /// What `/preview/derived?kind=probe-json` answered for a video or audio file.
+    /// What `/preview/derived` answered for a small JSON artifact: `probe-json` (a video or audio file) or
+    /// `image-meta-json` (a photo).
     public enum MediaProbe: Sendable, Equatable {
         /// The probe document (a few hundred bytes of JSON; never the file).
         case ready(Data)
@@ -153,12 +154,15 @@ public struct VaultLanes: Sendable {
         case unavailable
     }
 
-    /// The node's media facts for one file (codec, resolution, duration), the derived artifact the web console's media
-    /// renderer uses. The node reads the file itself; nothing of the file comes to the Mac.
-    public func mediaProbe(vaultID: Int64, path: String) async throws(TransferError) -> MediaProbe {
+    /// The node's facts about one file: by default its media probe (codec, resolution, duration), the derived artifact
+    /// the web console's media renderer uses, or a photo's details with `kind: "image-meta-json"`. The node reads the
+    /// file itself; nothing of the file comes to the Mac.
+    public func mediaProbe(vaultID: Int64, path: String, kind: String = "probe-json")
+        async throws(TransferError) -> MediaProbe
+    {
         let request = URLRequest(url: try url("/preview/derived", [
             .init(name: "vault_id", value: String(vaultID)), .init(name: "path", value: path),
-            .init(name: "kind", value: "probe-json"),
+            .init(name: "kind", value: kind),
         ]))
         let (data, response) = try await send(request)
         return try Self.mediaProbe(status: response.statusCode, body: data,
