@@ -30,12 +30,16 @@ public struct Node: Identifiable, Codable, Hashable, Sendable {
     public var agentIdentities: [String: AgentIdentity]
     /// Revocations of AI apps' devices this node still owes (it was unreachable when they were removed).
     public var pendingAgentRevocations: [PendingAgentRevocation]
+    /// The pairing attempt whose code was last shown, kept until the node is paired (or the attempt is denied or
+    /// expires) so an approval the app didn't live to hear can be finished (`VHNodes.PairingRecovery`).
+    public var pairingAttempt: PairingAttempt?
 
     public init(
         id: NodeID, displayName: String, endpoint: NodeEndpoint, pairing: PairingState = .unpaired,
         isNamedByUser: Bool = false, serverNodeID: String? = nil, nextServerSPKISHA256: Data? = nil,
         endpoints: [AdvertisedEndpoint] = [], lastGood: LastGoodEndpoint? = nil, lastAdvertisedAt: Date? = nil,
-        agentIdentities: [String: AgentIdentity] = [:], pendingAgentRevocations: [PendingAgentRevocation] = []
+        agentIdentities: [String: AgentIdentity] = [:], pendingAgentRevocations: [PendingAgentRevocation] = [],
+        pairingAttempt: PairingAttempt? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -49,12 +53,13 @@ public struct Node: Identifiable, Codable, Hashable, Sendable {
         self.lastAdvertisedAt = lastAdvertisedAt
         self.agentIdentities = agentIdentities
         self.pendingAgentRevocations = pendingAgentRevocations
+        self.pairingAttempt = pairingAttempt
     }
 
     // Spelled out so records written before a member existed still load: the newer members are optional on disk.
     private enum CodingKeys: String, CodingKey {
         case id, displayName, endpoint, pairing, isNamedByUser, serverNodeID, nextServerSPKISHA256
-        case endpoints, lastGood, lastAdvertisedAt, agentIdentities, pendingAgentRevocations
+        case endpoints, lastGood, lastAdvertisedAt, agentIdentities, pendingAgentRevocations, pairingAttempt
     }
 
     public init(from decoder: any Decoder) throws {
@@ -75,6 +80,8 @@ public struct Node: Identifiable, Codable, Hashable, Sendable {
         agentIdentities = try container.decodeIfPresent([String: AgentIdentity].self, forKey: .agentIdentities) ?? [:]
         pendingAgentRevocations = try container.decodeIfPresent([PendingAgentRevocation].self,
                                                                 forKey: .pendingAgentRevocations) ?? []
+        // A hint for finishing an interrupted pairing, never worth losing the record over.
+        pairingAttempt = try? container.decodeIfPresent(PairingAttempt.self, forKey: .pairingAttempt)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -95,6 +102,23 @@ public struct Node: Identifiable, Codable, Hashable, Sendable {
         if !pendingAgentRevocations.isEmpty {
             try container.encode(pendingAgentRevocations, forKey: .pendingAgentRevocations)
         }
+        try container.encodeIfPresent(pairingAttempt, forKey: .pairingAttempt)
+    }
+}
+
+/// A pairing attempt whose code was on screen (design/pairing.md §3): the server key the code was computed with and
+/// the device key that asked. Nothing in it is secret. If the owner approves after the app quit or crashed, the key
+/// is a device on the node while this Mac still shows the node unpaired; the attempt says which server key to pin
+/// when finishing, because it is the one the person's code comparison vouched for.
+public struct PairingAttempt: Codable, Hashable, Sendable {
+    public var serverSPKISHA256: Data
+    public var deviceID: String
+    public var at: Date
+
+    public init(serverSPKISHA256: Data, deviceID: String, at: Date) {
+        self.serverSPKISHA256 = serverSPKISHA256
+        self.deviceID = deviceID
+        self.at = at
     }
 }
 

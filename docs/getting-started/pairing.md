@@ -103,6 +103,13 @@ The pairing sheet says what went wrong:
 | "Pairing was declined" | The request wasn't approved, or a wrong code was picked. | Try again for a new code. |
 | "Pairing timed out" | The request expired (after five minutes) or the pairing window closed. | Try again for a new code. |
 | "Update Vaulthalla Desktop to pair" or "Update Vaulthalla on *node* to pair" | The two don't share a protocol version. Nothing was requested. | Update the side the message names. |
+| "The server already knows this Mac's key…" | Rare: even a new key was refused. | Try again. If it persists, revoke this Mac under **Devices** on the server and pair again. |
+
+If Vaulthalla quits or crashes while the code is on screen and you approve it on the node anyway, nothing is lost:
+the next launch finishes pairing on its own, or **Pair This Mac…** does without a new code. If the node revoked that
+key meanwhile, **Pair This Mac…** makes a new key and shows a new code; you never have to remove the node. An attempt
+interrupted under Vaulthalla 0.12.0 or earlier, which didn't record it, can't be finished this way: pairing makes a
+new key, and the old one stays listed under **Devices** on the node until you revoke it there.
 
 ## Pairing links
 

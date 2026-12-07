@@ -472,19 +472,51 @@ final class AppModel {
     }
 
     /// The owner approved this Mac: pin the server's key, take the server's name unless the operator chose one, and
-    /// connect as a Device session.
-    func pairingApproved(_ id: NodeID, serverNodeID: String, serverName: String, deviceID: String, serverSPKI: Data,
-                         backend: KeyBackend) {
+    /// connect as a Device session. `serverNodeID` nil (an interrupted pairing finished later, when the node didn't
+    /// say) keeps what the record has; `select`: false when it finishes without the person looking (at launch).
+    func pairingApproved(_ id: NodeID, serverNodeID: String?, serverName: String, deviceID: String, serverSPKI: Data,
+                         backend: KeyBackend, select: Bool = true) {
         guard var node = record(id) else { return }
         node.pairing = .paired(serverSPKISHA256: serverSPKI, deviceID: deviceID, since: .now)
-        node.serverNodeID = serverNodeID
+        if let serverNodeID { node.serverNodeID = serverNodeID }
         node.nextServerSPKISHA256 = nil
+        node.pairingAttempt = nil
         pairingHints[id] = nil
         let name = serverName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !node.isNamedByUser, !name.isEmpty { node.displayName = name }
         keyBackends[id] = backend
         guard edit({ try store.update(node) }) else { return }
-        selectNode(id, section: .overview)
+        if select { selectNode(id, section: .overview) }
+    }
+
+    /// The code is on screen: the attempt is recorded, so an approval this app doesn't live to hear can still be
+    /// finished (``PairingRecovery``). Denied or expired, it is dropped.
+    func pairingAttemptChanged(_ id: NodeID, to attempt: PairingAttempt?) {
+        guard var node = record(id), !node.pairing.isPaired, node.pairingAttempt != attempt else { return }
+        node.pairingAttempt = attempt
+        edit { try store.update(node) }
+    }
+
+    /// At launch: a node whose pairing was interrupted with the code on screen (the app crashed or quit) and that the
+    /// owner approved meanwhile is finished now, pinned to the server key that code was computed with. Anything else
+    /// waits for the person to pair, where ``PairingRecovery`` runs in full.
+    func resumeInterruptedPairings() {
+        guard isCredentialOwner, let keys = deviceKeys else { return }
+        for node in nodes where !node.pairing.isPaired {
+            guard let attempt = node.pairingAttempt else { continue }
+            Task {
+                guard let identity = try? await keys.identity(for: node.id.rawValue),
+                      case .probe = PairingRecovery.first(attempt: attempt, deviceID: identity.deviceID) else { return }
+                let standing = await NodeKeyProbe().standing(of: identity, at: node.endpoint,
+                                                             pinnedTo: attempt.serverSPKISHA256)
+                guard case .finish(_, let serverNodeID) = PairingRecovery.after(standing, attempt: attempt,
+                                                                                 refusedAsKnown: false),
+                      self.node(withID: node.id)?.pairing.isPaired == false else { return }
+                Logger(subsystem: "sh.vaulthalla.app", category: "pairing").notice("finished an interrupted pairing")
+                pairingApproved(node.id, serverNodeID: serverNodeID, serverName: "", deviceID: identity.deviceID,
+                                serverSPKI: attempt.serverSPKISHA256, backend: identity.backend, select: false)
+            }
+        }
     }
 
     @discardableResult
