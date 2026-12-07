@@ -3,6 +3,7 @@ import QuickLookUI
 import SwiftUI
 import VHContract
 import VHNodes
+import VHTransport
 
 /// Column view: the vault root down to the open folder, one column each, then the selected folder's contents or the
 /// selected file's preview (``FileColumnLayout``). The open folder and its selection are the browser's own, so every
@@ -72,9 +73,10 @@ struct FileColumnsBrowser: View {
     private func column(_ folder: VaultPath, source: FolderContents?, highlighted: VaultPath?, role: FileColumn.Role,
                         filtered: Bool) -> FileColumn {
         let state: FileColumn.State
+        let listing = query(for: folder)
         if source != nil {
             state = .ready(filtered: filtered)
-        } else if let error = query(for: folder).error, query(for: folder).value == nil {
+        } else if let error = listing.error, listing.value == nil || ColumnFeed.blocks(error) {
             state = .failed(error.message)
         } else {
             state = .loading
@@ -128,7 +130,7 @@ final class ColumnFeeds {
 }
 
 /// Keeps one column's listing fresh and its rows computed.
-private struct ColumnFeed: View {
+struct ColumnFeed: View {
     var listing: NodeQuery<Ws.Fs.Dir.List>
     var contents: FolderContents
     var vaultID: Int64
@@ -147,14 +149,16 @@ private struct ColumnFeed: View {
             .onChange(of: showHidden) { update() }
     }
 
-    private func update() {
-        var blocked = false
-        if let error = listing.refreshError {
-            switch QueryProblem(error) {
-            case .denied, .notFound: blocked = true
-            default: break
-            }
+    /// The node refused the folder or it is gone: its rows go, whatever was listed before.
+    static func blocks(_ error: WsError) -> Bool {
+        switch QueryProblem(error) {
+        case .denied, .notFound: true
+        default: false
         }
+    }
+
+    private func update() {
+        let blocked = listing.refreshError.map(Self.blocks) ?? false
         contents.update(listing: blocked ? nil : listing.value, listedAt: listing.updatedAt, vaultID: vaultID,
                         folder: folder, sort: sort, filter: "", showHidden: showHidden)
     }
@@ -225,6 +229,8 @@ struct FileColumnsView: NSViewRepresentable {
         private(set) var previewItem: FileItem?
         private var shape: [VaultPath] = []
         private var laying = false
+        /// The path changed before the view had a size: scroll to the deepest column once it has one.
+        private var scrollPending = false
 
         var actions: BrowserActions? { view?.actions }
         var openController: ColumnController? { controllers.first { $0.column?.role == .open } }
@@ -301,11 +307,19 @@ struct FileColumnsView: NSViewRepresentable {
             }
             let size = NSSize(width: max(total, scroll.contentSize.width), height: height)
             if strip.frame.size != size { strip.setFrameSize(size) }
+            if scrollPending, scroll.contentSize.width > 0 {
+                scrollPending = false
+                scrollToEnd(animated: false)
+            }
         }
 
         /// Brings the deepest column (and the preview) into view after the path changed.
         private func scrollToEnd(animated: Bool) {
             guard let scroll, let strip else { return }
+            guard scroll.contentSize.width > 0 else {
+                scrollPending = true
+                return
+            }
             let clip = scroll.contentView
             let x = max(0, strip.frame.width - clip.bounds.width)
             guard abs(clip.bounds.origin.x - x) > 0.5 else { return }
@@ -775,7 +789,7 @@ final class ColumnTableView: NSTableView {
         guard let controller, let column = controller.column else { return super.quickLook(with: event) }
         let point = convert(event.locationInWindow, from: nil)
         let item = controller.item(at: point)
-        let onName = controller.namePath(at: point) != nil
+        let onName = BrowserForceClick.isForceClick(event) && controller.namePath(at: point) != nil
         if let item, !item.isDirectory, !onName, column.role != .open {
             controller.owner?.actions?.reveal(column.folder, item.path)
         }

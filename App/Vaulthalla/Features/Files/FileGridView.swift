@@ -397,7 +397,8 @@ final class BrowserCollectionView: NSCollectionView {
     /// Force click (or the person's Look Up gesture) on a tile: Quick Look; on the name it renames instead.
     override func quickLook(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if !BrowserForceClick.quickLook(coordinator?.item(at: point), onName: coordinator?.namePath(at: point) != nil,
+        let onName = BrowserForceClick.isForceClick(event) && coordinator?.namePath(at: point) != nil
+        if !BrowserForceClick.quickLook(coordinator?.item(at: point), onName: onName,
                                         actions: coordinator?.actions) {
             super.quickLook(with: event)
         }

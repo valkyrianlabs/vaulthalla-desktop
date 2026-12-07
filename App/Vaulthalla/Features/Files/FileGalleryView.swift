@@ -133,11 +133,12 @@ struct FileGalleryView: NSViewRepresentable {
             laidOut = true
             guard first || size > renderSize else { return }
             renderSize = max(renderSize, size)
-            if first { refocus(focus, scroll: true) } else { showStage() }
+            if first { refocus(focus, scroll: true) } else { showStage(refresh: true) }
             prefetch()
         }
 
-        private func showStage() {
+        /// Puts the focused file on the stage when it changed, or again (`refresh`) when a better image arrived.
+        private func showStage(refresh: Bool = false) {
             guard let gallery else { return }
             guard let item = focusedItem else {
                 staged = nil
@@ -148,6 +149,8 @@ struct FileGalleryView: NSViewRepresentable {
                 staged = item.contentSignature
                 gallery.stage.resetZoom()
                 prefetch()
+            } else if !refresh {
+                return
             }
             let (image, isPicture) = stageImage(for: item)
             gallery.show(item, image: image, isPicture: isPicture, updateName: !editor.isEditing(gallery.nameField))
@@ -175,7 +178,7 @@ struct FileGalleryView: NSViewRepresentable {
 
         private func rendersArrived(_ keys: Set<String>) {
             guard let view, let item = focusedItem else { return }
-            if keys.contains(ThumbnailStore.key(item, vaultID: view.vaultID, size: renderSize)) { showStage() }
+            if keys.contains(ThumbnailStore.key(item, vaultID: view.vaultID, size: renderSize)) { showStage(refresh: true) }
         }
 
         private func thumbnailsArrived(_ keys: Set<String>) {
@@ -188,7 +191,7 @@ struct FileGalleryView: NSViewRepresentable {
             }
             if let item = focusedItem,
                keys.contains(ThumbnailStore.key(item, vaultID: view.vaultID, size: FileListView.thumbnailSize)) {
-                showStage()
+                showStage(refresh: true)
             }
         }
 

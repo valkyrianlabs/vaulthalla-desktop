@@ -86,14 +86,21 @@ enum BrowserPages {
     }
 }
 
-/// Look Up on a file, the way Finder answers it: Quick Look for that file. On a name a force click renames instead
-/// (``BrowserRenameGesture``), and folders have no preview.
+/// Look Up on a file, the way Finder answers it: Quick Look for that file. A force click on a name renames instead
+/// (``BrowserRenameGesture``); folders have no preview. Either way the item takes the gesture, so macOS doesn't fall
+/// back to a dictionary lookup of the name.
 enum BrowserForceClick {
-    /// True when handled; otherwise the view passes the event on (`super`).
+    /// True when an item took the gesture; otherwise the view passes the event on (`super`).
     static func quickLook(_ item: FileItem?, onName: Bool, actions: BrowserActions?) -> Bool {
-        guard let item, !item.isDirectory, !onName, let actions else { return false }
-        actions.open(item)
+        guard let item else { return false }
+        if !item.isDirectory, !onName { actions?.open(item) }
         return true
+    }
+
+    /// Whether Look Up came from a force click (which renames on a name) rather than a three-finger tap (which the
+    /// person chose for Look Up, and which previews from the name too).
+    static func isForceClick(_ event: NSEvent) -> Bool {
+        event.type != .quickLook
     }
 }
 
