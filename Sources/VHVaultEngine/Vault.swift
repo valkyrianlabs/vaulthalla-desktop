@@ -143,7 +143,7 @@ public final class Vault: @unchecked Sendable {
     private let fileState: OpaquePointer?
     private let unflushedState: UnflushedStateFile?
     private let storeBox: StoreBox
-    private let keysBox: KeysBox
+    let keysBox: KeysBox
     private let clockBox: ClockBox?
     private let lockFD: Int32
     public let stateURL: URL

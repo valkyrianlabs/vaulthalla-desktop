@@ -25,6 +25,7 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 | `DesktopVaults.swift`, `DesktopVaultSession.swift` | the lifecycle and one session per open vault (its `DeviceAccess` loop and the sync), the sealed label, the person's own key after an ejection |
 | `Sources/VHVaultEngine/VaultBucketCheck.swift` | whether a key the person brings reaches this vault's bucket: one GET of the root, `vl_vaultfmt_root_open` with the vault's keys |
 | `EngineReplica.swift`, `Sources/VHFinder/FinderReplica.swift` | the File Provider side behind the seam both kinds of vault use |
+| `ThumbnailRenderer.swift`, `ThumbnailCache.swift`, `DerivedSeal.swift` | Desktop's own thumbnails of the vault's files: rendered with the system frameworks, sealed with the vault's content encryption, kept on this Mac ("Thumbnails") |
 | `App/Vaulthalla/Features/Cloud/DesktopVaultsModel.swift` | the app: Vaulthalla Cloud ▸ Storage ▸ Vaults kept by a Mac |
 
 ## Lifecycle
@@ -251,8 +252,73 @@ tested by `swift test`; **nothing is proven in Finder**: a File Provider extensi
   seconds after a change, refresh every minute while it runs) and the app's session hands its engine over
   (`handOverEngine`: publishes what it can, releases the state lock) but keeps `DeviceAccess`; hiding it gives it back.
 
+### Thumbnails (desktop#153, step 1: Desktop as a light node)
+
+No server can read a Desktop-only vault, so nothing renders its previews; Finder asks the extension for thumbnails of
+dataless files (`NSFileProviderThumbnailing`) and makes its own only from downloaded ones. The engine replica now makes
+them itself, from plaintext the extension has in hand anyway, and keeps them **sealed, on this Mac only**.
+
+- **When:** after a create or an edit through Finder (the file Finder handed over, once the write returned) and after a
+  whole download (`fetchContents`; ranged reads are partial and make none). `ThumbnailMaker.prepare` takes an APFS clone
+  of the file while the system's URL is valid (an image or PDF within the caps is copied when it can't be cloned; a
+  video never), then renders, seals and keeps it in the background, one file at a time, at most 32 waiting (more are
+  dropped: the file gets its thumbnails at its next download). Finder's upload or download never waits for it.
+- **How** (`ThumbnailRenderer`): images (everything ImageIO opens, camera RAW included) through
+  `CGImageSourceCreateThumbnailAtIndex` with a 512 px maximum, after the declared pixel size (from the properties, nothing
+  decoded) is checked against 600 MP; PDFs by their first page drawn by Core Graphics (locked documents and pages over
+  14,400 pt get none); videos by an `AVAssetImageGenerator` poster with `maximumSize` 512 (at 1 s, or the first frame of
+  a clip of 2 s or less). Sizes 128, 256 and 512 px on the long side (`VaultLanes.thumbnailSizes`, as a node keeps), never
+  enlarged, drawn from the 512 px image into a fresh sRGB bitmap (no metadata of the original, so no location or camera
+  data), JPEG at quality 0.8. Caps: images 512 MiB, PDFs 256 MiB, 15 s per rendering (given up after; Core Graphics
+  can't be interrupted, so the renderer's one queue stays busy until it returns). A decode failure, a cap, an
+  unsupported type or the time limit is no thumbnail, never an error.
+- **Why the system frameworks in the extension:** the untrusted file is decoded in the extension's process, so only
+  the frameworks' own reduced-size paths are used (ImageIO's thumbnail call decodes at the reduced size where the format
+  allows: JPEG's scaled decoding, HEIC's tiles, a RAW's embedded preview), never a full decode Desktop holds, with the
+  pixel and size caps before any decode. QuickLookThumbnailing would decode out of process in Quick Look's sandbox, but
+  whether a File Provider extension may call it for a file outside its domain is unproven without a signed build.
+- **Sealing** (`DerivedSealer`): the vault's own content encryption and nothing else: a VHF1 file-content object
+  (`vl_vaultfmt_sealer_*`, kind 1) under the vault's current key, bound to the vault uid and to a fresh object uid
+  (never the file's, so a sealed thumbnail is never a valid version of `o/<file uid>`), opened with
+  `vl_vaultfmt_opener_*` against both (every chunk authenticated, the whole object checked). No construction, key or
+  derivation of Desktop's own. The sealed plaintext (`ThumbnailBundle`) names the file's uid and generation, checked
+  after it opens, so a thumbnail is never served for another file or an older version.
+- **Where:** `FileProvider/desktop-<uid>.thumbnails/<file uid>.vhthumb` in the App Group container (folder 0700, files
+  0600, written via a temporary file and a rename), the newest generation's only: a clear prefix (`VHTC`, version, the
+  object uid, the generation, which the state file beside it already holds in the clear) and the sealed bundle. At most
+  256 MiB per vault, oldest written first out, down to three quarters. They outlive an eviction, so a file macOS
+  removed from this Mac keeps its thumbnail; a file edited on another Mac (a new generation) has none until it is
+  downloaded here.
+- **Served:** `EngineReplica.thumbnails` rounds the request up as for a server vault
+  (`VaultLanes.thumbnailSize(covering:)`), reads every asked file's current generation in one engine call, opens the
+  batch's thumbnails with one keyring, and answers nil (no error) for a folder, an unsupported type, a file without
+  sealed thumbnails of its current generation, or one that doesn't open. A cancelled request stops at once; the files
+  not answered get no call.
+
+**Stopped at for the owner: thumbnails in the bucket.** Storing each sealed bundle beside its object, so that another
+Mac (after an adoption) has thumbnails without downloading originals, can't be done without a format change, so it is
+not built:
+
+1. *A key.* opaque_v1's allowlist (vl-vaultfmt `ObjectKeys.hpp`, held by `S3Store` and every server) has only `o/<uid>`
+   and `.vaulthalla/{layout.json, root, seg/, key/, probe/}`; anything else is a foreign object. An `o/<fresh uid>` no
+   entry names is what a blind rebuild places under `/Recovered` (a server's too), and the engine's GC never collects
+   content objects.
+2. *A reference.* A manifest segment entry would carry the bundle (object, generation, size, SHA-256, key version, the
+   file generation it was made from): a new member, so writer revision 2 and the writer floor (vl-vaultfmt
+   `docs/engine.md`, "The writer floor"), golden vectors, and vaulthalla-server round-tripping it.
+3. *A kind.* A VHF1 kind for derived objects (say 4), so the reader's expectation can never take one for file content.
+4. *Lifetime.* Purges and new generations delete the old bundle (the engine's purge list), and a server taking the
+   vault over keeps or drops them.
+
+Recommendation: decide it in vaulthalla-server (the shared format) as one vl-vaultfmt minor: the key class, the kind
+and the entry member together. Desktop would then PUT each bundle after the file's write and fetch it for a dataless
+file it has none for. A cheaper alternative with no format change: render on demand by downloading the original when
+Finder asks (images and PDFs under a cap), which costs the bucket's egress per file; also the owner's call.
+
 ### Unproven without a signed build
 
+- Finder shows the sealed thumbnails of dataless files in a `desktop-<uid>` domain, and the extension's sandbox lets
+  ImageIO, Core Graphics and AVFoundation read the clones in its container.
 - The Developer ID profiles allow `<TEAM>.sh.vaulthalla.app.vault` for the app and the extension.
 - The extension reads both items after login without UI, and while the screen is locked.
 - The extension's Darwin notification reaches the app, and the marker file is written in the group container.
@@ -354,7 +420,7 @@ over its C API; no Swift copy of the formats):
 
 ## Not done, and what the contracts didn't give
 
-- Keep Downloaded and thumbnails.
+- Keep Downloaded. Thumbnails stored in the bucket for another Mac (a format decision, "Thumbnails" above).
 - Multipart uploads are checked against the in-memory model, moto, and once against Backblaze B2 (2026-11-17, one
   6 GiB file with the app's settings: 1,230 parts of 5 MiB sent in 178 s; the completion answered in 0.41 s, far inside
   the 60 s no-progress bound, with an S3-style ETag ending `-1230` and `x-amz-version-id`; read back at its ends and
@@ -396,6 +462,13 @@ over its C API; no Swift copy of the formats):
   fresh one, a foreign one and a completed object untouched, a provider time too recent), and a refused upload
   cleaned up once a key works; the engine writing a large file in parts, a lost completion reported as
   `store_outcome_unknown` with nothing recorded, the file written again and read back after a re-anchor.
+- `swift test --filter LocalThumbnailTests`: thumbnails made from tiny images and PDFs drawn in memory (sizes, no
+  metadata kept, never enlarged), decode failures and caps answered with none, the time limit and cancellation, the
+  sealing through the library (another object, vault or key, a flipped byte or a cut end refused; a key rotation
+  read), the bundle's strict framing, the cache (sealed bytes only, mode 0600, another file's or version's refused,
+  capacity), and the replica end to end (create, edit and download make them; Finder's sizes rounded; a cancelled
+  request answers nothing; a vault that isn't open answers none). Video posters aren't covered (no video is made in a
+  test).
 - `swift test --filter SharedKeysTests`: the shared-group stores (the extension reads, can't write), the item
   attributes, the move (first use, a crash between write and delete, a failed read-back, an old item that differs),
   the extension unable to reach the cloud client, the refusal signal, and an expired key with the app not running.

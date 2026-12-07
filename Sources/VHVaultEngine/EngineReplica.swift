@@ -2,6 +2,7 @@ public import Foundation
 public import VHFinder
 import CryptoKit
 import OSLog
+import VHTransport
 
 /// What the engine-backed replica needs from whoever holds the vault open: the handle, and to hear of local changes
 /// (``DesktopVaultSession`` publishes them shortly after) and of writes that met another edit.
@@ -67,12 +68,14 @@ final class EntryNumbers: @unchecked Sendable {
 /// it shortly after. The engine decides; this maps.
 public actor EngineReplica: FinderReplica {
     let host: any EngineHost
-    let numbers: EntryNumbers
+    nonisolated let numbers: EntryNumbers
     let stateURL: URL?
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "fileprovider-engine")
     /// Ranged fetches in extents larger than the system's pages (``ExtentReader``). No read-ahead: the engine runs one
     /// operation at a time, and a read nobody asked for yet would hold up the ones the system did.
     private let extents: ExtentReader
+    /// This Mac's own thumbnails of the vault's files (``ThumbnailMaker``), sealed with the vault's key; nil: none made.
+    nonisolated let thumbnailMaker: ThumbnailMaker?
 
     /// The extents for a Desktop-only vault's ranged fetches: up to 16 MiB, no read-ahead.
     public static var extentConfiguration: ExtentReader.Configuration {
@@ -82,13 +85,25 @@ public actor EngineReplica: FinderReplica {
         return configuration
     }
 
-    /// `numbersURL`: where the item numbers live (nil: memory, for tests).
+    /// `numbersURL`: where the item numbers live (nil: memory, for tests); the sealed thumbnails go in a folder beside it
+    /// (`desktop-<uid>.thumbnails` beside `desktop-<uid>.ids`), none without it.
     public init(host: any EngineHost, numbersURL: URL?,
                 extents: ExtentReader.Configuration = EngineReplica.extentConfiguration) {
+        self.init(host: host, numbersURL: numbersURL, extents: extents,
+                  thumbnails: numbersURL.map { ThumbnailMaker(directory: Self.thumbnailDirectory(beside: $0)) })
+    }
+
+    init(host: any EngineHost, numbersURL: URL?, extents: ExtentReader.Configuration = EngineReplica.extentConfiguration,
+         thumbnails: ThumbnailMaker?) {
         self.host = host
         numbers = EntryNumbers(url: numbersURL)
         stateURL = numbersURL
         self.extents = ExtentReader(configuration: extents)
+        thumbnailMaker = thumbnails
+    }
+
+    static func thumbnailDirectory(beside numbersURL: URL) -> URL {
+        numbersURL.deletingPathExtension().appendingPathExtension("thumbnails")
     }
 
     public func close() async {
@@ -288,6 +303,10 @@ public actor EngineReplica: FinderReplica {
         }
         let destination = directory.appending(path: "vh-\(UUID().uuidString).download", directoryHint: .notDirectory)
         try await readInto(destination, uid: u, offset: 0, length: .max)
+        // The whole plaintext is here: thumbnails of this version, unless this Mac has them already.
+        if let generation = Self.generation(of: current.version) {
+            await makeThumbnails(from: destination, name: current.name, uid: u, generation: generation)
+        }
         return (destination, current)
     }
 
@@ -377,6 +396,9 @@ public actor EngineReplica: FinderReplica {
             }
         }
         await host.noteChange()
+        if let contents, entry.kind == .file, let generation = entry.generation {
+            await makeThumbnails(from: contents, name: entry.name, uid: entry.uid, generation: generation)
+        }
         return item(entry)
     }
 
@@ -414,6 +436,9 @@ public actor EngineReplica: FinderReplica {
             return (written.entry, written.conflict)
         }
         await host.noteChange()
+        if let contents = changes.contents, entry.kind == .file, let generation = entry.generation {
+            await makeThumbnails(from: contents, name: entry.name, uid: entry.uid, generation: generation)
+        }
         if conflict {
             // Both kept by the engine: this edit current, the other a readable version of the same file.
             log.notice("engine: an edit based on an older generation was kept beside the other")
@@ -443,8 +468,57 @@ public actor EngineReplica: FinderReplica {
         }
     }
 
+    // MARK: thumbnails
+
+    /// Thumbnails of the files among `ids` from the ones this Mac made and sealed (``ThumbnailMaker``), `size` px on the
+    /// long side rounded up to one of the sizes kept (``VaultLanes/thumbnailSize(covering:)``, as for a server vault):
+    /// one call of `each` per id, with nil data and no error when there is none (a folder, a type without thumbnails, a
+    /// file whose current version this Mac never had in hand, a sealed file that doesn't open), unless the task is
+    /// cancelled first: then it stops at once, and the ids not answered get no call. The system asks only for files it
+    /// doesn't hold (dataless ones); it makes its own from downloaded ones.
     public func thumbnails(for ids: [FinderItemID], size: Int,
                            each: @escaping @Sendable (FinderItemID, Data?, FinderError?) -> Void) async {
-        for id in ids { each(id, nil, nil) }  // the system makes its own from downloaded contents
+        let size = VaultLanes.thumbnailSize(covering: size)
+        let targets = ids.map { id -> (FinderItemID, String?) in
+            if case .entry(let n) = id { return (id, numbers.uid(n)) }
+            return (id, nil)
+        }
+        let uids = targets.compactMap(\.1)
+        guard let cache = thumbnailMaker?.cache, !uids.isEmpty, let vault = await host.openedVault() else {
+            for (id, _) in targets where !Task.isCancelled { each(id, nil, nil) }
+            return
+        }
+        let current: [String: String] = (try? await vault.perform { v throws(VaultError) in
+            var out: [String: String] = [:]
+            for u in uids {
+                if let e = try v.stat(u), e.kind == .file, !e.trashed, let g = e.generation { out[u] = g }
+            }
+            return out
+        }) ?? [:]
+        if Task.isCancelled { return }
+        // One keyring for the batch; without one (no key on this Mac), no thumbnails.
+        let answered: Void? = try? vault.derivedSealer.withOpener { opener in
+            for (id, u) in targets {
+                if Task.isCancelled { return }
+                guard let u, let generation = current[u],
+                      let image = cache.load(fileUID: u, generation: generation, opener: opener)?.images[size] else {
+                    each(id, nil, nil)
+                    continue
+                }
+                each(id, image, nil)
+            }
+        }
+        if answered == nil {
+            for (id, _) in targets where !Task.isCancelled { each(id, nil, nil) }
+        }
+    }
+
+    /// Queues thumbnails of the plaintext at `url` (a file `name` of the vault, its version `generation`): a copy is
+    /// taken now, while the system's URL is valid, and rendered, sealed and kept in the background. Nothing is said
+    /// when none can be made.
+    func makeThumbnails(from url: URL, name: String, uid: String, generation: String) async {
+        guard let maker = thumbnailMaker, !maker.cache.has(fileUID: uid, generation: generation),
+              let vault = await host.openedVault(), let prepared = maker.prepare(url, name: name) else { return }
+        await maker.enqueue(prepared, fileUID: uid, generation: generation, sealer: vault.derivedSealer)
     }
 }

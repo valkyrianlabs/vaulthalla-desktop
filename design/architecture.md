@@ -1105,7 +1105,12 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     until the content version changes; at most 4 image requests run at once; cancelling the returned `Progress` stops
     at once. Every file without a thumbnail (`missing`, `unsupported`, `failed`, a refusal, an unreachable node) is
     answered with nil data and no error, so Finder keeps the icon and shows no alert. No image cache in the extension:
-    the system caches thumbnails, the node its renders.
+    the system caches thumbnails, the node its renders. A Desktop-only vault has no node that can read it, so its
+    engine replica makes its own (desktop#153, step 1; design/desktop-vaults.md, "Thumbnails"): from the plaintext the
+    extension has in hand (a file Finder hands over to upload, a whole download), rendered in the background with
+    ImageIO, Core Graphics or AVFoundation at the same sizes, sealed with the vault's own content encryption and kept
+    in the App Group container beside the vault's state; Finder's request is answered from them with the same rounding
+    and cancellation, nil when there is none.
   - **Errors.** `FinderError` maps refusals: `notAuthenticated`, `serverUnreachable`, `noSuchItem`,
     `filenameCollision`, `insufficientQuota`, `cannotSynchronize` (a write the server refused), a Cocoa read-permission
     error for a refused read, `deletionRejected`, `versionNoLongerAvailable`, `syncAnchorExpired`, `excludedFromSync`,
