@@ -7,6 +7,11 @@ import VHTransport
 /// screen whose plan says a thumbnail exists, readiness first through `/preview/batch` (at most 100 per request), then
 /// the image from `/preview?size=`. Files the node is still rendering are asked again with backoff; `failed`,
 /// `unsupported` and `missing` are final. Images are kept in memory, least recently used dropped first.
+///
+/// RAW photos and videos need nothing more than the plan flag: a node that renders them (server #544/#545: RAW
+/// previews, video posters) says `thumbnail: true` and serves them like images; one without the media helper answers
+/// `unsupported`/`failed`, and the cell keeps its icon. No cell shows a spinner: until an image arrives it is the icon,
+/// and polling that gives up leaves it so (a later scroll asks again).
 final class ThumbnailStore {
     /// Thumbnails kept in memory (the gallery's large renders keep far fewer).
     let capacity: Int
@@ -120,7 +125,7 @@ final class ThumbnailStore {
             case .ready, .error:
                 // `error`: the batch couldn't say; the image request answers for itself. URLSession keeps the
                 // requests to a few connections.
-                Task { await fetch(entry, vaultID: vaultID, size: size) }
+                Task { await fetch(entry, vaultID: vaultID, size: size, attempt: attempt) }
             case .queued:
                 requeue.append(entry)
             case .missing, .unsupported, .failed:
@@ -137,11 +142,14 @@ final class ThumbnailStore {
         await ask(requeue, vaultID: vaultID, size: size, attempt: attempt + 1)
     }
 
-    private func fetch(_ entry: (key: String, item: FileItem), vaultID: Int64, size: Int) async {
-        defer { inflight.remove(entry.key) }
-        guard visible.contains(entry.key) else { return }
+    private func fetch(_ entry: (key: String, item: FileItem), vaultID: Int64, size: Int, attempt: Int) async {
+        guard visible.contains(entry.key) else {
+            inflight.remove(entry.key)
+            return
+        }
         do {
             let data = try await lanes.thumbnail(vaultID: vaultID, path: entry.item.path.rawValue, size: size)
+            inflight.remove(entry.key)
             guard let image = NSImage(data: data) else {
                 settled.insert(entry.key)
                 return
@@ -149,7 +157,15 @@ final class ThumbnailStore {
             store(image, for: entry.key)
             onChange([entry.key])
         } catch {
-            if !error.isRetryable { settled.insert(entry.key) }
+            // 202: the node is still making it (a video poster, a RAW preview); ask for its status again, as for
+            // `queued`. Never final: settling it would keep the icon for good.
+            if case .status(202, _) = error, attempt < maxPolls {
+                try? await Task.sleep(for: .milliseconds(min(5000, 250 << attempt)))
+                await ask([entry], vaultID: vaultID, size: size, attempt: attempt + 1)
+                return
+            }
+            inflight.remove(entry.key)
+            if !error.isPreviewPending { settled.insert(entry.key) }
         }
     }
 
