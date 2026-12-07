@@ -162,6 +162,9 @@ import VHCore
         #expect(try Self.json(try #require(draft.payload(saved: active, multipartEditable: true)))
             == ["vault_id": 7, "provider_retention": "30d"])
 
+        // An active bucket without a retention can still save other settings; only turning versioning on needs one.
+        #expect(VaultRecoveryDraft(try Self.status(retention: nil)).retentionProblem == nil)
+
         let off = try Self.status(mode: "off", retention: nil)
         draft = VaultRecoveryDraft(off)
         draft.mode = "provider_versioning"

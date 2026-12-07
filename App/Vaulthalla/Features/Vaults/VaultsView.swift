@@ -29,7 +29,7 @@ private struct VaultsScreen: View {
     @State private var sortOrder = [KeyPathComparator(\VaultRow.sortName)]
     @State private var filter = ""
     @State private var showsInspector = true
-    @State private var editing: VaultRow?
+    @State private var configuring: VaultRow?
     @State private var deleting: VaultRow?
     @State private var creating = false
     @State private var showsIdentityChecks = false
@@ -125,8 +125,8 @@ private struct VaultsScreen: View {
             selection = $0.id
             if firstVault { showsInspector = true }
         }
-        .sheet(item: $editing) { row in
-            EditVaultSheet(vault: row.vault, queries: queries)
+        .sheet(item: $configuring) { row in
+            VaultSettingsSheet(vault: row.vault, node: node, queries: queries)
         }
         .sheet(item: $deleting) { row in
             DeleteVaultSheet(vault: row.vault, node: node, queries: queries) {
@@ -226,7 +226,7 @@ private struct VaultsScreen: View {
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
-                Button("Rename…") { editing = row }
+                Button("Vault Settings…") { configuring = row }
                 if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isProtected {
                     if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isLocked {
                         Button("Unlock…") { Task { await model.identityChecks.verify(on: node.id, vaultID: row.id) } }
@@ -250,7 +250,7 @@ private struct VaultsScreen: View {
         if let selection, let row = rows.first(where: { $0.id == selection }) {
             VaultInspector(row: row, node: node, queries: queries,
                            canShowInFinder: queries.isConnected && finderEligible.contains(row.id),
-                           onEdit: { editing = row }, onDelete: { deleting = row })
+                           onSettings: { configuring = row }, onDelete: { deleting = row })
                 .id(row.id)
         } else {
             EmptyState("No vault selected", systemImage: "sidebar.trailing",

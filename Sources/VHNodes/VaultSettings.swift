@@ -343,6 +343,11 @@ public enum MultipartCleanupState: Hashable, Sendable {
         }
     }
 
+    public var isEditable: Bool {
+        if case .editable = self { return true }
+        return false
+    }
+
     public var savedDays: Int64? {
         switch self {
         case .readOnly(let days, _), .editable(let days): days
@@ -377,9 +382,12 @@ public struct VaultRecoveryDraft: Hashable, Sendable {
     public var maxAgeDays: String
     public var localQuota: String
     public var costAlert: String
+    /// The mode the draft was made from: a retention must be chosen only when turning provider versioning on.
+    private let savedMode: String
 
     public init(_ status: WsModel.RecoveryStatus) {
         mode = status.mode
+        savedMode = status.mode
         retention = Self.retention(status.provider)
         let days = Self.savedMultipartDays(status)
         multipartOn = (days ?? MultipartCleanupState.defaultDays) > 0
@@ -431,7 +439,8 @@ public struct VaultRecoveryDraft: Hashable, Sendable {
     // MARK: Validation
 
     public var retentionProblem: String? {
-        mode == Mode.providerVersioning && retention.isEmpty ? "Choose how long the provider keeps replaced versions." : nil
+        mode == Mode.providerVersioning && savedMode != Mode.providerVersioning && retention.isEmpty
+            ? "Choose how long the provider keeps replaced versions." : nil
     }
 
     public var multipartProblem: String? {

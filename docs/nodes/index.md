@@ -113,6 +113,26 @@ mirrored from: the **Owner** column and the inspector show that server's name in
 Vault**'s **Owner** lists only this node's own accounts besides yours. Server side: [Vaults](https://vaulthalla.io/docs/server/vaults)
 and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 
+**Settings…** in a vault's inspector (or **Vault Settings…** in its context menu) opens the vault's settings:
+
+| Tab | Settings |
+| --- | --- |
+| **General** | Name, description, quota, slug, FUSE folder name, and whether the vault is active. |
+| **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. |
+| **Sync** (S3) | Scheduled sync, strategy, conflict policy, interval, remote index age and request guardrails. |
+| **Recovery** | The mode, **Keep replaced versions for** under provider versioning, **Cancel unfinished uploads after**, the snapshot quota, local versioning and the versioning cost alert. |
+
+**Cancel unfinished uploads after** applies to S3, R2 and Backblaze B2 vaults on a bucket Vaulthalla manages or
+adopted: the provider discards the parts of an upload left unfinished for that many days (1–365; Vaulthalla starts
+with 7). **Off** keeps those parts in the bucket, billed as storage, until someone deletes them.
+
+Each tab saves on its own and sends only what you changed, as the account this Mac is paired with: that account's
+permissions and the server's checks apply. Turning provider versioning on shows the estimated monthly cost first, and
+a shorter retention asks you to confirm in the server's words. A failed or cancelled save leaves your edits in the
+form and the saved settings as they were. A setting the vault's type, your role or the node's Vaulthalla version
+doesn't allow says why. Pointing a vault at another bucket or credential, transferring ownership and custom request
+limits stay in the web console. Server side: [File Recovery](https://vaulthalla.io/docs/server/vaults/recovery).
+
 ## Credentials
 
 Access keys for upstream S3 and R2 providers, which S3 vaults use to reach their bucket. **Add Credential…**,

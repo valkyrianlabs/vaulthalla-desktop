@@ -11,7 +11,7 @@ struct VaultInspector: View {
     var node: Node
     var queries: NodeQueries
     var canShowInFinder: Bool
-    var onEdit: () -> Void
+    var onSettings: () -> Void
     var onDelete: () -> Void
 
     private static let termWidth: CGFloat = 128
@@ -105,7 +105,8 @@ struct VaultInspector: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                Button("Edit…", action: onEdit)
+                Button("Settings…", systemImage: "gearshape", action: onSettings)
+                    .help("Name, quota, storage, sync and recovery settings for this vault")
                 Button("Delete…", role: .destructive, action: onDelete)
             }
             .controlSize(.small)
@@ -183,6 +184,9 @@ struct VaultInspector: View {
             ? (local.keepLast.map { "Keep last \($0)" } ?? "On") : "Off"))
         if status.mode == WsModel.RecoveryStatus.Mode.providerVersioning {
             items.append(("Provider", Format.words(status.provider.status)))
+        }
+        if case .value(let days) = status.provider.abortIncompleteMultipartDays {
+            items.append(("Unfinished uploads", days > 0 ? "Cancelled after \(days) days" : "Kept (cleanup off)"))
         }
         items.append(("Snapshots", status.snapshots.count == 0 ? "None"
             : "\(status.snapshots.count) · \(Format.bytes(status.snapshots.storedBytes))"))
