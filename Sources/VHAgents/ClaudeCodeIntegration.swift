@@ -64,7 +64,7 @@ public struct ClaudeCodeIntegration: AgentAppIntegration {
         switch before {
         case .installed(_, let report):
             switch report.registration {
-            case .current:
+            case .current, .disabled:
                 return .done
             case .handMade, .stale:
                 if case .failed(let why) = await removeUserScope(found) { return .failed(why) }

@@ -861,7 +861,9 @@ There is no device-scoped permission system.
       `~/.claude.json`.
     - **Codex** (CLI, Codex in ChatGPT, the IDE extension, one `config.toml`): status `codex mcp get … --json`; add
       `codex mcp add vaulthalla-desktop -- <bridge> --client codex` (replaces an entry of that name); remove
-      `codex mcp remove`. The CLI can't set `tool_timeout_sec`, so `CodexConfigEdit` inserts that one line into the
+      `codex mcp remove`. Desktop prefers ChatGPT's bundled CLI and falls back to a standalone CLI. The row reports
+      when the saved server is disabled and directs open ChatGPT sessions to restart under MCP servers after a change.
+      The CLI can't set `tool_timeout_sec`, so `CodexConfigEdit` inserts that one line into the
       server's own `[mcp_servers.vaulthalla-desktop]` table (or rewrites its existing line), atomically beside the
       file (through a symlink, beside its target; the old mode kept; nothing replaced if Codex wrote the file
       meanwhile; no backup left). Any other shape (no single such table, an inline table, dotted keys, an unclosed

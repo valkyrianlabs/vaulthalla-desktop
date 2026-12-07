@@ -1,4 +1,5 @@
 public import Foundation
+import CoreServices
 public import VHCore
 
 /// Codex (the CLI, Codex in the ChatGPT desktop app and the IDE extension, which share `~/.codex/config.toml`),
@@ -19,6 +20,9 @@ public struct CodexIntegration: AgentAppIntegration {
     public static let toolTimeout = 600
 
     public var versionTimeout: Duration = .seconds(10)
+    /// Finds the CLI included with the ChatGPT desktop app. Tests supply an isolated lookup.
+    var locateDesktopCLI: @Sendable (AgentEnvironment) -> URL? = Self.desktopCLI
+    private static let desktopBundleIdentifier = "com.openai.codex"
 
     public init(environment: AgentEnvironment) {
         self.environment = environment
@@ -26,14 +30,41 @@ public struct CodexIntegration: AgentAppIntegration {
 
     /// `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`, as Codex itself resolves it.
     public var configURL: URL {
-        if let home = environment.processEnvironment["CODEX_HOME"], home.hasPrefix("/") {
-            return URL(fileURLWithPath: home, isDirectory: true).appending(path: "config.toml")
+        if let home = environment.processEnvironment["CODEX_HOME"], !home.isEmpty {
+            let directory = home.hasPrefix("/") ? URL(filePath: home, directoryHint: .isDirectory)
+                : environment.workingDirectory.appending(path: home, directoryHint: .isDirectory)
+            return directory.standardizedFileURL.appending(path: "config.toml")
         }
         return environment.home.appending(path: ".codex/config.toml")
     }
 
+    private static func desktopCLI(_ environment: AgentEnvironment) -> URL? {
+        let registered = LSCopyApplicationURLsForBundleIdentifier(desktopBundleIdentifier as CFString, nil)?
+            .takeRetainedValue() as? [URL] ?? []
+        let applications = [URL(filePath: "/Applications", directoryHint: .isDirectory),
+                            environment.home.appending(path: "Applications", directoryHint: .isDirectory)]
+        let standard = applications.flatMap { directory in
+            [directory.appending(path: "ChatGPT.app"), directory.appending(path: "Codex.app")]
+        }
+        return (registered + standard).lazy.compactMap { bundledCLI(in: $0) }.first
+    }
+
+    static func bundledCLI(in application: URL) -> URL? {
+        guard !application.path.contains("/AppTranslocation/"),
+              let bundle = Bundle(url: application), bundle.bundleIdentifier == desktopBundleIdentifier,
+              let resources = bundle.resourceURL else { return nil }
+        let manager = FileManager.default
+        return ["codex-cli/bin/codex", "codex"].lazy.map { resources.appending(path: $0) }.first { url in
+            let path = url.path(percentEncoded: false)
+            var isDirectory: ObjCBool = false
+            return manager.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
+                && manager.isExecutableFile(atPath: path)
+        }
+    }
+
     private func locate() async -> FoundApp? {
-        guard let (url, discovery) = environment.locate("codex") else { return nil }
+        let bundled = locateDesktopCLI(environment).map { ($0, FoundApp.Discovery.applicationRegistry) }
+        guard let (url, discovery) = bundled ?? environment.locate("codex") else { return nil }
         let version = try? await environment.run(url, ["--version"], timeout: versionTimeout)
         return FoundApp(url: url, discovery: discovery, version: versionString(version))
     }
@@ -62,23 +93,31 @@ public struct CodexIntegration: AgentAppIntegration {
         guard let entry = Self.parseGet(output.stdout) else {
             return .unsupported(found, detail: "codex mcp get answered in a form Vaulthalla doesn't know.")
         }
-        return .installed(found, .init(registration: bridge.classify(command: entry.command, arguments: entry.arguments),
-                                       toolTimeout: entry.toolTimeout))
+        let registration = entry.enabled == false ? .disabled :
+            bridge.classify(command: entry.command, arguments: entry.arguments)
+        return .installed(found, .init(registration: registration, toolTimeout: entry.toolTimeout))
     }
 
     public func add(bridge: URL) async -> AgentActionOutcome {
         guard let found = await locate() else { return .failed("Codex isn't installed.") }
         let command = BridgeCommand(executable: bridge, client: client)
+        let needsRegistration: Bool
         switch await status(found, bridge: command) {
         case .installed(_, let report):
-            if report.registration == .current, report.toolTimeout == Double(Self.toolTimeout) { return .done }
+            if report.registration == .disabled {
+                return .manual("Vaulthalla is disabled in Codex. Enable it in ChatGPT Settings → MCP servers or in your Codex configuration.")
+            }
+            needsRegistration = report.registration != .current
+            if !needsRegistration, report.toolTimeout == Double(Self.toolTimeout) { return .done }
         case .unsupported(_, let detail), .failed(_, let detail):
             return .failed(detail)
         case .notInstalled:
             return .failed("Codex isn't installed.")
         }
-        let arguments = ["mcp", "add", agentServerName, "--", command.path] + command.arguments
-        if case .failed(let why) = await change(found, arguments) { return .failed(why) }
+        if needsRegistration {
+            let arguments = ["mcp", "add", agentServerName, "--", command.path] + command.arguments
+            if case .failed(let why) = await change(found, arguments) { return .failed(why) }
+        }
 
         var note: String?
         switch CodexConfigEdit.setToolTimeout(Self.toolTimeout, server: agentServerName, in: configURL) {
@@ -122,18 +161,20 @@ public struct CodexIntegration: AgentAppIntegration {
     struct Entry: Equatable {
         var command: String
         var arguments: [String]
+        var enabled: Bool?
         var toolTimeout: Double?
     }
 
     static func parseGet(_ data: Data) -> Entry? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let transport = object["transport"] as? [String: Any] ?? object
+        let enabled = object["enabled"] as? Bool
         guard let command = transport["command"] as? String else {
-            if let type = transport["type"] as? String { return Entry(command: "(\(type))", arguments: []) }
+            if let type = transport["type"] as? String { return Entry(command: "(\(type))", arguments: [], enabled: enabled) }
             return nil
         }
         let arguments = (transport["args"] as? [Any])?.compactMap { $0 as? String } ?? []
         let timeout = (object["tool_timeout_sec"] as? NSNumber)?.doubleValue
-        return Entry(command: command, arguments: arguments, toolTimeout: timeout)
+        return Entry(command: command, arguments: arguments, enabled: enabled, toolTimeout: timeout)
     }
 }

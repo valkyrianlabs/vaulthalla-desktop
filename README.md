@@ -277,6 +277,9 @@ args = ["--client", "codex"]
 tool_timeout_sec = 600
 ```
 
+Vaulthalla can register the bridge using the CLI bundled with ChatGPT. If ChatGPT was open when you added or removed
+the bridge, select Restart in ChatGPT Settings → MCP servers to apply the change.
+
 Without `--client` the bridge serves every paired node and the switches don't apply.
 A call may take up to 10 minutes (`VAULTHALLA_MCP_TIMEOUT` in seconds, `0` for no limit). A development build keeps
 its device keys in the login keychain, so macOS may ask whether `vaulthalla-mcp` may use them. Design:

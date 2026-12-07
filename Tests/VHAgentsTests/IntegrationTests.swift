@@ -163,6 +163,7 @@ import VHCore
     init() throws {
         stubs = try StubHome()
         var codex = CodexIntegration(environment: stubs.environment)
+        codex.locateDesktopCLI = { _ in nil }
         codex.timeout = .seconds(30)
         codex.versionTimeout = .seconds(10)
         self.codex = codex
@@ -172,6 +173,69 @@ import VHCore
 
     static let prefix = "# my settings\nmodel = \"x\"\r\n\n[mcp_servers.other]\ncommand = \"true\"\ntool_timeout_sec = 5\n\n"
     static let suffix = "\n[profiles.fast]\nmodel = \"y\"  # trailing\n"
+
+    @Test func installsUsingTheChatGPTBundleWithoutAStandaloneCLI() async throws {
+        defer { stubs.remove() }
+        try FileManager.default.removeItem(at: stubs.bin.appending(path: "codex"))
+        let app = stubs.root.appending(path: "ChatGPT Test.app")
+        let bundled = app.appending(path: "Contents/Resources/codex-cli/bin/codex")
+        try FileManager.default.createDirectory(at: bundled.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.openai.codex",
+                                                                           "CFBundlePackageType": "APPL"],
+                                                       format: .xml, options: 0)
+        try plist.write(to: app.appending(path: "Contents/Info.plist"))
+        try StubHome.write("#!/bin/sh\nexit 99\n", to: bundled)
+        var integration = codex
+        integration.locateDesktopCLI = { _ in CodexIntegration.bundledCLI(in: app) }
+
+        #expect(await integration.add(bridge: stubs.bridge) == .done)
+        let status = await integration.status(bridge: stubs.bridge)
+        guard case .installed(let found, let report) = status else { Issue.record("\(status)"); return }
+        #expect(BridgeCommand.samePath(found.url.path, bundled.path))
+        #expect(found.discovery == .applicationRegistry)
+        #expect(found.version == "codex-cli 0.171.0")
+        #expect(report == .init(registration: .current, toolTimeout: 600))
+        #expect(clis.subcommands("codex").contains(["mcp", "add", "vaulthalla-desktop", "--", stubs.bridge.path,
+                                                    "--client", "codex"]))
+    }
+
+    @Test func aSavedButDisabledRegistrationIsNeverReportedAsActiveOrReplaced() async throws {
+        defer { stubs.remove() }
+        let data = try JSONSerialization.data(withJSONObject: ["enabled": false,
+            "transport": ["command": stubs.bridge.path, "args": ["--client", "codex"]]])
+        let original = String(decoding: data, as: UTF8.self)
+        clis.codexRegistration = original
+
+        #expect(await codex.status(bridge: stubs.bridge).registration == .disabled)
+        guard case .manual(let instructions) = await codex.add(bridge: stubs.bridge) else {
+            Issue.record("A disabled registration should explain how to enable it in Codex.")
+            return
+        }
+        #expect(instructions.contains("MCP servers"))
+        #expect(clis.codexRegistration == original)
+        #expect(clis.subcommands("codex").allSatisfy { $0.starts(with: ["mcp", "get"]) })
+    }
+
+    @Test func theConfigPathUsesTheCLIsWorkingDirectoryForARelativeHome() {
+        defer { stubs.remove() }
+        var integration = codex
+        integration.environment.processEnvironment["CODEX_HOME"] = "codex-home"
+        #expect(integration.configURL == stubs.environment.workingDirectory.appending(path: "codex-home/config.toml"))
+    }
+
+    @Test func repairingOnlyTheTimeoutRetainsTheUsersToolPolicy() async throws {
+        defer { stubs.remove() }
+        let data = try JSONSerialization.data(withJSONObject: ["enabled": true, "tool_timeout_sec": 120,
+            "transport": ["command": stubs.bridge.path, "args": ["--client", "codex"]]])
+        let policy = "[mcp_servers.vaulthalla-desktop]\ntool_timeout_sec = 120\nenabled_tools = [\"nodes_list\"]\n"
+        try policy.write(to: stubs.codexConfig, atomically: true, encoding: .utf8)
+        clis.codexRegistration = String(decoding: data, as: UTF8.self)
+
+        #expect(await codex.add(bridge: stubs.bridge) == .done)
+        let saved = try String(contentsOf: stubs.codexConfig, encoding: .utf8)
+        #expect(saved == policy.replacingOccurrences(of: "120", with: "600"))
+        #expect(clis.subcommands("codex").allSatisfy { $0.starts(with: ["mcp", "get"]) })
+    }
 
     /// Worth: the exact `codex mcp add` argument vector, the one-line `tool_timeout_sec` edit leaving every other
     /// byte (and no stray file) in config.toml, idempotence, and remove.
