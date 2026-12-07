@@ -1034,7 +1034,10 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     (the content half is the strong ETag, quotes included, so it doubles as `If-Range` and `If-Match`) and
     `metadata_version` for both halves of folders and symlinks. Capabilities are conservative and never derived from
     RBAC: read, write, rename, reparent and delete for files and folders (symlinks: no write), no trashing
-    (`supportsSyncingTrash = false`). The root carries `contentPolicy = downloadLazilyAndEvictOnRemoteUpdate`.
+    (`supportsSyncingTrash = false`). The root carries `contentPolicy = downloadLazilyAndEvictOnRemoteUpdate`; every
+    other item inherits it, files added through Finder included, unless the person keeps it (or a folder above it)
+    downloaded (`downloadEagerlyAndKeepDownloaded`, `PinStore`): `FinderContentPolicy`. As in iCloud Drive, an added
+    file stays materialized after its upload and the system marks it evictable once the creation completed.
   - **Replica database** (`ReplicaStore`, SQLite): `<App Group>/FileProvider/<domain>.sqlite`. Entry id, parent, name,
     path, kind, size, dates, versions, and whether the system enumerated the folder. A cache, never a source of truth:
     one it can't open is deleted and made again with a new store id. The app deletes it with its domain.
@@ -1055,7 +1058,13 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     `versionNoLongerAvailable` (the reader sees ESTALE and asks again); otherwise the new version is fetched whole.
     A Desktop-only vault's engine replica uses the same extents up to 16 MiB, without read-ahead (the engine runs one
     operation at a time).
-  - **Writes.** Create: a file is `PUT /upload/content` with `If-None-Match: *` (412 or 409 is a filename collision),
+  - **Writes.** The upload happens inside `createItem`/`modifyItem`: the completion handler is called only after the
+    server's commit (nothing is deferred, batched or left to the app or the background agent), so the system never
+    treats a file as synced, or its local copy as evictable, before the server has it. The system runs up to
+    `NSExtensionFileProviderUploadPipelineDepth` = 4 content uploads per domain at once (Info.plist; Apple documents
+    no default). The server makes thumbnails at the commit as for a web upload (all upload lanes call
+    `Filesystem::createFile`; `LiveFinderUploadTests`). Create: a file is `PUT /upload/content` with
+    `If-None-Match: *` (412 or 409 is a filename collision),
     a folder `fs.dir.create` (an existing folder is the answer under `mayAlreadyExist`); symlinks and `.DS_Store` are
     excluded from sync. Modify: rename or move first (`fs.entry.rename`, or `fs.entry.move` into another folder; the
     server authorizes the destination, vaulthalla/server#256; paths below a moved folder follow), then the contents with

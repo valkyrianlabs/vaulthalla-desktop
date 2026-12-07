@@ -70,7 +70,7 @@ to the vault's folder. Dragging a row from Settings into a Finder window also cr
   from start to end (copying it with `cat`, playing a video) downloads in growing pieces of up to 64 MiB, the next
   one already on its way, so it arrives about as fast as a download in the app.
 - macOS removes downloaded copies when it needs the space. They download again when you next open them.
-- Finder shows its own cloud status icons and the server's thumbnails for files that have a preview.
+- Finder shows its own cloud status icons.
 
 To keep files on this Mac, use Finder's context menu:
 
@@ -79,6 +79,17 @@ To keep files on this Mac, use Finder's context menu:
 | **Keep Downloaded** | Downloads the file or folder and keeps it on this Mac. Everything in a kept folder is kept too. |
 | **Allow Removing Download** | Lets macOS remove the downloaded copy again when it needs space. |
 | **Download Now**, **Remove Download** | The system's own commands, for one-off downloads and removals. |
+
+## Files you add
+
+A file you drag, copy or save into a vault in Finder uploads right away, as soon as macOS hands it over, up to four
+files at a time. Like iCloud Drive, the copy on this Mac stays downloaded after the upload and becomes removable:
+macOS may remove it when it needs the space, and **Remove Download** removes it now. A copy is never removable before
+the server has the file. Files you add to a folder you keep downloaded are kept too.
+
+The server makes its previews from the uploaded file, as for a file uploaded in the web console, so the file's
+thumbnail appears in Desktop's **Files** and in the web console soon after the upload finishes. A video's poster
+is made the first time the video is shown.
 
 ## Changes and conflicts
 
