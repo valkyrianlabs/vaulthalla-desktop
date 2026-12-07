@@ -3,10 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VHNodes
 
-/// The folder's location, Finder's path bar style: the vault, then each folder; click one to go there, drop Finder
-/// files on one to upload into it.
+/// The vault root and each folder. Click a segment to go there or drop Finder files on it to upload into it.
 struct PathBar: View {
-    var vaultName: String
     var path: VaultPath
     var onSelect: (VaultPath) -> Void
     var onDrop: ([URL], VaultPath) -> Void
@@ -20,7 +18,7 @@ struct PathBar: View {
                             .font(.caption)
                             .foregroundStyle(.fgFaint)
                     }
-                    Segment(title: folder.isRoot ? vaultName : folder.name, isRoot: folder.isRoot,
+                    Segment(title: folder.isRoot ? "Vault Root" : folder.name, isRoot: folder.isRoot,
                             isCurrent: folder == path) { onSelect(folder) } onDrop: { urls in onDrop(urls, folder) }
                 }
             }

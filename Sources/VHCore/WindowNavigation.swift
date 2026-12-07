@@ -92,3 +92,9 @@ public enum VaultBrowserStart: Equatable, Sendable {
         return openable.count == 1 ? openable.first : nil
     }
 }
+
+/// The Files toolbar also names a vault opened by ID before the node returns its name.
+public func filesVaultTitle(vaultID: Int64?, name: String?) -> String {
+    guard let vaultID else { return "Choose a Vault" }
+    return name ?? "Vault #\(vaultID)"
+}
