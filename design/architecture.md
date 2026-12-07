@@ -1129,8 +1129,13 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     from the registry, or the list no longer has the vault. The domain is removed with `.preserveDirtyUserData`
     (edits not yet uploaded are moved out, and the reason says where) and recorded in the App Group's defaults
     (`RemovalLog`), which the Finder tab shows under "Removed from Finder".
-  - Domains outlive reboots on their own (the system keeps them); launchd starts the agent at login. If the operator
-    turns its background item off, the Finder tab says so and links to Login Items.
+  - Domains outlive reboots on their own (the system keeps them); launchd starts the agent at login. The app decides
+    registration from (vaults in Finder, `SMAppService` status) in `AgentRegistration.action`: it registers on
+    `.notRegistered` **and `.notFound`** (what a never-registered agent reports on a clean install; 0.12.0 skipped it
+    and never registered), unregisters on `.enabled`/`.requiresApproval` with no vault, and leaves
+    `.requiresApproval` with vaults to the person. The agent records a heartbeat each tick in the App Group's
+    defaults (`AgentHeartbeat`), and the Finder tab shows running / not running yet / off in System Settings / not
+    registered / failed with the system's error (`AgentRegistration.state`), linking to Login Items.
   - Push (`fs.changed`, vaulthalla/server#260) replaces the polling once that server release exists.
 - **Next.** The ownership handoff from the app to the agent (§3); "Open in web console" (desktop#35, needs the
   console's address from the server); the server's change journal and push (vaulthalla/server#259, #260).

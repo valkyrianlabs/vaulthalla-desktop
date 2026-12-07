@@ -50,19 +50,9 @@ struct FinderSettingsView: View {
                 }
             }
 
-            if finder.agentStatus == .requiresApproval {
+            if finder.agentState != .notNeeded {
                 Section {
-                    Callout(tone: .info, systemImage: "arrow.clockwise") {
-                        Text("Keep Finder up to date while Vaulthalla is closed")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.fg)
-                        Text("Vaulthalla's background item is off under General ▸ Login Items & Extensions. Turn it on so "
-                            + "Finder picks up changes and removes vaults this Mac may no longer open.")
-                            .foregroundStyle(.fgMuted)
-                    }
-                    Button("Open Login Items Settings", systemImage: "gearshape") {
-                        SMAppService.openSystemSettingsLoginItems()
-                    }
+                    BackgroundAgentStatus(state: finder.agentState)
                 }
             }
 
@@ -140,6 +130,63 @@ struct FinderSettingsView: View {
         } message: { _ in
             Text("Its files stay on the server. Copies downloaded to this Mac are removed, so let changes finish "
                 + "uploading first.")
+        }
+    }
+}
+
+/// The background agent that keeps Finder fresh while Desktop is closed, as macOS and its last check-in report it
+/// (``AgentRegistration/state(hasDomains:status:failure:heartbeat:now:)``).
+private struct BackgroundAgentStatus: View {
+    var state: AgentState
+
+    var body: some View {
+        switch state {
+        case .notNeeded:
+            EmptyView()
+        case .running(let lastCheck):
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Finder stays up to date while Vaulthalla is closed")
+                        .foregroundStyle(.fg)
+                    Text("Background item running, last checked \(lastCheck, format: .relative(presentation: .named)).")
+                        .font(.caption)
+                        .foregroundStyle(.fgSubtle)
+                }
+            } icon: {
+                Image(systemName: "checkmark.circle")
+                    .foregroundStyle(StatusTone.ok.color)
+            }
+        case .notRunning(let lastCheck):
+            callout(tone: .info, systemImage: "clock", title: "Background item on, not running yet",
+                    detail: (lastCheck.map { "It last checked in \($0.formatted(.relative(presentation: .named))). " }
+                             ?? "It hasn't checked in yet. ")
+                        + "macOS starts it within a minute of turning it on. If this stays, check that Vaulthalla is "
+                        + "on under General ▸ Login Items & Extensions.")
+        case .needsApproval:
+            callout(tone: .info, systemImage: "arrow.clockwise", title: "Keep Finder up to date while Vaulthalla is closed",
+                    detail: "Vaulthalla's background item is off under General ▸ Login Items & Extensions. Turn it on "
+                        + "so Finder picks up changes and removes vaults this Mac may no longer open.")
+        case .notRegistered:
+            callout(tone: .warn, systemImage: "exclamationmark.triangle", title: "Background item not registered",
+                    detail: "Finder isn't kept up to date while Vaulthalla is closed. Vaulthalla registers its "
+                        + "background item while a vault is in Finder and tries again in a moment.")
+        case .failed(let error):
+            callout(tone: .warn, systemImage: "exclamationmark.triangle", title: "Couldn't turn on the background item",
+                    detail: "Finder isn't kept up to date while Vaulthalla is closed. macOS said: \(error)")
+        }
+    }
+
+    @ViewBuilder
+    private func callout(tone: StatusTone, systemImage: String, title: String, detail: String) -> some View {
+        Callout(tone: tone, systemImage: systemImage) {
+            Text(title)
+                .fontWeight(.semibold)
+                .foregroundStyle(.fg)
+            Text(detail)
+                .foregroundStyle(.fgMuted)
+        }
+        Button("Open Login Items Settings", systemImage: "gearshape") {
+            SMAppService.openSystemSettingsLoginItems()
         }
     }
 }

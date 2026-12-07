@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import Observation
-import ServiceManagement
 import UniformTypeIdentifiers
 import VHCore
 import VHFinder
@@ -18,8 +17,8 @@ final class FinderVaults {
     private(set) var loaded = false
     /// What the background agent removed while Desktop may have been closed, and why.
     private(set) var removals: [RemovedDomain] = []
-    /// The agent's registration: `.requiresApproval` when the operator turned it off under Login Items.
-    private(set) var agentStatus: SMAppService.Status = .notRegistered
+    /// The background agent as the Finder tab shows it: running, off in System Settings, not registered, or failed.
+    private(set) var agentState: AgentState = .notNeeded
 
     @ObservationIgnored private let registrar = FileProviderDomains()
     @ObservationIgnored private let defaults: UserDefaults
@@ -212,8 +211,11 @@ final class FinderVaults {
                 current = try await registrar.domains()
             }
             domains = current
-            BackgroundAgent.update(hasDomains: !current.isEmpty)
-            agentStatus = BackgroundAgent.service.status
+            let failure = BackgroundAgent.update(hasDomains: !current.isEmpty)
+            agentState = AgentRegistration.state(hasDomains: !current.isEmpty, status: BackgroundAgent.status,
+                                                 failure: failure,
+                                                 heartbeat: BackgroundAgent.sharedDefaults.flatMap(AgentHeartbeat.read),
+                                                 now: .now)
             if let defaults = BackgroundAgent.sharedDefaults { removals = RemovalLog.read(defaults) }
             setPending(pending.filter { waiting in !current.contains { $0.identifier == waiting.id.identifier } })
             problem = nil

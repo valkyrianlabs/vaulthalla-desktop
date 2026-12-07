@@ -40,7 +40,7 @@ Find your symptom below. Each feature page also ends with its own problems: [Pai
 | --- | --- | --- |
 | Settings › Finder says **Turn on Vaulthalla in System Settings** | macOS shows nothing until you allow Vaulthalla. | Turn it on under **System Settings › General › Login Items & Extensions › File Providers**. Settings › Finder links there. |
 | A vault is **Stuck waiting for approval** | macOS enabled one vault and left another waiting, with nothing in System Settings to approve. | Choose **Add Again** on that vault's row in Settings › Finder: removing and adding it brings it up allowed. |
-| Changes made elsewhere don't show while Vaulthalla is closed | The background item is off. | Settings › Finder says **Keep Finder up to date while Vaulthalla is closed** and opens Login Items, where you turn it back on. |
+| Changes made elsewhere don't show while Vaulthalla is closed | The background item is off, isn't running, or macOS refused to register it. | Settings › Finder says which, and opens Login Items, where you turn it back on. Vaulthalla 0.12.0 and earlier never registered it on a first install; later versions do as soon as a vault is in Finder. |
 | A vault disappeared from Finder | The server stopped this Mac opening it, or the node was removed. | Look under **Removed from Finder** in Settings › Finder for the reason. Edits that weren't uploaded yet were moved aside, not deleted. |
 
 :::details[Finder misbehaves after running a build from source]
