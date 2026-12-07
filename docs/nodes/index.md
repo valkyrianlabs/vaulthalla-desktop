@@ -147,7 +147,8 @@ Thumbnails, posters and RAW previews come from the server, so they need a server
 the file shows its icon and Quick Look says why.
 **Upload**, **New Folder**, **Rename**, **Download** and **Delete** work as in the web console. The **Transfers**
 panel follows uploads and downloads; on servers 1.20 or later uploads resume after a dropped route, **Retry** or a
-quit. **Recovery History…** lists a vault's snapshots and file versions: plan a restore, then run it. Server side:
+quit. An upload from an external drive that is disconnected shows "Waiting for" the drive without holding up other
+transfers, and resumes where it stopped once the drive is back. **Recovery History…** lists a vault's snapshots and file versions: plan a restore, then run it. Server side:
 [File Recovery](https://vaulthalla.io/docs/server/vaults/recovery).
 
 ## Vaults

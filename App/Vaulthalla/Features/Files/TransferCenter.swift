@@ -9,7 +9,9 @@ import VHTransport
 /// The node's transfers for the Transfers panel: downloads and uploads with their progress, cancel, retry and errors
 /// in plain words. Bytes go over the device listener's HTTP lanes (``FileLaneService``), never ws.
 ///
-/// Main-actor state; each transfer runs in its own task. At most ``concurrency`` run at once, the rest wait.
+/// Main-actor state; each transfer runs in its own task. At most ``concurrency`` run at once, the rest wait
+/// (``TransferSlots``). An upload waiting for its external drive holds no slot: the others go on, and it takes the
+/// next free one when the drive is back.
 ///
 /// On a node with resumable uploads each upload keeps an id its progress is persisted under: Retry resumes it from
 /// what the node holds, quitting suspends it (``suspendAll()``) and the next launch carries on
@@ -21,11 +23,18 @@ final class TransferCenter {
     enum Status: Equatable {
         case queued
         case running
+        /// An upload whose external drive is away, named here ("“Photos”"); it resumes when the drive is back.
+        case waitingForDrive(String)
         case done
         case failed(String)
         case cancelled
 
-        var isActive: Bool { self == .queued || self == .running }
+        var isActive: Bool {
+            switch self {
+            case .queued, .running, .waitingForDrive: true
+            case .done, .failed, .cancelled: false
+            }
+        }
     }
 
     struct Item: Identifiable {
@@ -64,6 +73,7 @@ final class TransferCenter {
 
     @ObservationIgnored let concurrency = 3
     @ObservationIgnored private let lanes: any FileLaneService
+    @ObservationIgnored private var slots: TransferSlots!
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
     /// How a running upload's cancel is meant: give up, or suspend for the next launch.
     @ObservationIgnored private var controls: [UUID: UploadControl] = [:]
@@ -82,6 +92,18 @@ final class TransferCenter {
 
     init(lanes: any FileLaneService) {
         self.lanes = lanes
+        slots = TransferSlots(limit: concurrency) { [weak self] id in
+            guard let self, let job = jobs[id] else { return }
+            start(id, job)
+        } changed: { [weak self] id, phase in
+            self?.update(id) {
+                switch phase {
+                case .queued: $0.status = .queued
+                case .running: $0.status = .running
+                case .waitingForDrive(let volume): $0.status = .waitingForDrive(volume.displayName)
+                }
+            }
+        }
     }
 
     var activeCount: Int { items.count(where: { $0.status.isActive }) }
@@ -165,7 +187,7 @@ final class TransferCenter {
         items.insert(item, at: 0)
         jobs[item.id] = job
         trim()
-        pump()
+        slots.enqueue(item.id)
         return item.id
     }
 
@@ -179,6 +201,7 @@ final class TransferCenter {
                 $0.status = .cancelled
                 $0.finishedAt = .now
             }
+            slots.finished(id)
             settle(id)
         }
     }
@@ -195,8 +218,10 @@ final class TransferCenter {
     /// persisted progress stay, and the next launch resumes them).
     func suspendAll() {
         for item in items where item.status.isActive {
-            if item.kind == .upload, item.status == .running { controls[item.id]?.suspend() }
-            if item.kind == .upload, item.status == .queued {
+            if item.kind == .upload, let control = controls[item.id] {
+                // Running, or waiting for its drive or for a slot to resume in.
+                control.suspend()
+            } else if item.kind == .upload {
                 // Not started in this run: its record (if any) stays for the next one.
                 continue
             }
@@ -213,7 +238,7 @@ final class TransferCenter {
         items[index].bytesDone = 0
         items[index].filesDone = 0
         items[index].finishedAt = nil
-        pump()
+        slots.enqueue(id)
     }
 
     func clearFinished() {
@@ -229,6 +254,7 @@ final class TransferCenter {
             Task { await lanes.discardUpload(upload) }
         }
         jobs[id] = nil
+        slots.forget(id)
     }
 
     func showInFinder(_ id: UUID) {
@@ -246,21 +272,13 @@ final class TransferCenter {
 
     // MARK: Running
 
-    private func pump() {
-        let running = items.count(where: { $0.status == .running })
-        var free = concurrency - running
-        for item in items.reversed() where item.status == .queued && free > 0 {
-            guard let job = jobs[item.id] else { continue }
-            free -= 1
-            start(item.id, job)
-        }
-    }
-
     private func start(_ id: UUID, _ job: Job) {
-        update(id) { $0.status = .running }
         let throttle = ProgressThrottle()
         let lanes = lanes
-        let control = UploadControl { volume in await Self.waitForSource(volume) }
+        let slots = slots!
+        let control = UploadControl { volume in
+            await slots.waitForDrive(id, volume, until: Self.waitUntilReachable)
+        }
         controls[id] = control
         tasks[id] = Task { [weak self] in
             let outcome: Result<Set<String>, TransferError>
@@ -314,18 +332,28 @@ final class TransferCenter {
         }
     }
 
-    private static func waitForSource(_ volume: UploadSourceVolume) async {
+    /// Returns once the upload's drive is mounted and its file can be read again, looking at every mount and unmount
+    /// (a drive being pulled may still be listed while its files stop answering) and every few seconds; returns
+    /// early when the task is cancelled.
+    nonisolated private static func waitUntilReachable(_ volume: UploadSourceVolume) async {
         let center = NSWorkspace.shared.notificationCenter
-        let (mounts, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let observer = center.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: nil) { _ in
-            continuation.yield(())
+        let (changes, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let observers = [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification].map {
+            center.addObserver(forName: $0, object: nil, queue: nil) { _ in continuation.yield(()) }
+        }
+        let ticker = Task.detached {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                continuation.yield(())
+            }
         }
         defer {
+            ticker.cancel()
             continuation.finish()
-            center.removeObserver(observer)
+            for observer in observers { center.removeObserver(observer) }
         }
-        if volume.isMounted { return }
-        for await _ in mounts where volume.isMounted { return }
+        if volume.isReachable() { return }
+        for await _ in changes where volume.isReachable() { return }
     }
 
     private func finish(_ id: UUID, _ outcome: Result<Set<String>, TransferError>) {
@@ -347,7 +375,7 @@ final class TransferCenter {
             }
         }
         settle(id)
-        pump()
+        slots.finished(id)
     }
 
     private func update(_ id: UUID, _ change: (inout Item) -> Void) {

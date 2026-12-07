@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import VHTransport
 
-/// Uploads from an external drive that goes away: what a failed read means (``ResumableUploader/verdict``). The drive
-/// is an in-memory fake.
+/// Uploads from an external drive that goes away: what a failed read means (``ResumableUploader/verdict``), and the
+/// node's transfer slots while uploads wait for their drive (``TransferSlots``). The drive is an in-memory fake.
 @Suite struct SourceDriveTests {
     static let photos = URL(filePath: "/Volumes/Photos")
     static let file = SourceIdentity(size: 8 << 20, modifiedSeconds: 2200, modifiedNanoseconds: 1, inode: 12, device: 4)
@@ -82,5 +82,95 @@ import Testing
     /// leave it waiting for a drive that is already there.
     @Test func anIOErrorOnAReadableDriveFails() {
         #expect(verdict(FakeDrive()) == .failed)
+    }
+
+    /// Worth: three uploads waiting for an unplugged drive (or restored at launch while it is away) must not hold
+    /// every slot of the node; once the drive is back, the waiting upload takes the next free slot ahead of
+    /// transfers queued after it.
+    @MainActor @Test func uploadsWaitingForTheirDriveHoldNoSlot() async {
+        let settle = Settle()
+        let gate = DriveGate(settle)
+        var started: [UUID] = []
+        let slots = TransferSlots(limit: 3) { started.append($0) } changed: { _, _ in settle.poke() }
+        let ids = (0..<7).map { _ in UUID() }
+        let volumes = (0..<3).map { UploadSourceVolume(uuid: "drive-\($0)", relativePath: "a.mov") }
+        for id in ids[0..<3] { slots.enqueue(id) }
+        #expect(started == Array(ids[0..<3]))
+        let waits = (0..<3).map { index in
+            Task { await slots.waitForDrive(ids[index], volumes[index], until: { await gate.wait($0) }) }
+        }
+        #expect(await settle.until { gate.waiting == 3 })
+        #expect(slots.running == 0)
+        #expect(slots.phase(ids[0]) == .waitingForDrive(volumes[0]))
+
+        // A fourth transfer (and two more) start at once.
+        for id in ids[3..<6] { slots.enqueue(id) }
+        #expect(started == Array(ids[0..<6]))
+
+        // The first drive returns while every slot is busy: the upload queues, ahead of one queued after it.
+        gate.reconnect(volumes[0])
+        #expect(await settle.until { slots.phase(ids[0]) == .queued })
+        slots.enqueue(ids[6])
+        slots.finished(ids[3])
+        await waits[0].value
+        #expect(slots.phase(ids[0]) == .running)
+        #expect(slots.phase(ids[6]) == .queued)
+        slots.finished(ids[4])
+        #expect(started.last == ids[6])
+
+        for index in 1..<3 { gate.reconnect(volumes[index]) }
+        for id in [ids[0], ids[5], ids[6]] { slots.finished(id) }
+        for wait in waits { await wait.value }
+        #expect(slots.running == 2)
+    }
+}
+
+/// Lets a test wait for a condition, re-checked whenever something changed; false after a failsafe, so a slot that
+/// never frees fails the test instead of hanging it.
+@MainActor final class Settle {
+    private var waiters: [(id: UUID, ready: () -> Bool, continuation: CheckedContinuation<Bool, Never>)] = []
+
+    func poke() {
+        for waiter in waiters where waiter.ready() {
+            waiters.removeAll { $0.id == waiter.id }
+            waiter.continuation.resume(returning: true)
+        }
+    }
+
+    func until(_ ready: @escaping () -> Bool) async -> Bool {
+        if ready() { return true }
+        return await withCheckedContinuation { continuation in
+            let id = UUID()
+            waiters.append((id, ready, continuation))
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+                waiters.remove(at: index).continuation.resume(returning: false)
+            }
+        }
+    }
+}
+
+/// External drives an upload waits for, reconnected by the test.
+@MainActor final class DriveGate {
+    private let settle: Settle
+    private var back: Set<String> = []
+    private var waiters: [String: CheckedContinuation<Void, Never>] = [:]
+
+    init(_ settle: Settle) { self.settle = settle }
+
+    var waiting: Int { waiters.count }
+
+    func wait(_ volume: UploadSourceVolume) async {
+        guard !back.contains(volume.uuid) else { return }
+        await withCheckedContinuation { continuation in
+            waiters[volume.uuid] = continuation
+            settle.poke()
+        }
+    }
+
+    func reconnect(_ volume: UploadSourceVolume) {
+        back.insert(volume.uuid)
+        waiters.removeValue(forKey: volume.uuid)?.resume()
     }
 }
