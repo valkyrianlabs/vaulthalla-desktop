@@ -1024,20 +1024,23 @@ final class AppModel {
             Self.navigationLog.error("Window selection names a node that isn't listed node=\(raw, privacy: .private(mask: .hash))")
             return
         }
-        let page: String
-        switch nodePage {
-        case .allNodes: page = "all-nodes"
-        case .section(let section): page = section.rawValue
-        case .unavailable(let section): page = "unavailable:\(section.rawValue)"
-        }
         let hasSession = sessions?.session(for: id) != nil
         let data = queryStores[id].map { $0.hasAnswered ? "answered" : "waiting" } ?? "none"
-        let facts = "section=\(selection.section.rawValue) page=\(page) status=\(status(for: node).label) "
+        let facts = "section=\(selection.section.rawValue) page=\(pageName) status=\(status(for: node).label) "
             + "session=\(hasSession) protocol=\(nodeProtocols[id] == nil ? "unknown" : "settled") data=\(data) "
             + "active=\(isAppActive)"
         Self.navigationLog.notice("Window selection node=\(raw, privacy: .private(mask: .hash)) \(facts, privacy: .public)")
         if node.pairing.isPaired, sessions != nil, !hasSession {
             Self.navigationLog.error("Selected node is paired but has no live session node=\(raw, privacy: .private(mask: .hash))")
+        }
+    }
+
+    /// The page the window resolves to, as the navigation log names it.
+    var pageName: String {
+        switch nodePage {
+        case .allNodes: "all-nodes:\(allNodesPage.rawValue)"
+        case .section(let section): section.rawValue
+        case .unavailable(let section): "unavailable:\(section.rawValue)"
         }
     }
 

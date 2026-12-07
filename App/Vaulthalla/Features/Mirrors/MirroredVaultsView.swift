@@ -112,7 +112,7 @@ private struct MirrorListScreen: View {
                 } else {
                     table(rows(value.vaults))
                         // At the smallest window the table gives way first, never the sentences around it.
-                        .frame(minHeight: 0, maxHeight: .infinity)
+                        .fillsRemainingHeight(minHeight: 0)
                     linkSettings(linked, rows: mirrored)
                 }
             }

@@ -74,6 +74,7 @@ struct GatewayBucketsTab: View {
                 } else {
                     table(value.buckets.map { GatewayBucketRow(bucket: $0, vaults: vaults.value?.vaults ?? []) }
                         .sorted(using: sortOrder))
+                        .fillsRemainingHeight()
                 }
             }
         }

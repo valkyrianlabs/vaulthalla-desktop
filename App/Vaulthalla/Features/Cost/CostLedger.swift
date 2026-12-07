@@ -30,6 +30,7 @@ struct CostLedgerView: View {
                     Spacer(minLength: 0)
                 } else {
                     table(value.ledger)
+                        .fillsRemainingHeight()
                 }
             }
         }

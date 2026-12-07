@@ -61,6 +61,7 @@ struct CostAlertsList: View {
                     Spacer(minLength: 0)
                 } else {
                     table(value.notifications)
+                        .fillsRemainingHeight()
                 }
             }
         }

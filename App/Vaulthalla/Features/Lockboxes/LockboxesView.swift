@@ -129,6 +129,7 @@ private struct LockboxesScreen: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows)
+                        .fillsRemainingHeight()
                 }
             }
         }

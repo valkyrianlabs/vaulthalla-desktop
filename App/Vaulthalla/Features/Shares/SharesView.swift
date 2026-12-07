@@ -120,6 +120,7 @@ private struct SharesScreen: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows)
+                        .fillsRemainingHeight()
                 }
             }
         }
