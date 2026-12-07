@@ -204,6 +204,8 @@ struct PairingStepView: View {
                 if case .awaitingApproval(let code) = flow.phase {
                     let digits = Text(code.formatted).monospacedDigit().foregroundStyle(.accentText)
                     Text("The server lists “\(PairingFlow.deviceName)” with three codes. Click \(digits). A wrong pick declines the request.")
+                        // VoiceOver reads the code once, on the code panel above.
+                        .accessibilityLabel("The server lists “\(PairingFlow.deviceName)” with three codes. Click the code shown above. A wrong pick declines the request.")
                 } else {
                     Text("The server lists this Mac with three codes. Click the one shown here once it appears.")
                 }
@@ -256,12 +258,15 @@ private struct CodePanel: View {
             Text("Approve on \(nodeName)")
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.fgMuted)
+            // Plain text with a label, never selectable: on macOS a selectable Text is backed by an AppKit element
+            // whose label SwiftUI overrides with the node's own, and the node then asks that element for its label.
+            // Reading the label (VoiceOver, System Events) recursed until the stack overflowed (0.12.0). The code is
+            // compared and clicked on the server, not copied.
             Text(code.formatted)
                 .font(.system(size: 52, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .tracking(3)
                 .foregroundStyle(.accentText)
-                .textSelection(.enabled)
                 .accessibilityLabel("Code \(code.digits.map(String.init).joined(separator: " "))")
             HStack(spacing: 8) {
                 ProgressView().controlSize(.mini)
