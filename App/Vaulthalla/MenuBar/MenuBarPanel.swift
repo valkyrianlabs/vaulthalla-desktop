@@ -522,8 +522,8 @@ private struct PanelFindingRow: View {
 /// One node in the panel: its status, its name, a line in the node's own words, a star, and a menu into its areas.
 private struct PanelNodeRow: View {
     var node: Node
-    /// Opens the node at a section.
-    var open: (NodeSection) -> Void
+    /// Opens the node: at a section, or (nil) where it was this run, else its Overview.
+    var open: (NodeSection?) -> Void
 
     @Environment(AppModel.self) private var model
     @State private var hovering = false
@@ -535,7 +535,7 @@ private struct PanelNodeRow: View {
         let preferences = model.preferences
         HStack(spacing: 9) {
             Button {
-                open(.overview)
+                open(nil)
             } label: {
                 HStack(spacing: 9) {
                     StatusDot(tone: tone(status), pulse: status.isTransitional)

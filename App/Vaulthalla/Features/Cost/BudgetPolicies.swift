@@ -92,6 +92,7 @@ struct BudgetPoliciesView: View {
             } primaryAction: { ids in
                 if let id = ids.first, let row = all.first(where: { $0.id == id }) { editing = row.target }
             }
+            .fillsRemainingHeight()
 
             if vaults.isEmpty {
                 Text(vaultsLoading ? "Loading vaults…" : "No S3 vaults. Vault budgets apply to vaults stored on S3-compatible providers.")

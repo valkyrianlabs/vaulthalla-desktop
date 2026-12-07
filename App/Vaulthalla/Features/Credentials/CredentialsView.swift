@@ -73,6 +73,7 @@ private struct CredentialsScreen: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows, usageKnown: vaults.value != nil)
+                        .fillsRemainingHeight()
                 }
             }
         }

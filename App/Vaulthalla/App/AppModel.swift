@@ -51,6 +51,9 @@ final class AppModel {
     let loginItem: LoginItemController
     var selectedNodeID: NodeID?
     var selectedSection: NodeSection = .overview
+    /// The page each node was last on during this run of the app: opening a node returns there, else to its
+    /// Overview (``NodeSectionMemory``). Never saved: a new run starts from the window's restored selection alone.
+    @ObservationIgnored private var sectionMemory = NodeSectionMemory()
     /// Whether the current node's pages show beneath its sidebar row. Only the current node's ever do; picking a node
     /// or one of its pages from anywhere opens them, and the sidebar folds them away (``setPagesExpanded(_:for:)``).
     var nodePagesExpanded = true
@@ -345,6 +348,7 @@ final class AppModel {
             nodes = []
             registryProblem = Self.message(for: error)
         }
+        sectionMemory.keep(only: Set(nodes.map(\.id.rawValue)))
         if let selectedNodeID, node(withID: selectedNodeID) == nil {
             Self.navigationLog.notice("Selected window node disappeared from the registry")
             self.selectedNodeID = nil
@@ -403,6 +407,7 @@ final class AppModel {
         guard edit({ try store.remove(id) }) else { return }
         preferences.forget(id)
         finderVaults.forgetSelections(for: id)
+        sectionMemory.forget(id.rawValue)
         // Removing this Mac's own server is a choice: it isn't added back on its own.
         if let removed { LocalNodeSetup.recordRemoval(of: removed) }
         liveStatus[id] = nil
@@ -423,7 +428,11 @@ final class AppModel {
         }
         guard selectedNodeID == id else { return }
         if let index, !nodes.isEmpty {
-            selectedNodeID = nodes[min(index, nodes.count - 1)].id
+            // The next node opens as any node does: where it was this run, else its Overview.
+            let next = nodes[min(index, nodes.count - 1)].id
+            selectedNodeID = next
+            selectedSection = sectionMemory.landing(on: next.rawValue)
+            sectionMemory.record(restorableSelection)
         } else {
             selectedNodeID = nil
             showAllNodes()
@@ -878,14 +887,17 @@ final class AppModel {
         allNodesPage = .recoveryKeys
     }
 
+    /// Opens a node's page: `section` when the caller names one (a section row, a menu item, a notification about a
+    /// section), else the page this run last showed for that node, else its Overview (``NodeSectionMemory``).
     func selectNode(_ id: NodeID, section: NodeSection? = nil) {
         guard node(withID: id) != nil else { return }
-        let section = section ?? selectedSection
+        let section = sectionMemory.landing(on: id.rawValue, section: section)
         guard !isCurrentNode(id) || selectedSection != section || !nodePagesExpanded else { return }
         selectedNodeID = id
         selectedSection = section
         showsAllNodes = false
         nodePagesExpanded = true
+        sectionMemory.record(restorableSelection)
     }
 
     /// Whether the node is the current one (the window shows one of its pages, not All Nodes).
@@ -920,8 +932,10 @@ final class AppModel {
         guard node(withID: id) != nil else { return }
         guard !isCurrentNode(id) || nodePagesExpanded else { return }
         selectedNodeID = id
+        selectedSection = sectionMemory.landing(on: id.rawValue)
         showsAllNodes = false
         nodePagesExpanded = false
+        sectionMemory.record(restorableSelection)
     }
 
     /// ⌘1…⌘9.
@@ -1024,20 +1038,23 @@ final class AppModel {
             Self.navigationLog.error("Window selection names a node that isn't listed node=\(raw, privacy: .private(mask: .hash))")
             return
         }
-        let page: String
-        switch nodePage {
-        case .allNodes: page = "all-nodes"
-        case .section(let section): page = section.rawValue
-        case .unavailable(let section): page = "unavailable:\(section.rawValue)"
-        }
         let hasSession = sessions?.session(for: id) != nil
         let data = queryStores[id].map { $0.hasAnswered ? "answered" : "waiting" } ?? "none"
-        let facts = "section=\(selection.section.rawValue) page=\(page) status=\(status(for: node).label) "
+        let facts = "section=\(selection.section.rawValue) page=\(pageName) status=\(status(for: node).label) "
             + "session=\(hasSession) protocol=\(nodeProtocols[id] == nil ? "unknown" : "settled") data=\(data) "
             + "active=\(isAppActive)"
         Self.navigationLog.notice("Window selection node=\(raw, privacy: .private(mask: .hash)) \(facts, privacy: .public)")
         if node.pairing.isPaired, sessions != nil, !hasSession {
             Self.navigationLog.error("Selected node is paired but has no live session node=\(raw, privacy: .private(mask: .hash))")
+        }
+    }
+
+    /// The page the window resolves to, as the navigation log names it.
+    var pageName: String {
+        switch nodePage {
+        case .allNodes: "all-nodes:\(allNodesPage.rawValue)"
+        case .section(let section): section.rawValue
+        case .unavailable(let section): "unavailable:\(section.rawValue)"
         }
     }
 
@@ -1048,8 +1065,14 @@ final class AppModel {
         }
         set {
             if let raw = newValue.node, let node = node(withID: NodeID(rawValue: raw)) {
-                selectNode(node.id, section: newValue.section)
-                if newValue.allNodes { showAllNodes() }
+                if newValue.allNodes {
+                    // The window was on All Nodes: the node it names was current, but no page of it was shown.
+                    selectedNodeID = node.id
+                    selectedSection = sectionMemory.landing(on: node.id.rawValue)
+                    showAllNodes()
+                } else {
+                    selectNode(node.id, section: newValue.section)
+                }
             } else {
                 if newValue.node != nil { Self.navigationLog.notice("Saved window node is no longer available") }
                 selectedNodeID = nil
