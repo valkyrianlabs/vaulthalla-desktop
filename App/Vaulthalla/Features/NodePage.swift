@@ -80,7 +80,9 @@ struct NodeUnavailablePanel: View {
                     "Connecting to \(node.displayName)…",
                     systemImage: section.systemImage,
                     message: "\(section.title) loads as soon as the node answers."
-                )
+                ) {
+                    retryButton
+                }
             case .offline:
                 EmptyState(
                     "\(node.displayName) isn't connected",
@@ -91,6 +93,8 @@ struct NodeUnavailablePanel: View {
                     if model.needsPairingAgain(node.id) {
                         Button("Pair Again…") { model.presentPairing(for: node.id) }
                             .buttonStyle(.borderedProminent)
+                    } else {
+                        retryButton
                     }
                 }
             case .online:
@@ -101,6 +105,12 @@ struct NodeUnavailablePanel: View {
                 )
             }
         }
+    }
+
+    /// Every state without the node's data offers a way forward (issue #156): connecting or offline, try again now.
+    private var retryButton: some View {
+        Button("Retry Connection") { model.testConnection(for: node.id) }
+            .disabled(!model.canTestConnection(for: node.id))
     }
 }
 

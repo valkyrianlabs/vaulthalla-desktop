@@ -71,6 +71,8 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .onAppear { AppModel.navigationLog.notice("Sidebar appeared nodes=\(model.nodes.count, privacy: .public)") }
+        .onDisappear { AppModel.navigationLog.notice("Sidebar disappeared") }
         .safeAreaInset(edge: .bottom) {
             if let problem = model.registryProblem {
                 RegistryProblemBanner(message: problem, fileURL: model.registryURL) { model.loadNodes() }
