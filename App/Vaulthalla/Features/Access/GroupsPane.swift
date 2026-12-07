@@ -73,6 +73,7 @@ struct GroupsPane: View {
                         .padding(.bottom, 12)
                     }
                     table(rows)
+                        .fillsRemainingHeight()
                     MutationError(error: remove.error)
                         .padding(Theme.pagePadding / 2)
                 }

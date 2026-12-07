@@ -73,6 +73,7 @@ struct RolesPane: View {
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 12)
                 table(rows)
+                    .fillsRemainingHeight()
             }
         }
         .observing(list)

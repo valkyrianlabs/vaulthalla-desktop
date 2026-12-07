@@ -31,10 +31,10 @@ struct NodePulseCard: View {
                 .strokeBorder(hovering ? Color.lineStrong : .line, lineWidth: 1)
         }
         .contentShape(RoundedRectangle(cornerRadius: Theme.radiusPanel, style: .continuous))
-        .onTapGesture { model.selectNode(node.id, section: .overview) }
+        .onTapGesture { model.selectNode(node.id) }
         .onHover { hovering = $0 }
         .contextMenu { menu }
-        .accessibilityAction(named: "Open") { model.selectNode(node.id, section: .overview) }
+        .accessibilityAction(named: "Open") { model.selectNode(node.id) }
         .task(id: pulse.map(ObjectIdentifier.init)) { await pulse?.observe() }
     }
 
@@ -119,7 +119,7 @@ struct NodePulseCard: View {
 
     @ViewBuilder
     private var menu: some View {
-        Button("Open") { model.selectNode(node.id, section: .overview) }
+        Button("Open") { model.selectNode(node.id) }
         if node.pairing.isPaired {
             Divider()
             ForEach([NodeSection.vaults, .files, .syncConflicts, .cost], id: \.self) { section in

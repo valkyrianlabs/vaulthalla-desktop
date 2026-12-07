@@ -81,6 +81,39 @@ public struct RestorableSelection: Codable, Hashable, RawRepresentable {
     }
 }
 
+/// Which page opening a node lands on: the page this run of the app last showed for that node, else its Overview. A
+/// caller that names a section (a section row, a menu item, a notification about a section) gets that section.
+///
+/// It lives in memory only: a new run starts with none, and the window's own restored selection (the node and section
+/// it was last on) is a named section like any other. A remembered section the node no longer offers resolves the way
+/// any selected section does (``RestorableSelection/nodePage(availableSections:)``).
+public struct NodeSectionMemory: Equatable, Sendable {
+    private var sections: [String: NodeSection] = [:]
+
+    public init() {}
+
+    /// The section opening `node` shows: `section` when the caller names one, else the one remembered for it.
+    public func landing(on node: String, section: NodeSection? = nil) -> NodeSection {
+        section ?? sections[node] ?? .overview
+    }
+
+    /// The window now shows `selection`: when that is a node's page, it is what opening that node returns to.
+    public mutating func record(_ selection: RestorableSelection) {
+        guard !selection.allNodes, let node = selection.node else { return }
+        sections[node] = selection.section
+    }
+
+    /// A node this Mac no longer has.
+    public mutating func forget(_ node: String) {
+        sections[node] = nil
+    }
+
+    /// Keeps only the nodes still listed (after the registry was read again).
+    public mutating func keep(only nodes: Set<String>) {
+        sections = sections.filter { nodes.contains($0.key) }
+    }
+}
+
 /// The vault chooser opens a remembered or sole vault only on an automatic entry to Files.
 public enum VaultBrowserStart: Equatable, Sendable {
     case automatic

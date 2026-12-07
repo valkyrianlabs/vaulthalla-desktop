@@ -47,6 +47,7 @@ struct GatewayKeysTab: View {
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 8)
                 table(rows(value.credentials))
+                    .fillsRemainingHeight()
             }
         }
     }

@@ -94,6 +94,7 @@ private struct SyncConflictsScreen: View {
                         .padding(.horizontal, Theme.pagePadding)
                         .padding(.bottom, 8)
                     table(rows, resolvable: resolvable)
+                        .fillsRemainingHeight()
                 }
             }
         }

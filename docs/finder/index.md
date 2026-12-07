@@ -113,8 +113,18 @@ You can create, edit, rename, move and delete files and folders in Finder, as yo
 
 Finder keeps working when Vaulthalla is quit. The extension has its own read-only access, and a background item
 (`Vaulthalla --agent`, registered while any vault is in Finder) asks each node every 60 seconds whether anything
-changed. If that background item is off, Settings › Finder says **Keep Finder up to date while Vaulthalla is
-closed** and links to **Login Items**.
+changed. Settings › Finder shows what that background item is doing:
+
+| Settings › Finder says | What it means |
+| --- | --- |
+| **Finder stays up to date while Vaulthalla is closed** | It's running; the line under it says when it last checked. |
+| **Background item on, not running yet** | macOS has it but it hasn't checked in for three minutes. It starts within a minute of being turned on. |
+| **Keep Finder up to date while Vaulthalla is closed** | It's off under **Login Items & Extensions**. Turn it on there. |
+| **Background item not registered** | Vaulthalla hasn't registered it yet; it tries again while the tab is open. |
+| **Couldn't turn on the background item** | macOS refused, in its own words. |
+
+Each of them links to **Login Items**. Nothing shows while no vault is in Finder: the background item is only
+registered while one is.
 
 ## When access ends
 

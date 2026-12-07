@@ -12,7 +12,9 @@ tags:
 # Working with nodes
 
 Each paired server is a **node** in the sidebar. Click one, and its sections open beneath it, closing the node open
-before; click it again to fold them away. **Add Node…** sits
+before; click it again to fold them away. A node opens on its Overview, or on the section you last had open on it
+since Vaulthalla started; :kbd[⌘+1] to :kbd[⌘+9], the menu bar item and the All Nodes cards open nodes the same way.
+**Add Node…** sits
 at the end of the sidebar's node list (also :kbd[⌘+N]). Desktop shows a
 section only when the node supports it, and an action only when your account may use it: the server decides, as it
 does for the web console and `vh`.

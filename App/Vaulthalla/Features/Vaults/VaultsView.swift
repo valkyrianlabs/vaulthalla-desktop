@@ -79,6 +79,7 @@ private struct VaultsScreen: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows, finderEligible: finderEligible)
+                        .fillsRemainingHeight()
                 }
             }
         }
