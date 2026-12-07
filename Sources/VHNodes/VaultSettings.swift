@@ -365,6 +365,53 @@ public enum MultipartCleanupState: Hashable, Sendable {
     }
 }
 
+/// Whether the saved "Cancel unfinished uploads after" days are on the bucket's lifecycle rule, as the node last
+/// confirmed it (server #549).
+public enum MultipartCleanupBucketState: Hashable, Sendable {
+    /// The bucket carries the setting.
+    case applied
+    /// Not on the bucket yet; the server's reason when it gives one (it applies the setting on its own once it can).
+    case notApplied(reason: String?)
+
+    /// Nil when there is nothing to say: a node that doesn't report it, no setting for this vault, or the cleanup off.
+    public init?(_ status: WsModel.RecoveryStatus) {
+        let provider = status.provider
+        guard case .some(.value(let days)) = provider.abortIncompleteMultipartDays, days > 0,
+              case .some(.value(let applied)) = provider.abortIncompleteMultipartApplied else { return nil }
+        if applied {
+            self = .applied
+            return
+        }
+        var reason: String?
+        if case .some(.value(let text)) = provider.abortIncompleteMultipartReason {
+            reason = Self.plain(text)
+        }
+        self = .notApplied(reason: reason)
+    }
+
+    /// The line shown under the setting.
+    public var text: String {
+        switch self {
+        case .applied: "Applied to the bucket."
+        case .notApplied(let reason?): "Not applied yet: \(reason)"
+        case .notApplied(nil): "Not applied yet."
+        }
+    }
+
+    /// The server's reason without a lead-in that repeats "not applied yet", ending as a sentence; nil when empty.
+    static func plain(_ reason: String) -> String? {
+        var text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        for lead in ["not applied yet:", "not applied yet"] where text.lowercased().hasPrefix(lead) {
+            text = String(text.dropFirst(lead.count)).trimmingCharacters(in: .whitespaces)
+            break
+        }
+        guard let first = text.first else { return nil }
+        text = first.uppercased() + text.dropFirst()
+        if let last = text.last, !".!?".contains(last) { text += "." }
+        return text
+    }
+}
+
 /// A vault's recovery settings (`vault.recovery.update`): mode and provider retention, unfinished-upload cleanup,
 /// snapshot quota, local versioning and the cost alert.
 public struct VaultRecoveryDraft: Hashable, Sendable {

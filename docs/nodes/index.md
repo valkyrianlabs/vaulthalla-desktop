@@ -171,7 +171,9 @@ and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 
 **Cancel unfinished uploads after** applies to S3, R2 and Backblaze B2 vaults on a bucket Vaulthalla manages or
 adopted: the provider discards the parts of an upload left unfinished for that many days (1–365; Vaulthalla starts
-with 7). **Off** keeps those parts in the bucket, billed as storage, until someone deletes them.
+with 7). **Off** keeps those parts in the bucket, billed as storage, until someone deletes them. Under the setting,
+Desktop shows whether the server has applied it to the bucket yet and, if not, the server's reason (the server applies
+it on its own once it can).
 
 Each tab saves on its own and sends only what you changed, as the account this Mac is paired with: that account's
 permissions and the server's checks apply. Turning provider versioning on shows the estimated monthly cost first, and
