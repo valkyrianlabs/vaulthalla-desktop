@@ -25,7 +25,8 @@ import VHVaultEngine
 /// - Writes: `PUT /upload/content` (`If-None-Match: *` to create, `If-Match` to replace; a conflict keeps the server's
 ///   version and uploads the local edit as a conflict copy), `fs.dir.create`, `fs.entry.rename`/`move`, and
 ///   `fs.entry.delete` (into the server's trash and recovery).
-/// - Thumbnails: `/preview/batch` and `/preview` (`NSFileProviderThumbnailing`).
+/// - Thumbnails: `/preview/batch` and `/preview` (`NSFileProviderThumbnailing`); for a Desktop-only vault, the ones this
+///   Mac made and sealed, unless the person turned them off for it.
 final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, NSFileProviderPartialContentFetching,
     NSFileProviderThumbnailing, @unchecked Sendable
 {
@@ -54,8 +55,11 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
             // A Desktop-only vault: the engine, opened here (one process per vault; the state file is locked).
             let container = context.environment.groupContainer ?? URL.applicationSupportDirectory
             let host = ExtensionEngineHost(uid: desktop.vaultUid, container: container)
-            replica = EngineReplica(host: host, numbersURL: DesktopVaultRegistry(container: container)
-                .directory.appending(path: "desktop-\(desktop.vaultUid).ids", directoryHint: .notDirectory))
+            let registry = DesktopVaultRegistry(container: container)
+            let uid = desktop.vaultUid
+            // Thumbnails as the person chose for this vault in the app (Off, or kept on this Mac), read at each use.
+            replica = EngineReplica(host: host, numbersURL: registry.numbersURL(uid),
+                                    makesThumbnails: { registry.makesThumbnails(uid) })
             unavailable = nil
         } else {
             replica = nil
