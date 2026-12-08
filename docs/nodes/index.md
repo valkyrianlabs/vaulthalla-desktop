@@ -35,7 +35,7 @@ does for the web console and `vh`.
 | [Lockboxes](/lockboxes) | One-time links that ask someone for a secret only this Mac can open. | Vaulthalla 1.30 or later. |
 | [Access](#access) | Users, groups and roles. | Can ask for Touch ID. |
 | [Sync Conflicts](#sync-conflicts) | Files whose vault and bucket copies diverged. | |
-| [Cost](#cost) | Storage and transfer cost, alerts and budgets. | |
+| [Cost](#cost) | Storage and transfer cost, alerts, budgets and the pricing source. | |
 | [S3 Gateway](#s3-gateway) | The node's S3-compatible endpoint. | |
 | [Recovery Keys](/recovery-keys) | This node's vault keys and their 1Password backups. | Can ask for Touch ID. |
 | [Devices](/devices) | This Mac's pairing, other devices, remote connections. | |
@@ -190,7 +190,10 @@ local disk or on an S3 or R2 bucket, which Vaulthalla can create, adopt or bind 
 mirrored vault's inspector says "Mirrored with *server*"; deleting one asks what happens to its copy (see
 [Mirrored vaults](/mirrors#delete-a-mirrored-vault)). A mirrored vault's owner is an account of the server it is
 mirrored from: the **Owner** column and the inspector show that server's name in a small pill next to it. **New
-Vault**'s **Owner** lists only this node's own accounts besides yours. Server side: [Vaults](https://vaulthalla.io/docs/server/vaults)
+Vault**'s **Owner** lists only this node's own accounts besides yours. When you are a super admin and the node has
+not chosen a pricing source yet, a new S3 vault also asks where the server may get storage prices from: **Full
+Sovereignty** (preselected) or **Sovereignty with Cloud Fallback** (see [Cost](#cost)); nobody else is asked, and the
+vault is created either way. Server side: [Vaults](https://vaulthalla.io/docs/server/vaults)
 and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 
 **Settings…** in a vault's inspector (or **Vault Settings…** in its context menu) opens the vault's settings:
@@ -246,6 +249,13 @@ Files whose copy in the vault and copy in the S3 bucket diverged. **Compare** th
 Storage and transfer cost by vault and backend, the ledger, cost alerts (**Acknowledge**) and budget policies
 (**Edit Budget…**). Figures are the server's estimates, not provider invoices. Server side:
 [Cost Control](https://vaulthalla.io/docs/server/cost-control).
+
+**Price Catalog** (servers with a pricing source policy) shows where the server may get storage prices from, whether
+pricing is administratively disabled, and the price catalog's state: current, stale or unavailable, with the server's
+reason. **Full Sovereignty** uses only price sources inside your trusted network, nothing from Vaulthalla Cloud;
+**Sovereignty with Cloud Fallback** adds Vaulthalla Cloud's signed price catalog as a source. A super admin can choose
+or change it here. Choosing a source turns on no budget and no enforcement. Server side:
+[Pricing Source](https://vaulthalla.io/docs/server/reference/configuration#pricing-source).
 
 ## S3 Gateway
 

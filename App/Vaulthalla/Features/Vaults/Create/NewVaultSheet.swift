@@ -22,7 +22,9 @@ extension View {
 /// Creates a vault (`storage.vault.add`): local disk, or an S3/R2 bucket through a provider credential, with the
 /// bucket bound by name, created or adopted (credentials with provider administration), upstream encryption, quota
 /// and the sync policy, seeded from the node's `vaults.s3.*` defaults (`settings.policy.get`). The daemon's own
-/// questions (`encryption_waiver`, `upstream_adoption`) are asked in its words before anything is accepted.
+/// questions (`encryption_waiver`, `upstream_adoption`) are asked in its words before anything is accepted. An S3
+/// vault on a node that hasn't chosen a pricing source yet also asks where it may get storage prices from (server
+/// #547, ``PricingSourceQuestion``), of a super admin only; nobody else is asked, and the vault never waits on it.
 struct NewVaultSheet: View {
     var node: Node
     var queries: NodeQueries
@@ -32,11 +34,15 @@ struct NewVaultSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft = NewVaultDraft()
     @State private var add: NodeMutation<Ws.Storage.Vault.Add>
+    /// The daemon refused the pricing source answer this account sent: the question is no longer asked, so the next
+    /// try creates the vault without it.
+    @State private var pricingRefused = false
 
     private let credentials: NodeQuery<Ws.Storage.ApiKey.List>
     private let policy: NodeQuery<Ws.Settings.Policy.Get>
     private let users: NodeQuery<Ws.Auth.Users.List>
     private let session: NodeQuery<Ws.Auth.IsAuthenticated>
+    private let pricingSource: NodeQuery<Ws.Pricing.Source.Get>
 
     init(node: Node, queries: NodeQueries, onCreated: @escaping (WsModel.Vault) -> Void) {
         self.node = node
@@ -46,9 +52,10 @@ struct NewVaultSheet: View {
         policy = queries.query(Ws.Settings.Policy.Get.self)
         users = queries.query(Ws.Auth.Users.List.self)
         session = queries.query(Ws.Auth.IsAuthenticated.self)
+        pricingSource = queries.query(Ws.Pricing.Source.Get.self)
         _add = State(initialValue: NodeMutation(
             Ws.Storage.Vault.Add.self, on: queries,
-            invalidating: ["storage.vault", "stats.system.storage", "storage.apiKey", "upstream"]))
+            invalidating: ["storage.vault", "stats.system.storage", "storage.apiKey", "upstream", "pricing"]))
     }
 
     private var credential: WsModel.APIKey? {
@@ -67,11 +74,29 @@ struct NewVaultSheet: View {
     /// Creating or adopting a bucket needs a credential with provider administration; the daemon authorizes it.
     private var canProvision: Bool { credential?.adminEnabled == true }
 
+    /// Only a super admin may answer the pricing source question (the daemon refuses anyone else).
+    private var maySetPricing: Bool {
+        session.value?.user.map { AccessActor($0).isSuperAdmin } == true
+    }
+
+    /// Whether to look the pricing source up at all: never on a node whose `meta.hello` lacks the command.
+    private var fetchesPricing: Bool {
+        draft.isS3 && maySetPricing && queries.supports(command: .pricingSourceGet) != .no
+    }
+
+    private var asksPricing: Bool {
+        guard fetchesPricing, !pricingRefused else { return false }
+        let lookup = PricingSourceLookup(support: queries.supports(command: .pricingSourceGet),
+                                         value: pricingSource.value?.source, error: pricingSource.error)
+        return PricingSourceQuestion.shouldAsk(lookup: lookup, isS3: draft.isS3, maySet: maySetPricing)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Form {
                 storage
                 if draft.isS3 { bucket }
+                if asksPricing { pricing }
                 details
                 names
                 if draft.isS3 {
@@ -85,6 +110,13 @@ struct NewVaultSheet: View {
 
             MutationError(error: add.error)
                 .padding(.horizontal, 20)
+            if pricingRefused, add.error != nil {
+                Text("Create the vault again to continue without choosing a pricing source.")
+                    .font(.callout)
+                    .foregroundStyle(.fgSubtle)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 6)
+            }
 
             HStack {
                 if add.isRunning {
@@ -109,6 +141,11 @@ struct NewVaultSheet: View {
         .observing(policy)
         .observing(users)
         .observing(session)
+        .task(id: fetchesPricing) {
+            // Asked only where it can matter: an S3 vault, an account that may answer, a node that has the command
+            // (or a legacy node, whose "Unknown command" just leaves the question out).
+            if fetchesPricing { await pricingSource.observe(polling: nil) }
+        }
         .onChange(of: policy.value, initial: true) { _, value in seedDefaults(value) }
         .onChange(of: credentials.value, initial: true) { _, value in
             // A single credential is the obvious choice.
@@ -254,6 +291,30 @@ struct NewVaultSheet: View {
         return lines.joined(separator: " ")
     }
 
+    /// The pricing source question (the web console's words), Full Sovereignty preselected.
+    private var pricing: some View {
+        Section {
+            Picker(PricingSourceCopy.legend, selection: $draft.pricingChoice) {
+                ForEach(PricingChoice.allCases) { choice in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(choice.title)
+                        Text(choice.hint)
+                            .font(.caption)
+                            .foregroundStyle(.fgSubtle)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .tag(choice)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+        } header: {
+            Text(PricingSourceCopy.legend)
+        } footer: {
+            Text(PricingSourceCopy.noBudgets).foregroundStyle(.fgSubtle)
+        }
+    }
+
     private var details: some View {
         Section {
             TextField("Name", text: $draft.name)
@@ -387,9 +448,12 @@ struct NewVaultSheet: View {
     }
 
     private func create() async {
-        if let response = await add.run(draft.payload(canProvision: canProvision)) {
+        let askedPricing = asksPricing
+        if let response = await add.run(draft.payload(canProvision: canProvision, askedPricing: askedPricing)) {
             onCreated(response.vault)
             dismiss()
+        } else if PricingSourceQuestion.refusedAnswer(add.error, sentAnswer: askedPricing) {
+            pricingRefused = true
         }
     }
 
