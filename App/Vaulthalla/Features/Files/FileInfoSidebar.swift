@@ -265,8 +265,8 @@ struct FileInfoSidebar: View {
 }
 
 /// Terms and values in two columns, like the other inspectors' definition lists, but without selectable text: the
-/// sidebar never takes focus from the browser.
-private struct FileInfoFactList: View {
+/// sidebar never takes focus from the browser. Also the Desktop-held vault browser's (``DesktopVaultBrowser``).
+struct FileInfoFactList: View {
     var facts: [FileInfoFact]
 
     var body: some View {
