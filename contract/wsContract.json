@@ -8129,7 +8129,7 @@
           ]
         },
         {
-          "description": "Derived artifact kinds the file can have (first = primary); absent when none.",
+          "description": "Derived artifact kinds the file can have (first = primary); absent when none. Each is fetched from GET /preview/derived?kind=<kind> (202 while queued): model-glb (STEP), poster-jpg, probe-json and transcode-h264-* (video and audio), image-meta-json (photos and camera RAWs, with the access of the preview itself: a JSON object with width and height in pixels as displayed, and when known make, model, lens, taken_at as the camera wrote it (\"YYYY:MM:DD HH:MM:SS\", no time zone), iso, exposure_time in seconds, f_number and focal_length_mm; never a location, a serial number or a person's name). A node lists only kinds it knows (older ones never list image-meta-json); one whose helper is not installed answers 503 converter_unavailable.",
           "items": "string",
           "name": "derived",
           "required": false,
@@ -9303,7 +9303,7 @@
       "name": "PriceBudgetWindowCheck"
     },
     {
-      "description": "One metered line of an estimate (LocalEstimator.cpp makeBreakdown). Quantities, rates and cost are decimal strings. (A daemon configured with pricing.storage_rates_api.use_remote_estimator_for_debug passes the remote estimator's lines through instead.)",
+      "description": "One metered line of an estimate (LocalEstimator.cpp makeBreakdown). Quantities, rates and cost are decimal strings.",
       "fields": [
         {
           "name": "meter_key",
@@ -9548,13 +9548,159 @@
       "name": "PriceProfileTarget"
     },
     {
+      "description": "The catalog estimates use (ops/Pricing.cpp).",
+      "fields": [
+        {
+          "description": "Hex SHA-256 of the publisher key's DER SubjectPublicKeyInfo.",
+          "name": "publisher_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "hosted",
+            "independent"
+          ],
+          "name": "origin",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "catalog_version",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "generated_at",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The source policy permits using it.",
+          "name": "authorized",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The catalog estimates use.",
+          "name": "active",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The earliest expiry among its profiles.",
+          "name": "expires_at",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The oldest provider price check among its profiles.",
+          "name": "prices_retrieved_at",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "PricingActiveCatalog"
+    },
+    {
+      "description": "A cached price catalog (ops/Pricing.cpp).",
+      "fields": [
+        {
+          "description": "Hex SHA-256 of the publisher key's DER SubjectPublicKeyInfo.",
+          "name": "publisher_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "hosted",
+            "independent"
+          ],
+          "name": "origin",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "catalog_version",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "generated_at",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The source policy permits using it.",
+          "name": "authorized",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The catalog estimates use.",
+          "name": "active",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "name": "PricingCachedCatalog"
+    },
+    {
       "description": "pricing.* (Config.cpp to_json(PricingConfig)).",
       "fields": [
         {
+          "description": "false: the advanced administrative switch (no acquisition, no requests, cached catalogs kept but not used; enforce budgets still refuse).",
           "name": "enabled",
           "required": true,
           "types": [
             "boolean"
+          ]
+        },
+        {
+          "description": "Where prices may come from (#547); null: not chosen yet, so nothing is acquired. Always present in answers; absent from a settings update: unchanged.",
+          "enum": [
+            "sovereign",
+            "sovereign_with_cloud_fallback"
+          ],
+          "name": "source_policy",
+          "required": false,
+          "types": [
+            "string",
+            "null"
           ]
         },
         {
@@ -9567,6 +9713,229 @@
         }
       ],
       "name": "PricingConfig"
+    },
+    {
+      "description": "One provider of the active catalog (ops/Pricing.cpp).",
+      "fields": [
+        {
+          "name": "provider",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The oldest retrieved_at among its profiles.",
+          "name": "confirmed_at",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "last_check_failed",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "name": "failing_since",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "PricingProviderStatus"
+    },
+    {
+      "description": "pricing.source.get / .set (ops/Pricing.cpp toJson(SourceSetting)).",
+      "fields": [
+        {
+          "enum": [
+            "undecided",
+            "sovereign",
+            "sovereign_with_cloud_fallback"
+          ],
+          "name": "policy",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Full Sovereignty | Sovereignty with Cloud Fallback | Not chosen.",
+          "name": "label",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "decided",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "pricing.enabled is false (the administrative switch).",
+          "name": "disabled",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "name": "PricingSource"
+    },
+    {
+      "description": "pricing.status (ops/Pricing.cpp toJson(PriceSourceStatus)): state is current, stale or unavailable, with the plain reason when not current.",
+      "fields": [
+        {
+          "enum": [
+            "undecided",
+            "sovereign",
+            "sovereign_with_cloud_fallback"
+          ],
+          "name": "policy",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "label",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "disabled",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "enum": [
+            "current",
+            "stale",
+            "unavailable"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "reason",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "has_s3_upstream",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "active",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "name": "blocked_reason",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "name": "source_url",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "enum": [
+                "hosted",
+                "independent"
+              ],
+              "name": "source_origin",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "last_attempt_at",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "name": "last_error",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "name": "acquisition",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "model": "PricingActiveCatalog",
+          "name": "active_catalog",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "PricingProviderStatus",
+          "name": "providers",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "PricingCachedCatalog",
+          "name": "cached_catalogs",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "PricingSourceStatus"
     },
     {
       "description": "A user's public identity (identities::to_public_json, core/src/identities/User.cpp).",
@@ -14835,13 +15204,7 @@
       "description": "pricing.storage_rates_api.* (Config.cpp to_json(StorageRatesApiConfig)).",
       "fields": [
         {
-          "name": "remote_refresh_enabled",
-          "required": true,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
+          "description": "The remote source: GET {base_url}/v1/catalog.bundle.json.",
           "name": "base_url",
           "required": true,
           "types": [
@@ -14857,36 +15220,7 @@
           ]
         },
         {
-          "minimum": 0,
-          "name": "cache_ttl_seconds",
-          "required": true,
-          "types": [
-            "integer"
-          ]
-        },
-        {
-          "minimum": 0,
-          "name": "refresh_interval_seconds",
-          "required": true,
-          "types": [
-            "integer"
-          ]
-        },
-        {
-          "name": "fail_open",
-          "required": true,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
-          "name": "signature_warning_only",
-          "required": true,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
+          "description": "An independent publisher's Ed25519 public key (PEM), trusted instead of the keys pinned in the server.",
           "name": "signature_public_key_path",
           "required": true,
           "types": [
@@ -14903,6 +15237,49 @@
           ]
         },
         {
+          "description": "Whether the source policy lets this node contact the configured source. Ignored on update.",
+          "name": "remote_refresh_enabled",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Always 86400. Ignored on update.",
+          "minimum": 0,
+          "name": "cache_ttl_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Always 86400: the catalog is fetched daily. Ignored on update.",
+          "minimum": 0,
+          "name": "refresh_interval_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Always true: an unavailable estimate never blocks work unless a price budget policy requires it. Ignored on update.",
+          "name": "fail_open",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Always false: every artifact must verify. Ignored on update.",
+          "name": "signature_warning_only",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Always false: there is no full catalog. Ignored on update.",
           "name": "prefer_full_catalog",
           "required": true,
           "types": [
@@ -14910,6 +15287,7 @@
           ]
         },
         {
+          "description": "Always false: estimates are local. Ignored on update.",
           "name": "use_remote_estimator_for_debug",
           "required": true,
           "types": [
@@ -26124,7 +26502,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "b1bebe5bc578afb3f765481cd7438d090a884ea1ca74e5653787f5048b221a96",
+  "models_hash": "5d0d7c528016012b85ff31ce2d0d9125602432f664febdbae84173eacd968403",
   "protocol": {
     "min": 1,
     "version": 1
@@ -68565,6 +68943,114 @@
     },
     {
       "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "pricing.source.get",
+      "confirmations": [],
+      "description": "The pricing source policy: undecided (not chosen yet: nothing is acquired and estimates say so), sovereign (Full Sovereignty: only publishers inside the operator's trusted network, never Vaulthalla Cloud) or sovereign_with_cloud_fallback (the hosted signed catalog is an additional authorized source); and whether pricing is administratively disabled. Any signed-in user.",
+      "effect": "read",
+      "input": "none",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "PricingSource",
+          "name": "source",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "pricing.source.set",
+      "confirmations": [],
+      "description": "Choose the pricing source policy (super admins). Choosing enables no budget and no enforcement. Persists in config.yaml; the catalog service applies it at once.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "cloud-fallback and sovereign_with_cloud_fallback are the same choice.",
+          "enum": [
+            "sovereign",
+            "cloud-fallback",
+            "sovereign_with_cloud_fallback"
+          ],
+          "name": "policy",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "PricingSource",
+          "name": "source",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "pricing.status",
+      "confirmations": [],
+      "description": "The price catalog's state on this node: the policy, the administrative switch, acquisition (whether this node may fetch, from where, the last attempt), the active catalog (publisher id, origin, publication, expiry), each provider's last confirmed prices, every cached catalog and whether the policy permits it, and the plain state (current, stale, unavailable) with the reason. Any signed-in user.",
+      "effect": "read",
+      "input": "none",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "PricingSourceStatus",
+          "name": "status",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
       "client_timeout_ms": 60000,
       "command": "recovery.costs",
       "confirmations": [],
@@ -81141,6 +81627,20 @@
             "object",
             "null"
           ]
+        },
+        {
+          "description": "S3 vaults, super admins: the answer to the pricing source question (#547), asked while pricing.source.get says undecided. Recorded only while undecided; absent never blocks the creation.",
+          "enum": [
+            "sovereign",
+            "cloud-fallback",
+            "sovereign_with_cloud_fallback"
+          ],
+          "name": "pricing_source",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -87142,6 +87642,20 @@
           "types": [
             "boolean"
           ]
+        },
+        {
+          "description": "Super admins: the pricing source answer (#547), as for storage.vault.add.",
+          "enum": [
+            "sovereign",
+            "cloud-fallback",
+            "sovereign_with_cloud_fallback"
+          ],
+          "name": "pricing_source",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -87842,5 +88356,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "c448d6eb643e24b187e0137e7161863e8fa3d335ca3bb97c21d401e05b5a02f8"
+  "ws_hash": "84a8c1fbb89a490ac440dd421df02ae2ab3a3247c4cf27a81182e1c34cb1b48f"
 }
