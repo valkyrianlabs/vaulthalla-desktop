@@ -1,10 +1,10 @@
 {
   "server_version": "1.35.0",
-  "server_commit": "2c08d039",
-  "server_branch": "feat/pricing-source-policy",
+  "server_commit": "13d2317d",
+  "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
   "ws_hash": "84a8c1fbb89a490ac440dd421df02ae2ab3a3247c4cf27a81182e1c34cb1b48f",
   "models_hash": "5d0d7c528016012b85ff31ce2d0d9125602432f664febdbae84173eacd968403",
-  "note": "Pricing source policy: pricing.source.get/set, pricing.status, pricing_source on vault create and remote attach (server #547, PR 560, unreleased)"
+  "note": "Pricing source policy: pricing.source.get/set, pricing.status, pricing_source on vault create and remote attach (server #547, merged in PR 560, unreleased)"
 }
