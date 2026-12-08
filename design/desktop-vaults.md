@@ -26,7 +26,9 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 | `Sources/VHVaultEngine/VaultBucketCheck.swift` | whether a key the person brings reaches this vault's bucket: one GET of the root, `vl_vaultfmt_root_open` with the vault's keys |
 | `EngineReplica.swift`, `Sources/VHFinder/FinderReplica.swift` | the File Provider side behind the seam both kinds of vault use |
 | `ThumbnailRenderer.swift`, `ThumbnailCache.swift`, `DerivedSeal.swift` | Desktop's own thumbnails of the vault's files: rendered with the system frameworks, sealed with the vault's content encryption, kept on this Mac ("Thumbnails") |
+| `DesktopVaultTree.swift`, `DesktopVaultFacts.swift` (`Sources/VHVault/`) | the vault's tree in memory, its details for the info sidebar and search by name ("Details and search") |
 | `App/Vaulthalla/Features/Cloud/DesktopVaultsModel.swift` | the app: Vaulthalla Cloud ▸ Storage ▸ Vaults kept by a Mac |
+| `App/Vaulthalla/Features/Cloud/DesktopVaultBrowser.swift` | Browse…: the read-only browser with the info sidebar and search |
 
 ## Lifecycle
 
@@ -51,7 +53,7 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
   waiting, paused and why, waiting for storage and why, needs an update (the writer floor), a refused root, stopped
   (released, moved, revoked...), two-sided content conflicts (both versions kept) and files recovered unnamed.
 
-What the sheet says before anything is made: one Mac writes for now; no share links or server-side search; recovering
+What the sheet says before anything is made: one Mac writes for now; no share links, and search by name on this Mac; recovering
 it without this Mac needs the account recovery key; a lost Mac loses the names of changes it hadn't published (their
 bytes stay in the bucket and come back under "Recovered").
 
@@ -332,6 +334,55 @@ and the entry member together. Desktop would then PUT each bundle after the file
 file it has none for. A cheaper alternative with no format change: render on demand by downloading the original when
 Finder asks (images and PDFs under a cap), which costs the bucket's egress per file; also the owner's call.
 
+### Details and search (desktop#153, steps 2 and 3)
+
+No server can describe or search a Desktop-only vault, so this Mac does it from what its own engine holds. Storage ▸
+Vaults kept by a Mac ▸ **Browse…** opens a read-only browser of the vault's folders and files, with the Files info
+sidebar's layout and fact list and a search field. It opens only while this app runs the vault's engine: while Finder
+shows the vault the extension runs it (one engine per vault), and the button says to use Finder.
+
+- **The tree** (`DesktopVaultTree.load`): the engine's working content (the last publish plus every local change) read
+  from the state file on the engine's queue, no network, never on the main actor; the `Vault` is never kept past the
+  read, so Finder can take the engine at any time. Live entries only (trashed ones and tombstones are left out, as Finder
+  leaves them out). Each folder's totals (its own entries, the files and folders anywhere below it, their plaintext
+  bytes) are summed once per read. It is read again whenever the session's change-log revision moves, and when Finder
+  takes the engine or gives it back.
+- **Details** (`DesktopVaultFacts`), in the server-backed sidebar's terms where the fact is the same, from the
+  manifest only: Kind (from the name; the manifest records no MIME type), Size (a folder's: everything below it),
+  Contains and In all (folders), Links to, Modified, Path, Vault, and "Kept by: This Mac"; for a file also "On this
+  Mac" (no: the app's engine keeps no file contents, so the bytes are in the vault's storage), its encrypted size in
+  storage, and the vault key version it is sealed under. A selection's total counts each byte once (a search can select
+  a folder and a file inside it). **Left out**, never shown empty: when an entry was created (the manifest records no
+  such time), who created or changed it, sharing and links, photo and media details (a server probes them), and any
+  content hash: the manifest records the sealed bytes' SHA-256, but the engine's C API doesn't return it (the
+  generation it does return is a random salt, not a hash, so it isn't shown as one).
+- **The preview** is the one this Mac kept ("Thumbnails"), opened with the vault's key on each selection
+  (`Vault.keptThumbnail`, reads only), when the vault's Previews setting is This Mac only; otherwise the type's icon.
+- **Search by name** (`DesktopVaultTree.search`): over the whole vault, a substring of the name with case and
+  diacritics ignored ("cafe" finds "Café"), names folded once per read and compared as bytes, off the main actor; a
+  newer query or a newer tree cancels the running one, which stops at its next check (every 4,096 entries). It shows
+  at most 1,000 results, shallower entries chosen first and then ordered as Finder orders names, with the total
+  ("Showing 1,000 of N matches"). A result shows the folder it is in; double-clicking it opens that folder with it
+  selected. 100,000 entries are read into the tree and searched in about half a second in a debug test build. **No
+  index is written**: the names are held only in memory from the decrypted manifest, and nothing derived from them
+  leaves the process or is logged.
+- **Read-only**: nothing opens, downloads, Quick Looks, uploads, renames, moves or deletes in the browser.
+
+**Remaining gaps against a server-backed vault** (desktop#153, step 4; each to be decided on its own):
+
+1. Browsing, details and search in the app while Finder shows the vault (Finder's own Get Info and search apply then);
+   the app would need the extension to answer it.
+2. Opening, Quick Look, downloads, uploads, renames, moves and deletes in the app (Finder does them).
+3. Photo and media details (dimensions, camera, duration), which a server probes; this Mac could read them only from a
+   file it has in hand.
+4. The content hash: a vl-vaultfmt C API change to return the manifest's SHA-256 of the sealed bytes.
+5. Versions and the vault's trash in the app: the engine lists both; there is no view for them.
+6. Search by anything but the name (content, kind, dates), and thumbnails in the browser's rows (only the sidebar shows
+   the kept preview).
+7. Previews of files this Mac never had in hand: the "kept with the vault" option ("Thumbnails"), which needs a format
+   revision.
+8. Share links and other users: there is no server.
+
 ### Unproven without a signed build
 
 - Finder shows the sealed thumbnails of dataless files in a `desktop-<uid>` domain, and the extension's sandbox lets
@@ -341,6 +392,8 @@ Finder asks (images and PDFs under a cap), which costs the bucket's egress per f
 - The extension's Darwin notification reaches the app, and the marker file is written in the group container.
 - Finder enumerates, opens, saves, renames and deletes in a `desktop-<uid>` domain; the agent's signal refreshes it.
 - The move from the app-only group on a Mac that ran the earlier build.
+- Browse…: its table, info sidebar, kept previews and search have only been compiled and unit tested, never seen
+  running.
 
 ## Decisions (each with its undo)
 
@@ -437,7 +490,7 @@ over its C API; no Swift copy of the formats):
 
 ## Not done, and what the contracts didn't give
 
-- Keep Downloaded. Thumbnails kept with the vault (in the bucket, or on a hosting server) for another Mac: the owner's
+- Keep Downloaded. The gaps listed under "Details and search". Thumbnails kept with the vault (in the bucket, or on a hosting server) for another Mac: the owner's
   third previews option, which needs a format revision ("Thumbnails" above).
 - Multipart uploads are checked against the in-memory model, moto, and once against Backblaze B2 (2026-11-17, one
   6 GiB file with the app's settings: 1,230 parts of 5 MiB sent in 178 s; the completion answered in 0.41 s, far inside
@@ -493,6 +546,12 @@ over its C API; no Swift copy of the formats):
   with no data, nothing copied, made or kept for a new file or a download), a thumbnail finished as they were turned
   off deleted, and a maker started while Off clearing what was left. `DesktopVaultLifecycleTests` covers the choice
   through `DesktopVaults` and stopping holding deleting them.
+- `swift test --filter DesktopVaultTreeTests`: the tree from entries made in memory (trashed, tombstoned and
+  unreachable entries left out, folder totals, paths), the sidebar's facts (what the manifest records and nothing else:
+  no creation time, none when it records no time, a selection counting each byte once), search (case and diacritics,
+  a decomposed query, folders found and trashed entries not, shallower entries first with the total, a superseded
+  search stopping and a cancelled task getting nothing, 100,000 entries), the tree read through the engine, and the
+  kept previews read for the current version only.
 - `swift test --filter SharedKeysTests`: the shared-group stores (the extension reads, can't write), the item
   attributes, the move (first use, a crash between write and delete, a failed read-back, an old item that differs),
   the extension unable to reach the cloud client, the refusal signal, and an expired key with the app not running.
