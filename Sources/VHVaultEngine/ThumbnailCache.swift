@@ -179,6 +179,11 @@ final class ThumbnailCache: Sendable {
         return bundle
     }
 
+    /// Deletes every kept thumbnail and the folder itself (the person turned them off for the vault).
+    func removeAll() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
     /// The oldest files go while the folder holds more than ``capacity`` bytes, down to three quarters of it.
     func prune() {
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
@@ -235,7 +240,9 @@ final class ThumbnailCache: Sendable {
 /// has in hand anyway (a file Finder hands over to upload, a file it downloaded): ``prepare(_:name:)`` copies the file
 /// (an APFS clone, no bytes duplicated) while the system's URL is still valid, ``enqueue(_:fileUID:generation:sealer:)``
 /// renders, seals and keeps it later, one file at a time and never on the operation's own path: Finder's upload or
-/// download finishes first, and a thumbnail that can't be made is just absent.
+/// download finishes first, and a thumbnail that can't be made is just absent. Nothing is copied, made or kept while
+/// ``enabled`` says no (the person turned thumbnails off for the vault, or this Mac stopped holding it), and a
+/// thumbnail finished just as they were turned off is deleted with the rest.
 actor ThumbnailMaker {
     struct Prepared: Sendable {
         let url: URL
@@ -252,6 +259,8 @@ actor ThumbnailMaker {
     nonisolated let cache: ThumbnailCache
     nonisolated let renderer: ThumbnailRenderer
     nonisolated let scratch: URL
+    /// Whether thumbnails are made and kept now; read at each step, since the choice changes in the app's process.
+    nonisolated let enabled: @Sendable () -> Bool
     /// Jobs waiting at most; past it a new one is dropped (the file gets its thumbnail the next time it is downloaded).
     let maxQueued: Int
     private var queue: [Job] = []
@@ -260,20 +269,23 @@ actor ThumbnailMaker {
     private let log = Logger(subsystem: "sh.vaulthalla.app", category: "fileprovider-thumbnails")
 
     /// `directory`: the vault's thumbnail folder (``ThumbnailCache``); copies wait in its `scratch` folder, emptied here
-    /// (what a killed extension left).
-    init(directory: URL, renderer: ThumbnailRenderer = ThumbnailRenderer(), capacity: Int = 256 << 20, maxQueued: Int = 32) {
+    /// (what a killed extension left). While thumbnails are off the whole folder goes (what an app that quit between
+    /// recording the choice and deleting them left).
+    init(directory: URL, renderer: ThumbnailRenderer = ThumbnailRenderer(), capacity: Int = 256 << 20, maxQueued: Int = 32,
+         enabled: @escaping @Sendable () -> Bool = { true }) {
         cache = ThumbnailCache(directory: directory, capacity: capacity)
         self.renderer = renderer
         scratch = directory.appending(path: "scratch", directoryHint: .isDirectory)
         self.maxQueued = maxQueued
-        try? FileManager.default.removeItem(at: scratch)
+        self.enabled = enabled
+        try? FileManager.default.removeItem(at: enabled() ? scratch : directory)
     }
 
     /// A private copy of the plaintext file at `source` for a later rendering, when a file named `name` gets thumbnails
     /// and is within the renderer's caps; nil otherwise. A clone only: a file that can't be cloned (another volume) is
     /// copied only when it is an image or PDF within the caps, never a video.
     nonisolated func prepare(_ source: URL, name: String) -> Prepared? {
-        guard let kind = ThumbnailRenderer.kind(forName: name),
+        guard enabled(), let kind = ThumbnailRenderer.kind(forName: name),
               let size = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
               renderer.accepts(kind, size: Int64(size)) else { return nil }
         do {
@@ -298,7 +310,7 @@ actor ThumbnailMaker {
     }
 
     func enqueue(_ prepared: Prepared, fileUID: String, generation: String, sealer: DerivedSealer) {
-        guard queue.count < maxQueued else {
+        guard queue.count < maxQueued, enabled() else {
             discard(prepared)
             return
         }
@@ -328,13 +340,15 @@ actor ThumbnailMaker {
     private func make(_ job: Job) async {
         defer { discard(job.prepared) }
         // This generation's thumbnails are kept already (made at the upload, now downloaded again).
-        guard !cache.has(fileUID: job.fileUID, generation: job.generation) else { return }
-        guard let images = await renderer.render(job.prepared.url, kind: job.prepared.kind) else { return }
+        guard enabled(), !cache.has(fileUID: job.fileUID, generation: job.generation) else { return }
+        guard let images = await renderer.render(job.prepared.url, kind: job.prepared.kind), enabled() else { return }
         do {
             try cache.store(ThumbnailBundle(fileUID: job.fileUID, generation: job.generation, images: images), sealer: job.sealer)
         } catch {
             log.error("a thumbnail wasn't kept: \(error.name, privacy: .public)")
         }
+        // Turned off while it was being kept: the app recorded the choice before deleting, so this one goes too.
+        if !enabled() { cache.removeAll() }
     }
 
     private nonisolated func discard(_ prepared: Prepared) {

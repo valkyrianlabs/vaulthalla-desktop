@@ -314,11 +314,25 @@ final class KeyedBucket: VaultStore, @unchecked Sendable {
         let adoptedStatus = await adopted.status
         #expect(!adoptedStatus.unpublished)
 
-        // Stopping holding: the cloud's hold goes, local keys and state stay.
+        // Previews: this Mac only until the person turns them off (a choice of this Mac's, its kept ones deleted).
+        let registry = replacement.vaults.registry
+        let thumbnails = registry.thumbnailsURL(uid)
+        #expect(registry.makesThumbnails(uid))
+        try FileManager.default.createDirectory(at: thumbnails, withIntermediateDirectories: true)
+        try await replacement.vaults.setThumbnails(uid, .off)
+        #expect(try registry.record(uid)?.thumbnailChoice == .off)
+        #expect(!FileManager.default.fileExists(atPath: thumbnails.path(percentEncoded: false)))
+        try await replacement.vaults.setThumbnails(uid, .thisMac)
+        await #expect(throws: DesktopVaultError.self) { try await replacement.vaults.setThumbnails(Uid.random().base32, .off) }
+        try FileManager.default.createDirectory(at: thumbnails, withIntermediateDirectories: true)
+
+        // Stopping holding: the cloud's hold goes, local keys and state stay; the previews made here go.
         try await replacement.vaults.stopHolding(uid)
         #expect(mac.fake.vaults[uid]?.holder == nil)
         #expect(try replacement.vaults.registry.record(uid)?.hold == .released)
         #expect(try VaultKeyStore(items: replacement.items).versions(uid) != nil)
+        #expect(!FileManager.default.fileExists(atPath: thumbnails.path(percentEncoded: false)))
+        #expect(!registry.makesThumbnails(uid))
     }
 }
 

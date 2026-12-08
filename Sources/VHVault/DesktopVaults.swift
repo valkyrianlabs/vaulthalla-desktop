@@ -358,8 +358,9 @@ public actor DesktopVaults {
             for (version, key) in keys.sorted(by: { $0.key < $1.key }) {
                 try vaultKeys.save(uid, version: version, key: key, makeCurrent: version == current)
             }
+            // A vault this Mac held before keeps the thumbnail choice made for it here.
             try registry.save(DesktopVaultRecord(uid: uid, name: name, createdAt: Date(), published: true, adopted: true,
-                                                 hold: .holding, nodeID: me))
+                                                 hold: .holding, nodeID: me, thumbnails: try? registry.record(uid)?.thumbnails))
             await sendLabel(uid)
             let raw = Dictionary(envelopes.compactMap { e in Base64URL.decode(e.envelope).map { (e.keyVersion, $0) } }) { a, _ in a }
             let session = try makeSession(uid, name: name, installationID: me, envelopes: raw, joining: true)
@@ -400,6 +401,20 @@ public actor DesktopVaults {
             }
         } catch {
             Self.log.notice("label: not sent yet: \(DeviceAccessError.from(error).name, privacy: .public)")
+        }
+    }
+
+    // MARK: thumbnails
+
+    /// The person's choice of where this Mac keeps thumbnails of `uid`'s files (``DesktopVaultThumbnails``): a local
+    /// preference in this Mac's record, which the File Provider extension reads; never sent anywhere. Off deletes the
+    /// ones kept, and none are made again until they are turned back on (starting empty).
+    public func setThumbnails(_ uid: String, _ choice: DesktopVaultThumbnails) throws(DesktopVaultError) {
+        guard let record = try? registry.record(uid), record.hold == .holding else { throw .unknownVault }
+        do {
+            try registry.setThumbnails(uid, choice)
+        } catch {
+            throw .vault(VaultError(local: "record_write", "This Mac couldn't save the vault's setting. Nothing changed."))
         }
     }
 
@@ -452,7 +467,8 @@ public actor DesktopVaults {
 
     /// This Mac stops holding `uid`: the cloud revokes its bucket key and the vault waits, unplaced, for the account
     /// holder. Local files, the state and the keys stay (the keys are recovery material; their envelopes are in the
-    /// cloud).
+    /// cloud); the thumbnails this Mac made of its files are deleted (nothing shows them any more, and they are made
+    /// again if the vault comes back).
     public func stopHolding(_ uid: String) async throws(DesktopVaultError) {
         do {
             if let s = sessions.removeValue(forKey: uid) {
@@ -464,6 +480,7 @@ public actor DesktopVaults {
                 r.hold = .released
                 try registry.save(r)
             }
+            registry.removeThumbnails(uid)  // after the hold is recorded: the extension makes none for a released vault
         } catch {
             throw DesktopVaultError.from(error)
         }

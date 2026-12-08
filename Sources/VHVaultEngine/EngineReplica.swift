@@ -86,11 +86,16 @@ public actor EngineReplica: FinderReplica {
     }
 
     /// `numbersURL`: where the item numbers live (nil: memory, for tests); the sealed thumbnails go in a folder beside it
-    /// (`desktop-<uid>.thumbnails` beside `desktop-<uid>.ids`), none without it.
+    /// (`desktop-<uid>.thumbnails` beside `desktop-<uid>.ids`), none without it. `makesThumbnails`: whether they are
+    /// made, kept and served now (``DesktopVaultRegistry/makesThumbnails(_:)``: the person's choice for the vault), asked
+    /// at each use; while it says no, Finder gets none and the folder is deleted.
     public init(host: any EngineHost, numbersURL: URL?,
-                extents: ExtentReader.Configuration = EngineReplica.extentConfiguration) {
+                extents: ExtentReader.Configuration = EngineReplica.extentConfiguration,
+                makesThumbnails: @escaping @Sendable () -> Bool = { true }) {
         self.init(host: host, numbersURL: numbersURL, extents: extents,
-                  thumbnails: numbersURL.map { ThumbnailMaker(directory: Self.thumbnailDirectory(beside: $0)) })
+                  thumbnails: numbersURL.map {
+                      ThumbnailMaker(directory: Self.thumbnailDirectory(beside: $0), enabled: makesThumbnails)
+                  })
     }
 
     init(host: any EngineHost, numbersURL: URL?, extents: ExtentReader.Configuration = EngineReplica.extentConfiguration,
@@ -475,7 +480,8 @@ public actor EngineReplica: FinderReplica {
     /// one call of `each` per id, with nil data and no error when there is none (a folder, a type without thumbnails, a
     /// file whose current version this Mac never had in hand, a sealed file that doesn't open), unless the task is
     /// cancelled first: then it stops at once, and the ids not answered get no call. The system asks only for files it
-    /// doesn't hold (dataless ones); it makes its own from downloaded ones.
+    /// doesn't hold (dataless ones); it makes its own from downloaded ones. None while the person turned thumbnails off
+    /// for the vault (and any still on disk, left by an app that quit before deleting them, go).
     public func thumbnails(for ids: [FinderItemID], size: Int,
                            each: @escaping @Sendable (FinderItemID, Data?, FinderError?) -> Void) async {
         let size = VaultLanes.thumbnailSize(covering: size)
@@ -484,7 +490,9 @@ public actor EngineReplica: FinderReplica {
             return (id, nil)
         }
         let uids = targets.compactMap(\.1)
-        guard let cache = thumbnailMaker?.cache, !uids.isEmpty, let vault = await host.openedVault() else {
+        let enabled = thumbnailMaker.map { $0.enabled() } ?? false
+        if !enabled { thumbnailMaker?.cache.removeAll() }
+        guard enabled, let cache = thumbnailMaker?.cache, !uids.isEmpty, let vault = await host.openedVault() else {
             for (id, _) in targets where !Task.isCancelled { each(id, nil, nil) }
             return
         }

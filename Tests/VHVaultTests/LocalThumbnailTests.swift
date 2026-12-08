@@ -254,12 +254,13 @@ func temporaryFile(_ directory: URL, _ name: String, _ data: Data) throws -> URL
 
     // MARK: the replica
 
-    func replica() throws -> (Fixture, TestHost, EngineReplica, URL) {
+    func replica(enabled: @escaping @Sendable () -> Bool = { true }) throws -> (Fixture, TestHost, EngineReplica, URL) {
         let f = Fixture()
         let vault = try f.created()
         let host = TestHost(vault)
         let numbers = f.directory.appending(path: "desktop-x.ids")
-        let maker = ThumbnailMaker(directory: EngineReplica.thumbnailDirectory(beside: numbers), renderer: patientRenderer())
+        let maker = ThumbnailMaker(directory: EngineReplica.thumbnailDirectory(beside: numbers), renderer: patientRenderer(),
+                                   enabled: enabled)
         let replica = EngineReplica(host: host, numbersURL: numbers, thumbnails: maker)
         return (f, host, replica, f.directory.appending(path: "files"))
     }
@@ -360,6 +361,161 @@ func temporaryFile(_ directory: URL, _ name: String, _ data: Data) throws -> URL
             answers.add(id, data)
         }
         #expect(answers.calls == 2 && answers.images.isEmpty)
+    }
+}
+
+/// The per-vault thumbnail choice (DesktopVaultThumbnails in this Mac's DesktopVaultRegistry record) and what Off does
+/// to ThumbnailMaker, ThumbnailCache and EngineReplica.thumbnails.
+///
+/// Worth: catches thumbnails made, kept or served for a vault whose previews the person turned off, kept ones not
+/// deleted (or made again) while off, a choice lost across a relaunch or an older record, and a record that no longer
+/// loads after a later build writes a choice this one doesn't know.
+@Suite struct ThumbnailSettingTests {
+    func registry() -> (DesktopVaultRegistry, String, URL) {
+        let container = FileManager.default.temporaryDirectory.appending(path: "vhthumbset-\(UUID().uuidString)")
+        return (DesktopVaultRegistry(container: container), Uid.random().base32, container)
+    }
+
+    func record(_ uid: String, hold: DesktopVaultRecord.Hold = .holding) -> DesktopVaultRecord {
+        DesktopVaultRecord(uid: uid, name: "Photos", createdAt: Date(timeIntervalSince1970: 1_800_000_000), published: true,
+                           adopted: false, hold: hold, nodeID: "mac-a")
+    }
+
+    func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
+
+    @Test func thisMacOnlyByDefaultAndTheChoiceIsKept() throws {
+        let (registry, uid, container) = registry()
+        defer { try? FileManager.default.removeItem(at: container) }
+        try registry.save(record(uid))
+        #expect(try registry.record(uid)?.thumbnails == nil)
+        #expect(try registry.record(uid)?.thumbnailChoice == .thisMac)
+        #expect(registry.makesThumbnails(uid))
+        #expect(registry.thumbnailsURL(uid) == EngineReplica.thumbnailDirectory(beside: registry.numbersURL(uid)))
+
+        try registry.setThumbnails(uid, .off)
+        // Another process (the extension) reading the same file sees it.
+        let other = DesktopVaultRegistry(container: container)
+        #expect(try other.record(uid)?.thumbnailChoice == .off)
+        #expect(!other.makesThumbnails(uid))
+        try registry.setThumbnails(uid, .thisMac)
+        #expect(other.makesThumbnails(uid))
+
+        // None for a vault this Mac no longer holds, or doesn't know.
+        try registry.save(record(uid, hold: .released))
+        #expect(!registry.makesThumbnails(uid))
+        #expect(!registry.makesThumbnails(Uid.random().base32))
+        #expect(throws: (any Error).self) { try registry.setThumbnails(Uid.random().base32, .off) }
+    }
+
+    @Test func olderRecordsAndLaterChoicesStillLoad() throws {
+        let (registry, uid, container) = registry()
+        defer { try? FileManager.default.removeItem(at: container) }
+        try registry.save(record(uid))
+        let url = registry.directory.appending(path: "desktop-vaults.json")
+        let written = try String(contentsOf: url, encoding: .utf8)
+        #expect(!written.contains("thumbnails"))  // never chosen: nothing written
+        // A record written by a later build, with a choice this one doesn't know: loads, as the default.
+        try Data(written.replacingOccurrences(of: "\"uid\"", with: "\"thumbnails\":\"withVault\",\"uid\"").utf8).write(to: url)
+        #expect(try registry.record(uid)?.thumbnailChoice == .thisMac)
+        try registry.setThumbnails(uid, .off)
+        #expect(try String(contentsOf: url, encoding: .utf8).contains("\"thumbnails\":\"off\""))
+    }
+
+    @Test func turningThemOffDeletesTheKeptOnes() throws {
+        let (registry, uid, container) = registry()
+        defer { try? FileManager.default.removeItem(at: container) }
+        try registry.save(record(uid))
+        let cache = ThumbnailCache(directory: registry.thumbnailsURL(uid))
+        let sealer = DerivedSealer(vaultUID: Uid.random(), keys: MemoryVaultKeys([1: newVaultKey()], current: 1))
+        try cache.store(ThumbnailBundle(fileUID: Uid.random().base32, generation: "g", images: [128: content(100)]), sealer: sealer)
+        #expect(exists(registry.thumbnailsURL(uid)))
+
+        try registry.setThumbnails(uid, .off)
+        #expect(!exists(registry.thumbnailsURL(uid)))
+        // Back on: nothing is made by the choice itself; the cache starts empty.
+        try registry.setThumbnails(uid, .thisMac)
+        #expect(!exists(registry.thumbnailsURL(uid)))
+        // Stopping holding deletes them too.
+        try cache.store(ThumbnailBundle(fileUID: Uid.random().base32, generation: "g", images: [128: content(100)]), sealer: sealer)
+        registry.removeThumbnails(uid)
+        #expect(!exists(registry.thumbnailsURL(uid)))
+    }
+
+    @Test func offMakesKeepsAndServesNone() async throws {
+        let on = Switch(true)
+        let (f, _, replica, files) = try LocalThumbnailTests().replica(enabled: { on.value })
+        defer { f.cleanUp() }
+        let maker = try #require(replica.thumbnailMaker)
+        let photo = try await replica.create(.init(name: "photo.png", parent: .root, kind: .file),
+                                             contents: try temporaryFile(files, "a", testImage(width: 60, height: 30)),
+                                             mayAlreadyExist: false)
+        await maker.idle()
+        let id = FinderItemID.entry(photo.entryID)
+        #expect(await LocalThumbnailTests().ask(replica, [id], size: 128).images.count == 1)
+
+        // Off: every id still gets its answer, with no data, and the kept thumbnails are gone.
+        on.value = false
+        let answer = await LocalThumbnailTests().ask(replica, [id, .root], size: 128)
+        #expect(answer.calls == 2 && answer.images.isEmpty)
+        #expect(!exists(maker.cache.directory))
+        // A new file or a download while off: nothing copied, made or kept.
+        let second = try await replica.create(.init(name: "second.png", parent: .root, kind: .file),
+                                              contents: try temporaryFile(files, "b", testImage(width: 60, height: 30)),
+                                              mayAlreadyExist: false)
+        let downloads = f.directory.appending(path: "downloads")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        _ = try await replica.fetch(id, into: downloads)
+        await maker.idle()
+        #expect(!exists(maker.cache.directory))
+        #expect(maker.prepare(try temporaryFile(files, "c", testImage(width: 8, height: 8)), name: "c.png") == nil)
+
+        // Back on: empty, until a file is in hand again.
+        on.value = true
+        #expect(await LocalThumbnailTests().ask(replica, [id, .entry(second.entryID)], size: 128).images.isEmpty)
+        _ = try await replica.fetch(id, into: downloads)
+        await maker.idle()
+        #expect(await LocalThumbnailTests().ask(replica, [id], size: 128).images.count == 1)
+    }
+
+    @Test func aThumbnailFinishedAsTheyWereTurnedOffIsDeleted() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "vhthumbset-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // Turned off the moment a sealed thumbnail lands on disk (the app records Off while the maker is storing).
+        let kept: @Sendable () -> Bool = {
+            ((try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? [])
+                .contains { $0.hasSuffix(".vhthumb") }
+        }
+        let maker = ThumbnailMaker(directory: directory, renderer: patientRenderer(), enabled: { !kept() })
+        let source = try temporaryFile(directory.deletingLastPathComponent().appending(path: UUID().uuidString), "a.png",
+                                       testImage(width: 60, height: 30))
+        defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+        let prepared = try #require(maker.prepare(source, name: "a.png"))
+        let sealer = DerivedSealer(vaultUID: Uid.random(), keys: MemoryVaultKeys([1: newVaultKey()], current: 1))
+        await maker.enqueue(prepared, fileUID: Uid.random().base32, generation: "g", sealer: sealer)
+        await maker.idle()
+        #expect(!exists(directory))
+    }
+
+    @Test func aMakerStartedWhileOffClearsWhatWasLeft() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "vhthumbset-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = ThumbnailCache(directory: directory)
+        let sealer = DerivedSealer(vaultUID: Uid.random(), keys: MemoryVaultKeys([1: newVaultKey()], current: 1))
+        try cache.store(ThumbnailBundle(fileUID: Uid.random().base32, generation: "g", images: [128: content(100)]), sealer: sealer)
+        _ = ThumbnailMaker(directory: directory, renderer: patientRenderer())
+        #expect(exists(directory))  // on: kept
+        _ = ThumbnailMaker(directory: directory, renderer: patientRenderer(), enabled: { false })
+        #expect(!exists(directory))
+    }
+}
+
+final class Switch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Bool
+    init(_ value: Bool) { stored = value }
+    var value: Bool {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }
 
