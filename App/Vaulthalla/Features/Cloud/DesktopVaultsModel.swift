@@ -191,6 +191,36 @@ final class DesktopVaultsModel {
         }
     }
 
+    // MARK: browsing (read-only)
+
+    /// Whether the app can show the vault's files itself: it runs the vault's engine here (Finder doesn't show it).
+    func browsable(_ uid: String) -> Bool { holds(uid) && !inFinder.contains(uid) }
+
+    /// Moves each time the engine's change log does, so a browser reads the tree again.
+    func revision(_ uid: String) -> UInt64 { states[uid]?.revision ?? 0 }
+
+    /// The vault's folders and files as this Mac's engine holds them (the state file only, no network), in memory; nil
+    /// while Finder runs the engine or the vault isn't open here yet. The engine is never kept past the read: Finder may
+    /// take it at any time.
+    func tree(_ uid: String) async -> DesktopVaultTree? {
+        guard browsable(uid), let session = await vaults.session(uid), let vault = await session.openedVault() else {
+            return nil
+        }
+        return try? await DesktopVaultTree.load(from: vault)
+    }
+
+    /// The preview this Mac kept of `file`'s current version, opened with the vault's key; nil when the person turned
+    /// previews off, none was made (the file was never in hand here), or the engine isn't here. Reads only.
+    func keptThumbnail(_ uid: String, file: DesktopVaultTree.Item, pixels: Int) async -> Data? {
+        guard browsable(uid), vaults.registry.makesThumbnails(uid), let generation = file.generation,
+              let session = await vaults.session(uid), let vault = await session.openedVault() else { return nil }
+        let directory = vaults.registry.thumbnailsURL(uid)
+        let fileUID = file.uid
+        return try? await vault.perform { v in
+            v.keptThumbnail(in: directory, fileUID: fileUID, generation: generation, pixels: pixels)
+        }
+    }
+
     /// What the previews setting does, said beside it.
     static let thumbnailsLine =
         "Previews of your files are made on this Mac, kept encrypted on this Mac only, and never uploaded. Turning them off removes them."
@@ -290,7 +320,7 @@ final class DesktopVaultsModel {
     /// What a Desktop-only vault can't do yet, said where it is created.
     static let limits: [String] = [
         "One Mac writes to it for now: this one. Another Mac gets it only when you move it there in the portal.",
-        "No share links and no search on a server: there is no server.",
+        "No share links: there is no server. Search finds files by name, on this Mac (Browse\u{2026}).",
         "Recovering it without this Mac needs your account's recovery key (the offline copy you saved).",
         "If this Mac is lost, changes it hadn't sent yet lose their names: the files' bytes stay in storage and come back under \u{201C}Recovered\u{201D}, without their names or folders.",
     ]

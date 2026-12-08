@@ -352,13 +352,18 @@ nonisolated enum FileKinds {
     }
 
     static func kind(_ entry: WsModel.FsEntry, isDirectory: Bool) -> String {
+        kind(name: entry.name, mime: entry.mimeType?.wrapped, isDirectory: isDirectory,
+             isSymlink: entry.type == WsModel.FsEntry.TypeValue.symlink)
+    }
+
+    /// The kind of an entry known by its name alone (a Desktop-held vault's: its manifest records no MIME type).
+    static func kind(name: String, mime: String? = nil, isDirectory: Bool, isSymlink: Bool) -> String {
         if isDirectory { return "Folder" }
-        if entry.type == WsModel.FsEntry.TypeValue.symlink { return "Symbolic link" }
-        let ext = (entry.name as NSString).pathExtension.lowercased()
-        let mime = entry.mimeType?.wrapped
+        if isSymlink { return "Symbolic link" }
+        let ext = (name as NSString).pathExtension.lowercased()
         let key = ext.isEmpty ? "mime:\(mime ?? "")" : ext
         if let known = cache.withLock({ $0[key] }) { return known }
-        let type = type(name: entry.name, mime: mime, isDirectory: false)
+        let type = type(name: name, mime: mime, isDirectory: false)
         let text = type == .data ? (ext.isEmpty ? "Document" : "\(ext.uppercased()) file")
             : (type.localizedDescription ?? "Document")
         cache.withLock { $0[key] = text }
@@ -371,7 +376,11 @@ enum FileIcons {
     private static var cache: [String: NSImage] = [:]
 
     static func icon(for item: FileItem) -> NSImage {
-        let type = FileKinds.type(name: item.name, mime: item.mimeType, isDirectory: item.isDirectory)
+        icon(name: item.name, mime: item.mimeType, isDirectory: item.isDirectory)
+    }
+
+    static func icon(name: String, mime: String? = nil, isDirectory: Bool) -> NSImage {
+        let type = FileKinds.type(name: name, mime: mime, isDirectory: isDirectory)
         if let cached = cache[type.identifier] { return cached }
         let image = NSWorkspace.shared.icon(for: type)
         cache[type.identifier] = image

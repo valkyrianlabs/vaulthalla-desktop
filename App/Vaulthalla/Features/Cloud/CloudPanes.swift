@@ -799,6 +799,7 @@ private struct CloudMacVaultsPanel: View {
     @State private var creating = false
     @State private var renaming: String?
     @State private var owningKey: String?
+    @State private var browsing: String?
 
     var body: some View {
         let me = cloud.installation?.id ?? ""
@@ -836,6 +837,12 @@ private struct CloudMacVaultsPanel: View {
                                     owningKey = v.vaultUid
                                 }.controlSize(.small)
                             }
+                            Button("Browse\u{2026}") { browsing = v.vaultUid }
+                                .controlSize(.small)
+                                .disabled(!desktop.browsable(v.vaultUid))
+                                .help(desktop.browsable(v.vaultUid)
+                                      ? "Its folders, files, details and search, from the vault's records on this Mac."
+                                      : "Finder shows this vault: browse and search it there.")
                             Button("Rename\u{2026}") { renaming = v.vaultUid }.controlSize(.small)
                         }
                         if mine {
@@ -871,6 +878,9 @@ private struct CloudMacVaultsPanel: View {
         }
         .sheet(item: .init(get: { owningKey.map(SheetUid.init) }, set: { owningKey = $0?.id })) { item in
             if let desktop = cloud.desktopVaults { OwnKeySheet(desktop: desktop, uid: item.id) }
+        }
+        .sheet(item: .init(get: { browsing.map(SheetUid.init) }, set: { browsing = $0?.id })) { item in
+            if let desktop = cloud.desktopVaults { DesktopVaultBrowser(desktop: desktop, uid: item.id) }
         }
         .confirmationDialog("Stop holding this vault on this Mac?", isPresented: .init(get: { releasing != nil }, set: { if !$0 { releasing = nil } }),
                             titleVisibility: .visible, presenting: releasing) { v in
