@@ -1,7 +1,8 @@
 import Darwin
-import Foundation
+public import Foundation
 import OSLog
 import VHRecovery
+import VHTransport
 
 /// The plaintext of one file's thumbnails as Desktop seals it: which file and content generation they were made from,
 /// and a JPEG per size. Binary, read strictly (every length bounded, nothing left over):
@@ -353,5 +354,19 @@ actor ThumbnailMaker {
 
     private nonisolated func discard(_ prepared: Prepared) {
         try? FileManager.default.removeItem(at: prepared.url)
+    }
+}
+
+// MARK: - read by the app
+
+public extension Vault {
+    /// The thumbnail this Mac kept of a file's version `generation` (made where the file was in hand, sealed with this
+    /// vault's key, in `directory`: ``DesktopVaultRegistry/thumbnailsURL(_:)``), opened and checked, at the kept size
+    /// covering `pixels` (``VaultLanes/thumbnailSize(covering:)``); nil when there is none or it doesn't open. Reads
+    /// only: nothing is made, kept or deleted. Blocks on the file and the keyring: call it through ``perform(_:)``.
+    func keptThumbnail(in directory: URL, fileUID: String, generation: String, pixels: Int) -> Data? {
+        let size = VaultLanes.thumbnailSize(covering: pixels)
+        return ThumbnailCache(directory: directory).load(fileUID: fileUID, generation: generation, sealer: derivedSealer)?
+            .images[size]
     }
 }
