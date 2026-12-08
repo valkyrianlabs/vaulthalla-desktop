@@ -46,7 +46,8 @@ extension AppModel {
         findingActivity[FindingActivity.key(id, alert)]
     }
 
-    /// Opens what a remedy names, in the main window: the node's Health page and panel, or its Cost section.
+    /// Opens what a remedy names, in the main window: the node's Health page and panel, its Cost section, or Cost ▸
+    /// Price Catalog.
     func open(_ remedy: HealthFindings.Remedy, of alert: NodeDigest.Alert, on id: NodeID) {
         guard let href = remedy.href, let route = HealthRoute(remedy: href) else { return }
         selectNode(id, section: .overview)
@@ -55,6 +56,8 @@ extension AppModel {
             openHealth(page, anchor: anchor, code: alert.code, metricKey: alert.metricKey)
         case .section(let section):
             select(section)
+        case .priceCatalog:
+            openPriceCatalog()
         }
     }
 }

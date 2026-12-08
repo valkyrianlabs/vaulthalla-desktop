@@ -5,7 +5,8 @@ import VHNodes
 
 /// Cost control: S3 price budgets (global, per provider, per vault), what they recorded, the spend windows and their
 /// projections, cost alerts and override requests. The system-wide view is the daemon's to grant (super admins);
-/// anyone else gets its refusal as a calm "no access" state.
+/// anyone else gets its refusal as a calm "no access" state. Price Catalog (the pricing source and the catalog's
+/// state, server #547) is open to every account, on nodes that have it.
 struct CostView: View {
     var node: Node
 
@@ -23,7 +24,7 @@ struct CostView: View {
 
 /// The page's tabs. Kept in the app's defaults so the alerts bell can open the Alerts tab.
 enum CostTab: String, CaseIterable, Identifiable {
-    case overview, alerts, budgets, ledger
+    case overview, alerts, budgets, ledger, catalog
 
     static let storageKey = "cost.tab"
 
@@ -35,6 +36,7 @@ enum CostTab: String, CaseIterable, Identifiable {
         case .alerts: "Alerts"
         case .budgets: "Budgets"
         case .ledger: "Ledger"
+        case .catalog: "Price Catalog"
         }
     }
 }
@@ -62,6 +64,11 @@ private struct CostScreen: View {
         let status = queries.query(Ws.Pricing.Budget.Status.self, CostQueries.status)
         let vaults = queries.query(Ws.Storage.Vault.List.self)
         let lookup = VaultLookup(vaults.value?.vaults)
+        let sourceSupport = queries.supports(command: .pricingSourceGet)
+        let source = queries.query(Ws.Pricing.Source.Get.self)
+        let pricing = PricingSourceLookup(support: sourceSupport, value: source.value?.source, error: source.error)
+        let tabs = CostTab.allCases.filter { $0 != .catalog || pricing.isSupported }
+        let shown = tabs.contains(tab) ? tab : .overview
 
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(eyebrow: node.displayName, title: "Cost",
@@ -72,46 +79,57 @@ private struct CostScreen: View {
             .padding([.horizontal, .top], Theme.pagePadding)
             .padding(.bottom, 14)
 
-            switch status.state {
-            case .idle, .loading:
-                LoadingPanel(subject: "cost control")
-                    .padding(.horizontal, Theme.pagePadding)
-                Spacer(minLength: 0)
-            case .failed(let error):
-                ProblemPanel(problem: QueryProblem(error), node: node, subject: "cost control") {
-                    Task { await status.refresh() }
-                }
-                .padding(.horizontal, Theme.pagePadding)
-                Spacer(minLength: 0)
-            case .loaded(let value, let at):
-                Picker("Section", selection: $tab) {
-                    ForEach(CostTab.allCases) { Text($0.title).tag($0) }
+            if status.value != nil || pricing.isSupported {
+                Picker("Section", selection: Binding(get: { shown }, set: { tab = $0 })) {
+                    ForEach(tabs) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.bottom, 12)
+            }
 
-                StaleBanner(node: node, updatedAt: at, refreshError: status.refreshError, connected: queries.isConnected)
+            if shown == .catalog {
+                PriceCatalogView(queries: queries, lookup: pricing)
+            } else {
+                switch status.state {
+                case .idle, .loading:
+                    LoadingPanel(subject: "cost control")
+                        .padding(.horizontal, Theme.pagePadding)
+                    Spacer(minLength: 0)
+                case .failed(let error):
+                    ProblemPanel(problem: QueryProblem(error), node: node, subject: "cost control") {
+                        Task { await status.refresh() }
+                    }
                     .padding(.horizontal, Theme.pagePadding)
-                    .padding(.bottom, 8)
+                    Spacer(minLength: 0)
+                case .loaded(let value, let at):
+                    StaleBanner(node: node, updatedAt: at, refreshError: status.refreshError,
+                                connected: queries.isConnected)
+                        .padding(.horizontal, Theme.pagePadding)
+                        .padding(.bottom, 8)
 
-                switch tab {
-                case .overview:
-                    CostOverview(node: node, queries: queries, status: value, lookup: lookup)
-                case .alerts:
-                    CostAlertsList(node: node, queries: queries, lookup: lookup)
-                case .budgets:
-                    BudgetPoliciesView(queries: queries, policies: value.policies, lookup: lookup,
-                                       vaultsLoading: vaults.value == nil && vaults.error == nil)
-                case .ledger:
-                    CostLedgerView(queries: queries, lookup: lookup)
+                    switch shown {
+                    case .overview, .catalog:
+                        CostOverview(node: node, queries: queries, status: value, lookup: lookup)
+                    case .alerts:
+                        CostAlertsList(node: node, queries: queries, lookup: lookup)
+                    case .budgets:
+                        BudgetPoliciesView(queries: queries, policies: value.policies, lookup: lookup,
+                                           vaultsLoading: vaults.value == nil && vaults.error == nil)
+                    case .ledger:
+                        CostLedgerView(queries: queries, lookup: lookup)
+                    }
                 }
             }
         }
         .observing(status, polling: .seconds(60))
         .observing(vaults)
+        .task(id: sourceSupport != .no) {
+            // Never sent to a node whose meta.hello lacks it; a legacy node's "Unknown command" hides the tab.
+            if sourceSupport != .no { await source.observe(polling: nil) }
+        }
         #if DEBUG
         .task { debugSelectTab() }
         #endif

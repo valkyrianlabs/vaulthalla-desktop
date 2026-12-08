@@ -1,5 +1,6 @@
 import Foundation
 import VHContract
+import VHNodes
 
 /// What the New Vault sheet holds while the person fills it in, and the `storage.vault.add` payload it becomes
 /// (built member by member; the web console's NewVaultPage is the reference).
@@ -47,6 +48,9 @@ struct NewVaultDraft {
     var eventsPrefix = ""
     var storageTier = ""
     var encryptUpstream = true
+    /// The answer to the pricing source question (server #547), sent only when the sheet asked it. Full Sovereignty is
+    /// preselected.
+    var pricingChoice = PricingChoice.sovereign
 
     // Sync. Strategy and conflict policy start from the node's vaults.s3.* defaults unless the person chose.
     var syncEnabled = true
@@ -125,8 +129,9 @@ struct NewVaultDraft {
     // MARK: Payload
 
     /// `canProvision`: the chosen credential has provider administration, so `bucketMode` applies; otherwise the
-    /// bucket is bound by name.
-    func payload(canProvision: Bool) -> Payload {
+    /// bucket is bound by name. `askedPricing`: the sheet asked the pricing source question, so the answer goes along
+    /// (``PricingSourceQuestion``); otherwise `pricing_source` is left out.
+    func payload(canProvision: Bool, askedPricing: Bool = false) -> Payload {
         var payload = Payload(name: trimmedName, type: type)
         let description = summary.trimmingCharacters(in: .whitespacesAndNewlines)
         if !description.isEmpty { payload.description = description }
@@ -148,6 +153,7 @@ struct NewVaultDraft {
             conflictPolicy: conflict, maxRemoteIndexAgeSeconds: (indexAge ?? nil).map { .value($0) } ?? .null,
             s3RequestBudget: Self.budget(guardrails))
         if mode != .existing { payload.provision = .value(provision(mode)) }
+        payload.pricingSource = PricingSourceQuestion.answer(asked: askedPricing, choice: pricingChoice)
         return payload
     }
 

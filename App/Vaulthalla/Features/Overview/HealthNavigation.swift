@@ -112,9 +112,11 @@ nonisolated struct HealthFocus: Equatable, Sendable {
 nonisolated enum HealthRoute: Equatable {
     case health(HealthPage, HealthAnchor?)
     case section(NodeSection)
+    /// Cost ▸ Price Catalog: the console's `/settings#pricing` (choosing a pricing source, server #547).
+    case priceCatalog
 
-    /// The daemon's console routes: `/health`, `/health/<page>#<anchor>`, `/cost#<anchor>`. A card id settles a link
-    /// that's missing or unknown to this build.
+    /// The daemon's console routes: `/health`, `/health/<page>#<anchor>`, `/cost#<anchor>`, `/settings#pricing`. A card
+    /// id settles a link that's missing or unknown to this build.
     init(href: String?, cardID: String? = nil) {
         if let href, let route = Self.parse(href) {
             self = route
@@ -138,6 +140,7 @@ nonisolated enum HealthRoute: Equatable {
         let path = parts.first ?? ""
         let fragment = parts.count > 1 ? parts[1] : nil
         if path == "/cost" || path.hasPrefix("/cost/") { return .section(.cost) }
+        if path == "/settings", fragment == "pricing" { return .priceCatalog }
         guard path == "/health" || path.hasPrefix("/health/") else { return nil }
         let anchor = fragment.flatMap(HealthAnchor.init(rawValue:))
         let pageName = path.dropFirst("/health".count).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -169,7 +172,15 @@ extension AppModel {
                        metricKey: metricKey)
         case .section(let section):
             select(section)
+        case .priceCatalog:
+            openPriceCatalog()
         }
+    }
+
+    /// Shows the selected node's Cost ▸ Price Catalog tab.
+    func openPriceCatalog() {
+        UserDefaults.standard.set(CostTab.catalog.rawValue, forKey: CostTab.storageKey)
+        select(.cost)
     }
 
     func openHealth(_ item: WsModel.DashboardOverview.AttentionItem) {

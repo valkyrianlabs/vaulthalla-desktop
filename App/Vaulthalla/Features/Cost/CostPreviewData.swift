@@ -12,6 +12,8 @@ nonisolated enum CostPreviewData: PreviewFeature {
         var notifications = CostPreviewData.notifications
         var overrides = CostPreviewData.overrides
         var nextPolicyID: Int64 = 10
+        /// The pricing source policy (server #547): not chosen yet, so New Vault asks and Price Catalog warns.
+        var pricingPolicy = WsModel.PricingSource.Policy.undecided
     }
 
     private static let state = Mutex(State())
@@ -113,12 +115,50 @@ nonisolated enum CostPreviewData: PreviewFeature {
                 return approving ? Ws.Pricing.Budget.Override.Approve.Response(override: item) as Any
                     : Ws.Pricing.Budget.Override.Deny.Response(override: item) as Any
             }
+        case .pricingSourceGet:
+            return Ws.Pricing.Source.Get.Response(source: state.withLock { pricingSource($0.pricingPolicy) })
+        case .pricingSourceSet:
+            guard full else { throw .denied("only super admins may choose the pricing source") }
+            guard let set = payload as? Ws.Pricing.Source.Set.Payload else { throw .invalid("Bad payload.") }
+            let policy = set.policy == .sovereign ? WsModel.PricingSource.Policy.sovereign
+                : WsModel.PricingSource.Policy.sovereignWithCloudFallback
+            state.withLock { $0.pricingPolicy = policy }
+            return Ws.Pricing.Source.Set.Response(source: pricingSource(policy))
+        case .pricingStatus:
+            let source = state.withLock { pricingSource($0.pricingPolicy) }
+            let decided = source.decided
+            return Ws.Pricing.Status.Response(status: WsModel.PricingSourceStatus(
+                policy: source.policy, label: source.label, disabled: false,
+                state: decided ? "stale" : "unavailable",
+                reason: decided ? "the price catalog expired at 2026-10-19T00:00:00Z"
+                    : "prices unavailable: a pricing source has not been chosen (vh pricing source set "
+                        + "sovereign|cloud-fallback, or the console's Settings > Price catalog)",
+                hasS3Upstream: true,
+                acquisition: .init(active: decided, sourceOrigin: "independent"),
+                activeCatalog: decided ? .init(
+                    publisherID: "9f2c4e1ab07d33c58e6f1a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f", origin: "independent",
+                    catalogVersion: "2026-10-18", generatedAt: "2026-10-18T06:00:00Z", authorized: true, active: true,
+                    expiresAt: "2026-10-19T00:00:00Z", pricesRetrievedAt: "2026-10-18T05:40:00Z") : nil,
+                providers: decided ? [.init(provider: "aws-s3", confirmedAt: "2026-10-18T05:40:00Z", lastCheckFailed: false),
+                                      .init(provider: "cloudflare-r2", confirmedAt: "2026-10-17T05:40:00Z",
+                                            lastCheckFailed: true, failingSince: "2026-10-18T05:40:00Z")] : [],
+                cachedCatalogs: []))
         case .recoveryCosts:
             guard let vaultID = (payload as? Ws.Recovery.Costs.Payload)?.vaultID else { throw .invalid("Bad payload.") }
             return Ws.Recovery.Costs.Response(costs: recoveryCosts(vaultID))
         default:
             return nil
         }
+    }
+
+    private static func pricingSource(_ policy: String) -> WsModel.PricingSource {
+        let label = switch policy {
+        case WsModel.PricingSource.Policy.sovereign: "Full Sovereignty"
+        case WsModel.PricingSource.Policy.sovereignWithCloudFallback: "Sovereignty with Cloud Fallback"
+        default: "Not chosen"
+        }
+        return WsModel.PricingSource(policy: policy, label: label,
+                                     decided: policy != WsModel.PricingSource.Policy.undecided, disabled: false)
     }
 
     private static func rank(_ severity: String) -> Int {
