@@ -3,6 +3,27 @@ public import VHVaultKeys
 
 // MARK: - what this Mac knows about its vaults
 
+/// Where this Mac keeps previews (thumbnails) of a Desktop-only vault's files: the person's choice per vault
+/// (desktop#153), a preference of this Mac kept in its own record, never vault metadata and never uploaded.
+public enum DesktopVaultThumbnails: String, Codable, Sendable, Hashable {
+    /// None made, kept or served; the vault's thumbnails on this Mac are deleted.
+    case off
+    /// Made on this Mac from the files it has in hand, sealed with the vault's key, kept on this Mac only (the default).
+    case thisMac
+    // Not built: kept with the vault as well (in the bucket, or on the server hosting it), which needs a vault format
+    // revision (design/desktop-vaults.md, "Thumbnails").
+
+    public static let `default`: Self = .thisMac
+
+    /// Whether this Mac makes, keeps and serves thumbnails of the vault's files.
+    public var madeOnThisMac: Bool { self != .off }
+
+    /// A value this build doesn't know (written by a later one) reads as the default, so the record still loads.
+    public init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .default
+    }
+}
+
 /// A Desktop-only vault this Mac holds or held: its uid, its name, and how far its creation got. Names and uids only
 /// (the state file beside it holds the tree in plaintext too, under the system's data protection); no key.
 public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
@@ -22,9 +43,11 @@ public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
     /// The account key generation the vault's sealed label (its name, for the portal and other installations) was last
     /// sent to the cloud for; nil until one was (it is sent again after a rename or an account key rotation).
     public var labelGeneration: UInt32?
+    /// The person's thumbnail choice for this vault on this Mac; nil: never chosen (``DesktopVaultThumbnails/default``).
+    public var thumbnails: DesktopVaultThumbnails?
 
     public init(uid: String, name: String, createdAt: Date, published: Bool, adopted: Bool, hold: Hold, nodeID: String? = nil,
-                labelGeneration: UInt32? = nil) {
+                labelGeneration: UInt32? = nil, thumbnails: DesktopVaultThumbnails? = nil) {
         self.uid = uid
         self.name = name
         self.createdAt = createdAt
@@ -33,9 +56,13 @@ public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
         self.hold = hold
         self.nodeID = nodeID
         self.labelGeneration = labelGeneration
+        self.thumbnails = thumbnails
     }
 
     public var id: String { uid }
+
+    /// Where this Mac keeps the vault's thumbnails, the default when never chosen.
+    public var thumbnailChoice: DesktopVaultThumbnails { thumbnails ?? .default }
 }
 
 /// `<container>/FileProvider/desktop-vaults.json`: the records, written atomically. The container is the App Group's
@@ -52,6 +79,32 @@ public struct DesktopVaultRegistry: Sendable {
     public func stateURL(_ uid: String) -> URL { directory.appending(path: "desktop-\(uid).vlvfstate", directoryHint: .notDirectory) }
     /// Where streamed uploads gather their sealed bytes.
     public func scratchURL(_ uid: String) -> URL { directory.appending(path: "desktop-\(uid).uploads", directoryHint: .isDirectory) }
+    /// The File Provider identifiers of the vault's entries (``EntryNumbers``).
+    public func numbersURL(_ uid: String) -> URL { directory.appending(path: "desktop-\(uid).ids", directoryHint: .notDirectory) }
+    /// This Mac's sealed thumbnails of the vault's files (``ThumbnailCache``): `desktop-<uid>.thumbnails`, where the
+    /// File Provider extension's replica keeps them beside the numbers.
+    public func thumbnailsURL(_ uid: String) -> URL { EngineReplica.thumbnailDirectory(beside: numbersURL(uid)) }
+
+    /// Whether this Mac makes, keeps and serves thumbnails of `uid`'s files now: it holds the vault and the person didn't
+    /// turn them off. Read again at each use (the File Provider extension's process outlives a change in the app).
+    public func makesThumbnails(_ uid: String) -> Bool {
+        guard let record = try? record(uid), record.hold == .holding else { return false }
+        return record.thumbnailChoice.madeOnThisMac
+    }
+
+    /// Records the person's thumbnail choice for `uid`; turning them off deletes the ones kept, after the choice is
+    /// recorded (so a thumbnail the extension finishes meanwhile sees it and is deleted too, never kept while off).
+    public func setThumbnails(_ uid: String, _ choice: DesktopVaultThumbnails) throws {
+        guard var record = try record(uid) else { throw CocoaError(.fileNoSuchFile) }
+        record.thumbnails = choice
+        try save(record)
+        if !choice.madeOnThisMac { removeThumbnails(uid) }
+    }
+
+    /// Deletes this Mac's thumbnails of `uid`'s files (the folder and everything in it).
+    public func removeThumbnails(_ uid: String) {
+        try? FileManager.default.removeItem(at: thumbnailsURL(uid))
+    }
 
     public func load() throws -> [DesktopVaultRecord] {
         guard let data = try? Data(contentsOf: url) else { return [] }

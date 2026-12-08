@@ -845,6 +845,9 @@ private struct CloudMacVaultsPanel: View {
                     if mine, let line = cloud.desktopVaults?.sentence(v.vaultUid) {
                         Text(line).font(.caption).foregroundStyle(.fgMuted)
                     }
+                    if mine, let desktop = cloud.desktopVaults, desktop.holds(v.vaultUid) {
+                        DesktopVaultPreviewsRow(desktop: desktop, uid: v.vaultUid)
+                    }
                 }
                 if let desktop = cloud.desktopVaults {
                     if let problem = desktop.problem { Text(problem).font(.caption).foregroundStyle(StatusTone.danger.color) }
@@ -874,7 +877,7 @@ private struct CloudMacVaultsPanel: View {
             Button("Stop Holding", role: .destructive) { Task { await cloud.release(v) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Vaulthalla Cloud revokes this Mac's storage key, and the vault waits, held by no device, until you place it on a Mac or a server in the portal. Nothing on this Mac is deleted.")
+            Text("Vaulthalla Cloud revokes this Mac's storage key, and the vault waits, held by no device, until you place it on a Mac or a server in the portal. Your files on this Mac are kept; only the previews made of them are removed.")
         }
     }
 
@@ -885,6 +888,28 @@ private struct CloudMacVaultsPanel: View {
         case .warn: StatusTone.warn.color
         case .danger: StatusTone.danger.color
         case .neutral: .secondary
+        }
+    }
+}
+
+/// Where this Mac keeps previews (thumbnails) of a vault's files: on this Mac only (the default) or off, which removes
+/// them. A preference of this Mac; the vault and its storage never see it.
+private struct DesktopVaultPreviewsRow: View {
+    var desktop: DesktopVaultsModel
+    var uid: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Picker("Previews", selection: .init(get: { desktop.thumbnails(uid) },
+                                                set: { choice in Task { await desktop.setThumbnails(uid, choice) } })) {
+                Text("This Mac only").tag(DesktopVaultThumbnails.thisMac)
+                Text("Off").tag(DesktopVaultThumbnails.off)
+            }
+            .pickerStyle(.menu)
+            .controlSize(.small)
+            .fixedSize()
+            Text(DesktopVaultsModel.thumbnailsLine)
+                .font(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

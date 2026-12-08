@@ -44,7 +44,8 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
   The vault's manifest keeps the name it was created with: the engine's C API has no vault rename.
 - **Leaving managed storage** (an ejection, below): converted in place, reported, then the person's own key.
 - **Stop holding**: `DELETE /v1/vaults/{uid}/replica` through `DeviceAccess.release()`; the session closes; the state,
-  the local files and the keys stay (the keys are recovery material).
+  the local files and the keys stay (the keys are recovery material); the previews this Mac made of its files are
+  deleted ("Thumbnails").
 - **Sync**: publish two seconds after the last local change, refresh every minute (one HEAD while nothing moved), GC
   once a day. Each vault's state is said in words (`DesktopVaultSession.Status.sentence`): syncing, up to date, changes
   waiting, paused and why, waiting for storage and why, needs an update (the writer floor), a refused root, stopped
@@ -295,6 +296,22 @@ them itself, from plaintext the extension has in hand anyway, and keeps them **s
   sealed thumbnails of its current generation, or one that doesn't open. A cancelled request stops at once; the files
   not answered get no call.
 
+- **The person's choice, per vault** (decided on desktop#153): Storage ▸ Vaults kept by a Mac ▸ *Previews*, **This
+  Mac only** (the default, all of the above) or **Off**. Beside it: *"Previews of your files are made on this Mac,
+  kept encrypted on this Mac only, and never uploaded. Turning them off removes them."* A preference of this Mac, never
+  vault metadata and never uploaded: `thumbnails` in the vault's record in `desktop-vaults.json` (absent: never chosen,
+  the default; `DesktopVaultThumbnails`), which the extension already reads, and reads again at each use
+  (`DesktopVaultRegistry.makesThumbnails`: held here and not Off). **Off** answers Finder with no thumbnail for every
+  item, copies, renders and keeps nothing, and deletes `desktop-<uid>.thumbnails/`: the app records the choice first and
+  deletes after, and the extension deletes a thumbnail it finished meanwhile (it asks again after each store), and the
+  folder if it finds any while Off (an app that quit between the two). Back on starts empty: a file gets its previews
+  the next time this Mac has it in hand. Stopping holding the vault deletes them too, and none are made for a vault this
+  Mac doesn't hold. A change signals Finder's working set for a vault shown there; Finder may keep previews it already
+  drew until it asks again. A record written by a later build with a choice this one doesn't know loads as the default.
+- **Not built: kept with the vault.** The owner's third option, sealed previews kept with the vault (in the bucket for a
+  vault straight on a storage provider, on the hosting server for one hosted as an opaque vault, server#552), needs
+  the format revision below. The setting is an enum with room for it; the app offers only the two values above.
+
 **Stopped at for the owner: thumbnails in the bucket.** Storing each sealed bundle beside its object, so that another
 Mac (after an adoption) has thumbnails without downloading originals, can't be done without a format change, so it is
 not built:
@@ -420,7 +437,8 @@ over its C API; no Swift copy of the formats):
 
 ## Not done, and what the contracts didn't give
 
-- Keep Downloaded. Thumbnails stored in the bucket for another Mac (a format decision, "Thumbnails" above).
+- Keep Downloaded. Thumbnails kept with the vault (in the bucket, or on a hosting server) for another Mac: the owner's
+  third previews option, which needs a format revision ("Thumbnails" above).
 - Multipart uploads are checked against the in-memory model, moto, and once against Backblaze B2 (2026-11-17, one
   6 GiB file with the app's settings: 1,230 parts of 5 MiB sent in 178 s; the completion answered in 0.41 s, far inside
   the 60 s no-progress bound, with an S3-style ETag ending `-1230` and `x-amz-version-id`; read back at its ends and
@@ -469,6 +487,12 @@ over its C API; no Swift copy of the formats):
   capacity), and the replica end to end (create, edit and download make them; Finder's sizes rounded; a cancelled
   request answers nothing; a vault that isn't open answers none). Video posters aren't covered (no video is made in a
   test).
+- `swift test --filter ThumbnailSettingTests`: the per-vault choice (This Mac only by default, kept in the record and
+  read by another reader of the file, none for a released or unknown vault; an older record and a later build's
+  unknown value load), Off deleting the kept ones (and back on starting empty), Off in the replica (every id answered
+  with no data, nothing copied, made or kept for a new file or a download), a thumbnail finished as they were turned
+  off deleted, and a maker started while Off clearing what was left. `DesktopVaultLifecycleTests` covers the choice
+  through `DesktopVaults` and stopping holding deleting them.
 - `swift test --filter SharedKeysTests`: the shared-group stores (the extension reads, can't write), the item
   attributes, the move (first use, a crash between write and delete, a failed read-back, an old item that differs),
   the extension unable to reach the cloud client, the refusal signal, and an expired key with the app not running.

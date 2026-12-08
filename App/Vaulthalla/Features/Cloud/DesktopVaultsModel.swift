@@ -170,6 +170,31 @@ final class DesktopVaultsModel {
         return nil
     }
 
+    // MARK: thumbnails
+
+    /// Where this Mac keeps previews of the vault's files (this Mac's own record; the default when never chosen).
+    func thumbnails(_ uid: String) -> DesktopVaultThumbnails { records.first { $0.uid == uid }?.thumbnailChoice ?? .default }
+
+    /// Records the person's choice; Off deletes the previews kept. Finder is asked to look at the vault again when it
+    /// shows it (the extension answers from the new choice; Finder may keep previews it already drew until it asks).
+    func setThumbnails(_ uid: String, _ choice: DesktopVaultThumbnails) async {
+        do throws(DesktopVaultError) {
+            try await vaults.setThumbnails(uid, choice)
+        } catch {
+            problem = error.sentence
+        }
+        records = await vaults.records()
+        guard inFinder.contains(uid) else { return }
+        let identifier = NSFileProviderDomainIdentifier(rawValue: DesktopVaultDomainID.prefix + uid)
+        if let domain = try? await NSFileProviderManager.domains().first(where: { $0.identifier == identifier }) {
+            try? await NSFileProviderManager(for: domain)?.signalEnumerator(for: .workingSet)
+        }
+    }
+
+    /// What the previews setting does, said beside it.
+    static let thumbnailsLine =
+        "Previews of your files are made on this Mac, kept encrypted on this Mac only, and never uploaded. Turning them off removes them."
+
     // MARK: leaving managed storage (an ejection)
 
     /// The vault's storage is being ejected to the person's own provider account, or was (nil otherwise).
