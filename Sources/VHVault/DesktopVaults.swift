@@ -6,7 +6,7 @@ import OSLog
 
 // MARK: - the switch
 
-/// Desktop-only vaults are unfinished: nothing here has run in a signed app, so the whole feature (the cloud section's
+/// Desktop-held vaults are unfinished: nothing here has run in a signed app, so the whole feature (the cloud section's
 /// "New Vault in Managed Storage", starting ``DeviceAccess`` and the engine, the Finder domains) stays behind this one
 /// switch, off unless `defaults write sh.vaulthalla.app cloud.desktopVaults.enabled -bool YES`.
 public enum DesktopVaultsFeature {
@@ -17,7 +17,7 @@ public enum DesktopVaultsFeature {
 
 // MARK: - readiness and errors
 
-/// Whether this Mac may create a Desktop-only vault now, and if not, where the person goes.
+/// Whether this Mac may create a Desktop-held vault now, and if not, where the person goes.
 public enum DesktopVaultReadiness: Sendable, Equatable {
     case ready
     /// Not linked to Vaulthalla Cloud.
@@ -104,7 +104,7 @@ public enum DesktopVaultCreationStep: Sendable, Equatable {
 
 // MARK: - the lifecycle
 
-/// Desktop-only vaults on this Mac (design/desktop-vaults.md): creating one (a new vault key made here, wrapped to the
+/// Desktop-held vaults on this Mac (design/desktop-vaults.md): creating one (a new vault key made here, wrapped to the
 /// account key and enrolled, so it is recoverable before any file is stored; registered with no deployment; storage on;
 /// the bucket; the bucket key; the first publish), opening one this Mac holds, adopting one the account holder placed
 /// here from another Mac (its keys from the cloud's envelopes, opened with the account key), and stopping holding one.
@@ -186,7 +186,7 @@ public actor DesktopVaults {
 
     // MARK: creating
 
-    /// Creates a Desktop-only vault named `name`. When its storage isn't ready within the wait, the vault is registered,
+    /// Creates a Desktop-held vault named `name`. When its storage isn't ready within the wait, the vault is registered,
     /// enrolled and recorded, and its session finishes the creation once the bucket and its key arrive.
     public func create(name: String, progress: @escaping @Sendable (DesktopVaultCreationStep) -> Void = { _ in })
         async throws(DesktopVaultError) -> DesktopVaultSession

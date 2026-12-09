@@ -137,9 +137,7 @@ struct BudgetPoliciesView: View {
 
     private func catalogText(_ policy: WsModel.PriceBudgetPolicy?) -> String {
         guard let policy, policy.isActive else { return "—" }
-        var parts = [policy.requireVerifiedCatalog ? "Verified only" : "Any catalog"]
-        if policy.allowStaleCatalog { parts.append("stale allowed") }
-        return parts.joined(separator: ", ")
+        return PriceBudgets.catalogRule(policy)
     }
 
     #if DEBUG
@@ -187,7 +185,6 @@ struct BudgetPolicySheet: View {
     @State private var run: String
     @State private var daily: String
     @State private var monthly: String
-    @State private var requireVerified: Bool
     @State private var allowStale: Bool
     @State private var maxAgeHours: String
     @State private var confirmDisable = false
@@ -204,10 +201,9 @@ struct BudgetPolicySheet: View {
         _run = State(initialValue: Self.plain(policy?.maxRunCost))
         _daily = State(initialValue: Self.plain(policy?.maxDailyCost))
         _monthly = State(initialValue: Self.plain(policy?.maxMonthlyCost))
-        _requireVerified = State(initialValue: policy?.requireVerifiedCatalog ?? true)
         _allowStale = State(initialValue: policy?.allowStaleCatalog ?? false)
-        let seconds = policy.map { $0.maxCatalogAgeSeconds } ?? 43_200
-        _maxAgeHours = State(initialValue: seconds.map { ($0 % 3600 == 0 ? String($0 / 3600) : String(format: "%.2f", Double($0) / 3600)) } ?? "")
+        let seconds = policy.map { $0.maxCatalogAgeSeconds } ?? PriceBudgets.defaultCatalogAgeSeconds
+        _maxAgeHours = State(initialValue: seconds.map(PriceBudgets.hours) ?? "")
         _upsert = State(initialValue: NodeMutation(Ws.Pricing.Budget.Policy.Upsert.self, on: queries,
                                                    invalidating: CostQueries.invalidated))
         _disable = State(initialValue: NodeMutation(Ws.Pricing.Budget.Policy.Disable.self, on: queries,
@@ -274,14 +270,13 @@ struct BudgetPolicySheet: View {
                 }
 
                 Section {
-                    Toggle("Require a verified catalog", isOn: $requireVerified)
                     Toggle("Allow a stale catalog", isOn: $allowStale)
                     TextField("Maximum catalog age (hours)", text: $maxAgeHours, prompt: Text("12"))
                 } header: {
                     Text("Price catalog")
                 } footer: {
                     Text(maxAgeValid
-                         ? "Estimates from an unverified or too-old catalog count as unknown cost, unless allowed here."
+                         ? "Every budget needs a verified catalog. Estimates from a too-old one count as unknown cost, unless allowed here."
                          : "The maximum age must be more than zero hours.")
                         .foregroundStyle(maxAgeValid ? Color.fgSubtle : StatusTone.danger.color)
                 }
@@ -328,18 +323,11 @@ struct BudgetPolicySheet: View {
             .monospacedDigit()
     }
 
-    private func amount(_ text: String) -> Nullable<String> {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? .null : .value(trimmed)
-    }
-
     private func save() async {
-        let payload = Ws.Pricing.Budget.Policy.Upsert.Payload(
-            scope: target.scope, providerKey: target.providerKey.map { .value($0) },
-            vaultID: target.vaultID.map { .value($0) }, mode: .value(mode), currency: .value(currency.uppercased()),
-            maxRunCost: amount(run), maxDailyCost: amount(daily), maxMonthlyCost: amount(monthly),
-            requireVerifiedCatalog: requireVerified, allowStaleCatalog: allowStale,
-            maxCatalogAgeSeconds: maxAgeSeconds.map { .value($0) } ?? .null)
+        let payload = PriceBudgets.upsert(
+            scope: target.scope, providerKey: target.providerKey, vaultID: target.vaultID, mode: mode,
+            currency: currency, run: run, daily: daily, monthly: monthly, allowStaleCatalog: allowStale,
+            maxCatalogAgeSeconds: maxAgeSeconds)
         disable.reset()
         if await upsert.run(payload) != nil { dismiss() }
     }

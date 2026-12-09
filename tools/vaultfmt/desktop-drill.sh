@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Desktop-only vault drill (design/desktop-vaults.md, "The drill"): Desktop's real client code
+# The Desktop-held vault drill (design/desktop-vaults.md, "The drill"): Desktop's real client code
 # (Tests/VHCloudTests/LiveDesktopDrillTests.swift) against the real Vaulthalla Cloud daemon, moto, the portal and a
 # Vaulthalla server on the Linux box `dev`, which vaulthalla-cloud's `ci/milestone --only desktop` brings up there
 # (tests/milestone/desktop.py) and keeps up while this runs.

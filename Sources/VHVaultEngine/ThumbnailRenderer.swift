@@ -5,7 +5,7 @@ import ImageIO
 import UniformTypeIdentifiers
 import VHTransport
 
-/// Thumbnails Desktop makes itself, from a file's plaintext on this Mac, for a Desktop-only vault (no server can read
+/// Thumbnails Desktop makes itself, from a file's plaintext on this Mac, for a Desktop-held vault (no server can read
 /// it, so none renders them): JPEGs at the sizes a node keeps (``VaultLanes/thumbnailSizes``, 128, 256 and 512 px on
 /// the long side), made only through the system's thumbnail paths, each with a cap, and never as an error.
 ///

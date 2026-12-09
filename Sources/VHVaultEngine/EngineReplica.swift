@@ -59,7 +59,7 @@ final class EntryNumbers: @unchecked Sendable {
     func uid(_ number: Int64) -> String? { lock.withLock { uids[number] } }
 }
 
-/// A Desktop-only vault's File Provider replica over vl-vaultfmt's engine (behind ``FinderReplica``, as ``VaultReplica``
+/// A Desktop-held vault's File Provider replica over vl-vaultfmt's engine (behind ``FinderReplica``, as ``VaultReplica``
 /// is for server vaults): enumeration from the working content, sync anchors from the engine's change log
 /// (`vault_changes`: an anchor of another generation, or too old, is "expired" and the system enumerates again),
 /// contents by authenticated ranged reads, creates and edits as streamed writes with `expected_generation` (an edit
@@ -77,7 +77,7 @@ public actor EngineReplica: FinderReplica {
     /// This Mac's own thumbnails of the vault's files (``ThumbnailMaker``), sealed with the vault's key; nil: none made.
     nonisolated let thumbnailMaker: ThumbnailMaker?
 
-    /// The extents for a Desktop-only vault's ranged fetches: up to 16 MiB, no read-ahead.
+    /// The extents for a Desktop-held vault's ranged fetches: up to 16 MiB, no read-ahead.
     public static var extentConfiguration: ExtentReader.Configuration {
         var configuration = ExtentReader.Configuration()
         configuration.ceiling = 16 << 20

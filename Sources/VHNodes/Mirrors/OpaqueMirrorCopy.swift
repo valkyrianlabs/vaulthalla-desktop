@@ -1,19 +1,19 @@
 import Foundation
 
-/// The console's sentences for opaque copies (the web console's `web/src/features/mirrors/opaque/copy.ts`, server main
-/// after #554 slice H), word for word: a vault offered to a linked server, which holds it as ciphertext only. In one
-/// place so the working term "opaque copy" can be renamed in one pass with the server's (#555). Recovering from a copy
-/// and claiming a kept one are the server's command line, never this app's.
+/// The console's sentences for opaque copies (the web console's `web/src/features/mirrors/opaque/copy.ts`, server
+/// after #554 slice H and the terms settled by #555, design/encryption/04-opaque-vaults.md §2), word for word: a vault
+/// offered to a linked server, which holds it as ciphertext only. Recovering from a copy and claiming a kept one are the
+/// server's command line, never this app's.
 public enum OpaqueMirrorCopy {
     public static let title = "Opaque copies"
     public static let description =
-        "A linked server holds a vault as ciphertext only: no keys, names or paths. The vault’s key owner offers it; a super admin on the other server accepts; the key owner then publishes the vault’s encrypted files and manifest to it, and again after every change."
+        "A linked server holds a vault as ciphertext only: no usable keys, names or paths. The vault’s key owner offers it; a super admin on the other server accepts; the key owner then publishes the vault’s encrypted files and manifest to it, and again after every change."
     public static let pendingTitle = "Opaque copies offered to this server"
     public static let pendingDescription =
         "A linked server asks this server to hold one of its vaults as ciphertext only. Nothing is accepted on its own."
 
     public static let boundary =
-        "This server would hold its ciphertext, sizes, hashes, its display name and the key owner’s node id and key fingerprint. It never gets the vault’s keys, file names or paths."
+        "This server would hold its ciphertext, sizes, hashes, its display name and the key owner’s node id and key fingerprint. It never gets the vault’s keys in any form it can use, its file names or paths."
     public static let noDataYet = "Accepting creates an empty opaque vault here; the key owner then publishes to it."
 
     public static let accept = "Accept"
@@ -23,7 +23,7 @@ public enum OpaqueMirrorCopy {
 
     public static func acceptTitle(_ name: String) -> String { "Hold “\(name)” as an opaque copy?" }
     public static func acceptBody(_ server: String) -> String {
-        "\(server) keeps the keys. This server would hold its ciphertext, sizes, hashes, display name and \(server)’s node id and key fingerprint; never its keys, file names or paths. An empty opaque vault is created here, and \(server) publishes to it."
+        "\(server) keeps the keys. This server would hold its ciphertext, sizes, hashes, display name and \(server)’s node id and key fingerprint, and no usable keys, file names or paths. An empty opaque vault is created here, and \(server) publishes to it."
     }
     public static func declineTitle(_ name: String) -> String { "Decline the opaque copy of “\(name)”?" }
     public static func declineBody(_ server: String) -> String { "\(server) is told. Nothing is created here." }

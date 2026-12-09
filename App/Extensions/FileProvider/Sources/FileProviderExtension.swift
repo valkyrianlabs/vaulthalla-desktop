@@ -11,7 +11,7 @@ import VHVaultEngine
 /// Vaulthalla's File Provider extension: one domain per vault the operator selects (valkyrianlabs/vaulthalla-desktop#1, #4).
 ///
 /// A thin adapter (design/architecture.md §7): every call goes to the domain's ``FinderReplica``: a ``VaultReplica``
-/// (VHFinder) for a vault on a server, or VHVault's ``EngineReplica`` for a Desktop-only vault (`desktop-<uid>`,
+/// (VHFinder) for a vault on a server, or VHVault's ``EngineReplica`` for a Desktop-held vault (`desktop-<uid>`,
 /// design/desktop-vaults.md). A server vault's replica (VHFinder, tested by
 /// `swift test`), which reaches the node through a ``NodeLink`` as a read-only credential consumer (the registry in the
 /// App Group container and the device key in the shared keychain group; it never takes the credential lease). The
@@ -25,7 +25,7 @@ import VHVaultEngine
 /// - Writes: `PUT /upload/content` (`If-None-Match: *` to create, `If-Match` to replace; a conflict keeps the server's
 ///   version and uploads the local edit as a conflict copy), `fs.dir.create`, `fs.entry.rename`/`move`, and
 ///   `fs.entry.delete` (into the server's trash and recovery).
-/// - Thumbnails: `/preview/batch` and `/preview` (`NSFileProviderThumbnailing`); for a Desktop-only vault, the ones this
+/// - Thumbnails: `/preview/batch` and `/preview` (`NSFileProviderThumbnailing`); for a Desktop-held vault, the ones this
 ///   Mac made and sealed, unless the person turned them off for it.
 final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, NSFileProviderPartialContentFetching,
     NSFileProviderThumbnailing, @unchecked Sendable
@@ -52,7 +52,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
                 unavailable = error
             }
         } else if let desktop = DesktopVaultDomainID(identifier: identifier) {
-            // A Desktop-only vault: the engine, opened here (one process per vault; the state file is locked).
+            // A Desktop-held vault: the engine, opened here (one process per vault; the state file is locked).
             let container = context.environment.groupContainer ?? URL.applicationSupportDirectory
             let host = ExtensionEngineHost(uid: desktop.vaultUid, container: container)
             let registry = DesktopVaultRegistry(container: container)
@@ -363,7 +363,7 @@ extension FileProviderExtension: NSFileProviderCustomAction {
     private func openInVaulthalla(_ ids: [FinderItemID], vault: VaultDomainID?) async throws(FinderError) {
         let replica = try serving()
         guard let vault, replica.opensInFiles else {
-            throw .cannotSynchronize("Desktop's Files doesn't show Desktop-only vaults.")
+            throw .cannotSynchronize("Desktop's Files doesn't show Desktop-held vaults.")
         }
         var items: [FinderItem] = []
         for id in ids.prefix(FilesLink.maxSelection) {

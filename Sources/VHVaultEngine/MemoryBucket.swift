@@ -1,7 +1,7 @@
 import CryptoKit
 public import Foundation
 
-/// An in-memory versioned bucket that answers as Backblaze B2 does for a Desktop-only vault (version_log: every PUT a
+/// An in-memory versioned bucket that answers as Backblaze B2 does for a Desktop-held vault (version_log: every PUT a
 /// new version, conditional PUTs refused with "not implemented", a DELETE by name a delete marker, and a key's versions
 /// ordered by when their upload *started*: ``loseNextPut(keyPrefix:)`` and ``landLost()`` make a PUT whose reply was lost
 /// complete later, below versions written since, as measured on Backblaze on 2026-11-16), the same double as

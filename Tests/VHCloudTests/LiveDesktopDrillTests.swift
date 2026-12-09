@@ -7,7 +7,7 @@ import VHKeykit
 import VHRecovery
 @testable import VHVault
 
-/// The Desktop-only vault drill (design/desktop-vaults.md, "The drill"): Desktop's real client code against the real
+/// The Desktop-held vault drill (design/desktop-vaults.md, "The drill"): Desktop's real client code against the real
 /// Vaulthalla Cloud daemon, moto, the portal and a Vaulthalla server, all on the Linux box `dev`, which
 /// `tools/vaultfmt/desktop-drill.sh` starts (vaulthalla-cloud `ci/milestone --only desktop`) and reaches through SSH
 /// tunnels to its loopback (the same port numbers here, so the endpoints the cloud names work on this Mac). The owner's
@@ -108,7 +108,7 @@ struct LiveDesktopDrillTests {
 
     // MARK: the drill
 
-    @Test func theDesktopOnlyVaultDrill() async throws {
+    @Test func theDesktopHeldVaultDrill() async throws {
         let container = FileManager.default.temporaryDirectory.appending(path: "vh-desktop-drill-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: container) }
@@ -146,7 +146,7 @@ struct LiveDesktopDrillTests {
         #expect(view.entitlement.storageAccess == "full" && view.accountKeyOfflineCopyConfirmed)
         Self.note("1", "linked as \(installation.kind), account key generation \(keyStatus.held?.generation ?? 0) held, offline copy confirmed, plan \(view.entitlement.plan) \(view.entitlement.storageAccess)")
 
-        // ---------------------------------------------------------------- 2: a Desktop-only vault for real
+        // ---------------------------------------------------------------- 2: a Desktop-held vault for real
         var sync = DesktopVaultSession.Settings()
         sync.refreshInterval = 20
         let vaults = DesktopVaults(client: client, account: account, items: items, container: container,

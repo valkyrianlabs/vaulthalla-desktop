@@ -309,7 +309,8 @@ import VHTransport
         }
         let never = OpaqueMirrorCopy.offerNever.joined(separator: " ")
         #expect(never.contains("keys, in any form it can use") && never.contains("names, paths or contents"))
-        #expect(OpaqueMirrorCopy.boundary.contains("never gets the vault’s keys, file names or paths"))
+        #expect(OpaqueMirrorCopy.boundary.contains(
+            "never gets the vault’s keys in any form it can use, its file names or paths"))
         #expect(OpaqueMirrorCopy.endRemoveHint("vps").contains("vps deletes the copy"))
         #expect(OpaqueMirrorCopy.endRemoveHint("vps").contains("can’t be undone"))
         #expect(OpaqueMirrorCopy.endKeepHint("vps").contains("vps keeps the ciphertext, closed"))
@@ -317,7 +318,8 @@ import VHTransport
     }
 
     /// Worth: no sentence a person reads carries a command name, a flag, a wire code or a config name (a raw
-    /// `opaque_offer_open` or `mirror.opaque.end` in a callout is the defect).
+    /// `opaque_offer_open` or `mirror.opaque.end` in a callout is the defect), or a term retired by server #555
+    /// ("sealed vault"; bare "no keys" for what the server that holds the copy has: it holds no usable keys).
     @Test func everySentenceIsPlain() throws {
         let C = OpaqueMirrorCopy.self
         let states: [OpaqueCopy.State] = [.offered, .pending, .linked, .ending, .ended, .removed, .declined, .cancelled,
@@ -340,6 +342,8 @@ import VHTransport
             #expect(text.firstMatch(of: command) == nil, "\(text)")
             #expect(text.firstMatch(of: code) == nil, "\(text)")
             #expect(!text.contains(" --") && !text.contains("vh ") && !text.contains("config.yaml"), "\(text)")
+            #expect(!text.localizedCaseInsensitiveContains("sealed vault"), "\(text)")
+            #expect(!text.localizedCaseInsensitiveContains("no keys"), "\(text)")
         }
     }
 }

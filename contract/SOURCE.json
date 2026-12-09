@@ -1,10 +1,10 @@
 {
   "server_version": "1.37.0",
-  "server_commit": "05e77f9e",
+  "server_commit": "de0c2afa",
   "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "a786e9c06906942771c530cc91984610ee2b811729a6125041adaca59db25b8c",
-  "models_hash": "4b4f879ada6a697e048a0023c08d551ab8e531dcd3774f8d04e85758f3f4020b",
-  "note": "Opaque copies: mirror.opaque.list|get|pending|offer|cancel|accept|decline|sync|end|remove and their models (server #554, merged through PR 580, unreleased)"
+  "ws_hash": "9a30eee099743196d64207a6a72896c9b7686917ef077cd7400f0dda6488f15f",
+  "models_hash": "28434cf41bf76b5f0f752d99973dc5ea4f70b015e7a90c4005a0774de3971b25",
+  "note": "Price budgets lose require_verified_catalog on pricing.budget.policy.upsert, s3.gateway.budget.policy.upsert and PriceBudgetPolicy (server #565, merged in PR 582, unreleased); opaque claim on vault.recover (opaque_vault, held source, claimed, key_holder; server #554, PR 581)"
 }

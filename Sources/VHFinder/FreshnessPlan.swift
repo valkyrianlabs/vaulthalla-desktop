@@ -36,7 +36,7 @@ public struct FreshnessPlan: Hashable, Sendable {
         var plan = FreshnessPlan()
         for domain in domains {
             guard let vault = domain.vault else {
-                // A Desktop-only vault's domain: nothing to ask a node; signalled so the extension refreshes from its bucket.
+                // A Desktop-held vault's domain: nothing to ask a node; signalled so the extension refreshes from its bucket.
                 if DesktopVaultDomainID(identifier: domain.identifier) != nil { plan.signal.append(domain.identifier) }
                 continue
             }

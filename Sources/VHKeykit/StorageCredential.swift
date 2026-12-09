@@ -4,7 +4,7 @@ import VLKeykit
 
 /// The sealed storage credential (`\x89VHC`, vl-keykit `storage_credential.hpp`): a managed bucket's key secret, sealed
 /// by Vaulthalla Cloud to a one-time X25519 key and bound to this installation, the vault and the key id. A Mac
-/// holding a Desktop-only vault runs the same exchange as a server: ``CredentialKey/generate()``, send
+/// holding a Desktop-held vault runs the same exchange as a server: ``CredentialKey/generate()``, send
 /// ``CredentialKey/publicKey()``, ``CredentialKey/open(_:installationID:vaultUid:keyID:)`` the answer's
 /// `sealed_secret`, then let the one-time key go.
 public enum StorageCredential {

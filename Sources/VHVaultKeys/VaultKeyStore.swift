@@ -1,7 +1,7 @@
 public import Foundation
 public import VHCore
 
-/// A Desktop-only vault's keys on this Mac: the keychain group the app shares with the File Provider extension
+/// A Desktop-held vault's keys on this Mac: the keychain group the app shares with the File Provider extension
 /// (``VaultKeychain``), as ``BucketKeyStore`` keeps the bucket key, written only by the credential owner. `vault-key.<uid>` says which versions
 /// this Mac holds and which one new objects are sealed under (no secret); `vault-key.<uid>.<version>` holds that
 /// version's 32 bytes, never encoded as text. Never UserDefaults, a file or a log. Every version is also in the cloud,

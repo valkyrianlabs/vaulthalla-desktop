@@ -4,7 +4,7 @@ import OSLog
 import VHCore
 import VHRecovery
 
-/// One Desktop-only vault this Mac holds, open: its bucket key's renewal (``DeviceAccess``, started here, which the app
+/// One Desktop-held vault this Mac holds, open: its bucket key's renewal (``DeviceAccess``, started here, which the app
 /// held back until an engine existed) and the engine's sync: publish shortly after each local change, refresh on a timer
 /// (one HEAD while nothing moved), collect garbage once a day. Its state in words is ``Status/sentence``.
 public actor DesktopVaultSession {

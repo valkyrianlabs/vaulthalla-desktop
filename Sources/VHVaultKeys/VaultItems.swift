@@ -2,7 +2,7 @@ public import Foundation
 public import VHCore
 import OSLog
 
-/// The keychain group the app and the File Provider extension share for Desktop-only vaults:
+/// The keychain group the app and the File Provider extension share for Desktop-held vaults:
 /// `<TEAM>.sh.vaulthalla.app.vault` (both targets' `keychain-access-groups`). It holds only what the extension needs to
 /// read and write a vault's files: each vault's key versions (``VaultKeyStore``) and the bucket key in force
 /// (``BucketKeyStore``, its metadata and secret). The account link's identity key and the account key stay in the

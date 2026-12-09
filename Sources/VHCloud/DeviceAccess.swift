@@ -23,7 +23,7 @@ public struct SystemDeviceAccessClock: DeviceAccessClock {
 
 // MARK: - the loop
 
-/// This Mac's access to the managed bucket of one Desktop-only vault it holds: the sealed credential exchange
+/// This Mac's access to the managed bucket of one Desktop-held vault it holds: the sealed credential exchange
 /// (a one-time X25519 key, the sealed secret opened, the key acknowledged), and renewal driven by the cloud's
 /// `renew_after` and `expires_at`. It reads `GET /v1/storage` to follow what the cloud decides: a key the cloud
 /// superseded or expired is renewed at once, a key it revoked stops the loop (the account holder's decision), the

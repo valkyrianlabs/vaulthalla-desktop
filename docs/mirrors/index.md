@@ -261,7 +261,7 @@ the sheet lists what the other server will hold and what it never gets. Choose *
 ### Accept it, on the server that will hold it
 
 The offer appears under **Opaque copies offered to this server**, with what this server would hold. **Accept** creates
-an empty opaque vault there, which the key owner then publishes to; **Decline** tells the other server and creates
+an empty opaque vault there, which the server that owns the keys then publishes to; **Decline** tells the other server and creates
 nothing. Nothing accepts an offer on its own, and an unanswered offer expires after 7 days.
 
 :::
@@ -277,7 +277,7 @@ The **Opaque copies** panel under the list shows every open offer and copy, in b
 **End copy** asks what the other server does with its copy, with no answer chosen for you: **Remove it there** (it
 deletes the copy once it is told; this can't be undone) or **Keep it there, closed** (it keeps the ciphertext until its
 operator removes it, and the vault can't be offered to it again until then). The copy shows **Ending** until the other
-server has been told. **Remove copy** deletes a copy this server holds; the key owner is told.
+server has been told. **Remove copy** deletes a copy this server holds; the server that owns the keys is told.
 
 When the server refuses, Desktop shows the web console's sentence for the reason. Offering, removing a copy and ending
 one with **Remove it there** need a person's approval on the server: if the node asks for one, Desktop shows its

@@ -3,7 +3,7 @@ public import VHVaultKeys
 
 // MARK: - what this Mac knows about its vaults
 
-/// Where this Mac keeps previews (thumbnails) of a Desktop-only vault's files: the person's choice per vault
+/// Where this Mac keeps previews (thumbnails) of a Desktop-held vault's files: the person's choice per vault
 /// (desktop#153), a preference of this Mac kept in its own record, never vault metadata and never uploaded.
 public enum DesktopVaultThumbnails: String, Codable, Sendable, Hashable {
     /// None made, kept or served; the vault's thumbnails on this Mac are deleted.
@@ -24,7 +24,7 @@ public enum DesktopVaultThumbnails: String, Codable, Sendable, Hashable {
     }
 }
 
-/// A Desktop-only vault this Mac holds or held: its uid, its name, and how far its creation got. Names and uids only
+/// A Desktop-held vault this Mac holds or held: its uid, its name, and how far its creation got. Names and uids only
 /// (the state file beside it holds the tree in plaintext too, under the system's data protection); no key.
 public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
     public enum Hold: String, Codable, Sendable { case holding, released }

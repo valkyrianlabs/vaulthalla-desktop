@@ -94,7 +94,7 @@ row from Settings into a Finder window also creates an alias.
   preview, from the server's own previews (photos, PDFs, camera RAW photos, and video posters where the server makes
   them). Nothing is downloaded for a thumbnail. Files the server has no preview for keep their icon. Opening a file,
   or a full Quick Look preview with the space bar, downloads it like any other open.
-- Desktop-only vaults (Managed Storage) have no server that can read them, so Desktop makes their thumbnails itself
+- Desktop-held vaults (Managed Storage) have no server that can read them, so Desktop makes their thumbnails itself
   (photos, camera RAW photos, PDFs and video posters) whenever it has a file in hand: when you add or save a file, and
   when a file downloads. It keeps them on this Mac only, encrypted with the vault's own key, so a file macOS removes
   to save space keeps its thumbnail. A file this Mac hasn't had in hand since it last changed shows its icon until it
@@ -117,7 +117,7 @@ With several items selected, their folder opens with them selected. If Vaulthall
 If the item has moved on since Finder last showed it, Desktop lands on the nearest thing that still exists and says
 so in one line above the browser: the closest folder above one that's gone, the folder without a file that's gone,
 or the vault list when the vault is gone. When the Mac no longer has the node at all, Desktop shows All Nodes and
-says why. A vault with an identity check still asks for it first. Desktop-only vaults (Managed Storage) don't have
+says why. A vault with an identity check still asks for it first. Desktop-held vaults (Managed Storage) don't have
 this item, since Desktop's Files doesn't show them.
 
 ## Files you add

@@ -88,7 +88,7 @@ func parkUntilCancelled() async throws {
     throw CancellationError()
 }
 
-/// Vaulthalla Cloud's Desktop-only vault routes, written from the daemon's code (vaulthalla-cloud main):
+/// Vaulthalla Cloud's Desktop-held vault routes, written from the daemon's code (vaulthalla-cloud main):
 /// `src/accounts/Deployments.cpp` (`registerVault`, `requireVault`, `heldElsewhere`, `releaseHold`, the
 /// `/v1/vaults` routes and their reasons), `src/storage/ManagedStorage.cpp` (`overview`, `vaultView`, `keyView`,
 /// `setVault`, `issueCredential`, `acknowledge`, the hooks that revoke keys, `publicRevokeReason`), `accounts::lastRelease`
@@ -599,7 +599,7 @@ final class FakeDeviceCloud: CloudTransport, @unchecked Sendable {
             }
             if vaults[uid]!.converted["desktop:\(me)"] == nil { vaults[uid]!.converted["desktop:\(me)"] = clock.now }
             conversionReports += 1
-            // Every writer with a linked installation has reported (a Desktop-only vault: its Mac).
+            // Every writer with a linked installation has reported (a Desktop-held vault: its Mac).
             if vaults[uid]!.convertedAt == nil, v.replicas.isEmpty { vaults[uid]!.convertedAt = clock.now }
             return reply(204, [:])
         case ("GET", 3) where parts[1] == "vaults":

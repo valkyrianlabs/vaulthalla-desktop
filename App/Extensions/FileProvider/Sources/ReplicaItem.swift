@@ -10,7 +10,7 @@ final class ReplicaItem: NSObject, NSFileProviderItem, @unchecked Sendable {
     private let root: Int64?
     /// Kept downloaded: Finder's Keep Downloaded (desktop#35, ``PinStore``).
     private let pinned: Bool
-    /// In a Desktop-only vault, which Desktop's Files doesn't show: no Open in Vaulthalla.
+    /// In a Desktop-held vault, which Desktop's Files doesn't show: no Open in Vaulthalla.
     private let desktopVault: Bool
 
     init(_ item: FinderItem, root: Int64?, pinned: Bool = false, desktopVault: Bool = false) {
@@ -70,7 +70,7 @@ final class ReplicaItem: NSObject, NSFileProviderItem, @unchecked Sendable {
 }
 
 extension FinderReplica {
-    /// Whether Desktop's Files shows this replica's vault: a server vault's does, a Desktop-only vault's doesn't.
+    /// Whether Desktop's Files shows this replica's vault: a server vault's does, a Desktop-held vault's doesn't.
     nonisolated var opensInFiles: Bool { self is VaultReplica }
 
     /// `item` as the system sees it, kept downloaded or not.

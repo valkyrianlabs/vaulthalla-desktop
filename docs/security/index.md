@@ -185,7 +185,7 @@ already downloaded can't be revoked after the fact.
 
 ## What Desktop does not do
 
-- It doesn't encrypt a node's vaults or hold their keys: the node does. The exception is Desktop-only vaults, which are
+- It doesn't encrypt a node's vaults or hold their keys: the node does. The exception is Desktop-held vaults, which are
   off by default (`cloud.desktopVaults.enabled`): Desktop encrypts those itself and holds their vault keys and bucket
   keys. Linked to Vaulthalla Cloud, it also holds a Cloud link key and your account's holder key. Besides those, its
   own device and approval keys, and the lockbox keys described above, it holds no keys.

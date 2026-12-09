@@ -75,7 +75,7 @@ final class KeyedBucket: VaultStore, @unchecked Sendable {
     }
 }
 
-/// Desktop-only vaults' lifecycle (``DesktopVaults``) against ``FakeDeviceCloud`` (the daemon's routes, extended from
+/// Desktop-held vaults' lifecycle (``DesktopVaults``) against ``FakeDeviceCloud`` (the daemon's routes, extended from
 /// its code with enrollment and the scoped envelope fetch) and the engine over an in-memory bucket that checks the
 /// bucket key: the gates (link, account key, offline copy, plan), creating (the key enrolled before anything is stored,
 /// registered with no deployment, storage on, the key, the first publish), a bucket that isn't ready yet, opening

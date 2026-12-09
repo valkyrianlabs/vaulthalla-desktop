@@ -69,7 +69,7 @@ func temporaryFile(_ directory: URL, _ name: String, _ data: Data) throws -> URL
     return url
 }
 
-/// Desktop's own thumbnails for a Desktop-only vault (ThumbnailRenderer, DerivedSealer, ThumbnailCache, ThumbnailMaker
+/// Desktop's own thumbnails for a Desktop-held vault (ThumbnailRenderer, DerivedSealer, ThumbnailCache, ThumbnailMaker
 /// and EngineReplica.thumbnails), on tiny images and PDFs made in memory and the in-memory bucket.
 ///
 /// Worth: catches a thumbnail kept on this Mac in the clear or under anything but the vault's own content encryption,

@@ -6,7 +6,7 @@ import VHCore
 import VHFinder
 import VHVault
 
-/// Desktop-only vaults in the app (design/desktop-vaults.md), behind ``DesktopVaultsFeature`` (off by default: nothing
+/// Desktop-held vaults in the app (design/desktop-vaults.md), behind ``DesktopVaultsFeature`` (off by default: nothing
 /// here has run in a signed app). It opens a session for every vault this Mac holds (each starts its ``DeviceAccess``,
 /// which the app held back until an engine existed), creates new ones, adopts one the account holder placed here, stops
 /// holding one, and shows each vault's state in words.
@@ -317,7 +317,7 @@ final class DesktopVaultsModel {
         }
     }
 
-    /// What a Desktop-only vault can't do yet, said where it is created.
+    /// What a Desktop-held vault can't do yet, said where it is created.
     static let limits: [String] = [
         "One Mac writes to it for now: this one. Another Mac gets it only when you move it there in the portal.",
         "No share links: there is no server. Search finds files by name, on this Mac (Browse\u{2026}).",

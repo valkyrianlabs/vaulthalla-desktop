@@ -90,7 +90,7 @@ final class CloudModel {
     private(set) var labels: [String: String] = [:]
     private(set) var coverage: [String: CloudRecoveryCoverage] = [:]
     private(set) var billing: CloudBilling?
-    /// `GET /v1/storage` (nil while the cloud serves no storage routes): for vaults a Mac holds (Desktop-only vaults),
+    /// `GET /v1/storage` (nil while the cloud serves no storage routes): for vaults a Mac holds (Desktop-held vaults),
     /// who holds each and the holding Mac's key, read-only. This Mac requests no bucket key here: nothing would use
     /// one until Desktop syncs these vaults (`DeviceAccess` is ready for that).
     private(set) var storage: CloudStorage?
@@ -100,7 +100,7 @@ final class CloudModel {
     private(set) var transfers: [CloudAccount.DeliverableTransfer] = []
     private(set) var restores: [CloudClient.Restore] = []
     private(set) var nodeFacts: [NodeID: NodeFacts] = [:]
-    /// Desktop-only vaults this Mac syncs; nil unless ``DesktopVaultsFeature`` is on (off by default).
+    /// Desktop-held vaults this Mac syncs; nil unless ``DesktopVaultsFeature`` is on (off by default).
     private(set) var desktopVaults: DesktopVaultsModel?
     private(set) var keyFlow: KeyFlow = .idle
     /// A request (offline copy) the person was sent to the portal for.
@@ -795,7 +795,7 @@ final class CloudModel {
         }
     }
 
-    // MARK: - Desktop-only vaults (a vault a Mac holds, wave 4)
+    // MARK: - Desktop-held vaults (a vault a Mac holds, wave 4)
 
     /// The vaults of the account that a Mac holds, or that this Mac lost (released, taken off, given to another Mac,
     /// moved to a server: `released`, `moved_to`), as `GET /v1/storage` shows them.
@@ -803,7 +803,7 @@ final class CloudModel {
         (storage?.vaults ?? []).filter { $0.desktop != nil || $0.movedTo != nil || $0.released != nil }
     }
 
-    /// A vault's name: the one this Mac gave a Desktop-only vault it holds (its own record), else its sealed label
+    /// A vault's name: the one this Mac gave a Desktop-held vault it holds (its own record), else its sealed label
     /// opened with the recovery key (``openLabels()``); nil while neither is known.
     func vaultName(_ uid: String) -> String? { desktopVaults?.name(uid) ?? labels[uid] }
 

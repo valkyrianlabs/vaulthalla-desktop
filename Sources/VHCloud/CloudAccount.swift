@@ -159,7 +159,7 @@ public actor CloudAccount {
     /// The statement of the generation this Mac holds (its X25519 key is what a new vault key is wrapped to): no unlock.
     public func heldStatement() throws -> KeyStatement? { try keys.held()?.statement }
 
-    /// Opens a Desktop-only vault's envelopes to the held generation of the account key (one unlock for all): each key
+    /// Opens a Desktop-held vault's envelopes to the held generation of the account key (one unlock for all): each key
     /// version's 32 bytes, for this Mac's keychain (a replacement Mac adopting the vault). Envelopes to other
     /// generations, or that don't open, are skipped.
     public func openVaultKeys(_ envelopes: [CloudVaultEnvelope], vaultUid: Uid) throws -> [UInt32: SecretBytes] {

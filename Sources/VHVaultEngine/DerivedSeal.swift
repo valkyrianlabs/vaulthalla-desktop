@@ -2,7 +2,7 @@ import Foundation
 import VHRecovery
 import VLVaultfmt
 
-/// Seals what this Mac derives from a Desktop-only vault's files (thumbnails) for keeping on this Mac, with the vault's
+/// Seals what this Mac derives from a Desktop-held vault's files (thumbnails) for keeping on this Mac, with the vault's
 /// own content encryption and nothing else: a VHF1 file-content object (kind 1, `vl_vaultfmt_sealer_*`) under the
 /// vault's current key, bound to the vault's uid and to an object uid of its own, opened with `vl_vaultfmt_opener_*`
 /// against that vault and object uid (every chunk authenticated before a byte is passed on, the whole object checked by

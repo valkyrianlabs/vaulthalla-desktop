@@ -129,7 +129,7 @@ public enum VaultStateWrites: Sendable, Equatable {
     case unflushed
 }
 
-/// One Desktop-only vault open through vl-vaultfmt's engine (vl_vaultfmt_engine.h): the bucket (``VaultStore``), this
+/// One Desktop-held vault open through vl-vaultfmt's engine (vl_vaultfmt_engine.h): the bucket (``VaultStore``), this
 /// Mac's keys (``VaultKeySource``) and the state file (the library's reference `FileStateBlob`, in the App Group
 /// container). Every call blocks while the engine works, which may include network requests: call it through
 /// ``perform(_:)``, which runs it on a queue of its own, never on Swift's cooperative pool (the store's callbacks wait
@@ -543,7 +543,7 @@ public final class Vault: @unchecked Sendable {
     }
 
     /// This installation joins the root's writers at the next publish (it opened another Mac's vault from the bucket).
-    /// Refused with ``VaultStatus/writersRefused`` on a version_log bucket (every Desktop-only vault): one Mac writes
+    /// Refused with ``VaultStatus/writersRefused`` on a version_log bucket (every Desktop-held vault): one Mac writes
     /// there. Opening the vault on another Mac without a join takes it over instead.
     public func join() throws(VaultError) { try check(vl_vaultfmt_vault_join(handle)) }
 

@@ -7,7 +7,7 @@ The design is [`cloud-storage.md`](cloud-storage.md); the protocols are valkyria
 `recovery-restore.md`.
 
 Code: `Sources/VHCloud` (the client, models, transport, the link and account-key stores, holder keys, the account
-key's flows, node mapping, portal links and wording, Desktop-only vault access), `Sources/VHKeykit` (vl-keykit's C API; every key format),
+key's flows, node mapping, portal links and wording, Desktop-held vault access), `Sources/VHKeykit` (vl-keykit's C API; every key format),
 `Sources/VHNodes/DeviceApproval.swift` (the approval key answering a server's `keys` step-up),
 `App/Vaulthalla/Features/Cloud` (the section). Release builds talk to `https://api.vaulthalla.cloud` and open
 `https://app.vaulthalla.cloud` only; debug builds read `cloud.endpoint` and `cloud.portal` from the defaults.
@@ -22,7 +22,7 @@ key's flows, node mapping, portal links and wording, Desktop-only vault access),
   "Set Up Approvals on This Mac" registers that key once, approved in the node's web console. The key is the app's
   (`AppModel.approvals`, `VHNodes.ApprovalKeySetup`), offered on Devices › This Mac and in Pair Another Device too;
   unlinking the cloud keeps it.
-- **Vaults**: every vault by its name (this Mac's own Desktop-only vaults by their record; others by their sealed
+- **Vaults**: every vault by its name (this Mac's own Desktop-held vaults by their record; others by their sealed
   label, opened with the key: "Show Names"), where it is, and whether the account key covers it.
 - **Recovery Key**: create the account's key (shown once, two groups typed back, then approved in the browser), get it
   from another device (a transfer whose code both screens show) or by typing the recovery code, the fingerprint
@@ -33,14 +33,14 @@ key's flows, node mapping, portal links and wording, Desktop-only vault access),
   before, each vault's switch with its state and reason in words (`ManagedStorageWording`), an ended plan's notice
   with "Make Them Local Now", and "Leave Managed Storage", which opens the portal address the server returns. Every
   change is a `cloud.storage.*` command to that server; turning a vault off asks first. Above them, **Vaults kept by
-  a Mac** (Desktop-only vaults, from the cloud's `GET /v1/storage`): who holds each vault (this Mac, another Mac by
+  a Mac** (Desktop-held vaults, from the cloud's `GET /v1/storage`): who holds each vault (this Mac, another Mac by
   name, a server, or nobody yet), its storage's state, and the holding Mac's key with its expiry and renewal in words
   (`DeviceAccessWording`, why a key went from the cloud's `revoked_reason`), and what this Mac lost from the cloud's
   `released` (stopped holding it, taken off by the account holder, given to another Mac by name, moved to a server). The only action is **Stop Holding** on
   this Mac's own vault (it narrows access; nothing local is deleted). The pane says that this version doesn't sync
   these vaults and asks for no storage key.
 
-## Desktop-only vaults (wave 4, client side)
+## Desktop-held vaults (wave 4, client side)
 
 A vault with no server, kept in managed storage by one Mac. The cloud's contract is vaulthalla-cloud
 `docs/design/account-model.md` ("As built" 16 to 21) and `managed-storage.md` ("As built" 25 and 26); the client
@@ -99,5 +99,5 @@ sync engine:
   enclave); a signed build asks for Touch ID or the password at each use. It is unwrapped inside vl-keykit for one
   operation at a time.
 - A transfer's temporary key is the new holder key itself, so the delivered KAK1 is kept as it is.
-- A Desktop-only vault's bucket key (short-lived) and its vault keys live in the group the app shares with the File
+- A Desktop-held vault's bucket key (short-lived) and its vault keys live in the group the app shares with the File
   Provider extension, `<TEAM>.sh.vaulthalla.app.vault`, which holds nothing else ([`desktop-vaults.md`](desktop-vaults.md), "Keys").

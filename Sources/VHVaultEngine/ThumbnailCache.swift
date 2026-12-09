@@ -85,7 +85,7 @@ struct ThumbnailBundle: Equatable, Sendable {
     }
 }
 
-/// This Mac's sealed thumbnails of one Desktop-only vault's files: one file per vault file, `<file uid>.vhthumb` in a
+/// This Mac's sealed thumbnails of one Desktop-held vault's files: one file per vault file, `<file uid>.vhthumb` in a
 /// folder of its own beside the vault's state (the File Provider extension's App Group container, mode 0700), holding
 /// the newest generation's thumbnails only.
 ///
@@ -237,7 +237,7 @@ final class ThumbnailCache: Sendable {
     }
 }
 
-/// Makes and keeps a Desktop-only vault's thumbnails in the background, from plaintext the File Provider extension
+/// Makes and keeps a Desktop-held vault's thumbnails in the background, from plaintext the File Provider extension
 /// has in hand anyway (a file Finder hands over to upload, a file it downloaded): ``prepare(_:name:)`` copies the file
 /// (an APFS clone, no bytes duplicated) while the system's URL is still valid, ``enqueue(_:fileUID:generation:sealer:)``
 /// renders, seals and keeps it later, one file at a time and never on the operation's own path: Finder's upload or

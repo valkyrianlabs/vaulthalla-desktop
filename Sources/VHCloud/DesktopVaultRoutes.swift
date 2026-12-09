@@ -1,6 +1,6 @@
 public import Foundation
 
-// MARK: - the routes a Desktop-only vault's keys need
+// MARK: - the routes a Desktop-held vault's keys need
 
 /// `PUT /v1/recovery/vaults/{uid}` (200): what enrolling stored (recovery `Enrollment.cpp`, `addRecoveryRoutes`).
 public struct CloudEnrollment: Decodable, Sendable {

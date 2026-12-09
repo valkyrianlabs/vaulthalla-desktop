@@ -3,7 +3,7 @@ public import VHCore
 
 // MARK: - the key
 
-/// A managed bucket's key as this Mac holds it for a Desktop-only vault: short-lived (the cloud's
+/// A managed bucket's key as this Mac holds it for a Desktop-held vault: short-lived (the cloud's
 /// `storage.desktop_key_minutes`, 24 hours), renewed from `renewAfter` (12 hours before the end). Or, once the
 /// account's storage was ejected to the customer, the key the person made in their own provider account
 /// (``Origin/customer``): no expiry, never renewed, never asked of the cloud. The secret is a zeroing ``SecretBytes``;

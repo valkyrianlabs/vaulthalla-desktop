@@ -57,7 +57,7 @@ public struct CloudVault: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// The Mac holding a Desktop-only vault (account-model.md, "As built" 21): `{installation_id, name, fingerprint,
+    /// The Mac holding a Desktop-held vault (account-model.md, "As built" 21): `{installation_id, name, fingerprint,
     /// last_seen, since}`, or null.
     public struct Desktop: Codable, Hashable, Sendable {
         public var installationId: String

@@ -161,14 +161,13 @@ nonisolated enum GatewayPreviewData: PreviewFeature {
 
     private static let policies: [WsModel.PriceBudgetPolicy] = [
         WsModel.PriceBudgetPolicy(id: 1, scope: "gateway_credential", gatewayCredentialID: 1, mode: "enforce",
-                                  currency: "USD", maxMonthlyCost: "25.00", requireVerifiedCatalog: true,
-                                  allowStaleCatalog: false, maxCatalogAgeSeconds: 43_200, isActive: true),
+                                  currency: "USD", maxMonthlyCost: "25.00", allowStaleCatalog: false,
+                                  maxCatalogAgeSeconds: 43_200, isActive: true),
         WsModel.PriceBudgetPolicy(id: 2, scope: "gateway_credential_vault", vaultID: 3, gatewayCredentialID: 1,
-                                  mode: "warn", currency: "USD", maxMonthlyCost: "10.00", requireVerifiedCatalog: true,
-                                  allowStaleCatalog: false, isActive: true),
+                                  mode: "warn", currency: "USD", maxMonthlyCost: "10.00", allowStaleCatalog: false,
+                                  isActive: true),
         WsModel.PriceBudgetPolicy(id: 3, scope: "gateway_credential", gatewayCredentialID: 3, mode: "report",
-                                  currency: "USD", maxMonthlyCost: "40.00", requireVerifiedCatalog: true,
-                                  allowStaleCatalog: false, isActive: true),
+                                  currency: "USD", maxMonthlyCost: "40.00", allowStaleCatalog: false, isActive: true),
     ]
 
     private static let trends: [WsModel.PriceBudgetTrendStats] = [
