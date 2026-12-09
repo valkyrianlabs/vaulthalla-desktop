@@ -71,8 +71,8 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
-        // The list fills the column and never decides the window's minimum height, as a page's table doesn't
-        // (`fillsRemainingHeight`, issue #156). Not clipped: the sidebar scrolls under the toolbar.
+        // The list fills the column and never decides the window's minimum height, as the detail's page doesn't
+        // (`fillsDetailColumn`, issue #156). Not clipped: the sidebar scrolls under the toolbar.
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .onAppear { AppModel.navigationLog.notice("Sidebar appeared nodes=\(model.nodes.count, privacy: .public)") }
         .onDisappear { AppModel.navigationLog.notice("Sidebar disappeared") }
