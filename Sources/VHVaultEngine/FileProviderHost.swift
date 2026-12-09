@@ -46,10 +46,11 @@ public final class SharedBucketKeyCredentials: S3CredentialSource, @unchecked Se
     }
 }
 
-/// The engine host of the File Provider extension for a Desktop-only domain. It opens the vault itself (one process per
-/// vault: the state file is locked, and the app hands the engine over when it shows the vault in Finder), with the
-/// vault key and the bucket key from the keychain group it shares with the app, as a reader (no lease). It makes no
-/// cloud call and links no cloud client (VHVaultEngine doesn't depend on VHCloud): the app renews the bucket key.
+/// The engine host of the File Provider extension for a Desktop-held vault's domain. It opens the vault itself (one
+/// process per vault: the state file is locked, and the app hands the engine over when it shows the vault in Finder),
+/// with the vault key and the bucket key from the keychain group it shares with the app, as a reader (no lease). It
+/// makes no cloud call and links no cloud client (VHVaultEngine doesn't depend on VHCloud): the app renews the bucket
+/// key.
 /// Sync: publish two seconds after a change, refresh every minute while the extension runs.
 public actor ExtensionEngineHost: EngineHost {
     let uid: String

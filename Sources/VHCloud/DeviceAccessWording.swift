@@ -1,6 +1,6 @@
 public import Foundation
 
-/// A Desktop-only vault's lines in plain words: who holds it, its storage, this Mac's storage key and its renewal,
+/// A Desktop-held vault's lines in plain words: who holds it, its storage, this Mac's storage key and its renewal,
 /// and the refusals, from `GET /v1/storage` and ``DeviceAccess``. Pure, so every state is a table test. Nothing here
 /// says files are stored (Desktop has no sync engine for these vaults yet) or that the service is open.
 public enum DeviceAccessWording {

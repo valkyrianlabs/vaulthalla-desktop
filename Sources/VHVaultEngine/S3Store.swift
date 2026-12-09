@@ -68,7 +68,7 @@ final class SecretBytesBox: @unchecked Sendable {
     }
 }
 
-/// A Desktop-only vault's bucket over S3 (path-style, Signature Version 4 in Swift, ``SigV4``), with the key taken per
+/// A Desktop-held vault's bucket over S3 (path-style, Signature Version 4 in Swift, ``SigV4``), with the key taken per
 /// request from an ``S3CredentialSource``. Whole objects and ranged reads in memory, sealed content sent in one PUT
 /// or, above ``Multipart/threshold``, as bounded buffers in
 /// a multipart upload (`S3Multipart.swift`), version listings and deletes by version id, and the conditional PUT

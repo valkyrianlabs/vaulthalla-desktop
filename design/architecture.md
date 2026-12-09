@@ -1078,7 +1078,7 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     (Desktop 0.12.0 answered the faults exactly and read a 2 GiB file at ~20 KiB/s). Each extent is `Range` +
     `If-Range: <content_version>`, keyed by that version. With `strictVersioning`, a changed file is
     `versionNoLongerAvailable` (the reader sees ESTALE and asks again); otherwise the new version is fetched whole.
-    A Desktop-only vault's engine replica uses the same extents up to 16 MiB, without read-ahead (the engine runs one
+    A Desktop-held vault's engine replica uses the same extents up to 16 MiB, without read-ahead (the engine runs one
     operation at a time).
   - **Writes.** The upload happens inside `createItem`/`modifyItem`: the completion handler is called only after the
     server's commit (nothing is deferred, batched or left to the app or the background agent), so the system never
@@ -1117,7 +1117,7 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     until the content version changes; at most 4 image requests run at once; cancelling the returned `Progress` stops
     at once. Every file without a thumbnail (`missing`, `unsupported`, `failed`, a refusal, an unreachable node) is
     answered with nil data and no error, so Finder keeps the icon and shows no alert. No image cache in the extension:
-    the system caches thumbnails, the node its renders. A Desktop-only vault has no node that can read it, so its
+    the system caches thumbnails, the node its renders. A Desktop-held vault has no node that can read it, so its
     engine replica makes its own (desktop#153, step 1; design/desktop-vaults.md, "Thumbnails"): from the plaintext the
     extension has in hand (a file Finder hands over to upload, a whole download), rendered in the background with
     ImageIO, Core Graphics or AVFoundation at the same sizes, sealed with the vault's own content encryption and kept
@@ -1150,7 +1150,7 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     treats the link as untrusted and only navigates: it selects the node's Files, and once the vault list answers,
     `FilesLinkResolver` lands on the vault, the nearest existing folder (probed with `fs.dir.list`, at most
     `maxWalk` folders up) and the entries still there, with one line in Files when that isn't exactly the place named
-    (an alert only when the node is gone or the link doesn't parse). A Desktop-only vault's items carry
+    (an alert only when the node is gone or the link doesn't parse). A Desktop-held vault's items carry
     `userInfo.desktopVault`, which the action's rule excludes (a present key, so items enumerated before the action
     existed still offer it). In Settings ▸ Finder a vault row opens in Finder or in Desktop's file browser, and makes a Finder
     alias to its CloudStorage folder (Make Alias…, or drag the row into Finder). "Open in web console" waits for the

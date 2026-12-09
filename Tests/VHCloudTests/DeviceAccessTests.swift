@@ -5,7 +5,7 @@ import VHCore
 import VHKeykit
 import VHRecovery
 
-/// Desktop-only vaults against ``FakeDeviceCloud`` (the daemon's routes, rules and reasons, in memory): registering a
+/// Desktop-held vaults against ``FakeDeviceCloud`` (the daemon's routes, rules and reasons, in memory): registering a
 /// vault with no deployment and the one-writer refusals, the switch, the sealed exchange with a one-time key, renewal
 /// at `renew_after` on an injected clock, backing off, expiry, the cloud superseding, pausing and revoking, a server
 /// adopting the vault, another Mac, a release, an unlinked Mac, and that the secret appears in nothing but the key's

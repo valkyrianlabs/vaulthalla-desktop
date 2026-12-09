@@ -15,8 +15,8 @@ Desktop-side encryption of server vaults; vaulthalla.cloud is the preferred key 
 account that only the customer's devices can unlock, and a linked Desktop may fetch all of the account's wrapped vault
 keys; 1Password is the fallback for installs without an account, or a second copy; one account spans several
 deployments, cleanly separated; billing happens in the browser; the Mac App Store app comes later as a simplified
-second app sharing most of the code; Desktop-only is wave 4. Everything else is a proposal; choices are collected
-under Open questions.
+second app sharing most of the code; Desktop-held vaults are wave 4. Everything else is a proposal; choices are
+collected under Open questions.
 
 ## Today
 
@@ -256,7 +256,7 @@ Not designed here. Wave 1 must not preclude vaults that have no server:
 
 **Built since (2026-11-15), up to the sync engine:** the cloud settled wave 4 as a hold per Mac and vault, with no
 deployment for a Mac (vaulthalla-cloud `account-model.md` "As built" 16 to 21, `managed-storage.md` 25 and 26).
-Desktop has its client side (`Sources/VHCloud/DeviceAccess*.swift`, [`cloud.md`](cloud.md), "Desktop-only vaults"):
+Desktop has its client side (`Sources/VHCloud/DeviceAccess*.swift`, [`cloud.md`](cloud.md), "Desktop-held vaults"):
 registering, the switch, the sealed short-lived bucket key and its renewal, every refusal typed, `moved_to`, the
 release, and a read-only "Vaults kept by a Mac" panel. What the sync engine adds: the operation-level seam under
 `VaultReplica` above, signing S3 requests with `DeviceAccess.withCredentials`, telling `DeviceAccess` when the provider

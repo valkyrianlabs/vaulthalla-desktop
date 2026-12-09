@@ -788,7 +788,7 @@ private struct CloudStoragePane: View {
     }
 }
 
-/// Vaults a Mac holds with no server (Desktop-only vaults), from `GET /v1/storage`: who holds each (by name: this Mac's
+/// Vaults a Mac holds with no server (Desktop-held vaults), from `GET /v1/storage`: who holds each (by name: this Mac's
 /// own record, else the sealed label opened with the recovery key), its storage, and the holding Mac's key and its
 /// renewal in words (DeviceAccessWording). Without ``DesktopVaultsFeature`` this build doesn't sync these vaults, never
 /// asks for a key and says so; the only action is to stop holding one, which narrows access. With it: rename, Finder,

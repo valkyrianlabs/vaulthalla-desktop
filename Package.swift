@@ -71,7 +71,7 @@ let package = Package(
         // Vaulthalla Cloud (optional): this Mac as a linked installation (VHC1-Ed25519 signed requests, its key in the
         // keychain) and the delivering side of a cloud restore: re-wrapping a vault's keys from a recovery kit.
         // The keychain items: the account's app-only group, and the group the app shares with the File Provider extension
-        // for Desktop-only vaults (vault keys, the bucket key). No cloud client: the extension links it.
+        // for Desktop-held vaults (vault keys, the bucket key). No cloud client: the extension links it.
         .target(name: "VHVaultKeys", dependencies: ["VHCore"], swiftSettings: strict),
         .target(name: "VHCloud", dependencies: ["VHCore", "VHRecovery", "VHKeykit", "VHVaultKeys"], swiftSettings: strict),
         // Recovery keys (design/architecture.md §6): vault key backup to 1Password, change detection and restore.
@@ -97,11 +97,11 @@ let package = Package(
             dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity", "VHNodes"],
             swiftSettings: strict
         ),
-        // vl-vaultfmt's C API (the vault format and the Desktop-only engine; static, built from the pinned source by
-        // tools/vaultfmt/build-vlvaultfmt.sh; never committed). It holds vl-vaultfmt alone: vl-keykit and libcrypto are
-        // VLKeykit's, so every target linking it links VLKeykit too.
+        // vl-vaultfmt's C API (the vault format and the engine for Desktop-held vaults; static, built from the pinned
+        // source by tools/vaultfmt/build-vlvaultfmt.sh; never committed). It holds vl-vaultfmt alone: vl-keykit and
+        // libcrypto are VLKeykit's, so every target linking it links VLKeykit too.
         .binaryTarget(name: "VLVaultfmt", path: "build/vlvaultfmt/VLVaultfmt.xcframework"),
-        // Desktop-only vaults (design/desktop-vaults.md): the engine's C API in Swift (the bucket over S3 with SigV4, this
+        // Desktop-held vaults (design/desktop-vaults.md): the engine's C API in Swift (the bucket over S3 with SigV4, this
         // Mac's vault keys, the state file), the vault's lifecycle with the cloud, and the engine-backed Finder replica.
         // The engine, the S3 store and the engine-backed Finder replica, with no cloud client: what the File Provider
         // extension links (it reads keys from the shared group and never talks to the cloud).

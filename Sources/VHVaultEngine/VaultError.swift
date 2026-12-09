@@ -33,7 +33,7 @@ public enum VaultStatus {
     public static let noVault: Int32 = 630
     public static let busy: Int32 = 631
     /// A change of the root's writers the vault can't take: several writers on a version_log bucket (every
-    /// Desktop-only vault: Backblaze orders versions by upload start), more than three, or the last one removed.
+    /// Desktop-held vault: Backblaze orders versions by upload start), more than three, or the last one removed.
     public static let writersRefused: Int32 = 632
 
     /// The library's stable name for `status` ("ok", "store_failed", "vhf1_chunk_auth_failed").

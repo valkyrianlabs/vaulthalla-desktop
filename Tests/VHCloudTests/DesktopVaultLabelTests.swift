@@ -6,7 +6,7 @@ import VHKeykit
 import VHRecovery
 @testable import VHVault
 
-/// A Desktop-only vault's name for the portal and the account's other installations: sealed to the account key with
+/// A Desktop-held vault's name for the portal and the account's other installations: sealed to the account key with
 /// vl-keykit (`vh.vault-label.v1`) on creation, on a rename and after a rotation, sent with `PUT /v1/vaults/{uid}/label`
 /// to ``FakeDeviceCloud`` (Deployments.cpp's route and checks), and opened with the real vl-keykit where Desktop lists
 /// the account's vaults. The cloud never sees the name in the clear.

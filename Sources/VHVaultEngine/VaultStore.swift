@@ -96,7 +96,7 @@ public protocol ContentUpload: AnyObject, Sendable {
 /// pool), possibly from two threads at once. A call that can't tell whether a write happened throws
 /// ``StoreError/outcomeUnknown(_:)``.
 public protocol VaultStore: Sendable {
-    /// `VL_VAULTFMT_MODE_VERSION_LOG` for every Desktop-only vault; conditional buckets for tests.
+    /// `VL_VAULTFMT_MODE_VERSION_LOG` for every Desktop-held vault; conditional buckets for tests.
     var versionLog: Bool { get }
     func get(_ key: String, versionID: String?) throws(StoreError) -> ObjectBody
     /// Bytes [offset, offset + length) (fewer at the end) and the object's total size.

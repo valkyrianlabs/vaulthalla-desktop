@@ -4,7 +4,7 @@ import VHCore
 import VHRecovery
 @testable import VHVaultEngine
 
-/// A whole Desktop-only vault lifecycle through VHVault against a real S3-compatible endpoint that checks every
+/// A whole Desktop-held vault lifecycle through VHVault against a real S3-compatible endpoint that checks every
 /// credential and signature (moto server in a throwaway container: `tools/vaultfmt/live-s3.sh`, which creates a
 /// versioned bucket and a key scoped to it, and passes them in the environment). Opt-in: runs only with VH_LIVE_S3.
 ///

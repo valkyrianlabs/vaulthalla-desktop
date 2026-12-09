@@ -86,7 +86,7 @@
 				<key>NSExtensionFileProviderActionActivationRule</key>
 				<string>SUBQUERY ( fileproviderItems, $fileproviderItem, $fileproviderItem.userInfo.keepDownloaded == YES ).@count &gt; 0</string>
 			</dict>
-			<!-- Opens Desktop's Files at the items (a vaulthalla://files link, FilesLink). Not in a Desktop-only vault,
+			<!-- Opens Desktop's Files at the items (a vaulthalla://files link, FilesLink). Not in a Desktop-held vault,
 			     whose items carry userInfo.desktopVault: Files doesn't show those. -->
 			<dict>
 				<key>NSExtensionFileProviderActionIdentifier</key>

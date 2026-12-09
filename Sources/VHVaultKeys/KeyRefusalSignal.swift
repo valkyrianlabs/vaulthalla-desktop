@@ -3,7 +3,7 @@ import CoreFoundation
 public import VHCore
 import OSLog
 
-/// How the File Provider extension tells the app that the provider refused a Desktop-only vault's bucket key (401/403)
+/// How the File Provider extension tells the app that the provider refused a Desktop-held vault's bucket key (401/403)
 /// without a cloud call of its own: a marker file per vault in the App Group container they already share
 /// (`FileProvider/desktop-<uid>.refused`, the refused key's id and when), and a Darwin notification
 /// (`<App Group>.vault-key-refused`, no payload) that wakes an app that is running. The file is the record: an app that

@@ -1,7 +1,7 @@
 public import Foundation
 import VHRecovery
 
-// Desktop-only vaults (wave 4): a vault this Mac holds with no server, kept in Vaulthalla Cloud managed storage. The
+// Desktop-held vaults (wave 4): a vault this Mac holds with no server, kept in Vaulthalla Cloud managed storage. The
 // routes and shapes are the daemon's (vaulthalla-cloud main, src/accounts/Deployments.cpp and src/storage/; "As built"
 // 16 to 21 of docs/design/account-model.md and 25 and 26 of docs/design/managed-storage.md). Where a document and the
 // code disagree, these follow the code.
@@ -85,7 +85,7 @@ public struct CloudStorage: Codable, Hashable, Sendable {
         public var at: Int64?
     }
 
-    /// The Mac holding a Desktop-only vault, with its key's state.
+    /// The Mac holding a Desktop-held vault, with its key's state.
     public struct Holder: Codable, Hashable, Sendable {
         public var installationId: String
         public var name: String
@@ -145,7 +145,7 @@ public struct CloudEjectionProgress: Codable, Hashable, Sendable {
         public var deploymentId: String?
         public var installationId: String?
         public var name: String
-        /// Whether the ejection waits for this writer (always for the Mac holding a Desktop-only vault).
+        /// Whether the ejection waits for this writer (always for the Mac holding a Desktop-held vault).
         public var waitedFor: Bool
         public var convertedAt: Int64?
     }
@@ -185,7 +185,7 @@ public struct CloudIssuedCredential: Decodable, Sendable, CustomStringConvertibl
     public var description: String { "CloudIssuedCredential(access: \(access), redacted)" }
 }
 
-/// Why the cloud refused a Desktop-only vault operation, in the daemon's own reasons, each with plain words.
+/// Why the cloud refused a Desktop-held vault operation, in the daemon's own reasons, each with plain words.
 /// Nothing here carries a secret: the cloud's messages never do, and Desktop adds none.
 public enum DeviceAccessError: Error, Sendable, Equatable, CustomStringConvertible {
     /// 409 `held_by_server`: a server replicates the vault (one writer); `details.name` names it.

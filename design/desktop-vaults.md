@@ -1,7 +1,14 @@
-# Desktop-only vaults
+# Desktop-held vaults
 
 A vault with no server: this Mac encrypts it with vl-vaultfmt's engine and keeps it in a Vaulthalla Cloud managed
 bucket. Unfinished and **off by default**: nothing here has run in a signed app.
+
+Terms (vaulthalla-server #555, its `design/encryption/04-opaque-vaults.md` §2): a **Desktop-held vault** is a vault
+whose keys a Vaulthalla Desktop owns (formerly "Desktop-only vault"). The design calls Desktop doing for its
+Desktop-held vaults the work a server does for its own (previews, details, search) a **light node** (Desktop #153); the
+thumbnails, details and search below are code toward it inside this unfinished feature, and the light node as #153
+scopes it is not built. Hosting a Desktop-held vault on a paired server as an opaque vault (Desktop #152) is not built
+either: today a Desktop-held vault lives only in its managed bucket.
 
 ```sh
 defaults write sh.vaulthalla.app cloud.enabled -bool YES               # the Vaulthalla Cloud section
@@ -59,7 +66,7 @@ bytes stay in the bucket and come back under "Recovered").
 
 ## The vault's name: a sealed label
 
-The portal and the account's other installations know a Desktop-only vault by its name the way they know a server's:
+The portal and the account's other installations know a Desktop-held vault by its name the way they know a server's:
 its **sealed label** (`vh.vault-label.v1`, vl-keykit's `vault_label.hpp` through `vl_keykit_label_seal` / `_open`;
 `VHKeykit.VaultLabel`), sent with `PUT /v1/vaults/{uid}/label {label}` (base64url, 204), as a server sends its
 replica's (vaulthalla-server `ops::cloud_storage::sendLabel`).
@@ -86,7 +93,7 @@ replica's (vaulthalla-server `ops::cloud_storage::sendLabel`).
 
 The account holder leaves managed storage in the portal (`POST /v1/storage/eject`, the customer's own address): every
 provisioned bucket becomes `ejecting`, the subscription ends, and the cloud's `account.eject` job **waits for each
-writer's `POST /v1/storage/vaults/{uid}/ejected`** (a Desktop-only vault's writer is its Mac, always waited for) up to
+writer's `POST /v1/storage/vaults/{uid}/ejected`** (a Desktop-held vault's writer is its Mac, always waited for) up to
 `storage.eject_wait_hours` (72), then hands the provider account to the customer (bucket `ejected`). The tidy step
 leaves the holding Mac's key, which still expires at the provider (24 hours from issue); after that the cloud has no
 key to give, and no key of its own for the bucket.
@@ -145,7 +152,7 @@ The UI is behind `cloud.desktopVaults.enabled`, as the rest of this feature.
 
 ## One Mac writes a vault
 
-A Desktop-only vault has exactly one writer, the Mac that holds it. Every Desktop-only vault is on a version_log bucket
+A Desktop-held vault has exactly one writer, the Mac that holds it. Every Desktop-held vault is on a version_log bucket
 (Backblaze B2), and Backblaze orders a key's versions by when their upload **started**, not when it finished (measured
 live 2026-11-16; vl-vaultfmt 0.4.0's CHANGELOG): another writer's slow root PUT can land below a root this Mac already
 settled, which nothing in the protocol makes safe yet (vaulthalla-server `design/encryption/06-publish-without-preconditions.md`
@@ -226,7 +233,7 @@ tested by `swift test`; **nothing is proven in Finder**: a File Provider extensi
 
 - **The group** `<TEAM>.sh.vaulthalla.app.vault` (`VaultKeychain`, service `sh.vaulthalla.app.vault`), in both targets'
   `keychain-access-groups` (`App/Vaulthalla.Team.entitlements`, `FileProvider.Team.entitlements`). It holds only each
-  Desktop-only vault's key versions and its bucket key in force (metadata and secret). The link identity and the
+  Desktop-held vault's key versions and its bucket key in force (metadata and secret). The link identity and the
   account key stay in the app-only group `<TEAM>.sh.vaulthalla.app.account`.
 - **Attributes:** data protection keychain, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, not synchronizable,
   raw bytes. After first unlock, because the extension runs in the background with no UI, while the screen is locked
@@ -249,15 +256,15 @@ tested by `swift test`; **nothing is proven in Finder**: a File Provider extensi
   renewed from 12); then reads that need the bucket pause with *"Paused: this vault's storage key expired while
   Vaulthalla wasn't running. Open Vaulthalla to renew it. Your files and changes on this Mac are kept and are sent
   once it is renewed."* Local changes stay journalled in the state; nothing is lost. The background agent
-  (`SMAppService.agent`, registered while any vault is in Finder, as for server vaults) now also signals Desktop-only
-  domains, but as a read-only consumer it renews no key; no login item was added.
+  (`SMAppService.agent`, registered while any vault is in Finder, as for server vaults) now also signals Desktop-held
+  vaults' domains, but as a read-only consumer it renews no key; no login item was added.
 - **One engine per vault:** while Finder shows the vault the extension runs it (`ExtensionEngineHost`: publish two
   seconds after a change, refresh every minute while it runs) and the app's session hands its engine over
   (`handOverEngine`: publishes what it can, releases the state lock) but keeps `DeviceAccess`; hiding it gives it back.
 
 ### Thumbnails (desktop#153, step 1: Desktop as a light node)
 
-No server can read a Desktop-only vault, so nothing renders its previews; Finder asks the extension for thumbnails of
+No server can read a Desktop-held vault, so nothing renders its previews; Finder asks the extension for thumbnails of
 dataless files (`NSFileProviderThumbnailing`) and makes its own only from downloaded ones. The engine replica now makes
 them itself, from plaintext the extension has in hand anyway, and keeps them **sealed, on this Mac only**.
 
@@ -336,7 +343,7 @@ Finder asks (images and PDFs under a cap), which costs the bucket's egress per f
 
 ### Details and search (desktop#153, steps 2 and 3)
 
-No server can describe or search a Desktop-only vault, so this Mac does it from what its own engine holds. Storage ▸
+No server can describe or search a Desktop-held vault, so this Mac does it from what its own engine holds. Storage ▸
 Vaults kept by a Mac ▸ **Browse…** opens a read-only browser of the vault's folders and files, with the Files info
 sidebar's layout and fact list and a search field. It opens only while this app runs the vault's engine: while Finder
 shows the vault the extension runs it (one engine per vault), and the button says to use Finder.

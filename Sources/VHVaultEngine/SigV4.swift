@@ -1,7 +1,7 @@
 public import Foundation
 import CryptoKit
 
-/// AWS Signature Version 4 (header form), written with CryptoKit: what every S3 request to a Desktop-only vault's bucket
+/// AWS Signature Version 4 (header form), written with CryptoKit: what every S3 request to a Desktop-held vault's bucket
 /// carries. Tested against AWS's published SigV4 test suite (`Tests/VHVaultTests/SigV4Tests.swift`) and against an
 /// S3-compatible endpoint that checks every signature (the opt-in live test).
 ///
