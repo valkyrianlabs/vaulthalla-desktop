@@ -18,13 +18,14 @@ struct ApprovalKeyWatchOffer: View {
     var body: some View {
         let prompt = model.approvals?.prompt(for: node.id)
         if prompt == .touchIDOrPassword || note != nil {
+            // No vertical fixedSize on these texts: on the Devices page, which doesn't scroll, it made the window's
+            // minimum height thousands of points and blanked the window (issue #156, `fillsDetailColumn`).
             VStack(alignment: .leading, spacing: 4) {
                 if prompt == .touchIDOrPassword {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("This Mac's approval key on \(node.displayName) asks for Touch ID or your Mac's password.")
                             .font(.caption)
                             .foregroundStyle(.fgSubtle)
-                            .fixedSize(horizontal: false, vertical: true)
                         Button(replacing ? "Replacing…" : "Allow Apple Watch Too…") { Task { await replace() } }
                             .controlSize(.small)
                             .disabled(replacing || !model.isCredentialOwner || model.transport(for: node.id) == nil)
@@ -39,7 +40,6 @@ struct ApprovalKeyWatchOffer: View {
                         .font(.caption)
                         .foregroundStyle(.fgMuted)
                         .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

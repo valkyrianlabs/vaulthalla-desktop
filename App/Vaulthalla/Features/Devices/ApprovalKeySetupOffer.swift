@@ -16,6 +16,8 @@ struct ApprovalKeySetupOffer: View {
     var body: some View {
         let missing = model.approvals.map { !$0.hasKey(node.id) } ?? false
         if (missing && isPaired) || note != nil {
+            // No vertical fixedSize on these texts: on the Devices page, which doesn't scroll, it made the window's
+            // minimum height thousands of points and blanked the window (issue #156, `fillsDetailColumn`).
             VStack(alignment: .leading, spacing: 4) {
                 if missing {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -30,14 +32,12 @@ struct ApprovalKeySetupOffer: View {
                     Text(ApprovalKeySetup.explanation(node: node.displayName))
                         .font(.caption)
                         .foregroundStyle(.fgSubtle)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let note {
                     Text(note)
                         .font(.caption)
                         .foregroundStyle(noteIsError ? StatusTone.warn.color : Color.fgMuted)
                         .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

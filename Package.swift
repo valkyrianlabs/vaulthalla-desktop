@@ -119,6 +119,10 @@ let package = Package(
         // AI-app pause, without AppKit or LocalAuthentication (the app supplies the check, the event monitor and the
         // Mac's events). No dependencies.
         .target(name: "VHAppLock", swiftSettings: strict),
+        // Not linked by anything: the app compiles this folder of its design system itself (a synchronized folder). It
+        // is built here only so `swift test` can lay out the guard that keeps a page from setting the window's minimum
+        // height (issue #156) with SwiftUI, the code the app runs, without launching the app.
+        .target(name: "VHPageLayout", path: "App/Vaulthalla/DesignSystem/PageLayout", swiftSettings: strict),
         .executableTarget(
             name: "vaulthalla-mcp",
             dependencies: ["VHMCP", "VHCore", "VHNodes"],
@@ -168,6 +172,7 @@ let package = Package(
             swiftSettings: strict
         ),
         .testTarget(name: "VHAppLockTests", dependencies: ["VHAppLock"], swiftSettings: strict),
+        .testTarget(name: "VHPageLayoutTests", dependencies: ["VHPageLayout"], swiftSettings: strict),
         .testTarget(name: "VHAgentsTests", dependencies: ["VHAgents", "VHCore"], swiftSettings: strict),
         .testTarget(
             name: "VHKeyBackupTests",

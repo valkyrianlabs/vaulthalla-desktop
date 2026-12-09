@@ -26,7 +26,8 @@ struct DetailView: View {
                     .navigationSubtitle("")
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A page's own minimum height never becomes the window's (issue #156).
+        .fillsDetailColumn()
         .vaulthallaCanvas()
         .onChange(of: model.restorableSelection, initial: true) { _, selection in
             model.logSelection(selection)
