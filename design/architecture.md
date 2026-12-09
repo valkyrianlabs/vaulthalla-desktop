@@ -677,6 +677,18 @@ docs/                   this plan, the pairing protocol, release notes
   - **Preview data** (`MirrorsPreviewData`): every role and state, a link down, pending changes, a first copy, a core
     deleting its vault, a take over, starts, a detached copy; `-VHDebugMirrorsEmpty YES` empties the list and
     `-VHDebugMirror <vault id>` opens a detail for snapshots.
+  - **Opaque copies** (`mirror.opaque.*`, server #554, the release after 1.37.0): a vault offered to a linked server
+    that holds it as ciphertext only. `OpaqueCopies`/`OpaqueCopy` (`Sources/VHNodes/Mirrors/OpaqueCopies.swift`, the
+    console's `opaque/model.ts` and `links.ts`, tests `OpaqueCopiesTests` ported from its `model.test.ts`) and
+    `OpaqueMirrorCopy` (its `copy.ts`, word for word, plus one sentence for an older node). On the Mirrored Vaults
+    page, only where `meta.hello` lists `mirror.opaque.list`: **Offer an opaque copy** in the header
+    (`OfferOpaqueCopySheet`: own vaults only, unavailable servers with the reason from `peer.list` health features,
+    optional retention, the boundary in two lists), `OpaqueCopiesPanel` `.waiting` under the mirror offers (Accept,
+    Decline) and `.copies` under the table (Cancel offer, Sync now, End copy through `OpaqueEndCopySheet` with no
+    default choice, Remove copy; publish state, reason, next attempt, what is restorable). Typed refusals in the
+    console's words; a step-up reads as every mirror action's ("This Mac can't give that approval."): no approval
+    flow of Desktop's own. Recovering from a copy and claiming a kept one stay on the server's command line. The AI
+    bridge refuses `mirror.opaque.*` with the rest of `mirror.*`. Preview data: `OpaqueCopiesPreviewData`.
 - **Signing and the shared container** (desktop#4; evidence from the desktop#2 spike). The File Provider extension
   is sandboxed and must read the same registry and device keys as the app, so signed builds share an App Group and a
   keychain access group.

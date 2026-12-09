@@ -218,7 +218,8 @@ nonisolated enum AllNodesPreviewData: PreviewFeature {
         let healthJSON = """
             , "health": {"connected": \(connected), "since": \(now - 7_200), "dialed_by": "this_server",
               "address": "vault.example.com:36972", "rtt_ms": 38, "peer_protocol": 1, "peer_version": "1.27.1",
-              "protocol_compatible": true, "last_error": null, "last_error_at": null, "next_attempt_at": null}
+              "protocol_compatible": true, "features": ["opaque_copy"], "last_error": null, "last_error_at": null,
+              "next_attempt_at": null}
             """
         return """
             {"id": \(id), "node_id": "preview-node-\(id)", "name": "\(name)", "spki_sha256": "\(key)",

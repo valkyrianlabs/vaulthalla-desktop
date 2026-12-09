@@ -1,10 +1,10 @@
 {
-  "server_version": "1.35.0",
-  "server_commit": "13d2317d",
+  "server_version": "1.37.0",
+  "server_commit": "05e77f9e",
   "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "84a8c1fbb89a490ac440dd421df02ae2ab3a3247c4cf27a81182e1c34cb1b48f",
-  "models_hash": "5d0d7c528016012b85ff31ce2d0d9125602432f664febdbae84173eacd968403",
-  "note": "Pricing source policy: pricing.source.get/set, pricing.status, pricing_source on vault create and remote attach (server #547, merged in PR 560, unreleased)"
+  "ws_hash": "a786e9c06906942771c530cc91984610ee2b811729a6125041adaca59db25b8c",
+  "models_hash": "4b4f879ada6a697e048a0023c08d551ab8e531dcd3774f8d04e85758f3f4020b",
+  "note": "Opaque copies: mirror.opaque.list|get|pending|offer|cancel|accept|decline|sync|end|remove and their models (server #554, merged through PR 580, unreleased)"
 }

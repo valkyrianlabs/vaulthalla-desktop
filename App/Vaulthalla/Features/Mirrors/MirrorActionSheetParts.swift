@@ -98,6 +98,8 @@ struct MirrorCloseButton: View {
 struct MirrorRefusal: View {
     var title: String
     var error: WsError?
+    /// A sentence of the feature's own for a refusal (the console's words for a typed one); nil keeps the server's.
+    var words: (WsError) -> String? = { _ in nil }
 
     var body: some View {
         if let error {
@@ -105,7 +107,7 @@ struct MirrorRefusal: View {
                 Text(title)
                     .fontWeight(.semibold)
                     .foregroundStyle(.fg)
-                Text(Self.sentence(error))
+                Text(words(error) ?? Self.sentence(error))
                     .foregroundStyle(.fgMuted)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)

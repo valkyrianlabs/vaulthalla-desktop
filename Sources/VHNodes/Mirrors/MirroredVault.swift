@@ -114,9 +114,11 @@ public struct MirroredVault: Identifiable, Hashable, Sendable {
         public var reason: String?
         public var lastError: String?
         public var expiresAt: Int64
+        /// The linked server on the other end of the start; nil when the row didn't say.
+        public var peerID: Int64?
 
         public init(id: Int64, side: String, state: String, step: String = "", name: String, reason: String? = nil,
-                    lastError: String? = nil, expiresAt: Int64 = 0) {
+                    lastError: String? = nil, expiresAt: Int64 = 0, peerID: Int64? = nil) {
             self.id = id
             self.side = side
             self.state = state
@@ -125,6 +127,7 @@ public struct MirroredVault: Identifiable, Hashable, Sendable {
             self.reason = reason
             self.lastError = lastError
             self.expiresAt = expiresAt
+            self.peerID = peerID
         }
     }
 
@@ -325,7 +328,7 @@ extension MirroredVault {
             acked: row.acked.map { Position(term: $0.term, seq: $0.seq) }, createdAt: row.createdAt,
             start: row.start.map {
                 Start(id: $0.id, side: $0.side, state: $0.state, step: $0.step, name: $0.name, reason: $0.reason,
-                      lastError: $0.lastError, expiresAt: $0.expiresAt)
+                      lastError: $0.lastError, expiresAt: $0.expiresAt, peerID: $0.peerID)
             },
             switch: row.switch.map { Switch(side: $0.side, phase: $0.phase, reason: $0.reason) },
             takeover: row.takeover.map {

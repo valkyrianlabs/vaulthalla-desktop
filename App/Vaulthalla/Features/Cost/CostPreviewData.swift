@@ -142,7 +142,10 @@ nonisolated enum CostPreviewData: PreviewFeature {
                 providers: decided ? [.init(provider: "aws-s3", confirmedAt: "2026-10-18T05:40:00Z", lastCheckFailed: false),
                                       .init(provider: "cloudflare-r2", confirmedAt: "2026-10-17T05:40:00Z",
                                             lastCheckFailed: true, failingSince: "2026-10-18T05:40:00Z")] : [],
-                cachedCatalogs: []))
+                cachedCatalogs: [],
+                managedBot: .init(state: "not_needed", supported: true, needed: false,
+                                  executable: "/usr/lib/vaulthalla/vaulthalla-price-bot", consecutiveCrashes: 0,
+                                  providers: [])))
         case .recoveryCosts:
             guard let vaultID = (payload as? Ws.Recovery.Costs.Payload)?.vaultID else { throw .invalid("Bad payload.") }
             return Ws.Recovery.Costs.Response(costs: recoveryCosts(vaultID))
