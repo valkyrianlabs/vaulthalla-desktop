@@ -1,7 +1,7 @@
 ---
 title: Mirrored vaults
 navTitle: Mirrored vaults
-description: Offer a vault to a linked server, accept offers, read what each mirror state means, act on a mirrored vault, review held changes, and reconnect a once-mirrored pair with Vaulthalla Desktop.
+description: Offer a vault to a linked server, accept offers, read what each mirror state means, act on a mirrored vault, review held changes, reconnect a once-mirrored pair, and keep opaque copies with Vaulthalla Desktop.
 order: 40
 status: published
 tags:
@@ -236,6 +236,54 @@ types the vault's name and approves. A changed plan, or a change to the vault si
 **What you'll see:** "Relinking *vault* with *server*". The vault is read-only here until the copy completes.
 Declining at either step ends the relink on both servers, and neither copy changes.
 
+## Opaque copies
+
+An **opaque copy** keeps one of your vaults on a linked server as ciphertext only: that server stores it and reports
+on it, but holds no usable keys and can't read file names, folders or contents. The server that owns the vault's keys
+publishes its encrypted files and manifest to the copy, at once and again after every change. The server's guide,
+[Opaque Copies](https://vaulthalla.io/docs/server/mirroring/opaque-copies), explains what the other server can and
+can't see, how to recover a vault from a copy, and the limits. Desktop shows and manages copies on **Mirrored Vaults**,
+with the web console's words; recovering from a copy stays on the server's command line.
+
+You need a Vaulthalla release with opaque copies (the release after 1.37) on both servers. On an older node,
+**Offer an opaque copy** stays disabled and says the node's Vaulthalla needs an update, and no copies are listed.
+
+:::steps
+
+### Offer a vault, on the server that owns its keys
+
+Choose **Offer an opaque copy** at the top of **Mirrored Vaults**. Pick one of this server's own vaults (a copy of
+another server's vault held here isn't listed) and a linked server. A server that can't take it now is marked
+unavailable, with the reason: its link is down, it runs a version without opaque copies, it already holds the vault,
+or it was unlinked. **Manifest generations to keep** is optional: blank keeps this server's default. Before you confirm,
+the sheet lists what the other server will hold and what it never gets. Choose **Offer copy**.
+
+### Accept it, on the server that will hold it
+
+The offer appears under **Opaque copies offered to this server**, with what this server would hold. **Accept** creates
+an empty opaque vault there, which the key owner then publishes to; **Decline** tells the other server and creates
+nothing. Nothing accepts an offer on its own, and an unanswered offer expires after 7 days.
+
+:::
+
+The **Opaque copies** panel under the list shows every open offer and copy, in both directions:
+
+| Row | Shows | Actions |
+| --- | --- | --- |
+| *vault* offered to *server* | Waiting for the other server, and when the offer expires. | **Cancel offer** |
+| *vault* held by *server* | How publishing goes: **Never published**, **Publishing**, **Up to date**, **Behind** (with the reason, the next attempt and the last error) or **Publishing failed** (with the reason; it waits for you), the generation the copy holds, and from which generation on it is restorable in full. | **Sync now**, **End copy** |
+| *vault* held here for *server* | **Linked**, or **Ended** when its link ended and the copy is kept here, closed, until you remove it. | **Remove copy** |
+
+**End copy** asks what the other server does with its copy, with no answer chosen for you: **Remove it there** (it
+deletes the copy once it is told; this can't be undone) or **Keep it there, closed** (it keeps the ciphertext until its
+operator removes it, and the vault can't be offered to it again until then). The copy shows **Ending** until the other
+server has been told. **Remove copy** deletes a copy this server holds; the key owner is told.
+
+When the server refuses, Desktop shows the web console's sentence for the reason. Offering, removing a copy and ending
+one with **Remove it there** need a person's approval on the server: if the node asks for one, Desktop shows its
+message and "This Mac can't give that approval."; do that action in the node's web console. AI apps can't see or act
+on opaque copies.
+
 ## Delete a mirrored vault
 
 Deleting a vault from **Vaults** works differently when it is mirrored:
@@ -259,10 +307,13 @@ Deleting a vault from **Vaults** works differently when it is mirrored:
 | **Resync…** is disabled | The link to the core is down. | Check the link under Linked servers in All Nodes. |
 | "This Mac can't give that approval." | The node wants an approval that only its web console can give. | Do the action in the node's web console. |
 | An offer stays **Waiting for an answer** | Nobody on the other server accepted it yet. | Ask a super admin there to accept it under **Offers**, or turn on **Accept every vault** there. |
+| **Offer an opaque copy** is disabled | The node's Vaulthalla has no opaque copies yet, the node has no linked server, or the list hasn't loaded. | Update Vaulthalla on the node, or link a server first. |
+| A server is listed as unavailable in **Offer an opaque copy** | Its link is down, its version can't hold opaque copies, it already holds the vault, or it was unlinked. | Follow the reason shown beside it. |
 
 ## What mirroring is not
 
 - It is not clustering: a mirrored vault is one core plus one copy, on two servers.
 - It is not a backup of the server: both copies follow the same changes. Keep backups as described in the server's
   [Backup And Recovery](https://vaulthalla.io/docs/server/vaults/backup-and-recovery).
-- AI apps can't act on mirrored vaults: the AI bridge lists no mirror tools and refuses `vh mirror` commands.
+- AI apps can't act on mirrored vaults or opaque copies: the AI bridge lists no mirror tools and refuses `vh mirror`
+  commands.

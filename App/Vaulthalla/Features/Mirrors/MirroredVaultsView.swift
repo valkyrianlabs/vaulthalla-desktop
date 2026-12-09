@@ -59,18 +59,26 @@ private struct MirrorListScreen: View {
     @State private var sortOrder: [KeyPathComparator<MirrorListRow>] = [KeyPathComparator(\.order)]
     @State private var filter = ""
     @State private var adding = false
+    @State private var offeringOpaque = false
 
     var body: some View {
         let list = queries.query(Ws.Mirror.List.self)
         let peers = queries.query(Ws.Peer.List.self, .init(all: true))
         let linked = (peers.value?.peers ?? []).filter { !$0.revoked }
         let mirrored = (list.value?.vaults ?? []).map(MirroredVault.init)
+        // Opaque copies (server #554): only on a node whose hello lists them; the panels read the list themselves.
+        let opaqueSupported = OpaqueCopies.supported(queries.supports(command: .mirrorOpaqueList))
+        let opaque = opaqueSupported ? queries.query(Ws.Mirror.Opaque.List.self) : nil
 
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(eyebrow: node.displayName, title: MirrorCopy.title, subtitle: MirrorCopy.description) {
                 HStack(spacing: 12) {
                     let status = model.status(for: node)
                     StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional)
+                    Button(OpaqueMirrorCopy.offerOpen, systemImage: "lock.rectangle.on.rectangle") { offeringOpaque = true }
+                        .disabled(!opaqueSupported || linked.isEmpty || opaque?.value == nil)
+                        .help(!opaqueSupported || opaque?.error?.isUnknownCommand == true ? OpaqueMirrorCopy.olderServer
+                            : linked.isEmpty ? MirrorCopy.noLinksBody : OpaqueMirrorCopy.offerDescription)
                     Button(MirrorOfferCopy.addAction, systemImage: "plus") { adding = true }
                         .buttonStyle(.borderedProminent)
                         .tint(.accentFill)
@@ -104,15 +112,21 @@ private struct MirrorListScreen: View {
                 MirrorRelinkRequestsPanel(queries: queries)
                     .padding(.horizontal, Theme.pagePadding)
                     .layoutPriority(1)
+                // Shown only while a linked server's opaque copy offer waits for an answer here.
+                OpaqueCopiesPanel(queries: queries, part: .waiting)
+                    .padding(.horizontal, Theme.pagePadding)
+                    .layoutPriority(1)
                 if value.vaults.isEmpty {
                     MirrorsEmptyState(queries: queries)
                         .padding(.horizontal, Theme.pagePadding)
+                    opaqueCopies
                     linkSettings(linked, rows: mirrored)
                     Spacer(minLength: 0)
                 } else {
                     table(rows(value.vaults))
                         // At the smallest window the table gives way first, never the sentences around it.
                         .fillsRemainingHeight(minHeight: 0)
+                    opaqueCopies
                     linkSettings(linked, rows: mirrored)
                 }
             }
@@ -122,6 +136,9 @@ private struct MirrorListScreen: View {
         .sheet(isPresented: $adding) {
             AddMirrorSheet(queries: queries, mirrored: mirrored, peers: linked)
         }
+        .sheet(isPresented: $offeringOpaque) {
+            OfferOpaqueCopySheet(queries: queries, mirrored: mirrored, peers: linked.map(OpaqueCopies.OfferPeer.init))
+        }
         #if DEBUG
         .task(id: linked.count + mirrored.count) {
             if !adding, MirrorDebugSheet.requested == "add", !linked.isEmpty, list.value != nil { adding = true }
@@ -129,6 +146,14 @@ private struct MirrorListScreen: View {
         #endif
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter Vaults")
         .frame(minWidth: 0, maxWidth: .infinity)
+    }
+
+    /// The opaque copies this server offers, publishes to and holds (the console's panel after the table); shown only
+    /// while one is listed.
+    private var opaqueCopies: some View {
+        OpaqueCopiesPanel(queries: queries, part: .copies)
+            .padding(.horizontal, Theme.pagePadding)
+            .layoutPriority(1)
     }
 
     /// The console's Per linked server panel, under the table.

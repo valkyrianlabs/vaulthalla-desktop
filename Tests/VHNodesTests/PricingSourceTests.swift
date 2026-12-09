@@ -30,6 +30,11 @@ import VHContract
             "acquisition": ["active": false, "blocked_reason": .null, "source_url": .null, "source_origin": "hosted",
                             "last_attempt_at": .null, "last_error": .null],
             "active_catalog": .null, "providers": [], "cached_catalogs": [],
+            "managed_bot": ["state": "not_installed", "reason": .null, "refusal": .null, "supported": false,
+                            "needed": false, "executable": "", "version": .null, "contract": .null, "bundle": .null,
+                            "commit": .null, "pid": .null, "health_status": .null, "last_publish_at": .null,
+                            "last_exit": .null, "next_start_at": .null, "consecutive_crashes": 0, "providers": [],
+                            "upgrade_refused": .null, "publish_error": .null],
         ])
     }
 

@@ -35,8 +35,10 @@ final class MirrorChange {
 
     var isBusy: Bool { working != nil }
 
-    /// Sends `request`; on success every mirror read is stale. A refusal is kept under `failed`.
-    func run<R: WsRequest>(_ request: R.Type, _ payload: R.Payload, item: String, failed: String) async -> R.Response?
+    /// Sends `request`; on success every mirror read is stale. A refusal is kept under `failed`, in `words` when it
+    /// gives a sentence for it (the console's for a typed refusal), else in the server's own.
+    func run<R: WsRequest>(_ request: R.Type, _ payload: R.Payload, item: String, failed: String,
+                           words: (WsError) -> String? = { _ in nil }) async -> R.Response?
     where R.Payload: Decodable {
         guard working == nil else { return nil }
         working = item
@@ -49,7 +51,7 @@ final class MirrorChange {
         case .needsConfirmation(let request):
             problem = Problem(lead: failed, message: request.message)
         case .failure(let error):
-            problem = Problem(lead: failed, message: MirrorRefusal.sentence(error))
+            problem = Problem(lead: failed, message: words(error) ?? MirrorRefusal.sentence(error))
         }
         return nil
     }

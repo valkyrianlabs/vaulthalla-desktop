@@ -345,7 +345,8 @@ import VHCore
 
         for command in ["mirror switch 4", "mirror takeover 4 --confirm Photos", "vh mirror detach 4", "MIRROR LIST",
                         "mirrors list", "\"mirror\" cancel 4 --remove-copy", "mirror.detach.copy", "mirror versions 4",
-                        "mirror relink 4 --with vps", "mirror relink 4 --approve --confirm Photos", "mirror.relink.accept"] {
+                        "mirror relink 4 --with vps", "mirror relink 4 --approve --confirm Photos", "mirror.relink.accept",
+                        "mirror opaque list", "mirror opaque end 4 --remove-copy", "mirror.opaque.offer"] {
             for tool in ["vh_run", "vh_read"] {
                 let reply = try await client.call(tool, ["node": "Alpha", "command": .string(command)])
                 #expect(reply["result"]?["isError"] == true, "\(tool) \(command)")
@@ -360,6 +361,7 @@ import VHCore
         let other = try await client.call("vh_read", ["node": "Alpha", "command": "vault sync show 3 --mode mirror"])
         #expect(other["result"]?["isError"] == false)
         #expect(ToolCatalog.isMirroring(toolName: "mirror_held_retry"))
+        #expect(ToolCatalog.isMirroring(toolName: "mirror_opaque_list") && ToolCatalog.isMirroring(toolName: "mirror_opaque_end"))
         #expect(!ToolCatalog.isMirroring(toolName: "mirroring_status") && !ToolCatalog.isMirroring(toolName: "vaults_create"))
         #expect(!ToolCatalog.isMirroring(commandLine: "vault list") && !ToolCatalog.isMirroring(commandLine: ""))
     }
