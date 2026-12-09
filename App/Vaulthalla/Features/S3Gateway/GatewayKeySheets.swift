@@ -589,11 +589,8 @@ struct GatewayBudgetSheet: View {
             return
         }
         problem = nil
-        let payload = Ws.S3.Gateway.Budget.Policy.Upsert.Payload(
-            scope: scope, gatewayCredentialID: credential.id, vaultID: vault.map { .value($0) } ?? .null,
-            mode: Ws.S3.Gateway.Budget.Policy.Upsert.Payload.Mode(rawValue: mode).map { Nullable.value($0) }, currency: .value("USD"), maxRunCost: .null,
-            maxDailyCost: .null, maxMonthlyCost: .value(trimmed), requireVerifiedCatalog: true,
-            allowStaleCatalog: false, maxCatalogAgeSeconds: .value(43_200))
+        let payload = PriceBudgets.gatewayCap(scope: scope, credentialID: credential.id, vaultID: vault, mode: mode,
+                                              monthly: trimmed)
         if await change.run(Ws.S3.Gateway.Budget.Policy.Upsert.self, payload) {
             if vault == nil { keyAmount = "" } else { vaultAmount = "" }
         }

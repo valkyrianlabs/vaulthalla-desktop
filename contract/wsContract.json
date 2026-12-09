@@ -9670,13 +9670,6 @@
           ]
         },
         {
-          "name": "require_verified_catalog",
-          "required": true,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
           "name": "allow_stale_catalog",
           "required": true,
           "types": [
@@ -23641,12 +23634,13 @@
       "name": "VaultManifestStatus"
     },
     {
-      "description": "A recovery from an opaque copy (#554 slice F; ops::vault_recover, mirror/opaque/Recover.hpp): where the manifest and content came from, and what the copy lacks. Ids, numbers and the paths of missing files only (readable on the key owner's node, which decrypted the manifest).",
+      "description": "A recovery from an opaque copy (#554 slice F; ops::vault_recover, mirror/opaque/Recover.hpp), or the claim of a kept copy held here: where the manifest and content came from, and what the copy lacks. Ids, numbers and the paths of missing files only (readable where the manifest was decrypted with the recovery material).",
       "fields": [
         {
           "enum": [
             "link",
-            "dump"
+            "dump",
+            "held"
           ],
           "name": "source",
           "required": true,
@@ -23660,6 +23654,16 @@
           "required": true,
           "types": [
             "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The opaque vault claimed here (held source).",
+          "minimum": 0,
+          "name": "opaque_vault",
+          "required": true,
+          "types": [
+            "integer",
             "null"
           ]
         },
@@ -23754,6 +23758,57 @@
           ],
           "name": "history",
           "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "A claim that was written: what the opaque copy held, no longer held as one.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "objects",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "generations",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Host rows of the copy settled removed (reason claimed).",
+              "minimum": 0,
+              "name": "links_settled",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "claimed",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "A claim that was written: that this server now holds the vault's keys.",
+          "name": "key_holder",
+          "required": false,
           "types": [
             "string"
           ]
@@ -27610,7 +27665,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "4b4f879ada6a697e048a0023c08d551ab8e531dcd3774f8d04e85758f3f4020b",
+  "models_hash": "28434cf41bf76b5f0f752d99973dc5ea4f70b015e7a90c4005a0774de3971b25",
   "protocol": {
     "min": 1,
     "version": 1
@@ -71347,14 +71402,6 @@
           ]
         },
         {
-          "description": "Default true.",
-          "name": "require_verified_catalog",
-          "required": false,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
           "description": "Default false.",
           "name": "allow_stale_catalog",
           "required": false,
@@ -74903,14 +74950,6 @@
           "types": [
             "string",
             "null"
-          ]
-        },
-        {
-          "description": "Default true.",
-          "name": "require_verified_catalog",
-          "required": false,
-          "types": [
-            "boolean"
           ]
         },
         {
@@ -88896,7 +88935,7 @@
       "operation": null,
       "payload": [
         {
-          "description": "The API key that reaches the bucket (required unless opaque_link).",
+          "description": "The API key that reaches the bucket (required unless opaque_link or opaque_vault).",
           "generator": {
             "attrs": [
               "id"
@@ -88936,7 +88975,17 @@
           ]
         },
         {
-          "description": "With opaque_link: the manifest generation to restore (default: the copy's head).",
+          "description": "#554: instead of a bucket, claim a kept opaque copy this server holds (the opaque vault's number here, as vault.opaque.list shows it): only a copy whose link has ended (closed; a copy still linked is refused with opaque_copy_in_use, a running dump with opaque_vault_busy). It comes back as a local vault here, every file authenticated first; the opaque copy is gone once the vault is committed, and a claim that fails leaves it exactly as it was. This server then holds the vault's keys, given to it with this claim. Freshness unverified, as for a dump. Super admins, a person.",
+          "minimum": 0,
+          "name": "opaque_vault",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "With opaque_link or opaque_vault: the manifest generation to restore (default: the copy's head).",
           "minimum": 0,
           "name": "generation",
           "required": false,
@@ -89077,6 +89126,8 @@
         "host_busy",
         "opaque_recover_no_space",
         "opaque_recovery_running",
+        "opaque_copy_in_use",
+        "opaque_vault_busy",
         "step_up_required",
         "recovery_cooldown",
         "vault_recover_salvage"
@@ -89111,6 +89162,8 @@
         "host_busy",
         "opaque_recover_no_space",
         "opaque_recovery_running",
+        "opaque_copy_in_use",
+        "opaque_vault_busy",
         "step_up_required",
         "recovery_cooldown"
       ],
@@ -91396,5 +91449,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "a786e9c06906942771c530cc91984610ee2b811729a6125041adaca59db25b8c"
+  "ws_hash": "9a30eee099743196d64207a6a72896c9b7686917ef077cd7400f0dda6488f15f"
 }

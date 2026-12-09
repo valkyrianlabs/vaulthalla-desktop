@@ -84,7 +84,6 @@ nonisolated enum CostPreviewData: PreviewFeature {
                     mode: upsert.mode?.wrapped?.rawValue ?? "report", currency: upsert.currency?.wrapped ?? "USD",
                     maxRunCost: upsert.maxRunCost?.wrapped, maxDailyCost: upsert.maxDailyCost?.wrapped,
                     maxMonthlyCost: upsert.maxMonthlyCost?.wrapped,
-                    requireVerifiedCatalog: upsert.requireVerifiedCatalog ?? true,
                     allowStaleCatalog: upsert.allowStaleCatalog ?? false,
                     maxCatalogAgeSeconds: upsert.maxCatalogAgeSeconds?.wrapped, isActive: true)
                 state.policies.removeAll { $0.id == id }
@@ -181,8 +180,8 @@ nonisolated enum CostPreviewData: PreviewFeature {
                                monthly: String?) -> WsModel.PriceBudgetPolicy {
         WsModel.PriceBudgetPolicy(
             id: id, scope: scope, providerKey: provider, vaultID: vault, mode: mode, currency: "USD",
-            maxRunCost: run, maxDailyCost: daily, maxMonthlyCost: monthly, requireVerifiedCatalog: true,
-            allowStaleCatalog: false, maxCatalogAgeSeconds: 43_200, isActive: true)
+            maxRunCost: run, maxDailyCost: daily, maxMonthlyCost: monthly, allowStaleCatalog: false,
+            maxCatalogAgeSeconds: 43_200, isActive: true)
     }
 
     /// The windows of the active policies with a limit. Projections only where enough spend was recorded.
