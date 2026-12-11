@@ -58,6 +58,8 @@ private struct FilesScreen: View {
     @State private var openingByID = false
     @State private var recoveryTarget: FileItem?
     @State private var problem: String?
+    /// What was just copied by Copy Download Link.
+    @State private var copiedLink: String?
     @State private var duplicating = false
     @State private var pendingDuplicates: PendingDuplicates?
     /// The window's width for the browser and the info sidebar together (the sidebar gives way when it's narrow),
@@ -174,6 +176,11 @@ private struct FilesScreen: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(problem ?? "")
+        }
+        .alert("Download link copied", isPresented: Binding(get: { copiedLink != nil }, set: { if !$0 { copiedLink = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(copiedLink ?? "")
         }
         .onAppear {
             let queries = queries
@@ -916,6 +923,7 @@ private struct FilesScreen: View {
             workspace.clipboard = .init(vaultID: vaultID, paths: items.map(\.path))
         }
         addDuplicate(to: menu, items: items, vaultID: vaultID)
+        if let single { addDownloadLink(to: menu, item: single, vaultID: vaultID) }
         if let single {
             menu.addItem(.separator())
             add("Recovery History…", "clock.arrow.circlepath") { recoveryTarget = single }
@@ -923,6 +931,79 @@ private struct FilesScreen: View {
         menu.addItem(.separator())
         add(items.count == 1 ? "Delete…" : "Delete \(items.count) Items…", "trash") { confirmingDelete = items }
         return menu
+    }
+
+    private func addDownloadLink(to menu: NSMenu, item: FileItem, vaultID: Int64) {
+        let policy = SharingPolicy(queries.query(Ws.Settings.Policy.Get.self).value?.policy.sharing)
+        guard !item.isSymlink, policy.modes.contains(.public) else { return }
+        let entry = NSMenuItem(title: "Copy Download Link", action: nil, keyEquivalent: "")
+        entry.image = NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+        let choices = NSMenu()
+        for lifetime in DownloadLinkLifetime.allCases {
+            choices.addItem(ClosureMenuItem.make(title: lifetime.title) {
+                Task { await copyDownloadLink(item, lifetime: lifetime, vaultID: vaultID) }
+            })
+        }
+        entry.submenu = choices
+        menu.addItem(.separator())
+        menu.addItem(entry)
+    }
+
+    /// A public download-only link whose address is the file itself, on the pasteboard once it's known to work.
+    private func copyDownloadLink(_ item: FileItem, lifetime: DownloadLinkLifetime, vaultID: Int64) async {
+        // The address first: cancelling here leaves no link behind.
+        var found = DirectDownloadLink.savedOrigin(node: node.id.rawValue)
+        if found == nil { found = await queries.shareLinkOrigin() }
+        if IssuedLink.url(path: "/", origin: found) == nil {
+            guard let typed = await WebAddressPrompt.ask(nodeName: node.displayName) else { return }
+            guard let origin = DirectDownloadLink.origin(typed: typed) else {
+                problem = "“\(typed)” isn't a web address."
+                return
+            }
+            DirectDownloadLink.saveOrigin(origin, node: node.id.rawValue)
+            found = origin
+        }
+
+        let preset = SharePreset.download
+        let expiry = lifetime.expiry()
+        typealias Payload = Ws.Share.Link.Create.Payload
+        let expires: Nullable<Payload.ExpiresAt> = if let expiry { .value(.string(expiry.formatted(.iso8601))) } else { .null }
+        let payload = Payload(
+            vaultID: vaultID, rootEntryID: item.entry.id, rootPath: item.path.rawValue,
+            targetType: item.isDirectory ? .directory : .file, linkType: preset.linkType, accessMode: .public,
+            allowedOps: .array(preset.operations(isDirectory: item.isDirectory).map(\.payloadItem)),
+            name: .value(item.name), publicLabel: .value(item.name),
+            expiresAt: expires,
+            duplicatePolicy: .value(.reject),
+            publicRoleAssignment: .value(.init(vaultRoleName: .value(preset.roleName))),
+            recipientRoleAssignments: .value([]))
+        var made: Ws.Share.Link.Create.Response?
+        let error = await runMutation(Ws.Share.Link.Create.self, payload) { made = $0 }
+        if let error {
+            if error != .cancelled { problem = "The download link wasn't created: \(error.message)" }
+            return
+        }
+        guard let made else { return }
+        queries.invalidate(prefix: "share.link")
+        guard let url = IssuedLink.url(path: DirectDownloadLink.path(token: made.publicToken), origin: found) else { return }
+
+        let checked = await DirectDownloadLink.check(url)
+        if case .refused(let status) = checked {
+            // Never hand out a link that doesn't download: take it back, and ask for the address again next time.
+            let left = await runMutation(Ws.Share.Link.Revoke.self, .init(id: made.share.id))
+            DirectDownloadLink.saveOrigin(nil, node: node.id.rawValue)
+            problem = "\(url.host() ?? "The node") didn't answer with the file (HTTP \(status)), so "
+                + (left == nil ? "the link was revoked." : "revoke the link in Shares.")
+                + " Check that the node's Vaulthalla is up to date and that its web address is right, then try again."
+            return
+        }
+
+        ShareClipboard.copy(url.absoluteString)
+        let until = expiry.map { "until \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "until you revoke it"
+        var lines = ["Anyone with the link can download “\(item.name)”\(item.isDirectory ? " as a ZIP" : "") \(until). Revoke it any time in Shares."]
+        if case .unreachable(let reason) = checked { lines.append("This Mac couldn't check that it works: \(reason)") }
+        lines += made.warnings ?? []
+        copiedLink = lines.joined(separator: "\n\n")
     }
 
     private func addDuplicate(to menu: NSMenu, items: [FileItem], vaultID: Int64) {
@@ -1143,6 +1224,29 @@ enum ServerConfirmationPrompt {
         alert.addButton(withTitle: "Cancel")
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return alert.runModal() == .alertFirstButtonReturn }
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+    }
+}
+
+/// Asks once for the address people open the node's web console at: a download link starts with it, and the node
+/// doesn't know it.
+enum WebAddressPrompt {
+    static func ask(nodeName: String) async -> String? {
+        let alert = NSAlert()
+        alert.messageText = "What's the web address of \(nodeName)?"
+        alert.informativeText = "Download links start with the address you open Vaulthalla's web console at. This Mac remembers it."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.placeholderString = "https://vault.example.com"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        let answer: NSApplication.ModalResponse
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+            answer = await alert.beginSheetModal(for: window)
+        } else {
+            answer = alert.runModal()
+        }
+        return answer == .alertFirstButtonReturn ? field.stringValue : nil
     }
 }
 
