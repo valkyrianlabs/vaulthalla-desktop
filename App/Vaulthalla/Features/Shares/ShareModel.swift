@@ -216,6 +216,73 @@ nonisolated struct IssuedLink: Hashable, Sendable {
     }
 }
 
+/// How long a direct download link works.
+nonisolated enum DownloadLinkLifetime: CaseIterable, Sendable {
+    case hour, day, week, month, untilRevoked
+
+    var title: String {
+        switch self {
+        case .hour: "For 1 Hour"
+        case .day: "For 1 Day"
+        case .week: "For 7 Days"
+        case .month: "For 30 Days"
+        case .untilRevoked: "Until I Revoke It"
+        }
+    }
+
+    func expiry(from now: Date = .now) -> Date? {
+        switch self {
+        case .hour: now.addingTimeInterval(3_600)
+        case .day: now.addingTimeInterval(86_400)
+        case .week: now.addingTimeInterval(7 * 86_400)
+        case .month: now.addingTimeInterval(30 * 86_400)
+        case .untilRevoked: nil
+        }
+    }
+}
+
+/// A public link's other address: the node sends the file (a folder as a ZIP) with no page. It needs the node's web
+/// address, which only `email.base_url` says; where that isn't set or readable, the user's own answer is kept here.
+nonisolated enum DirectDownloadLink {
+    static func path(token: String) -> String { "/download/link?t=\(token)" }
+
+    private static func key(_ node: String) -> String { "DirectDownloadOrigin.\(node)" }
+    static func savedOrigin(node: String) -> String? { UserDefaults.standard.string(forKey: key(node)) }
+    static func saveOrigin(_ origin: String?, node: String) { UserDefaults.standard.set(origin, forKey: key(node)) }
+
+    /// "vault.example.com" as typed, as an origin; nil when it isn't one.
+    static func origin(typed: String) -> String? {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !text.contains(" ") else { return nil }
+        let full = text.contains("://") ? text : "https://\(text)"
+        guard let url = IssuedLink.url(path: "/", origin: full) else { return nil }
+        return String(url.absoluteString.dropLast())
+    }
+
+    enum Check: Equatable, Sendable {
+        case works
+        /// Something answered, but not with the file: an older node, or the wrong address.
+        case refused(Int)
+        case unreachable(String)
+    }
+
+    /// Asks for the file's headers only, which the node doesn't count as a download.
+    static func check(_ url: URL) async -> Check {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = "HEAD"
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        do {
+            let (_, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { return .refused(0) }
+            let sendsFile = http.value(forHTTPHeaderField: "Content-Disposition")?.hasPrefix("attachment") == true
+            return http.statusCode == 200 && sendsFile ? .works : .refused(http.statusCode)
+        } catch {
+            return .unreachable(error.localizedDescription)
+        }
+    }
+}
+
 /// One row of the share table.
 nonisolated struct ShareRow: Identifiable, Hashable {
     var share: WsModel.ShareLink
