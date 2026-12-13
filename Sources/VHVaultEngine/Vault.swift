@@ -13,7 +13,7 @@ public enum EntryKind: Int32, Sendable, Hashable {
     case tombstone = 3
 }
 
-/// One provider version of a file, newest first.
+/// A retained file version, newest first. Immutable stores use the generation id as its selector.
 public struct FileVersion: Sendable, Hashable {
     public var versionID: String
     public var generation: String?
@@ -526,6 +526,18 @@ public final class Vault: @unchecked Sendable {
                            contentConflicts: info.content_conflicts)
     }
 
+    /// Copy all published versions to a fresh immutable store, keeping this vault active.
+    /// Pause edits during the copy. Recover into a new state file and compare both checkpoint
+    /// fields before changing which store is authoritative.
+    public func copyToImmutable(_ destination: any VaultStore) throws(VaultError) -> VaultCopyCheckpoint {
+        let target = StoreBox(destination)
+        defer { withExtendedLifetime(target) {} }
+        var table = target.table()
+        var info = vl_vaultfmt_publish_info()
+        try check(vl_vaultfmt_vault_copy_to_immutable(handle, &table, &info))
+        return VaultCopyCheckpoint(uid: uid, epoch: info.epoch, rootSHA256: fixedText(&info.root_sha256))
+    }
+
     @discardableResult
     public func publish() throws(VaultError) -> PublishInfo {
         var info = vl_vaultfmt_publish_info()
@@ -543,7 +555,7 @@ public final class Vault: @unchecked Sendable {
     }
 
     /// This installation joins the root's writers at the next publish (it opened another Mac's vault from the bucket).
-    /// Refused with ``VaultStatus/writersRefused`` on a version_log bucket (every Desktop-held vault): one Mac writes
+    /// Refused with ``VaultStatus/writersRefused`` on immutable and version_log stores. One Mac writes
     /// there. Opening the vault on another Mac without a join takes it over instead.
     public func join() throws(VaultError) { try check(vl_vaultfmt_vault_join(handle)) }
 

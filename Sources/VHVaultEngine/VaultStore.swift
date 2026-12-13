@@ -96,8 +96,11 @@ public protocol ContentUpload: AnyObject, Sendable {
 /// pool), possibly from two threads at once. A call that can't tell whether a write happened throws
 /// ``StoreError/outcomeUnknown(_:)``.
 public protocol VaultStore: Sendable {
-    /// `VL_VAULTFMT_MODE_VERSION_LOG` for every Desktop-held vault; conditional buckets for tests.
+    /// True when the provider's ordered root versions implement the commit log.
     var versionLog: Bool { get }
+    /// Opt in only if streamed generations are write-once, retries compare the entire sealed object,
+    /// and owner deletion requests respect retained roots. Independent of root commit capability.
+    var immutableContent: Bool { get }
     func get(_ key: String, versionID: String?) throws(StoreError) -> ObjectBody
     /// Bytes [offset, offset + length) (fewer at the end) and the object's total size.
     func getRange(_ key: String, versionID: String?, offset: UInt64, length: UInt64) throws(StoreError)
@@ -119,5 +122,6 @@ public protocol VaultStore: Sendable {
 }
 
 extension VaultStore {
+    public var immutableContent: Bool { false }
     public func cleanUpAbandonedUploads() {}
 }

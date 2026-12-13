@@ -8,14 +8,15 @@ import VHRecovery
 /// API in memory, as the store's transport: keys and payload hashes checked). Sizes are small: a 1 KiB minimum part in
 /// the bucket, 1 KiB parts and a 4 KiB threshold in the store.
 struct WireFixture {
-    let bucket = MemoryBucket()
+    let bucket: MemoryBucket
     let endpoint: S3Wire.Endpoint
     let wire: S3Wire
     let credentials: RenewingCredentials
     let directory = FileManager.default.temporaryDirectory.appending(path: "vh-multipart-\(UUID().uuidString)")
     var scratch: URL { directory.appending(path: "scratch") }
 
-    init(keys: Set<String> = ["AK1"]) {
+    init(keys: Set<String> = ["AK1"], conditionalWrites: Bool = false) {
+        bucket = MemoryBucket(conditionalWrites: conditionalWrites)
         bucket.minimumPartSize = 1024
         endpoint = S3Wire.register(bucket: bucket, keys: keys)
         wire = S3Wire(endpoint)

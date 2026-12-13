@@ -55,7 +55,11 @@ final class StoreBox: @unchecked Sendable {
     func table() -> vl_vaultfmt_store_table {
         var t = vl_vaultfmt_store_table()
         t.ctx = Unmanaged.passUnretained(self).toOpaque()
-        t.mode = store.versionLog ? 2 : 1  // VL_VAULTFMT_MODE_VERSION_LOG : _CONDITIONAL
+        if store.immutableContent {
+            t.mode = store.versionLog ? VL_VAULTFMT_MODE_OPAQUE_VERSION_LOG : VL_VAULTFMT_MODE_OPAQUE_CONDITIONAL
+        } else {
+            t.mode = store.versionLog ? VL_VAULTFMT_MODE_VERSION_LOG : VL_VAULTFMT_MODE_CONDITIONAL
+        }
         t.get = { ctx, key, keyLength, vid, vidLength, reply in
             let box = StoreBox.of(ctx)
             return box.run { () throws(StoreError) in

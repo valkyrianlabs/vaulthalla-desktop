@@ -47,6 +47,7 @@ extension S3Store {
         private let key: String
         private let expected: UInt64?
         private var buffer = Data()
+        private var sealedDigest = SHA256()
         private var size: UInt64 = 0
         private var run: Run?
         private var ended = false
@@ -65,6 +66,7 @@ extension S3Store {
                 let nextSize = size + UInt64(bytes.count)
                 guard nextSize <= S3Store.maxObject else { throw .failed("a file over 5 TiB can't be sent") }
                 if let expected, nextSize > expected { throw .failed("the sealed stream exceeded its declared length") }
+                if store.immutableContent { sealedDigest.update(bufferPointer: bytes) }
                 size = nextSize
                 if run == nil, (expected ?? size) > store.multipart.threshold {
                     let prefix = buffer
@@ -91,10 +93,32 @@ extension S3Store {
         func finish() throws(StoreError) -> StoredObject {
             guard !ended else { throw .failed("the upload is closed") }
             defer { abort() }
+            do throws(StoreError) {
+                return try install()
+            } catch .preconditionFailed where store.immutableContent {
+                // A retry may find the generation a previous attempt installed. Check all sealed
+                // bytes in bounded ranges. A provider ETag alone cannot prove they match.
+                var digest = SHA256()
+                var at: UInt64 = 0
+                guard size > 0 else { throw .preconditionFailed }
+                while at < size {
+                    let length = min(1 << 20, size - at)
+                    let part = try store.getRange(key, versionID: nil, offset: at, length: length)
+                    guard part.total == size, part.bytes.count == length else { throw .preconditionFailed }
+                    digest.update(data: part.bytes)
+                    at += length
+                }
+                guard digest.finalize() == sealedDigest.finalize() else { throw .preconditionFailed }
+                return try store.head(key)
+            }
+        }
+
+        private func install() throws(StoreError) -> StoredObject {
             if let expected, size != expected { throw .failed("the sealed stream ended before its declared length") }
             guard let run else {
                 let (body, r) = try store.send(
-                    Call(method: "PUT", key: key, payloadHash: SigV4.sha256Hex(buffer), write: true, content: true),
+                    Call(method: "PUT", key: key, headers: store.immutableContent ? [("if-none-match", "*")] : [],
+                         payloadHash: SigV4.sha256Hex(buffer), write: true, content: true),
                     body: .data(buffer))
                 try store.expect(body, r, write: true)
                 return S3Store.object(r)
@@ -219,7 +243,9 @@ extension S3Store {
         }
         xml += "</CompleteMultipartUpload>"
         let body = Data(xml.utf8)
-        let call = Call(method: "POST", key: key, query: [("uploadId", uploadID)], headers: [("content-type", "application/xml")],
+        var headers = [("content-type", "application/xml")]
+        if immutableContent { headers.append(("if-none-match", "*")) }
+        let call = Call(method: "POST", key: key, query: [("uploadId", uploadID)], headers: headers,
                         payloadHash: SigV4.sha256Hex(body), write: true, content: true)
         // Sent again only after a refusal, and only with another key: a refused request was never carried out. Any
         // failure in transit is "outcome unknown" (send) and isn't repeated.
@@ -235,6 +261,7 @@ extension S3Store {
                 throw .outcomeUnknown("the storage provider's answer to the upload's completion carried no object")
             }
             return StoredObject(etag: Self.quoted(etag), versionID: r.value(forHTTPHeaderField: "x-amz-version-id"))
+        case 412: throw .preconditionFailed
         case 500...: throw .outcomeUnknown(Self.failure(data, r))
         default: throw .failed(Self.failure(data, r))  // refused (InvalidPart, EntityTooSmall, NoSuchUpload...): not done
         }
@@ -356,7 +383,7 @@ extension S3Store {
         let stale = records.filter { t - $0.started >= multipart.staleAge }
         guard !stale.isEmpty else { return }
         let open: [OpenUpload]
-        do throws(StoreError) { open = try listUploads(prefix: "o/") } catch {
+        do throws(StoreError) { open = try listUploads(prefix: immutableContent ? "objects/" : "o/") } catch {
             Self.multipartLog.info("open uploads couldn't be listed: \(Self.message(error), privacy: .public)")
             return
         }

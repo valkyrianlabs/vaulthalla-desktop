@@ -1,5 +1,6 @@
 public import Foundation
 import OSLog
+import VHRecovery
 
 /// A bucket key lent for one request: never kept, never printed.
 public struct S3Credentials {
@@ -76,7 +77,26 @@ final class SecretBytesBox: @unchecked Sendable {
 /// whose answer was lost, or that the provider failed with 5xx, is "outcome unknown". Nothing here logs a key, a
 /// signature or a body.
 public final class S3Store: VaultStore, @unchecked Sendable {
-    public let versionLog = true
+    /// The vault record selects this after provider capability checks. A conditional store needs
+    /// versioned roots plus enforced preconditions on PUT and CompleteMultipartUpload.
+    public enum Persistence: Sendable {
+        case providerVersions
+        case immutableConditional
+    }
+
+    public let immutableContent: Bool
+    public var versionLog: Bool { !immutableContent }
+    private static let immutableRoot = "manifests/head"
+
+    private func physical(_ key: String) -> String {
+        immutableContent && key == Self.rootKey ? Self.immutableRoot : key
+    }
+
+    private func requireObject(_ key: String) throws(StoreError) {
+        guard key.hasPrefix("objects/"), Uid(base32: String(key.dropFirst(8))) != nil else {
+            throw .failed("Expected an immutable object id")
+        }
+    }
     let credentials: any S3CredentialSource
     let session: URLSession
     /// How requests reach the provider: ``session`` in the app (``URLSessionS3Transport``); an in-memory provider in
@@ -119,15 +139,17 @@ public final class S3Store: VaultStore, @unchecked Sendable {
 
     /// `scratch`: where the metadata for this installation's open multipart uploads is kept.
     public convenience init(credentials: any S3CredentialSource, scratch: URL, bounds: Bounds = Bounds(),
-                            multipart: Multipart = Multipart()) {
-        self.init(credentials: credentials, scratch: scratch, bounds: bounds, multipart: multipart, protocolClasses: nil)
+                            multipart: Multipart = Multipart(), persistence: Persistence = .providerVersions) {
+        self.init(credentials: credentials, scratch: scratch, bounds: bounds, multipart: multipart,
+                  persistence: persistence, protocolClasses: nil)
     }
 
     /// `protocolClasses`: the session answers through a local `URLProtocol`. `transport`: requests go there instead of
     /// the session. `schedule`: where the bounds' timers are set.
     init(credentials: any S3CredentialSource, scratch: URL, bounds: Bounds, multipart: Multipart = Multipart(),
-         protocolClasses: [AnyClass]? = nil, transport: (any S3Transport)? = nil,
+         persistence: Persistence = .providerVersions, protocolClasses: [AnyClass]? = nil, transport: (any S3Transport)? = nil,
          schedule: @escaping S3BoundTimer = S3Store.onBoundTimers, now: @escaping @Sendable () -> Date = { Date() }) {
+        immutableContent = persistence == .immutableConditional
         self.credentials = credentials
         self.scratch = scratch
         self.bounds = bounds
@@ -191,7 +213,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
         }
         guard let signedRequest = try signed.get() else { throw .failed("no storage key is in force on this Mac") }
         let request = signedRequest.request
-        let total = call.key == Self.rootKey && call.method == "PUT" ? bounds.rootTotal : (call.content ? nil : bounds.smallTotal)
+        let total = call.key == physical(Self.rootKey) && call.method == "PUT" ? bounds.rootTotal : (call.content ? nil : bounds.smallTotal)
         let done = DispatchSemaphore(value: 0)
         let watch = Watch()
         let completion: @Sendable (Data?, URLResponse?, (any Error)?) -> Void = { data, response, error in
@@ -327,7 +349,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
     // MARK: VaultStore
 
     public func get(_ key: String, versionID: String?) throws(StoreError) -> ObjectBody {
-        let (data, r) = try send(Call(method: "GET", key: key, query: versionID.map { [("versionId", $0)] } ?? []))
+        let (data, r) = try send(Call(method: "GET", key: physical(key), query: versionID.map { [("versionId", $0)] } ?? []))
         try expect(data, r, write: false)
         return ObjectBody(bytes: data, object: Self.object(r))
     }
@@ -336,7 +358,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
         -> (bytes: Data, total: UInt64)
     {
         let last = length == 0 ? offset : offset + length - 1
-        let (data, r) = try send(Call(method: "GET", key: key, query: versionID.map { [("versionId", $0)] } ?? [],
+        let (data, r) = try send(Call(method: "GET", key: physical(key), query: versionID.map { [("versionId", $0)] } ?? [],
                                       headers: [("range", "bytes=\(offset)-\(last)")]))
         if r.statusCode == 416 {
             // Past the end: nothing, and the size from `bytes */total`.
@@ -360,23 +382,43 @@ public final class S3Store: VaultStore, @unchecked Sendable {
     }
 
     public func head(_ key: String) throws(StoreError) -> StoredObject {
-        let (data, r) = try send(Call(method: "HEAD", key: key))
+        let (data, r) = try send(Call(method: "HEAD", key: physical(key)))
         try expect(data, r, write: false)
         return Self.object(r)
     }
 
     public func put(_ key: String, _ bytes: UnsafeRawBufferPointer, condition: PutCondition) throws(StoreError) -> StoredObject {
         let data = Data(bytes)
+        let target: String
+        if immutableContent {
+            if key.hasPrefix("manifests/"), let epoch = UInt64(key.dropFirst(10)), epoch > 0,
+               key == "manifests/\(epoch)" {
+                // A versioned S3 key provides atomic head CAS and keeps prior sealed generations.
+                // The epoch is authenticated inside each root. Never use an unconditional PUT.
+                guard condition != .none else { throw .conditionsUnsupported }
+                target = Self.immutableRoot
+            } else {
+                try requireObject(key)
+                guard condition == .ifAbsent else { throw .conditionsUnsupported }
+                target = key
+            }
+        } else { target = key }
         var headers: [(String, String)] = []
         switch condition {
         case .none: break
         case .ifAbsent: headers.append(("if-none-match", "*"))
         case .ifMatch(let etag): headers.append(("if-match", etag))
         }
-        let (body, r) = try send(Call(method: "PUT", key: key, headers: headers, payloadHash: SigV4.sha256Hex(data), write: true),
+        let (body, r) = try send(Call(method: "PUT", key: target, headers: headers, payloadHash: SigV4.sha256Hex(data), write: true),
                                  body: .data(data))
         try expect(body, r, write: true)
-        return Self.object(r)
+        let object = Self.object(r)
+        if immutableContent && target == Self.immutableRoot {
+            guard let id = object.versionID, !id.isEmpty, id != "null", object.etag?.isEmpty == false else {
+                throw .outcomeUnknown("The provider did not confirm a versioned manifest commit")
+            }
+        }
+        return object
     }
 
     public func list(prefix: String) throws(StoreError) -> [ListedObject] {
@@ -399,6 +441,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
     }
 
     public func versions(_ key: String, stopAt: String?, underPrefix: Bool) throws(StoreError) -> [ListedVersion] {
+        let key = physical(key)
         var out: [ListedVersion] = []
         var marker: (key: String, version: String?)?
         repeat {
@@ -427,12 +470,14 @@ public final class S3Store: VaultStore, @unchecked Sendable {
     }
 
     public func remove(_ key: String, versionID: String?) throws(StoreError) {
+        if immutableContent { throw .conditionsUnsupported }  // defer removal while versioned roots are retained
         let (data, r) = try send(Call(method: "DELETE", key: key, query: versionID.map { [("versionId", $0)] } ?? [], write: true))
         if r.statusCode == 404 { return }
         try expect(data, r, write: true)
     }
 
     public func beginContent(_ key: String, size: UInt64?) throws(StoreError) -> any ContentUpload {
+        if immutableContent { try requireObject(key) }
         if let size, size > Self.maxObject { throw .failed("a file over 5 TiB can't be sent") }
         return Upload(store: self, key: key, expected: size)
     }
