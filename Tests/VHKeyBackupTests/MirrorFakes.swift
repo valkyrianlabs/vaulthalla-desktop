@@ -8,7 +8,7 @@ import VHOnePassword
 import VHTransport
 
 // Fakes for the one-item-per-vault tests (desktop#175): nodes holding a core and its mirrors, and a 1Password that
-// follows the helper's rules (Helpers/vaulthalla-1password/internal/backup/placement.go, tested there in Go). Every key
+// follows the helper's rules (only the core's own upsert adds keys to its item; a reconcile never adds one) (Helpers/vaulthalla-1password/internal/backup/placement.go, tested there in Go). Every key
 // is 32 copies of one byte; a key check is a function of the vault id, the version and that byte, as the real one is
 // of the key (the vault id is what makes the same key's checks differ between a core and its mirror).
 
@@ -187,7 +187,8 @@ final class FakeKeyNode: NodeTransport {
 }
 
 /// 1Password as the helper keeps it: one item per (node, vault), or the vault's canonical item with its mirrors'
-/// records; key bytes compared on every write, never changed; the current version never moved back.
+/// records; key bytes compared on every write, never changed; the current version never moved back; only the core's own
+/// upsert adds keys to its item (a mirror is recorded there only for keys it holds, otherwise its own item takes them).
 actor FakeOnePassword: KeyBackupStore {
     struct Version {
         var byte: UInt8
@@ -221,6 +222,8 @@ actor FakeOnePassword: KeyBackupStore {
     private(set) var items: [String: Item] = [:]
     private(set) var writes = 0
     private(set) var reconciles = 0
+    /// Each upsert's node and the canonical placement it named, in order.
+    private(set) var upserts: [(nodeID: String, canonical: PlacementRef?)] = []
     private var nextID = 0
 
     static func refused(_ code: HelperErrorCode, _ message: String) -> OnePasswordHelperError {
@@ -248,7 +251,8 @@ actor FakeOnePassword: KeyBackupStore {
                 nodeID: p.nodeID, nodeName: p.nodeName, vaultUUID: p.vaultUUID, currentVersion: p.current,
                 keyCheck: p.checks[p.current] ?? "", needed: p.needed,
                 versions: p.checks.sorted { $0.key > $1.key }.map {
-                    StoredKeyVersion(version: $0.key, keyCheck: $0.value, state: it.versions[$0.key]?.state ?? .retired,
+                    StoredKeyVersion(version: $0.key, keyCheck: $0.value,
+                                     state: $0.key == p.current ? .current : p.needed.contains($0.key) ? .needed : .retired,
                                      attestation: p.attestations[$0.key])
                 },
                 // The helper's check of each record against the item's key over the node's vault id.
@@ -270,66 +274,81 @@ actor FakeOnePassword: KeyBackupStore {
     }
 
     func upsert(_ b: BackupUpsert) async throws -> BackupUpsertOutcome {
+        upserts.append((b.nodeID, b.canonical))
         let bytes = Dictionary(uniqueKeysWithValues: b.versions.map { ($0.version, $0.key.firstByte) })
         for v in b.versions where v.keyCheck != fakeCheck(vault: b.vaultUUID, version: v.version, byte: bytes[v.version]!) {
             throw Self.refused(.keyCheckMismatch, "mismatch")
         }
-        let canonical = b.canonical.flatMap { $0.nodeID == b.nodeID && $0.vaultUUID == b.vaultUUID ? nil : $0 }
-        let idNode = canonical?.nodeID ?? b.nodeID, idVault = canonical?.vaultUUID ?? b.vaultUUID
-        let existingID = try find(b.onePasswordVaultID, idNode, idVault)
+        let thisNeeds = Set(b.versions.filter(\.needed).map(\.version)).union([b.currentVersion])
+        if let canonical = b.canonical, !(canonical.nodeID == b.nodeID && canonical.vaultUUID == b.vaultUUID),
+           let canonID = try find(b.onePasswordVaultID, canonical.nodeID, canonical.vaultUUID) {
+            var it = items[canonID]!
+            for (n, byte) in bytes where it.versions[n].map({ $0.byte != byte }) ?? false {
+                throw Self.refused(.versionConflict, "different key for version \(n)")
+            }
+            if bytes.keys.allSatisfy({ it.versions[$0] != nil }) {
+                // Recorded in the core's item: the mirror's record only.
+                let before = Self.meta(it)
+                var p = it.placements.first { $0.nodeID == b.nodeID && $0.vaultUUID == b.vaultUUID }
+                    ?? Placement(nodeID: b.nodeID, nodeName: b.nodeName, vaultUUID: b.vaultUUID, current: 0, needed: [],
+                                 checks: [:], attestations: [:])
+                if p.current > b.currentVersion { throw Self.refused(.versionConflict, "newer current") }
+                p.nodeName = b.nodeName
+                p.current = b.currentVersion
+                p.needed = thisNeeds.sorted(by: >)
+                for v in b.versions {
+                    if let check = p.checks[v.version], check != v.keyCheck { throw Self.refused(.versionConflict, "check") }
+                    p.checks[v.version] = v.keyCheck
+                    if let a = v.attestation { p.attestations[v.version] = a }
+                }
+                if let i = it.placements.firstIndex(where: { $0.nodeID == b.nodeID && $0.vaultUUID == b.vaultUUID }) {
+                    it.placements[i] = p
+                } else {
+                    it.placements.append(p)
+                }
+                let written = Self.meta(it) != before
+                if written {
+                    writes += 1
+                    items[it.id] = it
+                }
+                let view = Self.meta(it).view(nodeID: b.nodeID, vaultUUID: b.vaultUUID)!
+                return BackupUpsertOutcome(itemID: it.id, onePasswordVaultID: it.vault, created: false, written: written,
+                                           currentVersion: view.currentVersion, keyCheck: view.keyCheck,
+                                           storedVersions: view.versions, updatedAt: nil, inCanonicalItem: true)
+            }
+        }
+        // The node's own item.
+        let existingID = try find(b.onePasswordVaultID, b.nodeID, b.vaultUUID)
         var it = existingID.flatMap { items[$0] } ?? {
             nextID += 1
-            return Item(id: "item\(nextID)", vault: b.onePasswordVaultID, nodeID: idNode,
-                        nodeName: canonical?.nodeName ?? b.nodeName, vaultUUID: idVault,
-                        vaultName: canonical?.vaultName ?? b.vaultName, current: b.currentVersion, versions: [:])
+            return Item(id: "item\(nextID)", vault: b.onePasswordVaultID, nodeID: b.nodeID, nodeName: b.nodeName,
+                        vaultUUID: b.vaultUUID, vaultName: b.vaultName, current: b.currentVersion, versions: [:])
         }()
         let before = Self.meta(it)
         for (n, byte) in bytes where it.versions[n].map({ $0.byte != byte }) ?? false {
             throw Self.refused(.versionConflict, "different key for version \(n)")
         }
-        if canonical == nil, existingID != nil, it.current > b.currentVersion {
+        if existingID != nil, it.current > b.currentVersion {
             throw Self.refused(.versionConflict, "newer current")
         }
-        let elsewhere = Set(it.placements.filter { !($0.nodeID == b.nodeID && $0.vaultUUID == b.vaultUUID) }.flatMap(\.needed))
-        let thisNeeds = Set(b.versions.filter(\.needed).map(\.version)).union([b.currentVersion])
+        let elsewhere = Set(it.placements.flatMap(\.needed))
         for v in b.versions where it.versions[v.version] == nil {
-            it.versions[v.version] = Version(byte: bytes[v.version]!, check: fakeCheck(vault: idVault, version: v.version, byte: bytes[v.version]!),
-                                             state: .retired)
+            it.versions[v.version] = Version(byte: bytes[v.version]!, check: v.keyCheck, state: .retired)
         }
-        it.current = canonical == nil ? b.currentVersion : max(it.current, b.currentVersion)
+        it.current = b.currentVersion
         for (n, var v) in it.versions {
-            if n == it.current { v.state = .current }
-            else if canonical == nil { v.state = thisNeeds.contains(n) || elsewhere.contains(n) ? .needed : .retired }
-            else if v.state == .current || v.state == .needed || thisNeeds.contains(n) || elsewhere.contains(n) { v.state = .needed }
-            if canonical == nil, let a = b.versions.first(where: { $0.version == n })?.attestation { v.attestation = a }
+            v.state = n == it.current ? .current : thisNeeds.contains(n) || elsewhere.contains(n) ? .needed : .retired
+            if let a = b.versions.first(where: { $0.version == n })?.attestation { v.attestation = a }
             it.versions[n] = v
-        }
-        if canonical != nil {
-            var p = it.placements.first { $0.nodeID == b.nodeID && $0.vaultUUID == b.vaultUUID }
-                ?? Placement(nodeID: b.nodeID, nodeName: b.nodeName, vaultUUID: b.vaultUUID, current: 0, needed: [],
-                             checks: [:], attestations: [:])
-            p.nodeName = b.nodeName
-            p.current = b.currentVersion
-            p.needed = thisNeeds.sorted(by: >)
-            for v in b.versions {
-                p.checks[v.version] = v.keyCheck
-                if let a = v.attestation { p.attestations[v.version] = a }
-            }
-            if let i = it.placements.firstIndex(where: { $0.nodeID == b.nodeID && $0.vaultUUID == b.vaultUUID }) {
-                it.placements[i] = p
-            } else {
-                it.placements.append(p)
-            }
         }
         let written = existingID == nil || Self.meta(it) != before
         if written {
             writes += 1
             items[it.id] = it
         }
-        let view = Self.meta(it).view(nodeID: b.nodeID, vaultUUID: b.vaultUUID)!
         return BackupUpsertOutcome(itemID: it.id, onePasswordVaultID: it.vault, created: existingID == nil, written: written,
-                                   currentVersion: view.currentVersion, keyCheck: view.keyCheck,
-                                   storedVersions: view.versions, updatedAt: nil)
+                                   currentVersion: it.current, keyCheck: it.versions[it.current]!.check,
+                                   storedVersions: Self.meta(it).versions, updatedAt: nil)
     }
 
     func attest(_ u: AttestationUpdate) async throws -> AttestationUpdateOutcome {
@@ -388,19 +407,24 @@ actor FakeOnePassword: KeyBackupStore {
     func reconcile(_ r: ReconcileRequest) async throws -> ReconcileOutcome {
         reconciles += 1
         guard var canon = items[r.itemID], let from = items[r.fromItemID] else { throw Self.refused(.notFound, "not found") }
-        let shared = from.versions.keys.filter { canon.versions[$0] != nil }
-        guard !shared.isEmpty, shared.allSatisfy({ canon.versions[$0]!.byte == from.versions[$0]!.byte }) else {
-            throw Self.refused(.versionConflict, "the two items hold different keys")
+        for (n, v) in from.versions where canon.versions[n].map({ $0.byte != v.byte }) ?? false {
+            throw Self.refused(.versionConflict, "the two items hold different keys for version \(n)")
         }
-        var added: [Int] = []
-        for (n, v) in from.versions where canon.versions[n] == nil {
-            canon.versions[n] = Version(byte: v.byte, check: fakeCheck(vault: canon.vaultUUID, version: n, byte: v.byte),
-                                        state: .retired)
-            added.append(n)
+        let old = canon.placements.first { $0.nodeID == from.nodeID && $0.vaultUUID == from.vaultUUID }
+        for (n, v) in from.versions where old?.checks[n].map({ $0 != v.check }) ?? false {
+            throw Self.refused(.versionConflict, "recorded under another check")
         }
-        var p = canon.placements.first { $0.nodeID == from.nodeID && $0.vaultUUID == from.vaultUUID }
-            ?? Placement(nodeID: from.nodeID, nodeName: from.nodeName, vaultUUID: from.vaultUUID, current: from.current,
-                         needed: from.versions.filter { $0.value.state != .retired }.map(\.key), checks: [:], attestations: [:])
+        // Never a key into the core's item: an older item with versions it lacks stays a separate backup.
+        let missing = from.versions.keys.filter { canon.versions[$0] == nil }.sorted(by: >)
+        guard missing.isEmpty else {
+            return ReconcileOutcome(itemID: canon.id, fromItemID: from.id, written: false, covered: false, missing: missing)
+        }
+        var p = old ?? Placement(nodeID: from.nodeID, nodeName: from.nodeName, vaultUUID: from.vaultUUID, current: 0,
+                                 needed: [], checks: [:], attestations: [:])
+        if from.current > p.current {
+            p.current = from.current
+            p.needed = from.versions.filter { $0.value.state != .retired }.map(\.key).sorted(by: >)
+        }
         for (n, v) in from.versions {
             if p.checks[n] == nil { p.checks[n] = v.check }
             if p.attestations[n] == nil, let a = v.attestation { p.attestations[n] = a }
@@ -416,6 +440,6 @@ actor FakeOnePassword: KeyBackupStore {
             writes += 1
             items[canon.id] = canon
         }
-        return ReconcileOutcome(itemID: canon.id, fromItemID: from.id, written: written, added: added.sorted(), covered: true)
+        return ReconcileOutcome(itemID: canon.id, fromItemID: from.id, written: written, covered: true)
     }
 }

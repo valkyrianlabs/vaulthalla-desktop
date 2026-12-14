@@ -27,6 +27,15 @@ public enum VaultSyncOutcome: Sendable, Equatable {
         default: false
         }
     }
+
+    /// 1Password's key versions may have changed: the run stored keys.
+    var wroteKeys: Bool {
+        switch self {
+        case .backedUp(_, let written): written
+        case .storedNotConfirmed: true
+        default: false
+        }
+    }
 }
 
 public enum VaultSyncStep: String, Sendable, Equatable {
@@ -38,7 +47,8 @@ public enum VaultSyncStep: String, Sendable, Equatable {
     case store
     /// Recording the backup on the node (`vault.keys.export.confirm`).
     case confirm
-    /// Recording a mirror's older per-node item in its core's item (`item.reconcile`), before anything else.
+    /// Recording a mirror's older per-node item in its core's item (`item.reconcile`), before anything else. Fails only
+    /// when the two items disagree about a key.
     case reconcile
 }
 
@@ -124,14 +134,23 @@ public struct KeyBackupSync: Sendable {
     /// Syncs `rows` (on `nodes`) into `vault`. Rows that don't want a sync come back skipped with the reason.
     /// `force` backs up vaults that are already backed up again ("Back up again": the node records an attestation of
     /// each version as it exports it, and the item stores them).
+    ///
+    /// A vault's core is backed up before its verified mirrors (otherwise in the order given): only the core's own
+    /// backup puts keys in its item, and a mirror is recorded there only for keys it already holds, so this order ends
+    /// the usual run with one item. A mirror whose core this run wrote to 1Password is synced against 1Password as it
+    /// is then.
     public func run(
         _ rows: [VaultKeyRow], nodes: [KeyBackupNode], into vault: OnePasswordVault, force: Bool = false,
         progress: @Sendable (VaultSyncEvent) async -> Void = { _ in }
     ) async -> [String: VaultSyncOutcome] {
         var outcomes: [String: VaultSyncOutcome] = [:]
         var coverage: [NodeID: NodeCoverage] = [:]
-        for row in rows {
+        for var row in Self.coresFirst(rows) {
             if Task.isCancelled { break }
+            if let core = row.link.core, outcomes["\(core.key.nodeID.rawValue)/\(core.key.vaultID)"]?.wroteKeys == true,
+               let items = try? await store.listItems(onePasswordVaultID: vault.id) {
+                row = row.with(items: items)
+            }
             let node = nodes.first(where: { $0.id == row.nodeID })
             // Once per node, before anything is exported there: the vaults of this run it will export, covered.
             if let node, let approvals, coverage[node.id] == nil {
@@ -160,6 +179,18 @@ public struct KeyBackupSync: Sendable {
             await progress(.finished(rowID: row.id, outcome))
         }
         return outcomes
+    }
+
+    /// `rows` with every vault's core before its verified mirrors, otherwise in the order given.
+    static func coresFirst(_ rows: [VaultKeyRow]) -> [VaultKeyRow] {
+        let cores = Set(rows.compactMap(\.link.core?.key))
+        return rows.enumerated().sorted { a, b in
+            let ka = PlacementKey(nodeID: a.element.nodeID, vaultID: a.element.vaultID)
+            let kb = PlacementKey(nodeID: b.element.nodeID, vaultID: b.element.vaultID)
+            let ra = cores.contains(ka) ? 0 : a.element.link.core == nil ? 1 : 2
+            let rb = cores.contains(kb) ? 0 : b.element.link.core == nil ? 1 : 2
+            return ra != rb ? ra < rb : a.offset < b.offset
+        }.map(\.element)
     }
 
     /// Makes this Mac's grant on `node` cover `vaultIDs` (the vaults this run exports there): reads it, and when it
@@ -266,15 +297,20 @@ public struct KeyBackupSync: Sendable {
     ) async -> VaultSyncOutcome {
         let keys = VaultKeyCommands(node.transport)
         var row = row
-        // A mirror's older per-node items go into its core's item first (the helper compares the key bytes; the older
-        // items stay as they are). A conflict stops this vault: nothing is exported or written over it.
-        if let canonical = row.canonicalItem, row.link.core != nil, !row.uncoveredOlderItems.isEmpty {
-            for older in row.uncoveredOlderItems {
+        // A mirror's older per-node items whose every version its core's item holds are recorded there first (the
+        // helper compares the key bytes; the older items stay as they are). Only a disagreement about a key stops this
+        // vault: nothing is exported or written over it. An older item with versions the core's item lacks, or one that
+        // shares none with it, is a separate backup and isn't sent at all; any other failure here leaves the older item
+        // unrecorded and the backup goes on.
+        if let canonical = row.canonicalItem, row.link.core != nil, !row.reconcilableOlderItems.isEmpty {
+            for older in row.reconcilableOlderItems {
                 do {
                     _ = try await store.reconcile(ReconcileRequest(
                         onePasswordVaultID: vault.id, itemID: canonical.itemID, fromItemID: older.itemID))
-                } catch {
+                } catch let error as OnePasswordHelperError where error.code == .versionConflict {
                     return .failed(step: .reconcile, message: KeyBackupWords.reconcile(error, row: row))
+                } catch {
+                    continue
                 }
             }
             do {
@@ -323,8 +359,11 @@ public struct KeyBackupSync: Sendable {
                     KeyVersion(version: $0.version, key: $0.key, keyCheck: $0.keyCheck, needed: true,
                                attestation: $0.attestation)
                 },
-                // A verified mirror stores into its core's item, recorded there for this node.
-                canonical: row.link.core?.ref))
+                // A verified mirror is recorded in its core's item when that item holds every key it exported (the
+                // helper checks; otherwise they go to its own item). Only if the export is what the link was verified
+                // for: the node may have rotated or recovered a key since its status was read (a Touch ID prompt can
+                // sit in between), and then this copy stands alone for this run.
+                canonical: Self.exportMatchesLineage(exported, row.daemon) ? row.link.core?.ref : nil))
         } catch {
             return .failed(step: .store, message: KeyBackupWords.onePassword(error))
         }
@@ -334,6 +373,16 @@ public struct KeyBackupSync: Sendable {
         // Confirm with what 1Password read back, never with what was sent.
         return await confirm(keys, vaultID: row.vaultID, version: stored.currentVersion, keyCheck: stored.keyCheck,
                              written: stored.written)
+    }
+
+    /// Whether `exported` holds exactly the keys the row's link was verified for: the current version the node's status
+    /// named, and only versions the status listed (each one's origin was checked), each under the key check the status
+    /// gave for it.
+    static func exportMatchesLineage(_ exported: ExportedVaultKeys, _ daemon: DaemonKeyStatus) -> Bool {
+        var checks = daemon.neededKeyChecks
+        if let check = daemon.keyCheck { checks[daemon.version] = check }
+        return exported.currentVersion == daemon.version
+            && exported.versions.allSatisfy { checks[$0.version] != nil && checks[$0.version] == $0.keyCheck }
     }
 
     /// The node's attestations 1Password lacks for keys it already holds (``VaultKeyRow/attestationsToStore``), added
@@ -384,7 +433,7 @@ public enum KeyBackupWords {
         }
     }
 
-    /// An older item of a mirror that couldn't be recorded in its core's item.
+    /// An older item of a mirror that couldn't be recorded in its core's item because the two disagree about a key.
     public static func reconcile(_ error: any Error, row: VaultKeyRow) -> String {
         let core = row.link.core?.nodeName ?? "its core"
         if (error as? OnePasswordHelperError)?.code == .versionConflict {

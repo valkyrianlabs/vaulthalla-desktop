@@ -91,13 +91,12 @@ public struct KeyRestore: Sendable {
 
     // MARK: 2. Export to a file
 
-    /// The item's every version as the `vh vault keys export` JSON for one vault (pretty enough to read, not
-    /// indented). The caller writes it with ``SecretFile/write(_:to:)`` and drops it.
+    /// Every version 1Password holds for the node's copy as the `vh vault keys export` JSON for one vault (pretty
+    /// enough to read, not indented): the row's item's, and versions only another item recording this node's copy
+    /// holds (``VaultKeyRow/recoverySources``). The caller writes it with ``SecretFile/write(_:to:)`` and drops it.
     public func exportDocument(_ row: VaultKeyRow, in vault: OnePasswordVault, exportedBy: String) async throws -> SecretBytes {
-        guard let item = row.item else { throw RestoreError.noBackup }
-        let revealed = try await store.reveal(onePasswordVaultID: vault.id, itemID: item.itemID, versions: nil,
-                                              placement: row.placementRef)
-        let set = try Self.keySet(revealed, row: row)
+        guard row.item != nil else { throw RestoreError.noBackup }
+        let set = try Self.keySet(try await reveal(row.restorePlan(nil), row: row, in: vault), row: row)
         let writer = SecretJSONWriter(capacity: 1024 + set.versions.count * 160)
         set.write(to: writer, exportedBy: exportedBy)
         return writer.finish()
@@ -123,17 +122,17 @@ public struct KeyRestore: Sendable {
         _ row: VaultKeyRow, on node: KeyBackupNode, in vault: OnePasswordVault, mode: VaultKeyImportMode = .recover,
         confirmName: String?, exportedBy: String
     ) async -> ImportOutcome {
-        guard let item = row.item else { return .failed(RestoreError.noBackup.description) }
-        // Only what the node needs: its required versions (and what it reports missing) that 1Password holds.
-        let held = row.restoreVersions
-        guard !held.isEmpty else { return .failed(RestoreError.nothingToRestore.description) }
+        guard row.item != nil else { return .failed(RestoreError.noBackup.description) }
+        // Only what the node needs: its required versions (and what it reports missing) that 1Password holds, in any
+        // item that records this node's copy.
+        let plan = row.restorePlan(Set(row.daemon.requiredVersions + row.daemon.missingVersions))
+        guard !plan.isEmpty else { return .failed(RestoreError.nothingToRestore.description) }
 
         let set: VaultKeySet
         do {
             // A mirror's copy restores from its core's item as that node recorded it (its own checks and attestations),
             // with the core itself unavailable.
-            let revealed = try await store.reveal(onePasswordVaultID: vault.id, itemID: item.itemID, versions: held,
-                                                  placement: row.placementRef)
+            let revealed = try await reveal(plan, row: row, in: vault)
             // The row's status is this node's: its attestations fill in only for an import to that node.
             set = try Self.keySet(revealed, row: row, nodeAttestations: node.id == row.nodeID)
         } catch let error as RestoreError {
@@ -198,19 +197,38 @@ public struct KeyRestore: Sendable {
         "\(node) runs a Vaulthalla without key import (vault.keys.import). Update it first."
     }
 
-    /// The revealed versions as a key set for the row's vault; refuses an item for another node or vault. A version
-    /// 1Password stored without a well-formed attestation gets the node's record of it (``VaultKeyRow/importAttestation(_:stored:)``)
-    /// when `nodeAttestations`.
+    /// Reveals each item's share of `plan`, as this node's copy (its own item, or the placement another item records).
+    private func reveal(_ plan: [(source: RecoverySource, versions: [Int])], row: VaultKeyRow,
+                        in vault: OnePasswordVault) async throws -> [RevealedKeys] {
+        var revealed: [RevealedKeys] = []
+        for (source, versions) in plan {
+            revealed.append(try await store.reveal(onePasswordVaultID: vault.id, itemID: source.view.itemID,
+                                                   versions: versions, placement: row.placementRef(for: source)))
+        }
+        return revealed
+    }
+
     static func keySet(_ revealed: RevealedKeys, row: VaultKeyRow, nodeAttestations: Bool = true) throws -> VaultKeySet {
-        guard revealed.nodeID == row.backupNodeID, revealed.vaultUUID == String(row.vaultID) else {
+        try keySet([revealed], row: row, nodeAttestations: nodeAttestations)
+    }
+
+    /// The revealed versions, from one item or more, as a key set for the row's vault; refuses an item for another node
+    /// or vault, and a version two items reveal. The current version is the newest any of them names. A version
+    /// 1Password stored without a well-formed attestation gets the node's record of it
+    /// (``VaultKeyRow/importAttestation(_:stored:)``) when `nodeAttestations`.
+    static func keySet(_ revealed: [RevealedKeys], row: VaultKeyRow, nodeAttestations: Bool = true) throws -> VaultKeySet {
+        for part in revealed where part.nodeID != row.backupNodeID || part.vaultUUID != String(row.vaultID) {
             throw RestoreError.wrongItem
         }
-        guard !revealed.versions.isEmpty else { throw RestoreError.nothingToRestore }
+        let versions = revealed.flatMap(\.versions).sorted { $0.version > $1.version }
+        guard !versions.isEmpty else { throw RestoreError.nothingToRestore }
+        guard Set(versions.map(\.version)).count == versions.count else { throw RestoreError.wrongItem }
+        let current = revealed.map(\.currentVersion).max() ?? 0
         return VaultKeySet(
-            vaultID: row.vaultID, vaultName: row.vaultName, currentVersion: revealed.currentVersion,
-            versions: revealed.versions.map {
+            vaultID: row.vaultID, vaultName: row.vaultName, currentVersion: current,
+            versions: versions.map {
                 .init(version: $0.version, key: $0.key, keyCheck: $0.keyCheck,
-                      reason: $0.version == revealed.currentVersion ? "current" : nil,
+                      reason: $0.version == current ? "current" : nil,
                       attestation: nodeAttestations ? row.importAttestation($0.version, stored: $0.attestation).attestation
                           : $0.attestation)
             })

@@ -15,11 +15,14 @@ public import VHTransport
 ///    that core vault; a version it minted itself (a detached copy after its re-key, a former core after a switch) or
 ///    recovered from a kit or export keeps it separate.
 /// 3. **The mirror relationship, from both ends** (`mirror.list`): the mirror's node lists the vault as `mirror` of the
-///    core's node, live or paused; the core's node lists its vault as `core` of the mirror's node. A detached, orphaned,
-///    diverged, forked, expired or stopped copy is never linked.
+///    core's node, live or paused; the core's node lists its vault as `core` of the mirror's node, live or paused too.
+///    A detached, orphaned, diverged, forked, expired or stopped copy is never linked.
 ///
-/// The helper then compares the key bytes themselves before anything is written into the core's item
-/// (`item.upsert` with `canonical`), so even a wrong link could never store two keys under one version.
+/// The helper then compares the key bytes themselves before anything is recorded in the core's item
+/// (`item.upsert` with `canonical`): a mirror is recorded there only for versions the core's item already holds with
+/// the same bytes, and its other backups go to its own item, so even a wrong link could never store two keys under one
+/// version or take a version number from the core. The export is checked against what the link was verified for too
+/// (``KeyBackupSync``).
 ///
 /// Anything short of that keeps the placements separate, each with its own item as before, and says why.
 public enum VaultLineage {
@@ -161,14 +164,18 @@ public enum VaultLineage {
         guard let state = row.state, followingStates.contains(state) else {
             return .failure(.notFollowing(state: row.state ?? "not following", core: core.nodeName))
         }
-        // The core's own node, asked separately, must list this vault as the core of this mirror's node.
+        // The core's own node, asked separately, must list this vault as the core of this mirror's node, and that mirror
+        // as live or paused on its side too.
         guard let coreMembership = core.mirrors else {
             return .failure(.membershipUnknown(node: core.nodeName, why: "not asked"))
         }
         if let why = coreMembership.unavailable { return .failure(.membershipUnknown(node: core.nodeName, why: why)) }
-        guard coreMembership.rows.contains(where: {
+        guard let coreRow = coreMembership.rows.first(where: {
             $0.vaultID == core.key.vaultID && $0.role == "core" && $0.peerNodeID == selfID
         }) else { return .failure(.coreDisagrees(core: core.nodeName)) }
+        guard let coreState = coreRow.state, followingStates.contains(coreState) else {
+            return .failure(.notFollowing(state: coreRow.state ?? "not following", core: core.nodeName))
+        }
         // Every key version the mirror needs was delivered by that core vault over their link.
         let origins = candidate.versions.map(candidate.origin)
         // None at all: a node that doesn't report origins (or a vault it made itself). Some: it made or recovered the rest.
@@ -221,7 +228,8 @@ public enum PlacementLink: Hashable, Sendable {
     case alone
     /// The vault's core: its item is the vault's one item, and records these verified mirrors too.
     case canonical(mirrors: [PlacementKey])
-    /// A verified mirror of `of`: backs up into the core's item, recorded there for this node.
+    /// A verified mirror of `of`: recorded in the core's item for keys that item holds; keys it lacks go to this node's
+    /// own item until the core backs them up (only the core's own backups add keys to its item).
     case mirror(of: CanonicalPlacement)
     /// Another paired node holds a vault with the same uid, but it isn't verified to be this vault's mirror or core:
     /// kept separate, with its own item, for this reason.

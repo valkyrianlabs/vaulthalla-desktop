@@ -218,8 +218,8 @@ nonisolated extension VaultKeyRow {
             return "No other paired node holds this vault."
         case .mirror(let core):
             let pending = onePasswordChecked && canonicalItem == nil
-                ? " The item is made by the first backup of either node." : ""
-            return "A mirror of \(core.vaultName) on \(core.nodeName). Its keys are backed up once, in that vault’s 1Password item, with \(nodeName)’s own key checks and attestations, so it restores from there even without \(core.nodeName). \(nodeName) keeps its own backup approval and its own record of the backup.\(pending)"
+                ? " \(core.nodeName) hasn’t backed it up yet, so \(nodeName)’s keys are in an item of its own until it does." : ""
+            return "A mirror of \(core.vaultName) on \(core.nodeName). Its keys are backed up once, in that vault’s 1Password item, with \(nodeName)’s own key checks and attestations, so it restores from there even without \(core.nodeName). Only \(core.nodeName)’s own backups put keys in that item: when \(nodeName) holds a key the item doesn’t have yet, that backup goes to an item of \(nodeName)’s own, recorded in the vault’s item once \(core.nodeName) has backed the key up too. \(nodeName) keeps its own backup approval and its own record of the backup.\(pending)"
         case .canonical(let mirrors):
             return mirrors.count == 1
                 ? "This vault’s mirror on another node backs up into the same 1Password item: one item for every copy."
@@ -236,9 +236,13 @@ nonisolated extension VaultKeyRow {
         case .covered(let canonical):
             return "“\(title)”, an older item for \(nodeName) alone, is covered by “\(canonical.title)”: every key version it holds is there, byte for byte. You can archive it in 1Password once you have checked its notes; Vaulthalla never removes it."
         case .missing(let versions):
-            return "“\(title)”, an older item for \(nodeName) alone, holds \(Self.versionWords(versions)) the vault’s item doesn’t record for \(nodeName) yet. Keep it; Back Up Now records it."
+            return "“\(title)”, an item for \(nodeName) alone, holds \(Self.versionWords(versions)) the vault’s item doesn’t hold yet. Keep it: it is recorded in the vault’s item once that item holds them, from \(link.core?.nodeName ?? "the vault’s core")’s own backups."
+        case .separate(let versions):
+            return "“\(title)”, an older item for \(nodeName) alone, is a separate older backup: it holds \(Self.versionWords(versions)), which the vault’s item doesn’t. Keep it; Vaulthalla leaves it as it is."
         case .notRecorded:
             return "“\(title)”, an older item for \(nodeName) alone, is recorded in the vault’s item at the next backup. Keep it until then."
+        case .damaged:
+            return "“\(title)”, an older item for \(nodeName) alone, looks damaged, so Vaulthalla can’t tell what it covers. Keep it and check it in 1Password; Vaulthalla leaves it as it is."
         }
     }
 }

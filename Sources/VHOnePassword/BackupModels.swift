@@ -181,14 +181,14 @@ public struct BackupItem: Sendable, Equatable, Identifiable, Decodable {
 
     /// The item as `vaultUUID` on `nodeID` sees it: itself for its own identity; for a recorded placement, the versions
     /// that node recorded with its own key checks and attestations (the helper verified each against the item's key
-    /// over that node's vault id; a check that doesn't verify is one of `issues`), the item's state for each, and that
-    /// node's current version. nil when the item doesn't record that node's vault.
+    /// over that node's vault id; a check that doesn't verify is one of `issues`), each version's state for that node,
+    /// and that node's current version. nil when the item doesn't record that node's vault.
     public func view(nodeID: String, vaultUUID: String) -> BackupItem? {
         if self.nodeID == nodeID && self.vaultUUID == vaultUUID { return self }
         guard let p = placement(nodeID: nodeID, vaultUUID: vaultUUID) else { return nil }
         let versions = p.versions.map { recorded in
-            StoredKeyVersion(version: recorded.version, keyCheck: recorded.keyCheck,
-                             state: version(recorded.version)?.state ?? recorded.state, attestation: recorded.attestation)
+            StoredKeyVersion(version: recorded.version, keyCheck: recorded.keyCheck, state: recorded.state,
+                             attestation: recorded.attestation)
         }
         return BackupItem(
             itemID: itemID, onePasswordVaultID: onePasswordVaultID, title: title, nodeID: p.nodeID,
@@ -210,7 +210,7 @@ public struct BackupPlacement: Sendable, Equatable, Decodable {
     public let keyCheck: String
     /// The versions that node needs, newest first.
     public let needed: [Int]
-    /// Newest first: that node's check and attestation of each, with the item's state.
+    /// Newest first: that node's check and attestation of each, with its state for that node.
     public let versions: [StoredKeyVersion]
     public let backedUpAt: Date?
     public let issues: [String]
@@ -304,7 +304,9 @@ public struct BackupUpsert: Sendable {
     /// The daemon's export: the current key and every version still needed.
     public var versions: [KeyVersion]
     /// The vault's canonical placement (its core) when this node holds another placement of it whose lineage was
-    /// verified: the versions then go into the core's item, recorded for this node, never a new item of its own.
+    /// verified: the helper records the versions in the core's item for this node when that item already holds every
+    /// one of them, byte for byte (``BackupUpsertOutcome/inCanonicalItem``), and otherwise stores them in this node's
+    /// own item. It never adds a version to the core's item or moves its current version.
     public var canonical: PlacementRef?
 
     public init(
@@ -334,10 +336,14 @@ public struct BackupUpsertOutcome: Sendable, Equatable, Decodable {
     public let keyCheck: String
     public let storedVersions: [StoredKeyVersion]
     public let updatedAt: Date?
+    /// For an upsert sent with `canonical`: true when it was recorded in the core's item (which already held every
+    /// version sent, byte for byte), false when the keys went to this node's own item instead (the core's item lacked
+    /// some). False for every upsert without `canonical`.
+    public let inCanonicalItem: Bool
 
     public init(
         itemID: String, onePasswordVaultID: String, created: Bool, written: Bool, currentVersion: Int, keyCheck: String,
-        storedVersions: [StoredKeyVersion], updatedAt: Date?
+        storedVersions: [StoredKeyVersion], updatedAt: Date?, inCanonicalItem: Bool = false
     ) {
         self.itemID = itemID
         self.onePasswordVaultID = onePasswordVaultID
@@ -347,6 +353,7 @@ public struct BackupUpsertOutcome: Sendable, Equatable, Decodable {
         self.keyCheck = keyCheck
         self.storedVersions = storedVersions
         self.updatedAt = updatedAt
+        self.inCanonicalItem = inCanonicalItem
     }
 
     enum CodingKeys: String, CodingKey {
@@ -357,6 +364,7 @@ public struct BackupUpsertOutcome: Sendable, Equatable, Decodable {
         case keyCheck = "key_check"
         case storedVersions = "stored_versions"
         case updatedAt = "updated_at"
+        case inCanonicalItem = "in_canonical"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -369,6 +377,7 @@ public struct BackupUpsertOutcome: Sendable, Equatable, Decodable {
         keyCheck = try c.decode(String.self, forKey: .keyCheck)
         storedVersions = try c.decode([StoredKeyVersion].self, forKey: .storedVersions)
         updatedAt = parseTimestamp(try c.decodeIfPresent(String.self, forKey: .updatedAt))
+        inCanonicalItem = try c.decodeIfPresent(Bool.self, forKey: .inCanonicalItem) ?? false
     }
 }
 
@@ -433,8 +442,8 @@ public struct AttestationUpdateOutcome: Sendable, Equatable, Decodable {
 }
 
 /// `item.reconcile`: records an older item that backs up one node's copy on its own in the vault's canonical item. The
-/// helper writes only when the two items share a version with identical key bytes and disagree on none; the older item
-/// is never changed.
+/// helper writes only when the canonical item already holds every version of the older item with identical key bytes
+/// (it never adds a key version to the canonical item); the older item is never changed.
 public struct ReconcileRequest: Sendable, Equatable {
     public var onePasswordVaultID: String
     /// The canonical item.
@@ -451,27 +460,43 @@ public struct ReconcileRequest: Sendable, Equatable {
 
 /// What the canonical item holds for the older item's node afterwards, read back. `covered` means every version of
 /// the older item is in the canonical item, byte for byte, with that node's key check: only then may the person be
-/// told the older item can be archived.
+/// told the older item can be archived. Not covered (nothing written) when the canonical item lacks versions of it
+/// (`missing`: it is a separate backup), or the older item looks damaged (`reason`). Two items that disagree about a
+/// version's key are refused (`version_conflict`), not answered.
 public struct ReconcileOutcome: Sendable, Equatable, Decodable {
     public let itemID: String
     public let fromItemID: String
     public let written: Bool
-    /// Versions only the older item held, now in the canonical item too.
-    public let added: [Int]
     public let covered: Bool
+    /// Versions of the older item the canonical item doesn't hold.
+    public let missing: [Int]
+    /// Why the older item wasn't recorded, when it wasn't.
+    public let reason: String?
 
-    public init(itemID: String, fromItemID: String, written: Bool, added: [Int], covered: Bool) {
+    public init(itemID: String, fromItemID: String, written: Bool, covered: Bool, missing: [Int] = [],
+                reason: String? = nil) {
         self.itemID = itemID
         self.fromItemID = fromItemID
         self.written = written
-        self.added = added
         self.covered = covered
+        self.missing = missing
+        self.reason = reason
     }
 
     enum CodingKeys: String, CodingKey {
         case itemID = "item_id"
         case fromItemID = "from_item_id"
-        case written, added, covered
+        case written, covered, missing, reason
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        itemID = try c.decode(String.self, forKey: .itemID)
+        fromItemID = try c.decode(String.self, forKey: .fromItemID)
+        written = try c.decode(Bool.self, forKey: .written)
+        covered = try c.decode(Bool.self, forKey: .covered)
+        missing = try c.decodeIfPresent([Int].self, forKey: .missing) ?? []
+        reason = try c.decodeIfPresent(String.self, forKey: .reason)
     }
 }
 

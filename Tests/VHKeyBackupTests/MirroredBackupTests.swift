@@ -12,10 +12,12 @@ import VHTransport
 /// lineage merges two nodes' backups.
 ///
 /// Worth (all in memory: fake nodes, a fake 1Password with the helper's rules, no waits): catches a mirror that makes
-/// its own item again, a merge on a shared name, id or uid alone, a detached, diverged or opaque copy treated as the
-/// same vault, a lagging mirror that rolls a backup back, an older per-node item that is changed or reported covered
-/// when it isn't, a confirmation sent with another node's key check, and a mirror that can't restore once its core is
-/// gone.
+/// its own item again, a run that backs a mirror up before its core (two items), a merge on a shared name, id or uid
+/// alone, a detached, diverged or opaque copy treated as the same vault, a lagging mirror that rolls a backup back, a
+/// mirror ahead of its core read against a stale item, an export sent as a mirror's after the node changed since its
+/// lineage was checked, an older per-node item that is changed, reported covered when it isn't, or that blocks a
+/// backup when it merely holds other versions, a confirmation sent with another node's key check, and a mirror that
+/// can't restore every version it needs once its core is gone.
 @Suite struct MirroredBackupTests {
     static let uid = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
     static let vault = OnePasswordVault(id: "op", title: "Vaulthalla", created: false)
@@ -65,11 +67,14 @@ import VHTransport
     }
 
     /// Syncs every row that wants it, nodes in `order` (by this Mac's node id).
+    /// `only` limits the run to those nodes' rows (the others are offline), lineage still read from every node.
     @discardableResult
-    static func sync(_ nodes: [FakeKeyNode], _ store: FakeOnePassword, order: [String]? = nil,
+    static func sync(_ nodes: [FakeKeyNode], _ store: FakeOnePassword, order: [String]? = nil, only: Set<String>? = nil,
                      into vault: OnePasswordVault = vault) async -> [String: VaultSyncOutcome] {
         let order = order ?? nodes.map(\.id.rawValue)
-        let rows = await rows(nodes, store, in: vault).filter(\.wantsSync).sorted {
+        let rows = await rows(nodes, store, in: vault).filter {
+            $0.wantsSync && (only?.contains($0.nodeID.rawValue) ?? true)
+        }.sorted {
             (order.firstIndex(of: $0.nodeID.rawValue) ?? 99) < (order.firstIndex(of: $1.nodeID.rawValue) ?? 99)
         }
         return await KeyBackupSync(store: store, settings: OnePasswordSettings(account: "test"))
@@ -199,7 +204,8 @@ import VHTransport
     /// One piece of evidence missing at a time: Offsite stays separate, with its own item, and says why.
     @Test(arguments: [
         ("not a super admin", "super admin"), ("detached", "detached copy"), ("diverged", "diverged"),
-        ("core disagrees", "doesn’t list this copy"), ("origins missing", "doesn’t report where"),
+        ("core disagrees", "doesn’t list this copy"), ("core says diverged", "is diverged"),
+        ("origins missing", "doesn’t report where"),
         ("recovered from a kit", "Not every key"), ("another core vault", "Not every key"),
         ("minted its own version", "Not every key"), ("no node id", "node id"),
     ])
@@ -210,6 +216,12 @@ import VHTransport
         case "detached": fleet.a.state.withLock { $0.mirrors = [.init(vaultID: 7, role: "detached", peerNodeID: "srv-core", state: nil)] }
         case "diverged": fleet.a.state.withLock { $0.mirrors = [.init(vaultID: 7, role: "mirror", peerNodeID: "srv-core", state: "diverged")] }
         case "core disagrees": fleet.core.state.withLock { $0.mirrors = [.init(vaultID: 42, role: "core", peerNodeID: "srv-b", state: "live")] }
+        case "core says diverged":
+            // Finding 5 of the review: the mirror's side says live, the core's side doesn't.
+            fleet.core.state.withLock {
+                $0.mirrors = [.init(vaultID: 42, role: "core", peerNodeID: "srv-a", state: "diverged"),
+                              .init(vaultID: 42, role: "core", peerNodeID: "srv-b", state: "live")]
+            }
         case "origins missing": fleet.a.update(7) { $0.origins = [:] }
         case "recovered from a kit": fleet.a.update(7) { $0.origins = Self.peer("srv-core", 42, [1, 2], anchor: "kit") }
         case "another core vault": fleet.a.update(7) { $0.origins = Self.peer("srv-core", 43, [1, 2]) }
@@ -364,7 +376,193 @@ import VHTransport
         #expect(canonical?.placements.isEmpty == true)
     }
 
+    /// Finding 1 of the review, the app's side: a mirror ahead of its core backs up into its own item (nothing waits on
+    /// the core, nothing goes into the core's item) and reads that item, not the core's staler record of it; once the
+    /// core catches up, the next run records the mirror's own item in the core's.
+    @Test func aMirrorAheadOfItsCoreReadsItsOwnItemUntilTheCoreCatchesUp() async throws {
+        let fleet = Self.fleet()
+        let store = FakeOnePassword()
+        await Self.sync(fleet.all, store)
+        let canonicalID = try #require(try await store.listItems(onePasswordVaultID: "op").first?.itemID)
+        // Offsite receives v3 from its core; the core's own backup hasn't run since (it is offline this time).
+        fleet.core.update(42) {
+            $0.keys[3] = 0x33
+            $0.current = 3
+        }
+        fleet.a.update(7) {
+            $0.keys[3] = 0x33
+            $0.current = 3
+            $0.origins = Self.peer("srv-core", 42, [1, 2, 3])
+        }
+        let outcomes = await Self.sync([fleet.core, fleet.a, fleet.b], store, only: ["n-a"])
+        #expect(outcomes["n-a/7"]?.succeeded == true, "\(outcomes)")
+        var items = try await store.listItems(onePasswordVaultID: "op")
+        let core = try #require(items.first { $0.itemID == canonicalID })
+        #expect(core.currentVersion == 2 && core.version(3) == nil, "a mirror's key went into its core's item")
+        let own = try #require(items.first { $0.nodeID == "srv-a" && $0.vaultUUID == "7" })
+        #expect(own.currentVersion == 3 && own.placements.isEmpty)
+        // Offsite reads its own, fresher item: backed up, nothing more to do.
+        var row = Self.row(await Self.rows(fleet.all, store), fleet.a)
+        #expect(row.item?.itemID == own.itemID && row.status == .backedUp(confirmed: true) && !row.wantsSync)
+        #expect(row.coverage(of: own) == .missing(versions: [3]))
+
+        // The core backs up v3. Offsite's own item is then recorded in the core's by Offsite's next sync, after which
+        // it reads the core's item again.
+        await Self.sync(fleet.all, store)
+        row = Self.row(await Self.rows(fleet.all, store), fleet.a)
+        #expect(row.item?.itemID == own.itemID && row.reconcilableOlderItems.map(\.itemID) == [own.itemID] && row.wantsSync)
+        await Self.sync(fleet.all, store)
+        items = try await store.listItems(onePasswordVaultID: "op")
+        row = Self.row(await Self.rows(fleet.all, store), fleet.a)
+        #expect(row.item?.itemID == canonicalID && row.status == .backedUp(confirmed: true))
+        #expect(row.coverage(of: own) == .covered(by: row.canonicalItem!) && !row.wantsSync)
+        #expect(items.count == 2, "the older item is never removed")
+    }
+
+    /// Finding 2 of the review: the node changed between the status lineage was checked on and the export (a key of
+    /// its own made in between): the export is sent as standing alone, never as the mirror's.
+    @Test func anExportThatIsNotWhatLineageWasCheckedForStandsAlone() async throws {
+        let fleet = Self.fleet()
+        let store = FakeOnePassword()
+        await Self.sync([fleet.core], store)
+        let rows = await Self.rows(fleet.all, store)
+        let row = Self.row(rows, fleet.a)
+        #expect(row.link.core != nil && KeyBackupSync.exports(row, force: false))
+        // While the Touch ID prompt was up, Offsite made a key of its own.
+        fleet.a.update(7) {
+            $0.keys[3] = 0x77
+            $0.current = 3
+        }
+        let outcome = await KeyBackupSync(store: store, settings: OnePasswordSettings(account: "test"))
+            .backUp(row, on: fleet.a.target, into: Self.vault)
+        #expect(outcome.succeeded, "\(outcome)")
+        let sent = await store.upserts.filter { $0.nodeID == "srv-a" }
+        #expect(sent.count == 1 && sent.first?.canonical == nil)
+        // Unchanged since the status: sent as the mirror's.
+        let other = Self.row(rows, fleet.b)
+        _ = await KeyBackupSync(store: store, settings: OnePasswordSettings(account: "test"))
+            .backUp(other, on: fleet.b.target, into: Self.vault)
+        #expect(await store.upserts.last?.canonical?.nodeID == "srv-core")
+    }
+
+    /// Finding 3 of the review: an older item that shares no version with the core's item (from before a rotation the
+    /// core's item never saw) is a separate older backup: never sent to reconcile, the backup goes on, and the row
+    /// says what it is.
+    @Test func anOlderItemSharingNoVersionNeverBlocksTheBackup() async throws {
+        let fleet = Self.fleet()
+        for (node, vault) in [(fleet.core, Int64(42)), (fleet.a, 7), (fleet.b, 9)] {
+            node.update(vault) {
+                $0.keys = [2: 0x22, 3: 0x33]
+                $0.current = 3
+            }
+        }
+        fleet.a.update(7) { $0.origins = Self.peer("srv-core", 42, [2, 3]) }
+        fleet.b.update(9) { $0.origins = Self.peer("srv-core", 42, [2, 3]) }
+        let store = FakeOnePassword()
+        await Self.sync([fleet.core], store)
+        // Offsite's item from long ago holds only v1, which the core's item never held.
+        await store.put(.init(id: "older-a", vault: "op", nodeID: "srv-a", nodeName: "Offsite", vaultUUID: "7",
+                              vaultName: "Photos", current: 1, versions: [
+                                  1: .init(byte: 0x11, check: fakeCheck(vault: "7", version: 1, byte: 0x11), state: .current),
+                              ]))
+        let before = await store.items["older-a"]
+        let outcomes = await Self.sync(fleet.all, store)
+        #expect(outcomes["n-a/7"]?.succeeded == true, "\(outcomes)")
+        #expect(await store.reconciles == 0)
+        let row = Self.row(await Self.rows(fleet.all, store), fleet.a)
+        #expect(row.status == .backedUp(confirmed: true) && !row.wantsSync)
+        #expect(row.coverage(of: row.olderItems[0]) == .separate(versions: [1]))
+        #expect(await store.items["older-a"]?.versions[1]?.byte == before?.versions[1]?.byte)
+    }
+
+    /// Finding 6 of the review: an older item that looks damaged is never called covered.
+    @Test func aDamagedOlderItemIsNeverCovered() async throws {
+        let fleet = Self.fleet()
+        let store = FakeOnePassword()
+        await Self.sync(fleet.all, store)
+        let canonical = try #require(try await store.listItems(onePasswordVaultID: "op").first)
+        let older = BackupItem(itemID: "older-a", onePasswordVaultID: "op", nodeID: "srv-a", vaultUUID: "7",
+                               currentVersion: 2, keyCheck: fakeCheck(vault: "7", version: 2, byte: 0x22),
+                               versions: [StoredKeyVersion(version: 2, keyCheck: fakeCheck(vault: "7", version: 2, byte: 0x22),
+                                                           state: .current)],
+                               issues: ["the key check differs from v2's"])
+        let row = Self.row(await Self.rows(fleet.all, store), fleet.a).with(items: [canonical, older])
+        #expect(row.coverage(of: older) == .damaged(["the key check differs from v2's"]))
+        #expect(row.reconcilableOlderItems.isEmpty)
+    }
+
     // MARK: Restore
+
+    static func importedVersions(_ sent: JSONValue) -> [Int64] {
+        var out: [Int64] = []
+        if case .integer(let v)? = sent["keys"]?["key_info"]?["key_version"] { out.append(v) }
+        if case .array(let historical)? = sent["keys"]?["historical_keys"] {
+            for entry in historical {
+                if case .integer(let v)? = entry["key_version"] { out.append(v) }
+            }
+        }
+        return out.sorted(by: >)
+    }
+
+    /// Finding 4 of the review: with the core unpaired, Offsite's own stale item (v1 only) no longer wins over the
+    /// core's item that records Offsite with v2 and v1.
+    @Test func withTheCoreGoneAStaleOwnItemDoesNotHideNewerVersions() async throws {
+        let fleet = Self.fleet()
+        let store = FakeOnePassword()
+        await Self.sync(fleet.all, store)
+        await store.put(.init(id: "older-a", vault: "op", nodeID: "srv-a", nodeName: "Offsite", vaultUUID: "7",
+                              vaultName: "Photos", current: 1, versions: [
+                                  1: .init(byte: 0x11, check: fakeCheck(vault: "7", version: 1, byte: 0x11), state: .current),
+                              ]))
+        let canonicalID = try #require(try await store.listItems(onePasswordVaultID: "op").first { $0.nodeID == "srv-core" }?.itemID)
+        fleet.a.update(7) { $0.keys[2] = nil }
+        let row = Self.row(await Self.rows([fleet.a, fleet.b], store), fleet.a)
+        #expect(row.item?.itemID == canonicalID && row.placementRef?.vaultUUID == "7")
+        guard case .keyUnavailable(let unavailable) = row.status else {
+            Issue.record("Offsite's status: \(row.status)")
+            return
+        }
+        #expect(unavailable.backup == .complete && row.restoreVersions == [2, 1])
+        let outcome = await KeyRestore(store: store).importToNode(row, on: fleet.a.target, in: Self.vault,
+                                                                  confirmName: "Photos", exportedBy: "test")
+        guard case .imported = outcome else {
+            Issue.record("restore: \(outcome)")
+            return
+        }
+        #expect(Self.importedVersions(try #require(fleet.a.imports.first)) == [2, 1])
+    }
+
+    /// Every version recoverable for the node, from whichever item verifiably records it: here v2 only in the core's
+    /// item (recorded for Offsite) and v1 only in Offsite's own older item.
+    @Test func aRestoreTakesEachVersionFromAnyItemThatRecordsTheNode() async throws {
+        let fleet = Self.fleet()
+        let store = FakeOnePassword()
+        await store.put(.init(id: "canon", vault: "op", nodeID: "srv-core", nodeName: "Home Lab", vaultUUID: "42",
+                              vaultName: "Photos", current: 2, versions: [
+                                  2: .init(byte: 0x22, check: fakeCheck(vault: "42", version: 2, byte: 0x22), state: .current),
+                              ], placements: [.init(nodeID: "srv-a", nodeName: "Offsite", vaultUUID: "7", current: 2, needed: [2],
+                                                    checks: [2: fakeCheck(vault: "7", version: 2, byte: 0x22)],
+                                                    attestations: [2: attestation(12)])]))
+        await store.put(.init(id: "older-a", vault: "op", nodeID: "srv-a", nodeName: "Offsite", vaultUUID: "7",
+                              vaultName: "Photos", current: 1, versions: [
+                                  1: .init(byte: 0x11, check: fakeCheck(vault: "7", version: 1, byte: 0x11), state: .current,
+                                           attestation: attestation(11)),
+                              ]))
+        // Offsite still reads v1 but lost v2, its current key.
+        fleet.a.update(7) { $0.keys = [1: 0x11] }
+        let row = Self.row(await Self.rows([fleet.a], store), fleet.a)
+        #expect(row.item?.itemID == "canon" && row.restoreVersions == [2, 1])
+        #expect(row.restorePlan(nil).map(\.source.view.itemID) == ["canon", "older-a"])
+        let outcome = await KeyRestore(store: store).importToNode(row, on: fleet.a.target, in: Self.vault,
+                                                                  confirmName: "Photos", exportedBy: "test")
+        guard case .imported = outcome else {
+            Issue.record("restore: \(outcome)")
+            return
+        }
+        let sent = try #require(fleet.a.imports.first)
+        #expect(Self.importedVersions(sent) == [2, 1])
+        #expect(sent["keys"]?["key_check"] == .string(fakeCheck(vault: "7", version: 2, byte: 0x22)))
+    }
 
     @Test func aMirrorRestoresFromTheCoresItemWithTheCoreGone() async throws {
         let fleet = Self.fleet()

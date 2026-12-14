@@ -67,6 +67,12 @@ item: the mirror's own vault id, key checks and attestations. The keys themselve
 has its own row on Recovery Keys, its own key-backup grant and its own record of the backup, and the mirror restores
 from that item even when the original server is gone.
 
+Only the original server's own backups put keys in that item. A backup run does the original before its mirrors, so
+usually that is all there is. When a mirror holds a key the item doesn't have yet (the original hasn't been backed up
+since its last key change, or isn't connected), the mirror's backup goes to an item of its own, as it did before, and
+nothing waits for the original. Once the original has backed that key up too, the mirror's next backup records its own
+item in the vault's item. A restore takes each key the server needs from whichever of these items holds it.
+
 Desktop treats two copies as the same vault only when the servers themselves say so: the same vault id across
 servers, every key of the mirror delivered by the original over their link, and each server listing the other as its
 mirror or original. Seeing that needs a super admin's sign-in on both servers. Anything less keeps a separate item for
@@ -74,11 +80,13 @@ each copy, and the row says why under the vault's name: a detached or diverged c
 of its own, a server that doesn't report where its keys came from, or a vault on a server this Mac isn't paired with.
 Vaults that share only a name or a number are never combined.
 
-Items an earlier version of Desktop made for a mirror on its own stay where they are. The next backup of that mirror
-records what they hold in the vault's item, after checking that both hold the same keys. The mirror's inspector then
-says the older item is covered, and you can archive it in 1Password once you've checked its notes. Desktop never
-archives or deletes an item. If the two hold different keys for a version, nothing is changed, that mirror isn't
-backed up, and the inspector asks you to check both items.
+Items an earlier version of Desktop made for a mirror on its own stay where they are. Once the vault's item holds
+every key such an item holds, the mirror's next backup records it in the vault's item, after checking that both hold
+the same keys. The mirror's inspector then says the older item is covered, and you can archive it in 1Password once
+you've checked its notes. An older item with keys the vault's item doesn't hold (from before a key change the original
+never backed up, for example) is a separate older backup: the inspector says so, Desktop leaves it as it is, and the
+mirror backs up normally. Desktop never archives or deletes an item. If the two hold different keys for the same
+version, nothing is changed, that mirror isn't backed up, and the inspector asks you to check both items.
 
 ### This Mac's own vaults
 
