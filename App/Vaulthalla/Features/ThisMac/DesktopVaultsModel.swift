@@ -26,6 +26,9 @@ final class DesktopVaultsModel {
     @ObservationIgnored let vaults: DesktopVaults
     @ObservationIgnored private var observed: Set<String> = []
     @ObservationIgnored private var started = false
+    /// Finder's domains were read (``inFinder``): until then no vault is opened, so none starts an engine here that the
+    /// File Provider extension runs.
+    @ObservationIgnored private var finderKnown = false
     @ObservationIgnored private var refusalObserver: KeyRefusalSignal.Observer?
 
     /// `vaultItems`: the vault keys' (and the bucket key's) keychain group shared with the File Provider extension, moved
@@ -57,6 +60,7 @@ final class DesktopVaultsModel {
         inFinder = Set(((try? await NSFileProviderManager.domains()) ?? []).compactMap {
             DesktopVaultDomainID(identifier: $0.identifier.rawValue)?.vaultUid
         })
+        finderKnown = true
         let vaults = vaults
         if refusalObserver == nil { refusalObserver = vaults.refusals.observe { Task { await vaults.followRefusals() } } }
         await refresh()
@@ -67,7 +71,7 @@ final class DesktopVaultsModel {
     func refresh() async {
         await vaults.followRefusals()
         records = await vaults.records()
-        if let failed = await vaults.openHeld(inFinder: inFinder).values.first { problem = failed.sentence }
+        if finderKnown, let failed = await vaults.openHeld(inFinder: inFinder).values.first { problem = failed.sentence }
         await observeSessions()
         readiness = await vaults.readiness()
         adoptable = (try? await vaults.adoptable()) ?? []
