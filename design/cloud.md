@@ -88,9 +88,10 @@ sync engine:
   credential owner), never in UserDefaults, a file, a log or an error; it is deleted when the key is replaced,
   superseded, expires or is revoked, and on unlink. `DeviceAccess.withCredentials` lends it to a signer for one call.
 - **The sync engine** (2026-11-15, [`desktop-vaults.md`](desktop-vaults.md)): behind `cloud.desktopVaults.enabled`
-  (off by default), the app starts one `DeviceAccess` per vault this Mac holds through its `DesktopVaultSession`, signs
-  S3 requests with `withCredentials` (SigV4 in Swift), reports a 401/403 through `providerRefusedKey()`, and offers
-  "New Vault in Managed Storage". With the switch off, nothing changed: the app reads the cloud's view only.
+  (off by default), the app starts one `DeviceAccess` per vault this Mac holds in managed storage, as that vault's
+  `DesktopVaultLink` (managed storage is one backing of this Mac's vaults, `ManagedStorageBacking`;
+  [`lite-node.md`](lite-node.md), rule 0), signs S3 requests with `withCredentials` (SigV4 in Swift), reports a 401/403
+  through `providerRefusedKey()`, and offers "New Vault in Managed Storage" in This Mac ▸ Vaults. With the switch off, nothing changed: the app reads the cloud's view only.
 
 ## Keys
 

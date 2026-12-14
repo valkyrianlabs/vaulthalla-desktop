@@ -56,27 +56,30 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 | Where | What |
 | --- | --- |
 | `tools/vaultfmt/` | `VLVaultfmt.xcframework` from the vendored vl-vaultfmt 0.4.1 source (pin, tarball, build script), built against VLKeykit's vl-keykit source; the archive holds vl-vaultfmt alone (vl-keykit and libcrypto are VLKeykit's). `live-s3.sh`: the live test |
-| Modules | `VHVaultKeys` (keychain items: the app-only group and the group shared with the extension), `VHVaultEngine` (the engine, the S3 store, the Finder replica, the extension's host; **no cloud client**), `VHVault` (the lifecycle and `DeviceAccess`; re-exports `VHVaultEngine`). The File Provider extension links `VHVaultEngine` only |
+| Modules | `VHVaultKeys` (keychain items: the app-only group and the group shared with the extension), `VHVaultEngine` (the engine, the S3 store, the Finder replica, the extension's host; **no cloud client**), `VHVault` (the lifecycle over a backing and a recovery custody, Vaulthalla Cloud's implementation of each, and `DesktopVaultSession`; re-exports `VHVaultEngine`; `DeviceAccess` itself is VHCloud's). The File Provider extension links `VHVaultEngine` only |
 | `Sources/VHVaultEngine/Vault.swift`, `Bridge.swift` | the engine's C API (`vl_vaultfmt_engine.h`) in Swift: the store, keys and state tables, every call run off the cooperative pool, the state file `flock`ed to one process |
 | `SigV4.swift`, `S3Store.swift`, `S3Multipart.swift` | Signature Version 4 with CryptoKit; the bucket over `URLSession` (path-style, whole and ranged reads, sealed buffers for content PUTs, multipart uploads above 64 MiB, conditional PUT headers, version listings, deletes by version id), the key lent per request by `DeviceAccess`, a 401/403 reported through `providerRefusedKey()` |
 | `Sources/VHVaultKeys/` | `VaultKeyStore` (`vault-key.<uid>`, `vault-key.<uid>.<version>`) and `BucketKeyStore` (`storage-key.<uid>`, `storage-key.<uid>.<key id>`) in the shared group, `VaultItems` (the move from the app-only group), `KeyRefusalSignal`, `SharedKeyState`; `Sources/VHCloud/DesktopVaultRoutes.swift`: enrollment (`PUT /v1/recovery/vaults/{uid}`) and the envelope fetch (`GET /v1/keys/vaults/{uid}/envelopes`) |
-| `DesktopVaults.swift`, `DesktopVaultSession.swift` | the lifecycle and one session per open vault (its `DeviceAccess` loop and the sync), the sealed label, the person's own key after an ejection |
+| `DesktopVaults.swift`, `DesktopVaultSession.swift`, `DesktopVaultBacking.swift` | the lifecycle over two protocols (`DesktopVaultBacking` with its per-vault `DesktopVaultLink`, `DesktopVaultRecoveryCustody`; [`lite-node.md`](lite-node.md), rule 0) and one session per open vault (its backing's link and the sync) |
+| `ManagedStorageBacking.swift`, `AccountKeyCustody.swift` | Vaulthalla Cloud's implementations: managed storage (registration, the storage switch, `DeviceAccess` as the link, the vaults placed on this Mac, the release, the person's own key after an ejection) and the account recovery key (KEV1 envelopes, enrolment with provenance, the sealed label, the keys of a vault placed here) |
 | `Sources/VHVaultEngine/VaultBucketCheck.swift` | whether a key the person brings reaches this vault's bucket: one GET of the root, `vl_vaultfmt_root_open` with the vault's keys |
 | `EngineReplica.swift`, `Sources/VHReplica/FinderReplica.swift` | the File Provider side behind the seam both kinds of vault use (VHReplica: no node code) |
 | `ThumbnailRenderer.swift`, `ThumbnailCache.swift`, `DerivedSeal.swift` | Desktop's own thumbnails of the vault's files: rendered with the system frameworks, sealed with the vault's content encryption, kept on this Mac ("Thumbnails") |
 | `DesktopVaultTree.swift`, `DesktopVaultFacts.swift` (`Sources/VHVault/`) | the vault's tree in memory, its details for the info sidebar and search by name ("Details and search") |
-| `App/Vaulthalla/Features/ThisMac/` | the app: This Mac ▸ Vaults (`ThisMacVaultsView`, the sheets in `DesktopVaultSheets.swift`, `DesktopVaultsModel.swift`), the local space of [`lite-node.md`](lite-node.md); the list itself is still Vaults kept by a Mac (`CloudMacVaultsPanel`), from the cloud's view |
+| `App/Vaulthalla/Features/ThisMac/` | the app: This Mac ▸ Vaults (`ThisMacVaultsView`, the sheets in `DesktopVaultSheets.swift`, `DesktopVaultsModel.swift`), the local space of [`lite-node.md`](lite-node.md), listing this Mac's own records; the app (`AppModel`) owns the model. Vaulthalla Cloud ▸ Storage's Vaults kept by a Mac (`CloudMacVaultsPanel`) lists the account's vaults this Mac doesn't hold |
 | `App/Vaulthalla/Features/ThisMac/DesktopVaultBrowser.swift` | Browse…: the read-only browser with the info sidebar and search |
 
 ## Lifecycle
 
-- **Create** (gated: linked, the account recovery key held, its offline copy confirmed, a plan with `storage_access`
+- **Create** (through Vaulthalla Cloud, the only backing and custodian built ([`lite-node.md`](lite-node.md), "Creating
+  a vault without Vaulthalla Cloud"); gated: linked, the account recovery key held, its offline copy confirmed, a plan with `storage_access`
   `full`; the sheet leads to Recovery Key otherwise): a new vault key in the keychain; KEV1 to the account key's X25519
   key; a local record; **enrolled** (which registers the vault as this Mac's) before anything is stored; registered
   (idempotent); storage switched on; `DeviceAccess` waits for the bucket and gets the key; the engine creates the vault,
   adds key 1 with its envelope (PUT before the version is recorded) and publishes. A bucket not ready within two
   minutes leaves the vault registered and enrolled; its session finishes the creation when the key arrives.
-- **Open**: from the state file (no network needed to list), else a re-anchor from the bucket.
+- **Open**: from the state file (no network needed to list), else a re-anchor from the bucket. The app opens every vault
+  its records hold at launch and again at each refresh (a managed vault waits for the link; one that left doesn't).
 - **Adopt** (the account holder placed the vault on this Mac): the cloud's envelopes opened with the account key, every
   version into the keychain, a re-anchor, and a publish that **takes the vault over** (its first root names this Mac
   alone; no `join`, see "One Mac writes a vault").
@@ -106,9 +109,9 @@ replica's (vaulthalla-server `ops::cloud_storage::sendLabel`).
   public id (`CloudAccount.sealLabel`): only the public statement is needed, so nothing is unlocked. The name is cut as a
   server cuts it (`VaultLabel.sealableName`: control characters dropped, 128 bytes of UTF-8 at a character boundary,
   "vault" if nothing is left).
-- **When:** on creation (after registering, before storage is switched on), on a rename, on adoption, and at each open
-  when the record's `labelGeneration` isn't the current generation (a vault from before labels, or a rotation of the
-  account key: resealed, as servers reseal). Best effort: a failure is logged by its reason and tried at the next open.
+- **When:** on creation (after its storage is switched on, before the first publish), on a rename, on adoption, and at
+  each open when the record's `labelGeneration` isn't the current generation (a vault from before labels, or a rotation
+  of the account key: resealed, as servers reseal). Best effort: a failure is logged by its reason and tried at the next open.
 - **Read** where Desktop lists the account's vaults (Vaults, Restores, Storage ▸ Vaults kept by a Mac, the name an
   adopted vault takes): `GET /v1/vaults`' labels opened with the held account key (`CloudAccount.openLabels`, one unlock,
   "Show Names"); this Mac's own vaults show their record's name without an unlock.
@@ -149,13 +152,13 @@ What this Mac does (`DeviceAccess`, phases `leaving`, `needsOwnKey`, `ownStorage
 3. **Reports at once** (`POST .../ejected`; `GET /v1/storage/eject` is read first so a relaunch reports nothing twice;
    409 `not_ejecting` means there is nothing to report). The ejection then finishes within the job's next round, not at
    its deadline (decision 11).
-4. **Says what is happening and what to do** (`DeviceAccessWording.leaving`, the vault's line in Storage ▸ Vaults kept
-   by a Mac): the storage is moving to the person's own Backblaze account; the vault syncs on its current key until
+4. **Says what is happening and what to do** (`DeviceAccessWording.leaving`, the vault's line in This Mac ▸ Vaults):
+   the storage is moving to the person's own Backblaze account; the vault syncs on its current key until
    *when* (or later while it is renewed); then they make an application key there for the bucket *name* and enter it
-   ("Use Your Own Key…"). Vaults that left show in **Vaults in your own storage** (in every Vaulthalla Cloud pane
-   while this Mac isn't linked, in Storage while it is, and the section shows for them even when the cloud section is
-   otherwise hidden), from this Mac's records alone: the name, that the storage is in the person's own provider account,
-   the bucket, and the state (moving, needs your key, key refused, on your own key), with the same key sheet.
+   ("Use Your Own Key…"). Vaults that left show in **This Mac ▸ Vaults** whatever the link (the This Mac section shows
+   with the feature on, the cloud section or not), from this Mac's records alone: the name, that the storage is in the
+   person's own provider account, the bucket, and the state (moving, needs your key, key refused, on your own key), with
+   the same key sheet.
 5. **Pauses** when the cloud's last key ends (or the provider refuses it): *"Paused: this vault's storage is in your own
    Backblaze account now, and Vaulthalla Cloud's key for it has ended. Sign in to Backblaze, make an application key for
    the bucket “…”, and enter it here. Nothing on this Mac is deleted…"*. Folders, names and changes not sent yet stay;
@@ -336,7 +339,7 @@ them itself, from plaintext the extension has in hand anyway, and keeps them **s
   sealed thumbnails of its current generation, or one that doesn't open. A cancelled request stops at once; the files
   not answered get no call.
 
-- **The person's choice, per vault** (decided on desktop#153): Storage ▸ Vaults kept by a Mac ▸ *Previews*, **This
+- **The person's choice, per vault** (decided on desktop#153): This Mac ▸ Vaults ▸ *Previews*, **This
   Mac only** (the default, all of the above) or **Off**. Beside it: *"Previews of your files are made on this Mac,
   kept encrypted on this Mac only, and never uploaded. Turning them off removes them."* A preference of this Mac, never
   vault metadata and never uploaded: `thumbnails` in the vault's record in `desktop-vaults.json` (absent: never chosen,
@@ -374,8 +377,8 @@ Finder asks (images and PDFs under a cap), which costs the bucket's egress per f
 
 ### Details and search (desktop#153, steps 2 and 3)
 
-No server can describe or search a Desktop-held vault, so this Mac does it from what its own engine holds. Storage ▸
-Vaults kept by a Mac ▸ **Browse…** opens a read-only browser of the vault's folders and files, with the Files info
+No server can describe or search a Desktop-held vault, so this Mac does it from what its own engine holds. This Mac ▸
+Vaults ▸ **Browse…** opens a read-only browser of the vault's folders and files, with the Files info
 sidebar's layout and fact list and a search field. It opens only while this app runs the vault's engine: while Finder
 shows the vault the extension runs it (one engine per vault), and the button says to use Finder.
 
@@ -609,6 +612,9 @@ over its C API; no Swift copy of the formats):
   `tests/milestone/README.md`, stage 5). Everything stays in a
   `MemoryAccountItemStore` and a temporary container (no keychain item, no app data); the Mac reaches dev's loopback
   only, through tunnels on the same port numbers. About 30 minutes after dev's builds.
+- `swift test --filter DesktopVaultsSeamTests`: the lifecycle through its two protocols alone (a local-directory
+  backing and a recovery-seed custodian of the test's own, no cloud): created, listed from this Mac's records, opened
+  again, its key recovered, released; and overlapping opens sharing one session.
 - `swift test --filter DesktopVaultLifecycleTests`: the lifecycle against `FakeDeviceCloud` (extended from the daemon's
   `Enrollment.cpp` and `KeyManager.cpp`) with a bucket that checks the bucket key.
 - `swift test --filter DesktopVaultLabelTests`: the label sealed on creation and a rename and opened with the real
