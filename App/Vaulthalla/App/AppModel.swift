@@ -10,6 +10,7 @@ import VHFinder
 import VHIdentity
 import VHNodes
 import VHTransport
+import VHVault
 
 /// App-wide state for the shell: the node registry, what's selected, and each node's connection status.
 @Observable
@@ -36,6 +37,10 @@ final class AppModel {
     /// Vaulthalla Cloud (optional, hidden until it opens): nil in previews and while neither `cloud.enabled` is set nor
     /// this Mac is linked.
     @ObservationIgnored private(set) var cloud: CloudModel?
+    /// This Mac's own vaults (the local space, design/lite-node.md): the app owns them, whatever Vaulthalla Cloud shows,
+    /// so the This Mac section shows whenever ``DesktopVaultsFeature`` is on (off by default: nil). Their backing and
+    /// recovery custody are composed in from Vaulthalla Cloud (managed storage, the account recovery key).
+    @ObservationIgnored private(set) var thisMacVaults: DesktopVaultsModel?
     /// This Mac's approval keys on every node (``ApprovalKeys``): one for the account, whether or not Vaulthalla Cloud
     /// shows. Present whenever the app has keys (as sessions are); nil only in previews.
     @ObservationIgnored private(set) var approvals: ApprovalKeys?
@@ -209,6 +214,12 @@ final class AppModel {
                                                                    lease: store.lease))
             self.approvals = approvals
             let cloud = CloudModel(lease: store.lease, approvals: approvals)
+            if DesktopVaultsFeature.isEnabled(), let services = cloud.vaultServices(vaultItems: .app(lease: store.lease)) {
+                let vaults = DesktopVaultsModel(backing: services.backing, custody: services.custody,
+                                                vaultItems: .app(lease: store.lease))
+                thisMacVaults = vaults
+                Task { await vaults.start() }
+            }
             if cloud.isVisible {
                 cloud.app = self
                 self.cloud = cloud
@@ -931,10 +942,6 @@ final class AppModel {
         guard let sessions, sessions.session(for: id) != nil else { return nil }
         return SessionTransport { [weak sessions] in sessions?.session(for: id) }
     }
-
-    /// This Mac's own vaults (the local space, design/lite-node.md); nil unless ``DesktopVaultsFeature`` is on. They
-    /// are still made and held through the Vaulthalla Cloud model, which owns them for now.
-    var thisMacVaults: DesktopVaultsModel? { cloud?.desktopVaults }
 
     func showThisMacVaults() {
         guard !showsAllNodes || allNodesPage != .thisMacVaults else { return }

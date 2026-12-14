@@ -100,8 +100,6 @@ final class CloudModel {
     private(set) var transfers: [CloudAccount.DeliverableTransfer] = []
     private(set) var restores: [CloudClient.Restore] = []
     private(set) var nodeFacts: [NodeID: NodeFacts] = [:]
-    /// Desktop-held vaults this Mac syncs; nil unless ``DesktopVaultsFeature`` is on (off by default).
-    private(set) var desktopVaults: DesktopVaultsModel?
     private(set) var keyFlow: KeyFlow = .idle
     /// A request (offline copy) the person was sent to the portal for.
     private(set) var openRequestID: String?
@@ -132,9 +130,6 @@ final class CloudModel {
             CloudAccount(client: $0, items: items,
                          holderKeys: HolderKeys(userPresence: AccountKeychain.accessGroup() != nil))
         }
-        if DesktopVaultsFeature.isEnabled(), let client, let account {
-            desktopVaults = DesktopVaultsModel(client: client, account: account, items: items)
-        }
         if let link = try? client?.link() {
             macName = link.name
             phase = link.state == .linked ? .linked : .unlinked
@@ -149,8 +144,6 @@ final class CloudModel {
         #endif
     }
 
-    /// Whether the section shows: the defaults switch, or a Mac already linked.
-    /// A vault this Mac holds that left managed storage shows the section too, linked or not: its own key is entered there.
     /// Whether this Mac can send a problem report: only while it is linked (design/mac-experience.md §8).
     var canSendReports: Bool { phase == .linked && client != nil }
 
@@ -162,7 +155,9 @@ final class CloudModel {
         return try JSONDecoder().decode(Answer.self, from: data).report
     }
 
-    var isVisible: Bool { Self.isEnabledByDefaults || phase == .linked || desktopVaults?.leftVaults.isEmpty == false }
+    /// Whether the section shows: the defaults switch, or a Mac already linked. This Mac's own vaults (those that left
+    /// managed storage included) show in the This Mac section, whatever the cloud's.
+    var isVisible: Bool { Self.isEnabledByDefaults || phase == .linked }
     var isOwner: Bool { items.role == .owner }
 
     // MARK: - messages
@@ -303,7 +298,8 @@ final class CloudModel {
             if keyStatus?.pending != nil { await checkPendingKey() }
             if keyStatus?.transfer != nil { await checkTransfer() }
         }
-        await desktopVaults?.start()
+        // This Mac's vaults that waited for the link open now; what the cloud says about creating and adopting is read.
+        await desktopVaults?.refresh()
     }
 
     /// Asks each paired, connected node about its link, its pin and its vaults' uids.
@@ -797,6 +793,18 @@ final class CloudModel {
 
     // MARK: - Desktop-held vaults (a vault a Mac holds, wave 4)
 
+    /// This Mac's own vaults (``AppModel/thisMacVaults``): the app owns them; nil unless ``DesktopVaultsFeature`` is on.
+    /// The cloud's panes only add what the cloud knows to them, and list the account's vaults this Mac doesn't hold.
+    var desktopVaults: DesktopVaultsModel? { app?.thisMacVaults }
+
+    /// Vaulthalla Cloud as one backing and one recovery custody of this Mac's own vaults (design/lite-node.md, step 4):
+    /// managed storage, and the account recovery key. The app composes them into ``DesktopVaultsModel``; nil without a
+    /// client. `vaultItems`: the keychain group the app shares with the File Provider extension.
+    func vaultServices(vaultItems: VaultItems) -> (backing: ManagedStorageBacking, custody: AccountKeyCustody)? {
+        guard let client, let account else { return nil }
+        return (ManagedStorageBacking(client: client, vaultItems: vaultItems), AccountKeyCustody(client: client, account: account, items: items))
+    }
+
     /// The vaults of the account that a Mac holds, or that this Mac lost (released, taken off, given to another Mac,
     /// moved to a server: `released`, `moved_to`), as `GET /v1/storage` shows them.
     var macHeldVaults: [CloudStorage.Vault] {
@@ -822,13 +830,6 @@ final class CloudModel {
     /// waits, held by nobody, until the account holder places it again. Nothing on this Mac is deleted.
     func release(_ vault: CloudStorage.Vault) async {
         guard let client else { return }
-        if let desktop = desktopVaults, desktop.holds(vault.vaultUid) {
-            // A vault this Mac syncs: its session closes with the release (local files, state and keys stay).
-            if let problem = await desktop.stopHolding(vault.vaultUid) { return report(problem, error: true) }
-            report("This Mac no longer holds the vault. The account holder can place it again in the portal.")
-            storage = try? await client.storage()
-            return
-        }
         await run {
             do {
                 try await client.releaseDesktopVault(vault.vaultUid)

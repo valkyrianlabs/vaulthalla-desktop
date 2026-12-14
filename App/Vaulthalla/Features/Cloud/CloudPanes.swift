@@ -45,7 +45,6 @@ struct CloudView: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .task(id: section) {
-                await cloud.desktopVaults?.startLeft()
                 if cloud.phase == .linked, cloud.lastRefresh.map({ Date.now.timeIntervalSince($0) > 30 }) ?? true {
                     await cloud.refresh()
                 }
@@ -611,10 +610,11 @@ private struct CloudStoragePane: View {
 
     var body: some View {
         let nodes = app.nodes.filter { $0.pairing.isPaired && cloud.hasManagedStorage($0.id) }
-        // With Desktop-held vaults on (``DesktopVaultsFeature``), the vaults a Mac keeps show in This Mac ▸ Vaults
-        // (design/lite-node.md); without it, here, read-only, as released.
-        if cloud.desktopVaults == nil, !cloud.macHeldVaults.isEmpty { CloudMacVaultsPanel(cloud: cloud) }
-        if nodes.isEmpty, cloud.desktopVaults != nil || cloud.macHeldVaults.isEmpty {
+        // Vaults a Mac keeps: without Desktop-held vaults (``DesktopVaultsFeature``), all of them, read-only, as
+        // released; with it, those this Mac doesn't hold (the ones it holds are This Mac's, design/lite-node.md).
+        let macVaults = CloudMacVaultsPanel.listed(cloud)
+        if !macVaults.isEmpty { CloudMacVaultsPanel(cloud: cloud) }
+        if nodes.isEmpty, macVaults.isEmpty {
             Panel {
                 EmptyState("No server keeps vaults here yet", systemImage: "externaldrive.badge.icloud",
                            message: "A paired server with a Vaulthalla version that supports it shows its vaults here.")
@@ -791,24 +791,26 @@ private struct CloudStoragePane: View {
 /// Vaults a Mac holds with no server (Desktop-held vaults), from `GET /v1/storage`: who holds each (by name: this Mac's
 /// own record, else the sealed label opened with the recovery key), its storage, and the holding Mac's key and its
 /// renewal in words (DeviceAccessWording). Without ``DesktopVaultsFeature`` this build doesn't sync these vaults, never
-/// asks for a key and says so; the only action is to stop holding one, which narrows access. With it: rename, Finder,
-/// and leaving managed storage (an ejection) with the person's own key. Shown in Storage without the feature, and in
-/// This Mac ▸ Vaults with it (``ThisMacVaultsView``); it still lists from the cloud's view, not this Mac's own records
-/// (design/lite-node.md, "Steps left").
+/// asks for a key and says so; the only action is to stop holding one, which narrows access. With it, the vaults this
+/// Mac holds are This Mac's (This Mac ▸ Vaults lists them from its own records, design/lite-node.md step 5), and this
+/// panel shrinks to the account's view of the rest: vaults another Mac holds, ones this Mac no longer holds, and ones
+/// the account holder placed here that wait for Sync on This Mac.
 struct CloudMacVaultsPanel: View {
     var cloud: CloudModel
     @State private var releasing: CloudStorage.Vault?
-    @State private var creating = false
-    @State private var renaming: String?
-    @State private var owningKey: String?
-    @State private var browsing: String?
+
+    /// The vaults it lists: every vault a Mac holds, less those this Mac holds itself while This Mac shows them.
+    static func listed(_ cloud: CloudModel) -> [CloudStorage.Vault] {
+        cloud.macHeldVaults.filter { cloud.desktopVaults?.holds($0.vaultUid) != true }
+    }
 
     var body: some View {
         let me = cloud.installation?.id ?? ""
-        Panel(title: "Vaults kept by a Mac", subtitle: "A vault with no server, held by one Mac of your account.") {
+        Panel(title: "Vaults kept by a Mac",
+              subtitle: cloud.desktopVaults == nil ? "A vault with no server, held by one Mac of your account."
+                  : "Vaults of your account kept by a Mac. The vaults this Mac holds are in This Mac \u{25B8} Vaults.") {
             VStack(alignment: .leading, spacing: 12) {
-                // Vaults that left managed storage are listed above (Vaults in your own storage), from this Mac's records.
-                ForEach(cloud.macHeldVaults.filter { cloud.desktopVaults?.hasLeft($0.vaultUid) != true }) { v in
+                ForEach(Self.listed(cloud)) { v in
                     let mine = v.desktop?.installationId == me
                     let holder = DeviceAccessWording.holder(v, thisMac: me, server: cloud.serverHolding(v.vaultUid))
                     HStack(alignment: .firstTextBaseline) {
@@ -823,45 +825,18 @@ struct CloudMacVaultsPanel: View {
                             }
                         }
                         Spacer()
-                        if mine, let desktop = cloud.desktopVaults, desktop.holds(v.vaultUid) {
-                            Toggle("Show in Finder", isOn: .init(get: { desktop.inFinder.contains(v.vaultUid) },
-                                                                 set: { on in Task { await desktop.setShownInFinder(v.vaultUid, on) } }))
-                                .toggleStyle(.switch).controlSize(.small)
-                        }
                         if mine, let desktop = cloud.desktopVaults, desktop.adoptable.contains(v.vaultUid) {
                             Button("Sync on This Mac") {
                                 Task { await desktop.adopt(v.vaultUid, name: cloud.vaultName(v.vaultUid) ?? "Vault \(v.vaultUid.prefix(8))") }
                             }.controlSize(.small)
                         }
-                        if mine, let desktop = cloud.desktopVaults, desktop.holds(v.vaultUid) {
-                            if desktop.takesOwnKey(v.vaultUid) {
-                                Button(desktop.needsOwnKey(v.vaultUid) ? "Enter Your Own Key\u{2026}" : "Use Your Own Key\u{2026}") {
-                                    owningKey = v.vaultUid
-                                }.controlSize(.small)
-                            }
-                            Button("Browse\u{2026}") { browsing = v.vaultUid }
-                                .controlSize(.small)
-                                .disabled(!desktop.browsable(v.vaultUid))
-                                .help(desktop.browsable(v.vaultUid)
-                                      ? "Its folders, files, details and search, from the vault's records on this Mac."
-                                      : "Finder shows this vault: browse and search it there.")
-                            Button("Rename\u{2026}") { renaming = v.vaultUid }.controlSize(.small)
-                        }
                         if mine {
                             Button("Stop Holding…") { releasing = v }.controlSize(.small).disabled(cloud.busy)
                         }
                     }
-                    if mine, let line = cloud.desktopVaults?.sentence(v.vaultUid) {
-                        Text(line).font(.caption).foregroundStyle(.fgMuted)
-                    }
-                    if mine, let desktop = cloud.desktopVaults, desktop.holds(v.vaultUid) {
-                        DesktopVaultPreviewsRow(desktop: desktop, uid: v.vaultUid)
-                    }
                 }
                 if let desktop = cloud.desktopVaults {
                     if let problem = desktop.problem { Text(problem).font(.caption).foregroundStyle(StatusTone.danger.color) }
-                    Button("New Vault in Managed Storage\u{2026}") { creating = true }
-                        .disabled(desktop.creating != nil)
                 } else {
                     Text("This version of Vaulthalla doesn't sync vaults kept by a Mac yet: nothing is uploaded or downloaded from this Mac, and it asks for no storage key.")
                         .font(.caption).foregroundStyle(.fgSubtle)
@@ -871,18 +846,6 @@ struct CloudMacVaultsPanel: View {
             if cloud.hasUnopenedLabels {
                 Button("Show Names") { Task { await cloud.openLabels() } }.controlSize(.small)
             }
-        }
-        .sheet(isPresented: $creating) {
-            if let desktop = cloud.desktopVaults { NewDesktopVaultSheet(desktop: desktop) }
-        }
-        .sheet(item: .init(get: { renaming.map(SheetUid.init) }, set: { renaming = $0?.id })) { item in
-            if let desktop = cloud.desktopVaults { RenameDesktopVaultSheet(desktop: desktop, uid: item.id) }
-        }
-        .sheet(item: .init(get: { owningKey.map(SheetUid.init) }, set: { owningKey = $0?.id })) { item in
-            if let desktop = cloud.desktopVaults { OwnKeySheet(desktop: desktop, uid: item.id) }
-        }
-        .sheet(item: .init(get: { browsing.map(SheetUid.init) }, set: { browsing = $0?.id })) { item in
-            if let desktop = cloud.desktopVaults { DesktopVaultBrowser(desktop: desktop, uid: item.id) }
         }
         .confirmationDialog("Stop holding this vault on this Mac?", isPresented: .init(get: { releasing != nil }, set: { if !$0 { releasing = nil } }),
                             titleVisibility: .visible, presenting: releasing) { v in

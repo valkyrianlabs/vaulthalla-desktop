@@ -127,9 +127,11 @@ let package = Package(
         ),
         // design/lite-node.md: VHVaultEngine and VHVault are this Mac's own vault space and never depend on the node
         // space (VHNodes, VHTransport, VHContract, VHIdentity, VHFinder...): Tests/VHBoundaryTests holds them to it.
+        // VHVault: the lifecycle of this Mac's vaults over two protocols, a backing and a recovery custody, and Vaulthalla
+        // Cloud's implementation of each (managed storage, the account recovery key), which the app composes in.
         .target(
             name: "VHVault",
-            dependencies: ["VHVaultEngine", "VHCore", "VHRecovery", "VHKeykit", "VHCloud", "VHPreview"],
+            dependencies: ["VHVaultEngine", "VHVaultKeys", "VHCore", "VHRecovery", "VHKeykit", "VHCloud", "VHPreview"],
             swiftSettings: strict
         ),
         // The identity gates on this Mac (Settings ▸ Security): the app lock's state machine, the sensitive views and the

@@ -201,6 +201,9 @@ public struct HomeDashboard: Sendable, Equatable {
         /// Where following it goes.
         public enum Target: Sendable, Hashable {
             case thisMacVaults
+            /// Vaulthalla Cloud ▸ Storage: the account's vaults this Mac doesn't hold, where one placed here waits for
+            /// Sync on This Mac (design/lite-node.md, step 5).
+            case cloudStorage
             case node(NodeID)
             case pair(NodeID)
             case finding(NodeID, NodeDigest.Alert)
@@ -251,7 +254,8 @@ public struct HomeDashboard: Sendable, Equatable {
                 items.append((items.count, Attention(
                     id: "vault|waiting", space: .thisMac, tone: .info, subject: "This Mac",
                     title: n == 1 ? "A vault waits to sync on this Mac" : "\(n) vaults wait to sync on this Mac",
-                    message: "Placed here from your account. Choose Sync on This Mac to start.", target: .thisMacVaults)))
+                    message: "Placed here from your account. Choose Sync on This Mac in Vaulthalla Cloud \u{25B8} Storage to start.",
+                    target: .cloudStorage)))
             }
             if let problem = local.problem { items.append((items.count, Self.problemItem(problem))) }
         } else {

@@ -127,12 +127,12 @@ final class KeyedBucket: VaultStore, @unchecked Sendable {
             let client = other ?? client
             let account = other.map { CloudAccount(client: $0, items: items, holderKeys: HolderKeys(preferEnclave: false, userPresence: false)) }
                 ?? account
-            return DesktopVaults(client: client, account: account, items: items, container: container,
+            return DesktopVaults.overCloud(client: client, account: account, items: items, container: container,
                                  makeStore: { credentials, _ in
                                      let store = KeyedBucket(bucket, credentials: credentials, policy: policy)
                                      policy.record(store)
                                      return store
-                                 }, clock: clock, syncSettings: sync, bucketWait: 5)
+                                 }, clock: clock, syncSettings: sync, storageWait: 5)
         }
 
         func receive(_ key: AccountKey) async throws { _ = try await account.receive(recoveryCode: try key.recoveryCode()) }

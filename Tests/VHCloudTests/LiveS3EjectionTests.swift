@@ -34,8 +34,8 @@ struct LiveS3EjectionTests {
         try await mac.receive(key)
         var sync = DesktopVaultSession.Settings()
         sync.automatic = false
-        let vaults = DesktopVaults(client: mac.client, account: mac.account, items: mac.items, container: mac.container,
-                                   clock: clock, syncSettings: sync, bucketWait: 30)
+        let vaults = DesktopVaults.overCloud(client: mac.client, account: mac.account, items: mac.items, container: mac.container,
+                                   clock: clock, syncSettings: sync, storageWait: 30)
         defer { try? FileManager.default.removeItem(at: mac.container) }
 
         // A vault on the cloud's key, with a file.

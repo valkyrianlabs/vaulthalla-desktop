@@ -3,8 +3,8 @@ import VHCloud
 import VHCore
 import VHVault
 
-// The Desktop-held vault views of the This Mac space (design/lite-node.md), moved unchanged from the Vaulthalla Cloud
-// panes: the previews setting, the vaults in the person's own storage, rename, the person's own key, and a new vault.
+// The Desktop-held vault views of the This Mac space (design/lite-node.md), moved from the Vaulthalla Cloud panes: the
+// previews setting, rename, the person's own key, and a new vault.
 
 /// Where this Mac keeps previews (thumbnails) of a vault's files: on this Mac only (the default) or off, which removes
 /// them. A preference of this Mac; the vault and its storage never see it.
@@ -30,58 +30,6 @@ struct DesktopVaultPreviewsRow: View {
 
 struct SheetUid: Identifiable {
     let id: String
-}
-
-/// Vaults this Mac holds whose storage is in the person's own provider account (they left managed storage), from this
-/// Mac's own records: shown whatever the link (unlinked, linking, the cloud unreachable), since they need none. Each
-/// says only what is true without the cloud: its name, where its storage is, the bucket, and its state; and takes the
-/// person's own key (the same sheet as everywhere).
-struct LeftVaultsPanel: View {
-    var desktop: DesktopVaultsModel
-    @State private var owningKey: String?
-
-    var body: some View {
-        Panel(title: "Vaults in your own storage", subtitle: "Their storage is in your own storage provider account. This Mac syncs them with a key you made there.") {
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(desktop.leftVaults) { r in
-                    let leaving = desktop.leaving(r.uid)
-                    let provider = DeviceAccessWording.providerName(leaving?.ejection?.provider)
-                    let state = desktop.leftState(r.uid)
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(r.name).font(.headline)
-                            Text("In your own \(provider) account" + (leaving?.ejection?.location.map { ", bucket \u{201C}\($0.bucket)\u{201D}" } ?? ""))
-                                .font(.caption).foregroundStyle(.fgSubtle)
-                        }
-                        Spacer()
-                        StatusBadge(label: state.label, tone: tone(state.tone))
-                        Button(desktop.needsOwnKey(r.uid) ? "Enter Your Own Key\u{2026}"
-                               : leaving?.phase == .ownStorage ? "Use Another Key\u{2026}" : "Use Your Own Key\u{2026}") {
-                            owningKey = r.uid
-                        }
-                        .controlSize(.small)
-                        .disabled(leaving == nil)
-                    }
-                    if let line = desktop.leavingLine(r.uid) {
-                        Text(line.text).font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-        }
-        .sheet(item: .init(get: { owningKey.map(SheetUid.init) }, set: { owningKey = $0?.id })) { item in
-            OwnKeySheet(desktop: desktop, uid: item.id)
-        }
-    }
-
-    private func tone(_ t: ManagedStorageWording.Tone) -> StatusTone {
-        switch t {
-        case .ok: .ok
-        case .info: .info
-        case .warn: .warn
-        case .danger: .danger
-        case .neutral: .unknown
-        }
-    }
 }
 
 /// Renames a vault this Mac holds: its name here and in Finder, and its sealed label (the name the portal and the

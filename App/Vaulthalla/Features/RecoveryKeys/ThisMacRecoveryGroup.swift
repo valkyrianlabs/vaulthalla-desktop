@@ -3,18 +3,19 @@ import VHCloud
 import VHVault
 
 /// Recovery Keys' "This Mac" group: the vaults this Mac holds itself (Desktop-held vaults, the local space of
-/// design/lite-node.md), shown only with ``DesktopVaultsFeature`` on. Display and navigation only: their keys are made
-/// and kept on this Mac and are recoverable through the account recovery key's envelopes (design/desktop-vaults.md),
-/// which is what each line reports, from Vaulthalla Cloud's view of that coverage (`CloudModel.coverage`). Nothing here
-/// exports, backs up or reads a key; 1Password key backup stays for vaults on paired servers.
+/// design/lite-node.md), from this Mac's own records, shown only with ``DesktopVaultsFeature`` on, whatever Vaulthalla
+/// Cloud shows. Display and navigation only: their keys are made and kept on this Mac and are recoverable through the
+/// account recovery key's envelopes (design/desktop-vaults.md), which is what each line reports, from Vaulthalla Cloud's
+/// view of that coverage (`CloudModel.coverage`; nil while the cloud section doesn't show). Nothing here exports, backs
+/// up or reads a key; 1Password key backup stays for vaults on paired servers.
 struct ThisMacRecoveryGroup: View {
-    var cloud: CloudModel
+    var cloud: CloudModel?
     var desktop: DesktopVaultsModel
 
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let held = desktop.records.filter { $0.hold == .holding }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let held = desktop.held
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("THIS MAC")
@@ -24,8 +25,10 @@ struct ThisMacRecoveryGroup: View {
                 Spacer()
                 Button("This Mac’s Vaults") { app.showThisMacVaults() }
                     .controlSize(.small)
-                Button("Recovery Key…") { app.showCloud(.recoveryKey) }
-                    .controlSize(.small)
+                if cloud != nil {
+                    Button("Recovery Key…") { app.showCloud(.recoveryKey) }
+                        .controlSize(.small)
+                }
             }
             if held.isEmpty {
                 Text("This Mac holds no vaults of its own.")
@@ -33,8 +36,8 @@ struct ThisMacRecoveryGroup: View {
                     .foregroundStyle(.fgSubtle)
             } else {
                 ForEach(held) { record in
-                    let line = ThisMacRecoveryLine(record: record, coverage: cloud.coverage[record.uid],
-                                                   ownStorage: desktop.hasLeft(record.uid), linked: cloud.phase == .linked)
+                    let line = ThisMacRecoveryLine(record: record, coverage: cloud?.coverage[record.uid],
+                                                   ownStorage: desktop.hasLeft(record.uid), linked: cloud?.phase == .linked)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(record.name).foregroundStyle(.fg)

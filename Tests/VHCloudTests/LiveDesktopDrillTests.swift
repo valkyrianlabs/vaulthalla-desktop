@@ -149,8 +149,8 @@ struct LiveDesktopDrillTests {
         // ---------------------------------------------------------------- 2: a Desktop-held vault for real
         var sync = DesktopVaultSession.Settings()
         sync.refreshInterval = 20
-        let vaults = DesktopVaults(client: client, account: account, items: items, container: container,
-                                   syncSettings: sync, bucketWait: 240)
+        let vaults = DesktopVaults.overCloud(client: client, account: account, items: items, container: container,
+                                   syncSettings: sync, storageWait: 240)
         #expect(await vaults.readiness() == .ready)
         let name = "Drill Taxes \(tag)"
         let steps = StepLog()
@@ -363,8 +363,8 @@ struct LiveDesktopDrillTests {
         // Everything else is the app's: a leaving vault reads the view every 15 minutes, and before a renewal.
         var accessSettings = DeviceAccess.Settings()
         accessSettings.refreshInterval = 15
-        let vaults = DesktopVaults(client: client, account: account, items: items, container: container,
-                                   accessSettings: accessSettings, syncSettings: sync, bucketWait: 240)
+        let vaults = DesktopVaults.overCloud(client: client, account: account, items: items, container: container,
+                                   accessSettings: accessSettings, syncSettings: sync, storageWait: 240)
         let name = "Drill Leaving \(tag)"
         let session = try await vaults.create(name: name)
         let uid = session.uid
@@ -546,8 +546,8 @@ struct LiveDesktopDrillTests {
                                       transport: URLSessionCloudTransport())
         #expect((try? await client7.storage()) == nil, "the cloud is unreachable")
         let account7 = CloudAccount(client: client7, items: items7, holderKeys: HolderKeys(preferEnclave: false, userPresence: false))
-        let vaults7 = DesktopVaults(client: client7, account: account7, items: items7, container: container,
-                                    accessSettings: accessSettings, syncSettings: sync, bucketWait: 30)
+        let vaults7 = DesktopVaults.overCloud(client: client7, account: account7, items: items7, container: container,
+                                    accessSettings: accessSettings, syncSettings: sync, storageWait: 30)
         let session7 = try await vaults7.open(uid)
         #expect(await session7.accessPhase == .ownStorage)
         let vault7 = try #require(await session7.openedVault())

@@ -248,6 +248,8 @@ private struct HomeAttentionPanel: View {
         switch target {
         case .thisMacVaults:
             model.showThisMacVaults()
+        case .cloudStorage:
+            model.showCloud(.storage)
         case .node(let id):
             model.selectNode(id)
         case .pair(let id):
@@ -323,7 +325,7 @@ private struct ThisMacSummaryPanel: View {
         Panel(title: "This Mac", subtitle: subtitle) {
             VStack(alignment: .leading, spacing: 2) {
                 if mac.vaults.isEmpty {
-                    Text(mac.waitingToSync > 0 ? "A vault placed on this Mac is waiting in This Mac ▸ Vaults."
+                    Text(mac.waitingToSync > 0 ? "A vault placed on this Mac is waiting in Vaulthalla Cloud ▸ Storage."
                          : "No vaults on this Mac yet. Vaults you make here keep their keys on this Mac.")
                         .font(.callout)
                         .foregroundStyle(.fgSubtle)

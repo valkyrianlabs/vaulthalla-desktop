@@ -1,40 +1,170 @@
 import SwiftUI
+import VHCloud
+import VHVault
 
 /// This Mac ▸ Vaults: the vaults this Mac holds itself (Desktop-held vaults), the local space of design/lite-node.md,
-/// apart from the paired servers. Shown only with ``DesktopVaultsFeature`` on (off by default). The panels are the ones
-/// the Vaulthalla Cloud ▸ Storage pane showed, unchanged; creating a vault still needs the cloud link, as before.
+/// apart from the paired servers. Shown only with ``DesktopVaultsFeature`` on (off by default), whatever Vaulthalla
+/// Cloud shows: the list is this Mac's own records (step 5), and Vaulthalla Cloud, while its section shows, only adds
+/// what it knows about a vault in its managed storage (its storage and this Mac's key). Vaults of the account this Mac
+/// doesn't hold stay in Vaulthalla Cloud ▸ Storage.
 struct ThisMacVaultsView: View {
-    var cloud: CloudModel
+    /// Nil while the Vaulthalla Cloud section doesn't show.
+    var cloud: CloudModel?
     var desktop: DesktopVaultsModel
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
                 SectionHeader(eyebrow: "This Mac", title: "Vaults", subtitle: "Vaults this Mac holds: their keys are made and kept here.") {
-                    if cloud.phase == .linked {
-                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await cloud.refresh() } }
-                            .controlSize(.small)
-                            .disabled(cloud.busy)
+                    Button("Refresh", systemImage: "arrow.clockwise") {
+                        Task {
+                            await desktop.refresh()
+                            if let cloud, cloud.phase == .linked { await cloud.refresh() }
+                        }
                     }
+                    .controlSize(.small)
+                    .disabled(cloud?.busy == true)
                 }
-                if let message = cloud.message {
-                    Callout(tone: cloud.messageIsError ? .warn : .info,
-                            systemImage: cloud.messageIsError ? "exclamationmark.triangle" : "info.circle") {
-                        Text(message)
-                    }
-                }
-                // Vaults whose storage is in the person's own account need no link: they come first.
-                if !desktop.leftVaults.isEmpty { LeftVaultsPanel(desktop: desktop) }
-                CloudMacVaultsPanel(cloud: cloud)
+                ThisMacVaultsPanel(cloud: cloud, desktop: desktop)
             }
             .padding(Theme.pagePadding)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .task {
-            await desktop.startLeft()
-            if cloud.phase == .linked, cloud.lastRefresh.map({ Date.now.timeIntervalSince($0) > 30 }) ?? true {
+            await desktop.start()
+            if let cloud, cloud.phase == .linked, cloud.lastRefresh.map({ Date.now.timeIntervalSince($0) > 30 }) ?? true {
                 await cloud.refresh()
             }
+        }
+    }
+}
+
+/// Each vault this Mac holds, from its own record: its name, where its files are stored, its state, and what can be done
+/// with it here (Finder, Browse…, Rename…, the previews setting, the person's own key once its storage left managed
+/// storage, Stop Holding…), and New Vault.
+private struct ThisMacVaultsPanel: View {
+    var cloud: CloudModel?
+    var desktop: DesktopVaultsModel
+    @State private var creating = false
+    @State private var renaming: String?
+    @State private var owningKey: String?
+    @State private var browsing: String?
+    @State private var releasing: String?
+    @State private var problem: String?
+
+    var body: some View {
+        Panel(title: "Vaults on This Mac", subtitle: "This Mac holds them and their keys; their files are encrypted here before they are stored.") {
+            VStack(alignment: .leading, spacing: 12) {
+                if desktop.held.isEmpty {
+                    Text("This Mac holds no vaults yet.").font(.callout).foregroundStyle(.fgSubtle)
+                }
+                ForEach(desktop.held) { record in
+                    row(record)
+                }
+                if let problem = problem ?? desktop.problem {
+                    Text(problem).font(.caption).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                }
+                if cloud != nil {
+                    Button("New Vault in Managed Storage\u{2026}") { creating = true }
+                        .disabled(desktop.creating != nil)
+                } else {
+                    Text("New vaults are kept in Vaulthalla Cloud managed storage for now, with their keys recoverable through your account's recovery key.")
+                        .font(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .sheet(isPresented: $creating) { NewDesktopVaultSheet(desktop: desktop) }
+        .sheet(item: .init(get: { renaming.map(SheetUid.init) }, set: { renaming = $0?.id })) { item in
+            RenameDesktopVaultSheet(desktop: desktop, uid: item.id)
+        }
+        .sheet(item: .init(get: { owningKey.map(SheetUid.init) }, set: { owningKey = $0?.id })) { item in
+            OwnKeySheet(desktop: desktop, uid: item.id)
+        }
+        .sheet(item: .init(get: { browsing.map(SheetUid.init) }, set: { browsing = $0?.id })) { item in
+            DesktopVaultBrowser(desktop: desktop, uid: item.id)
+        }
+        .confirmationDialog("Stop holding this vault on this Mac?", isPresented: .init(get: { releasing != nil }, set: { if !$0 { releasing = nil } }),
+                            titleVisibility: .visible, presenting: releasing) { uid in
+            Button("Stop Holding", role: .destructive) {
+                Task {
+                    problem = await desktop.stopHolding(uid)
+                    if problem == nil, let cloud, cloud.phase == .linked { await cloud.refresh() }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Vaulthalla Cloud revokes this Mac's storage key, and the vault waits, held by no device, until you place it on a Mac or a server in the portal. Your files on this Mac are kept; only the previews made of them are removed.")
+        }
+    }
+
+    @ViewBuilder private func row(_ record: DesktopVaultRecord) -> some View {
+        let uid = record.uid
+        let left = desktop.hasLeft(uid)
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(record.name).font(.headline)
+                ForEach(storageLines(uid, left: left), id: \.text) { line in
+                    Text(line.text).font(.caption).foregroundStyle(tone(line.tone).color)
+                }
+            }
+            Spacer()
+            if left {
+                let state = desktop.leftState(uid)
+                StatusBadge(label: state.label, tone: tone(state.tone))
+            }
+            Toggle("Show in Finder", isOn: .init(get: { desktop.inFinder.contains(uid) },
+                                                 set: { on in Task { await desktop.setShownInFinder(uid, on) } }))
+                .toggleStyle(.switch).controlSize(.small)
+            if desktop.takesOwnKey(uid) {
+                Button(desktop.needsOwnKey(uid) ? "Enter Your Own Key\u{2026}"
+                       : desktop.leaving(uid)?.phase == .ownStorage ? "Use Another Key\u{2026}" : "Use Your Own Key\u{2026}") {
+                    owningKey = uid
+                }
+                .controlSize(.small)
+            }
+            Button("Browse\u{2026}") { browsing = uid }
+                .controlSize(.small)
+                .disabled(!desktop.browsable(uid))
+                .help(desktop.browsable(uid)
+                      ? "Its folders, files, details and search, from the vault's records on this Mac."
+                      : "Finder shows this vault: browse and search it there.")
+            Button("Rename\u{2026}") { renaming = uid }.controlSize(.small)
+            if !left {
+                Button("Stop Holding\u{2026}") { releasing = uid }.controlSize(.small)
+            }
+        }
+        if let line = left ? desktop.leavingLine(uid)?.text : desktop.sentence(uid) {
+            Text(line).font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+        }
+        DesktopVaultPreviewsRow(desktop: desktop, uid: uid)
+    }
+
+    /// Where the vault's files are stored: in the person's own provider account once they left managed storage (from this
+    /// Mac's own record); otherwise Vaulthalla Cloud managed storage, with the cloud's word on its storage and this Mac's
+    /// key when the cloud section shows and lists it.
+    private func storageLines(_ uid: String, left: Bool) -> [(text: String, tone: ManagedStorageWording.Tone)] {
+        if left {
+            let leaving = desktop.leaving(uid)
+            let provider = DeviceAccessWording.providerName(leaving?.ejection?.provider)
+            let bucket = leaving?.ejection?.location.map { ", bucket \u{201C}\($0.bucket)\u{201D}" } ?? ""
+            return [("In your own \(provider) account" + bucket, .neutral)]
+        }
+        var lines: [(text: String, tone: ManagedStorageWording.Tone)] = [("In Vaulthalla Cloud managed storage", .neutral)]
+        if let v = cloud?.storage?.vault(uid), v.movedTo == nil {
+            for line in [DeviceAccessWording.bucket(v), DeviceAccessWording.key(v.credential, now: .now, mine: true)] {
+                lines.append((line.text, line.tone))
+            }
+        }
+        return lines
+    }
+
+    private func tone(_ t: ManagedStorageWording.Tone) -> StatusTone {
+        switch t {
+        case .ok: .ok
+        case .info: .info
+        case .warn: .warn
+        case .danger: .danger
+        case .neutral: .unknown
         }
     }
 }
