@@ -75,8 +75,10 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 - **Create in the person's own bucket** ([`lite-node.md`](lite-node.md), "Creating a vault without Vaulthalla Cloud"):
   the bucket checked (`S3ProviderCheck`); a fresh uid and recovery seed; the kit saved and read back (1Password, or a
   file) and confirmed to open the vault's envelope; then a new vault key in the keychain, KEV1 to the kit's seed, a local
-  record (keeping `own-bucket`, `immutableStore`, `kitSavedIn`), the bucket key kept, and the engine creates the vault in
-  the immutable layout and publishes. **Recover** one from its bucket and kit with this Mac gone (`adopt` with the
+  record (keeping `own-bucket`, `immutableStore`, `kitSavedIn`, and the envelope as `pendingEnvelope` until it is
+  confirmed in the bucket), the bucket key kept (a failure undoes the creation), and the engine creates the vault in the
+  immutable layout, adds the key and publishes. Restartable at every step ([`lite-node.md`](lite-node.md), "Restartable
+  at every step"). **Recover** one from its bucket and kit with this Mac gone (`adopt` with the
   own-bucket keeping).
 - **Create in managed storage** (gated: linked, the account recovery key held, its offline copy confirmed, a plan with `storage_access`
   `full`; the sheet leads to Recovery Key otherwise): a new vault key in the keychain; KEV1 to the account key's X25519
@@ -628,7 +630,9 @@ over its C API; no Swift copy of the formats):
   confirmed or the bucket checked, a kit of another seed refused, the layout (opaque objects and the versioned head,
   create-only content), and the vault recovered from the bucket and kit alone after every local file and keychain item is
   gone, then written to; the kit's document read back by `RecoveryKit`; the bucket check (usable and left empty;
-  conditions refused, a refused key, a bucket with files, no versions).
+  conditions refused, a refused key, a bucket with files, no versions; every page and every version listed, an earlier
+  check's leftovers cleaned up). `OwnBucketCreationTests`: a creation stopped at each step finishes or is discarded
+  clean, and the sheet's secrets are forgotten on every exit.
 - `swift test --filter DesktopVaultLifecycleTests`: the lifecycle against `FakeDeviceCloud` (extended from the daemon's
   `Enrollment.cpp` and `KeyManager.cpp`) with a bucket that checks the bucket key.
 - `swift test --filter DesktopVaultLabelTests`: the label sealed on creation and a rename and opened with the real

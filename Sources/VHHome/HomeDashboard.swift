@@ -54,6 +54,9 @@ public struct HomeDashboard: Sendable, Equatable {
             case kitInOnePassword
             /// Its own recovery kit, saved by the person (a file they keep).
             case kitKeptByYou
+            /// Its own recovery kit, saved, but the vault's creation isn't finished: the envelope the kit opens isn't
+            /// confirmed in its storage yet, so the kit doesn't cover it yet.
+            case kitNotInStorageYet
         }
 
         public var uid: String
@@ -356,11 +359,13 @@ public struct HomeDashboard: Sendable, Equatable {
         case .stopped?: ("No longer synced here", .warn, true)
         case .needsOwnKey(.refused)?: ("Key refused", .danger, true)
         case .needsOwnKey?: ("Needs your key", .warn, true)
+        case .keyMissing?: ("Key missing in storage", .danger, true)
         }
         let recoveredBy = switch vault.recovery {
         case .accountKey: "Recovery key"
         case .kitInOnePassword: "Kit in 1Password"
         case .kitKeptByYou: "Kit you keep"
+        case .kitNotInStorageYet: "Kit: not covering it yet"
         }
         return VaultRow(uid: vault.uid, name: vault.name,
                         storedIn: vault.storage == .managed ? "Vaulthalla Cloud" : "Your own storage",

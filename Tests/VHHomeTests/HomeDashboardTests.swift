@@ -176,6 +176,20 @@ import VHVault
         #expect(mac.ownAccountCount == 2 && mac.managedCount == 1)
     }
 
+    /// Worth: a vault whose creation isn't finished (its envelope not confirmed in its bucket) is never shown as covered
+    /// by its kit, and a vault whose key never reached its storage is attention, never quiet.
+    @Test func anUnfinishedKitAndAMissingKeyAreSaid() throws {
+        let home = HomeDashboard(local: .init(vaults: [
+            HomeDashboard.LocalVault(uid: "a", name: "A", storage: .ownAccount, recovery: .kitNotInStorageYet, state: .opening),
+            HomeDashboard.LocalVault(uid: "b", name: "B", storage: .managed, recovery: .accountKey, state: .keyMissing),
+        ]), servers: [])
+        let mac = try #require(home.thisMac)
+        #expect(mac.vaults.first { $0.name == "A" }?.recoveredBy == "Kit: not covering it yet")
+        let b = try #require(mac.vaults.first { $0.name == "B" })
+        #expect(b.needsAttention && b.tone == .danger && b.status == "Key missing in storage")
+        #expect(home.attention.map(\.subject) == ["B"])
+    }
+
     /// Worth: states that settle on their own (opening, syncing, the cloud preparing storage, changes not sent yet)
     /// never raise attention, and "All up to date" is said only when it is true.
     @Test func transientStatesAreNotAttention() throws {

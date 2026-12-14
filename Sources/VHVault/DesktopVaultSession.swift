@@ -38,6 +38,9 @@ public actor DesktopVaultSession {
         /// The vault's storage was ejected to the person's own provider account and this Mac waits for a key they make
         /// there (``DesktopVaults/useOwnKey(_:keyID:secret:)``). Nothing local is deleted.
         case needsOwnKey(DeviceAccess.OwnKeyNeed)
+        /// The vault's key was never added to its storage and this Mac has nothing that adds it (no envelope of it): no
+        /// file can be written or sent. Never silent.
+        case keyMissing
     }
 
     /// Where the vault's backing stands (``DesktopVaultLink/standing()``). The reasons are managed storage's, the one
@@ -99,6 +102,8 @@ public actor DesktopVaultSession {
                 "Paused: this Mac refused the vault's storage (\(reason)), so it sends nothing. Your files on this Mac are kept."
             case .stopped(let stop): DesktopVaultSession.words(stop)
             case .needsOwnKey: "Paused: this vault needs a key from your own storage account. Nothing on this Mac is deleted."
+            case .keyMissing:
+                "Paused: the vault's key was never added to its storage, so nothing can be written to it or sent. Its files on this Mac are kept."
             }
             if let ejection { s = ejection + " " + s }
             if contentConflicts > 0 {
@@ -133,6 +138,8 @@ public actor DesktopVaultSession {
     private var publishAt: Date?
     private var nextRefresh: Date = .distantPast
     private var observers: [UUID: @Sendable (Status) -> Void] = [:]
+    /// Why the vault couldn't be opened at the last try, when the person should see it (rather than "waiting").
+    private var openFailure: State?
     private static let log = Logger(subsystem: "sh.vaulthalla.app", category: "vault.session")
 
     init(uid: String, name: String, nodeID: String, link: any DesktopVaultLink, store: any VaultStore, keys: any VaultKeySource,
@@ -260,7 +267,7 @@ public actor DesktopVaultSession {
         if engineHandedOver { return settings.refreshInterval }
         if vault == nil { await openVault() }
         guard let vault, standing.reach == .inForce else {
-            set(.waitingForStorage(waiting))
+            set(vault == nil ? openFailure ?? .waitingForStorage(waiting) : .waitingForStorage(waiting))
             return min(settings.refreshInterval, 5)
         }
         let now = Date()
@@ -302,12 +309,14 @@ public actor DesktopVaultSession {
             s.lastSynced = Date()
             s.state = engine.updateNeeded ? .needsUpdate : engine.refusedReason.map(State.refusedRoot) ?? .upToDate
             set(s)
+            await settleCreation()
         case .failure(let e):
             Self.log.notice("sync: \(e.name, privacy: .public)")
             var s = status
             s.unpublished = (try? vault.status().unpublished) ?? true
             s.state = switch e.status {
             case VaultStatus.writerFloor: .needsUpdate
+            case VaultStatus.keyNotAdded: .keyMissing
             case VaultStatus.applyStopped: .paused(e.sentence)
             default: .paused(e.sentence)
             }
@@ -334,19 +343,47 @@ public actor DesktopVaultSession {
         s.lastSynced = Date()
         s.state = .upToDate
         set(s)
+        await settleCreation()
+    }
+
+    /// The creation's last step for a vault whose envelope this Mac's record keeps (``DesktopVaultRecord/pendingEnvelope``):
+    /// once the vault's first root is published, the envelope is read back from the storage, and only when it is there,
+    /// byte for byte, is this Mac's copy dropped. Until then the kit doesn't count as covering the vault, and the next
+    /// round or launch looks again.
+    private func settleCreation() async {
+        guard let record = try? registry.record(uid), record.published, let envelope = record.pendingEnvelope else { return }
+        let store = store
+        let key = (store.immutableContent ? "objects/" : KEV1.objectPrefix) + KEV1.kid(envelope)
+        let stored: Data? = await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .utility).async { done.resume(returning: try? store.get(key, versionID: nil).bytes) }
+        }
+        guard stored == envelope, var r = try? registry.record(uid), r.pendingEnvelope == envelope else {
+            Self.log.notice("create: envelope not confirmed in storage yet")
+            return
+        }
+        r.pendingEnvelope = nil
+        try? registry.save(r)
     }
 
     private func openVault() async {
         guard vault == nil, !engineHandedOver, let wire = Uid(base32: uid) else { return }
         let record = try? registry.record(uid)
         let creating = record.map { !$0.published } ?? false
+        let pending = record?.pendingEnvelope
         do throws(VaultError) {
             let (v, info) = try await Vault.open(uid: wire, store: store, keys: keys, stateURL: registry.stateURL(uid),
                                                  nodeID: nodeID, createName: creating ? (record?.name ?? name) : nil,
                                                  stateWrites: settings.stateWrites)
-            if info.anchor == .created || (joining && info.anchor == .reanchored) {
-                try await addCurrentKey(v, created: info.anchor == .created)
+            // The engine records a created vault in its state at once, before any key is added; an open after a creation
+            // that stopped there (the app quit, or the envelope's PUT failed) reports the state, not a creation. So the
+            // key is added whenever the creation isn't finished and its envelope is in hand (a version the engine has
+            // already is no harm), not only when the engine says it created the vault.
+            if info.anchor == .created || (joining && info.anchor == .reanchored) || pending != nil
+                || (creating && !envelopes.isEmpty)
+            {
+                try await addCurrentKey(v, created: info.anchor == .created, pending: pending)
             }
+            openFailure = nil
             vault = v
             var s = status
             s.recovered += info.recovered
@@ -355,15 +392,31 @@ public actor DesktopVaultSession {
             s.state = .upToDate
             set(s)
         } catch {
-            // No state and no reachable bucket yet, or the bucket key isn't in force: the next round tries again.
+            // No state and no reachable bucket yet, or the bucket key isn't in force: the next round tries again. A key
+            // that can't be added is said, never left silent.
             Self.log.notice("open: \(error.name, privacy: .public)")
+            openFailure = error.name == Self.keyMissing ? .keyMissing : nil
+            if openFailure != nil { set(.keyMissing) }
         }
     }
 
+    static let keyMissing = "key_missing"
+
     /// Adds the current key version with its envelope: always for a new vault; after adopting, only when the bucket's
-    /// root doesn't list it yet (the envelope is in the bucket already; the engine refuses a version it has).
-    private func addCurrentKey(_ v: Vault, created: Bool) async throws(VaultError) {
-        guard let version = try? keys.currentVersion(), let envelope = envelopes[version] else { return }
+    /// root doesn't list it yet (the envelope is in the bucket already; the engine refuses a version it has); and while a
+    /// creation isn't finished, again at each open (`pending`: the envelope this Mac's record keeps until it is confirmed
+    /// in the storage). A vault the engine just created with no envelope in hand is an error the person sees.
+    private func addCurrentKey(_ v: Vault, created: Bool, pending: Data?) async throws(VaultError) {
+        guard let version = try? keys.currentVersion() else {
+            throw VaultError(local: "no_vault_key", "This Mac holds no key of this vault.")
+        }
+        let kept = pending.flatMap { p in (try? KEV1.inspect(p)).flatMap { $0.keyVersion == version ? p : nil } }
+        guard let envelope = envelopes[version] ?? kept else {
+            if created || pending != nil {
+                throw VaultError(local: Self.keyMissing, "The vault's key was never added to its storage, and this Mac has nothing that adds it.")
+            }
+            return
+        }
         let keys = keys
         try await v.perform { v throws(VaultError) in
             let raw = UnsafeMutableRawBufferPointer.allocate(byteCount: 32, alignment: 1)

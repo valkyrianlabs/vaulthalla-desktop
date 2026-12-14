@@ -35,6 +35,15 @@ public protocol DesktopVaultBacking: Sendable {
 
     /// This Mac stops holding `uid` here while no session of it is open (an open one lets go through its link).
     func release(_ uid: String) async throws(DesktopVaultError)
+
+    /// Whether nothing of `uid` can have reached this backing: it was never placed here, so this Mac never had a way to
+    /// write to it (an unfinished creation may then be discarded, ``DesktopVaults/discardUnfinished(_:)``).
+    func neverPlaced(_ uid: String) -> Bool
+}
+
+extension DesktopVaultBacking {
+    /// Unknown, so never: a backing that can't tell keeps every unfinished creation.
+    public func neverPlaced(_ uid: String) -> Bool { false }
 }
 
 /// An open vault's store and the link that keeps it reachable (``DesktopVaultBacking/connect(_:writer:scratch:)``).

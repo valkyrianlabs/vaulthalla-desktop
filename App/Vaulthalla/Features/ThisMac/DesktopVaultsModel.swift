@@ -30,6 +30,9 @@ final class DesktopVaultsModel {
     @ObservationIgnored let ownBucket: OwnBucketBacking
     /// Their per-vault recovery kits.
     @ObservationIgnored let kits: RecoveryKitCustody
+    /// What a creation in the person's own bucket holds in memory (the kit's seed, the bucket's key as typed), forgotten
+    /// on every way out of the flow and after a creation.
+    @ObservationIgnored let ownFlow: OwnBucketCreationFlow
     /// Somewhere besides a file to save a kit, when it is available (1Password through the bundled helper); the app sets
     /// it: this Mac's space links nothing that spawns a process.
     @ObservationIgnored var kitKeeper: (any RecoveryKitKeeper)?
@@ -59,6 +62,7 @@ final class DesktopVaultsModel {
         }
         ownBucket = own
         self.kits = kits
+        ownFlow = OwnBucketCreationFlow(kits: kits, backing: own)
         vaults = DesktopVaults(keepings: keepings, unnamed: Self.managedKeeping, vaultItems: vaultItems, container: container)
         records = (try? vaults.registry.load()) ?? []
     }
@@ -292,6 +296,9 @@ final class DesktopVaultsModel {
     }
 
     func sentence(_ uid: String) -> String? {
+        if discardable(uid) {
+            return "Its creation stopped before anything of it was stored, so it can't be finished: discard it and create the vault again. The recovery kit saved for it opens nothing; you can delete it."
+        }
         if inFinder.contains(uid) {
             return "Shown in Finder: Finder syncs it; Vaulthalla renews its storage key while it runs. If Vaulthalla isn't running when the key expires, Finder pauses the vault until you open Vaulthalla; nothing is lost."
         }
@@ -301,6 +308,10 @@ final class DesktopVaultsModel {
     /// Shows the vault in Finder (a `desktop-<uid>` domain) or stops showing it. One engine per vault: while Finder
     /// shows it, the extension runs it and this app closes its own session; stopping gives it back here.
     func setShownInFinder(_ uid: String, _ shown: Bool) async {
+        if shown, record(uid)?.creationUnfinished == true {
+            problem = "Finder can show this vault once its creation is finished."
+            return
+        }
         let identifier = NSFileProviderDomainIdentifier(rawValue: DesktopVaultDomainID.prefix + uid)
         do {
             if shown {
@@ -340,10 +351,24 @@ final class DesktopVaultsModel {
     /// keeps the one confirmed last. Holds the seed: only for the file the person saves, or 1Password.
     func kitDocument(_ draft: OwnDraft) -> SecretBytes { kits.draft(for: draft.uid) }
 
-    /// The person cancelled: the draft's seed and checked bucket are forgotten. Nothing was stored.
-    func cancelOwnVault(_ draft: OwnDraft) {
-        kits.discard(draft.id)
-        ownBucket.forget(draft.id)
+    /// The flow of `draft` ended, whichever way (Cancel, the other storage chosen, the sheet closed): the draft's seed and
+    /// checked bucket are forgotten, at once or when a creation in flight returns.
+    func endOwnVault(_ draft: OwnDraft) { ownFlow.end(draft.id) }
+
+    /// Whether `uid` is a creation that stopped before anything of it was stored (it can only be discarded).
+    func discardable(_ uid: String) -> Bool { record(uid).map { vaults.discardable($0) } ?? false }
+
+    /// Discards a creation that stopped before anything of it was stored. Nil when done.
+    func discardUnfinished(_ uid: String) async -> String? {
+        do throws(DesktopVaultError) {
+            try await vaults.discardUnfinished(uid)
+        } catch {
+            return error.sentence
+        }
+        observed.remove(uid)
+        states[uid] = nil
+        await refresh()
+        return nil
     }
 
     /// Checks the person's bucket for `draft` (empty, create-only writes, versions, conditional roots). Nil when it can
@@ -375,19 +400,28 @@ final class DesktopVaultsModel {
         }
     }
 
-    /// Confirms the kit file the person saved at `url`: read again from there, it must open the vault's envelope. Nil
-    /// when confirmed.
-    func confirmKitFile(_ url: URL, draft: OwnDraft) -> String? {
+    /// What confirming a kit file found.
+    enum KitFileCheck: Equatable {
+        /// Read back and it opens the vault's envelope; `onThisMac`: it is on this Mac's own disk, lost with this Mac
+        /// unless that folder is synced or backed up elsewhere (the person acknowledges it before creating).
+        case confirmed(onThisMac: Bool)
+        case refused(String)
+    }
+
+    /// Confirms the kit file the person saved at `url`: read again from there, it must open the vault's envelope; and
+    /// says whether it is on this Mac's own disk (compared with the volume this app's own data is on).
+    func confirmKitFile(_ url: URL, draft: OwnDraft) -> KitFileCheck {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard var data = try? Data(contentsOf: url) else { return "The saved kit couldn't be read back from where you saved it." }
+        guard var data = try? Data(contentsOf: url) else { return .refused("The saved kit couldn't be read back from where you saved it.") }
         defer { data.resetBytes(in: 0 ..< data.count) }
         do throws(DesktopVaultError) {
             try kits.confirm(draft.uid, readBack: SecretBytes(data), savedIn: .file)
-            return nil
         } catch {
-            return error.sentence
+            return .refused(error.sentence)
         }
+        let onThisMac = RecoveryKitFileLocation.lostWithThisMac(file: .of(url), thisMac: .of(vaults.registry.container))
+        return .confirmed(onThisMac: onThisMac)
     }
 
     /// Where the kit of `draft` was confirmed saved (nil until it was).
@@ -401,15 +435,18 @@ final class DesktopVaultsModel {
             problem = "Give the vault a name."
             return false
         }
+        ownFlow.creationStarted(draft.id)
         do throws(DesktopVaultError) {
             _ = try await vaults.create(name: trimmed, uid: draft.uid, keeping: OwnBucketBacking.keepingID) { step in
                 Task { @MainActor [weak self] in self?.creating = step }
             }
+            ownFlow.creationEnded(draft.id, created: true)
             creating = nil
             await observeSessions()
             await refresh()
             return true
         } catch {
+            ownFlow.creationEnded(draft.id, created: false)
             creating = nil
             problem = error.sentence
             await refresh()
@@ -451,6 +488,8 @@ final class DesktopVaultsModel {
             kits.forgetSupplied()
             return error.sentence
         }
+        kits.forgetSupplied()
+        kits.discard(uid)  // where its kit came from, noted in its record now
         await observeSessions()
         await refresh()
         return nil
@@ -468,6 +507,9 @@ final class DesktopVaultsModel {
     /// How the vault can be recovered without this Mac, from its record.
     func recoveryLine(_ uid: String) -> String {
         guard inOwnBucket(uid) else { return "Recoverable with your account's recovery key" }
+        if record(uid)?.creationUnfinished == true {
+            return "Not recoverable yet: its key isn't in your bucket until its creation finishes, so its kit can't recover it yet"
+        }
         switch record(uid)?.kitSavedIn {
         case .onePassword?: return "Recoverable with its recovery kit, saved in 1Password"
         case .file?: return "Recoverable with its recovery kit, saved by you"

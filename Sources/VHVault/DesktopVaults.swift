@@ -132,12 +132,19 @@ public struct DesktopVaultKeeping: Sendable {
     /// What the keeping notes in a vault's record when it creates or recovers one (the File Provider extension reads
     /// the record too).
     public let mark: @Sendable (inout DesktopVaultRecord) -> Void
+    /// The custodian's envelopes live only in the vault's own storage (a recovery kit: nobody else is given them). A
+    /// creation then keeps the first envelope in this Mac's record until it is confirmed in the storage
+    /// (``DesktopVaultRecord/pendingEnvelope``), places the vault before the custodian lets go of what made it (a kit's
+    /// seed), and undoes itself when placing fails. False for a custodian that holds the envelopes itself (the account
+    /// recovery key in Vaulthalla Cloud), whose creation is as it always was.
+    public let envelopesInStorage: Bool
 
     public init(id: String, backing: any DesktopVaultBacking, custody: any DesktopVaultRecoveryCustody,
-                mark: @escaping @Sendable (inout DesktopVaultRecord) -> Void = { _ in }) {
+                envelopesInStorage: Bool = false, mark: @escaping @Sendable (inout DesktopVaultRecord) -> Void = { _ in }) {
         self.id = id
         self.backing = backing
         self.custody = custody
+        self.envelopesInStorage = envelopesInStorage
         self.mark = mark
     }
 }
@@ -255,15 +262,33 @@ public actor DesktopVaults {
             progress(.makingKey)
             let key = newVaultKey()
             let envelope = try await custody.envelope(uid, version: 1, key: key)
-            try vaultKeys.save(text, version: 1, key: key)
             var record = DesktopVaultRecord(uid: text, name: name, createdAt: Date(), published: false, adopted: false,
-                                            hold: .holding, nodeID: me, keeping: k.id == unnamed ? nil : k.id)
+                                            hold: .holding, nodeID: me, keeping: k.id == unnamed ? nil : k.id,
+                                            pendingEnvelope: k.envelopesInStorage ? envelope : nil)
             k.mark(&record)
-            try registry.save(record)
-            // Recoverable before anything is stored, with this Mac's provenance of version 1.
-            progress(.enrolling)
-            try await custody.record(text, envelopes: [envelope], versions: [1], keys: vaultKeys, writer: me)
-            try await backing.place(text, progress: progress)
+            if k.envelopesInStorage {
+                // Restartable at every step: from here the envelope is in this Mac's record until the engine added the key
+                // and the envelope was read back from the storage, and a later open finishes the creation from it. A
+                // place that fails undoes everything, while the custodian still holds what made the envelope (a kit's
+                // seed), so the same kit creates the vault when Create is tried again.
+                do {
+                    try vaultKeys.save(text, version: 1, key: key)
+                    try registry.save(record)
+                    try await backing.place(text, progress: progress)
+                } catch {
+                    forget(text)
+                    throw error
+                }
+                progress(.enrolling)
+                try await custody.record(text, envelopes: [envelope], versions: [1], keys: vaultKeys, writer: me)
+            } else {
+                try vaultKeys.save(text, version: 1, key: key)
+                try registry.save(record)
+                // Recoverable before anything is stored, with this Mac's provenance of version 1.
+                progress(.enrolling)
+                try await custody.record(text, envelopes: [envelope], versions: [1], keys: vaultKeys, writer: me)
+                try await backing.place(text, progress: progress)
+            }
             // Its name, sealed for the custodian's view of the account.
             await sendName(text)
             let session = try makeSession(text, name: name, writer: me, envelopes: [1: envelope], keeping: k)
@@ -281,13 +306,42 @@ public actor DesktopVaults {
             progress(.gettingKey)
             if case .inForce = await session.link.standing().reach {
                 progress(.publishing)
-                try await session.finishCreation()
+                do throws(VaultError) {
+                    try await session.finishCreation()
+                } catch where k.envelopesInStorage {
+                    // Recorded and placed, its envelope kept here: the session finishes it at a later round or launch,
+                    // and its state says why it hasn't yet.
+                    Self.log.notice("create: finishes later: \(error.name, privacy: .public)")
+                }
             }
             progress(.done)
             return session
         } catch {
             throw DesktopVaultError.from(error)
         }
+    }
+
+    /// Discards a creation that stopped before anything of the vault was stored (its backing never had it: for the
+    /// person's own bucket, this Mac never kept its key, so nothing was written there): this Mac's record, the vault's
+    /// key and its local files go. Refused for any other vault.
+    public func discardUnfinished(_ uid: String) async throws(DesktopVaultError) {
+        guard let record = try? registry.record(uid), discardable(record) else {
+            throw .notReady(.unavailable("Only a vault whose creation stopped before anything of it was stored can be discarded."))
+        }
+        await sessions.removeValue(forKey: uid)?.close()
+        forget(uid)
+    }
+
+    /// Whether `record` is a creation that stopped before anything of it was stored (``discardUnfinished(_:)``).
+    public nonisolated func discardable(_ record: DesktopVaultRecord) -> Bool {
+        record.creationUnfinished && !record.published && record.hold == .holding
+            && keeping(of: record)?.backing.neverPlaced(record.uid) == true
+    }
+
+    /// Forgets a vault nothing of which was stored: its keys, record and local files.
+    private func forget(_ uid: String) {
+        try? vaultKeys.delete(uid)
+        try? registry.remove(uid)
     }
 
     // MARK: opening

@@ -51,6 +51,7 @@ private struct ThisMacVaultsPanel: View {
     @State private var owningKey: String?
     @State private var browsing: String?
     @State private var releasing: String?
+    @State private var discarding: String?
     @State private var problem: String?
 
     var body: some View {
@@ -86,6 +87,15 @@ private struct ThisMacVaultsPanel: View {
         .sheet(item: .init(get: { browsing.map(SheetUid.init) }, set: { browsing = $0?.id })) { item in
             DesktopVaultBrowser(desktop: desktop, uid: item.id)
         }
+        .confirmationDialog("Discard this unfinished vault?", isPresented: .init(get: { discarding != nil }, set: { if !$0 { discarding = nil } }),
+                            titleVisibility: .visible, presenting: discarding) { uid in
+            Button("Discard", role: .destructive) {
+                Task { problem = await desktop.discardUnfinished(uid) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its creation stopped before anything of it was stored: nothing is in your bucket. This Mac forgets the vault and the key it made for it. The recovery kit saved for it opens nothing; you can delete it.")
+        }
         .confirmationDialog("Stop holding this vault on this Mac?", isPresented: .init(get: { releasing != nil }, set: { if !$0 { releasing = nil } }),
                             titleVisibility: .visible, presenting: releasing) { uid in
             Button("Stop Holding", role: .destructive) {
@@ -119,6 +129,24 @@ private struct ThisMacVaultsPanel: View {
                 let state = desktop.leftState(uid)
                 StatusBadge(label: state.label, tone: tone(state.tone))
             }
+            if desktop.discardable(uid) {
+                Button("Discard\u{2026}") { discarding = uid }.controlSize(.small)
+            } else {
+                actions(record, left: left)
+            }
+        }
+        if let line = left ? desktop.leavingLine(uid)?.text : desktop.sentence(uid) {
+            Text(line).font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+        }
+        if !desktop.discardable(uid) {
+            DesktopVaultPreviewsRow(desktop: desktop, uid: uid)
+        }
+    }
+
+    /// What can be done with a vault this Mac holds.
+    @ViewBuilder private func actions(_ record: DesktopVaultRecord, left: Bool) -> some View {
+        let uid = record.uid
+        Group {
             Toggle("Show in Finder", isOn: .init(get: { desktop.inFinder.contains(uid) },
                                                  set: { on in Task { await desktop.setShownInFinder(uid, on) } }))
                 .toggleStyle(.switch).controlSize(.small)
@@ -145,10 +173,6 @@ private struct ThisMacVaultsPanel: View {
                 Button("Stop Holding\u{2026}") { releasing = uid }.controlSize(.small)
             }
         }
-        if let line = left ? desktop.leavingLine(uid)?.text : desktop.sentence(uid) {
-            Text(line).font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
-        }
-        DesktopVaultPreviewsRow(desktop: desktop, uid: uid)
     }
 
     /// Where the vault's files are stored: in the person's own provider account once they left managed storage (from this

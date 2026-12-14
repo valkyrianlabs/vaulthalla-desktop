@@ -237,17 +237,36 @@ final class S3Wire: S3Transport, @unchecked Sendable {
                 }.joined()
                 return Self.xml("<ListMultipartUploadsResult><Bucket>b</Bucket><IsTruncated>false</IsTruncated>\(uploads)</ListMultipartUploadsResult>")
             case ("GET", nil) where q["versions"] != nil:
-                let versions = try b.versions(q["prefix"] ?? "", stopAt: nil, underPrefix: true).map { v in
+                // Paged as S3 pages it: `max-keys` entries after (`key-marker`, `version-id-marker`).
+                let all = try b.versions(q["prefix"] ?? "", stopAt: nil, underPrefix: true)
+                var start = 0
+                if let km = q["key-marker"] {
+                    if let vm = q["version-id-marker"], let i = all.firstIndex(where: { $0.key == km && $0.versionID == vm }) {
+                        start = i + 1
+                    } else {
+                        start = all.firstIndex { $0.key > km } ?? all.count
+                    }
+                }
+                let page = Array(all[start...].prefix(Int(q["max-keys"] ?? "") ?? 1000))
+                let truncated = start + page.count < all.count
+                let versions = page.map { v in
                     let tag = v.deleteMarker ? "DeleteMarker" : "Version"
                     return "<\(tag)><Key>\(Self.escape(v.key))</Key><VersionId>\(v.versionID)</VersionId><IsLatest>\(v.isLatest)</IsLatest><LastModified>\(Self.iso(v.lastModified))</LastModified>"
                         + (v.deleteMarker ? "" : "<ETag>\(Self.escape(v.etag))</ETag><Size>\(v.size)</Size>") + "</\(tag)>"
                 }.joined()
-                return Self.xml("<ListVersionsResult><IsTruncated>false</IsTruncated>\(versions)</ListVersionsResult>")
+                let next = truncated ? page.last.map { "<NextKeyMarker>\(Self.escape($0.key))</NextKeyMarker><NextVersionIdMarker>\($0.versionID)</NextVersionIdMarker>" } ?? "" : ""
+                return Self.xml("<ListVersionsResult><IsTruncated>\(truncated)</IsTruncated>\(next)\(versions)</ListVersionsResult>")
             case ("GET", nil):
-                let objects = try b.list(prefix: q["prefix"] ?? "").map {
+                // Paged as ListObjectsV2 pages it: `max-keys` keys after the `continuation-token` (here, the last key sent).
+                let all = try b.list(prefix: q["prefix"] ?? "")
+                let start = q["continuation-token"].map { token in all.firstIndex { $0.key > token } ?? all.count } ?? 0
+                let page = Array(all[start...].prefix(Int(q["max-keys"] ?? "") ?? 1000))
+                let truncated = start + page.count < all.count
+                let objects = page.map {
                     "<Contents><Key>\(Self.escape($0.key))</Key><Size>\($0.size)</Size><LastModified>\(Self.iso($0.lastModified))</LastModified><ETag>\(Self.escape($0.etag))</ETag></Contents>"
                 }.joined()
-                return Self.xml("<ListBucketResult><IsTruncated>false</IsTruncated>\(objects)</ListBucketResult>")
+                let next = truncated ? page.last.map { "<NextContinuationToken>\(Self.escape($0.key))</NextContinuationToken>" } ?? "" : ""
+                return Self.xml("<ListBucketResult><IsTruncated>\(truncated)</IsTruncated>\(next)\(objects)</ListBucketResult>")
             case ("PUT", let key?):
                 let condition: PutCondition = if l.headers["if-none-match"] == "*" { .ifAbsent }
                     else if let e = l.headers["if-match"] { .ifMatch(e) } else { .none }

@@ -56,12 +56,36 @@ public enum S3ProviderCheck {
         try check(S3Store(credentials: credentials, scratch: scratch))
     }
 
-    public static func check(_ s: S3Store) throws(Refusal) {
-        // Empty: nothing but an earlier check's leftovers.
-        let (listed, lr) = try send(s, S3Store.Call(method: "GET", query: [("list-type", "2"), ("max-keys", "10")]))
-        try ok(lr, listed)
-        let keys = XMLRecords.parse(listed, records: ["Contents"]).records.compactMap { $0.fields["Key"] }
-        guard keys.allSatisfy({ $0.hasPrefix(prefix) }) else { throw .notEmpty }
+    public static func check(_ s: S3Store) throws(Refusal) { try check(s, pageSize: 1000) }
+
+    /// `pageSize`: how many entries a listing asks for per page (tests make it small).
+    static func check(_ s: S3Store, pageSize: Int) throws(Refusal) {
+        // Empty means empty: every current object, and every older version and delete marker, page after page. Only an
+        // earlier check's leftovers under the probe prefix (an interrupted check) may be there; they are deleted. Proven
+        // not empty at the first other key, without reading further.
+        try requireOnlyProbes(listing: { token in
+            var query = [("list-type", "2"), ("max-keys", String(pageSize))]
+            if let token { query.append(("continuation-token", token)) }
+            return S3Store.Call(method: "GET", query: query)
+        }, records: ["Contents"], next: { page in page.top["NextContinuationToken"] }, s)
+        var leftovers: [(key: String, version: String)] = []
+        try requireOnlyProbes(listing: { marker in
+            var query = [("versions", ""), ("max-keys", String(pageSize))]
+            if let marker {
+                let parts = marker.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+                query.append(("key-marker", String(parts[0])))
+                if parts.count > 1, !parts[1].isEmpty { query.append(("version-id-marker", String(parts[1]))) }
+            }
+            return S3Store.Call(method: "GET", query: query)
+        }, records: ["Version", "DeleteMarker"], next: { page in
+            page.top["NextKeyMarker"].map { $0 + "\n" + (page.top["NextVersionIdMarker"] ?? "") }
+        }, s) { record in
+            if let key = record.fields["Key"] { leftovers.append((key, record.fields["VersionId"] ?? "null")) }
+        }
+        for leftover in leftovers {
+            let (b, r) = try send(s, S3Store.Call(method: "DELETE", key: leftover.key, query: [("versionId", leftover.version)], write: true))
+            guard (200 ..< 300).contains(r.statusCode) || r.statusCode == 404 else { throw unexpected(r, b) }
+        }
 
         let key = prefix + Uid.random().base32
         defer { cleanUp(s, key) }
@@ -122,6 +146,35 @@ public enum S3ProviderCheck {
         guard dr.statusCode == 412 || XMLRecords.parse(db, records: []).top["Code"] == "PreconditionFailed" else {
             throw unexpected(dr, db)
         }
+    }
+
+    /// Lists every page of one listing (`listing` asks for the page after `marker`; `next` reads the next marker of a
+    /// truncated page) and refuses at the first key outside the probe prefix. `each` sees every entry under it.
+    private static func requireOnlyProbes(listing: (String?) -> S3Store.Call, records: Set<String>,
+                                          next: (XMLRecords) -> String?, _ s: S3Store,
+                                          each: (XMLRecords.Record) -> Void = { _ in }) throws(Refusal)
+    {
+        var marker: String?
+        var pages = 0
+        repeat {
+            let (data, r) = try send(s, listing(marker))
+            // A listing of versions the provider refuses: the bucket can't show what it keeps, nor pass the check of
+            // versions below.
+            if conditionRefused(r, data) || r.statusCode == 405 { throw .noVersions }
+            try ok(r, data)
+            let page = XMLRecords.parse(data, records: records)
+            for record in page.records {
+                guard let key = record.fields["Key"], key.hasPrefix(prefix) else { throw .notEmpty }
+                each(record)
+            }
+            guard page.top["IsTruncated"] == "true" else { return }
+            guard let following = next(page), following != marker else {
+                throw .unreachable("the provider's listing of the bucket didn't go on past a page")
+            }
+            marker = following
+            pages += 1
+        } while pages < 10_000
+        throw .unreachable("the bucket holds too many leftovers of earlier checks")
     }
 
     private static func put(_ s: S3Store, _ key: String, _ body: Data, _ headers: [(String, String)]) throws(Refusal)

@@ -16,7 +16,10 @@ public import VHVaultKeys
 ///
 /// The kit must be confirmed saved before anything is stored: ``envelope(_:version:key:)``, the first step of a
 /// creation, refuses until ``confirm(_:readBack:savedIn:)`` re-read the saved kit and found it opens an envelope of
-/// this vault. The seed is held in memory only until the vault is recorded, then forgotten: this Mac keeps no copy.
+/// this vault. The seed is held in memory only until the vault is placed and recorded, then forgotten: this Mac keeps no
+/// copy. What it keeps until the creation is finished is the envelope (ciphertext wrapped to the kit, in the vault's
+/// record, ``DesktopVaultRecord/pendingEnvelope``), never the seed or the kit. Whatever ends the flow (Cancel, another
+/// choice of storage, closing the sheet, a creation done) forgets the draft (``discard(_:)``).
 /// Recovery (``recover(_:)``) needs nothing of this Mac: the kit the person supplies (``supply(_:from:)``) and the
 /// vault's storage, whose envelopes it finds and opens.
 public final class RecoveryKitCustody: DesktopVaultRecoveryCustody, @unchecked Sendable {
@@ -73,7 +76,7 @@ public final class RecoveryKitCustody: DesktopVaultRecoveryCustody, @unchecked S
     /// Where the kit of `uid` was confirmed saved, while it is being created.
     public func confirmedPlace(_ uid: String) -> DesktopVaultKitPlace? { lock.withLock { confirmed[uid] } }
 
-    /// Forgets a vault's draft (the person cancelled the creation).
+    /// Forgets a vault's draft: its seed, its confirmation and where its kit was saved (the flow ended, whichever way).
     public func discard(_ uid: String) {
         lock.withLock {
             drafts[uid] = nil
@@ -82,8 +85,14 @@ public final class RecoveryKitCustody: DesktopVaultRecoveryCustody, @unchecked S
         }
     }
 
-    /// Where the kit of `uid` is kept, once (the keeping's mark notes it in the vault's record).
-    public func place(of uid: String) -> DesktopVaultKitPlace? { lock.withLock { places.removeValue(forKey: uid) } }
+    /// Where the kit of `uid` is kept (the keeping's mark notes it in the vault's record). Kept until the vault is
+    /// recorded or the draft discarded, so a creation that is undone and tried again notes it too.
+    public func place(of uid: String) -> DesktopVaultKitPlace? { lock.withLock { places[uid] } }
+
+    /// Whether anything of `uid`'s creation or recovery is still in memory (a seed, or where its kit was saved).
+    public func holdsAnything(of uid: String) -> Bool {
+        lock.withLock { drafts[uid] != nil || confirmed[uid] != nil || supplied[uid] != nil || places[uid] != nil }
+    }
 
     // MARK: recovering with a kit
 
@@ -140,19 +149,13 @@ public final class RecoveryKitCustody: DesktopVaultRecoveryCustody, @unchecked S
         }
     }
 
-    /// The envelopes go into the vault's own storage with the key versions (the engine PUTs them); the custodian is the
-    /// kit the person holds. The seed is forgotten here: this Mac keeps no copy.
+    /// The envelopes go into the vault's own storage with the key versions (the engine PUTs them; this Mac's record keeps
+    /// the first until it is confirmed there); the custodian is the kit the person holds. Called once the vault is
+    /// placed: the seed is forgotten here, this Mac keeps no copy. (The kit was confirmed before the envelope was made.)
     public func record(_ uid: String, envelopes: [Data], versions: [UInt32], keys: VaultKeyStore, writer: String)
         async throws(DesktopVaultError)
     {
-        let held = lock.withLock { () -> Bool in
-            defer {
-                drafts[uid] = nil
-                confirmed[uid] = nil
-            }
-            return confirmed[uid] != nil
-        }
-        guard held else { throw .notReady(.recoveryKitNotSaved) }
+        discard(uid)
     }
 
     /// Nothing to attest to: a kit carries no provenance of this Mac (a server taking such a vault over proves it by
@@ -247,9 +250,52 @@ public struct RecoveryKitListing: Sendable, Hashable, Identifiable {
 extension DesktopVaultKeeping {
     /// The person's own bucket with a per-vault recovery kit: what this Mac creates with no Vaulthalla Cloud account.
     public static func ownBucket(_ backing: OwnBucketBacking, kits: RecoveryKitCustody) -> DesktopVaultKeeping {
-        DesktopVaultKeeping(id: OwnBucketBacking.keepingID, backing: backing, custody: kits) { record in
+        DesktopVaultKeeping(id: OwnBucketBacking.keepingID, backing: backing, custody: kits, envelopesInStorage: true) { record in
             record.immutableStore = true
             if let place = kits.place(of: record.uid) { record.kitSavedIn = place }
         }
+    }
+}
+
+// MARK: - where a kit file was saved
+
+/// Whether a kit file the person saved is on this Mac's own disk, where it is lost with this Mac. The app doesn't refuse
+/// such a place (a folder iCloud Drive or a backup syncs is on this disk too, and the app can't tell reliably); it says
+/// so and asks the person to acknowledge it.
+public enum RecoveryKitFileLocation {
+    /// What the system says about the volume a file is on.
+    public struct Volume: Sendable, Equatable {
+        /// The volume's identity (its UUID, `volumeUUIDStringKey`); nil when the system didn't say.
+        public var identifier: String?
+        public var isInternal: Bool?
+        public var isRemovable: Bool?
+        public var isEjectable: Bool?
+        public var isLocal: Bool?
+
+        public init(identifier: String?, isInternal: Bool?, isRemovable: Bool?, isEjectable: Bool?, isLocal: Bool?) {
+            self.identifier = identifier
+            self.isInternal = isInternal
+            self.isRemovable = isRemovable
+            self.isEjectable = isEjectable
+            self.isLocal = isLocal
+        }
+
+        /// The volume of `url` (a file, or this app's own container for this Mac's startup volume).
+        public static func of(_ url: URL) -> Volume {
+            let v = try? url.resourceValues(forKeys: [.volumeUUIDStringKey, .volumeIsInternalKey, .volumeIsRemovableKey,
+                                                      .volumeIsEjectableKey, .volumeIsLocalKey])
+            return Volume(identifier: v?.volumeUUIDString, isInternal: v?.volumeIsInternal,
+                          isRemovable: v?.volumeIsRemovable, isEjectable: v?.volumeIsEjectable, isLocal: v?.volumeIsLocal)
+        }
+    }
+
+    /// Whether a file on `file` is lost with this Mac: the volume this Mac's own data is on (`thisMac`, its startup
+    /// volume's data), or another disk built into it. A removable, ejectable or network volume isn't; one the system
+    /// says nothing about is, to be safe.
+    public static func lostWithThisMac(file: Volume, thisMac: Volume) -> Bool {
+        if let a = file.identifier, let b = thisMac.identifier, a == b { return true }
+        if file.isRemovable == true || file.isEjectable == true || file.isLocal == false { return false }
+        if file.isInternal == true { return true }
+        return file.identifier == nil || file.isInternal == nil
     }
 }

@@ -57,6 +57,7 @@ extension AppModel {
                         uid: record.uid, name: record.name,
                         storage: desktop.inOwnBucket(record.uid) || desktop.hasLeft(record.uid) ? .ownAccount : .managed,
                         recovery: !desktop.inOwnBucket(record.uid) ? .accountKey
+                            : record.creationUnfinished ? .kitNotInStorageYet
                             : record.kitSavedIn == .onePassword ? .kitInOnePassword : .kitKeptByYou,
                         shownInFinder: inFinder, state: inFinder ? nil : status?.state,
                         unpublished: status?.unpublished ?? false, sentence: desktop.sentence(record.uid))

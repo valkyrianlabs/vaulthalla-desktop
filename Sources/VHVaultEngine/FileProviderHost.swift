@@ -88,6 +88,12 @@ public actor ExtensionEngineHost: EngineHost {
             failure = "Open Vaulthalla once: it prepares this vault for Finder."
             return
         }
+        // A creation that isn't finished is the app's to finish (it adds the vault's key from the envelope its record
+        // keeps): an engine here would make the vault with no key, and refuse every write.
+        guard !record.creationUnfinished else {
+            failure = "Open Vaulthalla: it is still finishing this vault's creation."
+            return
+        }
         // The layout the app opened it with: the person's own bucket keeps immutable objects (checked before it was used).
         let store = S3Store(credentials: credentials, scratch: registry.scratchURL(uid),
                             persistence: record.immutableStore == true ? .immutableConditional : .providerVersions)

@@ -75,9 +75,12 @@ import VHVaultKeys
         await #expect(throws: DesktopVaultError.notReady(.storageNotChecked)) {
             _ = try await vaults.create(name: "Ledger", uid: uid, keeping: own)
         }
-        #expect(f.bucket.currentKeys.isEmpty)
+        // A creation refused at placing leaves nothing (no record, no key), and keeps the confirmed kit for another try.
+        let left = await vaults.records()
+        #expect(f.bucket.currentKeys.isEmpty && left.isEmpty)
+        #expect(try VaultKeyStore(vaultItems: mac.items).versions(uid.base32) == nil)
+        #expect(mac.kits.holdsAnything(of: uid.base32))
         await vaults.closeAll()
-        try FileManager.default.removeItem(at: mac.directory.appending(path: "container"))
 
         // The bucket checked (its probe objects gone after), then the vault created there, kit first.
         let again = mac.vaults()
@@ -95,6 +98,9 @@ import VHVaultKeys
         #expect(!(await session.status.unpublished))
         let record = try #require(await again.records().first)
         #expect(record.keeping == own && record.immutableStore == true && record.kitSavedIn == .onePassword)
+        // Finished: the envelope was read back from the bucket, so this Mac keeps no copy; nothing secret stays in memory.
+        #expect(!record.creationUnfinished && record.published)
+        #expect(!mac.kits.holdsAnything(of: uid.base32) && !mac.backing.holdsChecked(uid.base32))
         // The immutable layout: opaque objects and the versioned head, no names, no key paths; the seed is nowhere.
         #expect(f.bucket.currentKeys.allSatisfy { $0.hasPrefix("objects/") || $0 == "manifests/head" })
         #expect(f.endpoint.log.filter { $0.method == "PUT" && $0.key?.hasPrefix("objects/") == true }
@@ -152,9 +158,46 @@ import VHVaultKeys
 /// (conditions refused or ignored, no versions), a bucket already holding files, or a refused key read as anything else;
 /// and probe objects left behind.
 @Suite struct S3ProviderCheckTests {
-    static func check(_ f: WireFixture, keyID: String = "AK1") throws(S3ProviderCheck.Refusal) {
+    static func check(_ f: WireFixture, keyID: String = "AK1", pageSize: Int = 1000) throws(S3ProviderCheck.Refusal) {
         let c = RenewingCredentials(keyID: keyID, bucket: f.endpoint.name)
-        try S3ProviderCheck.check(S3Store(credentials: c, scratch: f.scratch, bounds: .init(), transport: f.wire))
+        try S3ProviderCheck.check(S3Store(credentials: c, scratch: f.scratch, bounds: .init(), transport: f.wire), pageSize: pageSize)
+    }
+
+    static func put(_ f: WireFixture, _ key: String) throws {
+        _ = try Data("x".utf8).withUnsafeBytes { try f.bucket.put(key, $0, condition: .none) }
+    }
+
+    /// Worth: catches "empty" read from one page of current objects: an object past the first page, or one that lives on
+    /// only as an older version behind a delete marker, makes the bucket not empty.
+    @Test func emptyMeansEveryPageAndEveryVersion() throws {
+        let paged = WireFixture(conditionalWrites: true)
+        defer { paged.cleanUp() }
+        for i in 0 ..< 12 { try Self.put(paged, ".vaulthalla/probe/\(String(format: "%02d", i))") }
+        try Self.put(paged, "zz/after-the-first-pages")
+        #expect(throws: S3ProviderCheck.Refusal.notEmpty) { try Self.check(paged, pageSize: 5) }
+        #expect(paged.bucket.currentKeys.count == 13)  // nothing deleted from a bucket that isn't empty
+        let pages = paged.endpoint.log.filter { $0.method == "GET" && $0.key == nil && $0.query["list-type"] == "2" }
+        #expect(pages.count == 3 && pages.allSatisfy { $0.query["max-keys"] == "5" })
+
+        let hidden = WireFixture(conditionalWrites: true)
+        defer { hidden.cleanUp() }
+        try Self.put(hidden, "objects/old")
+        try hidden.bucket.remove("objects/old", versionID: nil)  // a delete marker over the only version
+        #expect(hidden.bucket.currentKeys.isEmpty)
+        #expect(throws: S3ProviderCheck.Refusal.notEmpty) { try Self.check(hidden) }
+    }
+
+    /// Worth: catches an interrupted earlier check's probe objects (current, older versions, delete markers) blocking
+    /// the bucket for good, or being left behind.
+    @Test func anEarlierChecksLeftoversAreCleanedUp() throws {
+        let f = WireFixture(conditionalWrites: true)
+        defer { f.cleanUp() }
+        for i in 0 ..< 4 { try Self.put(f, ".vaulthalla/probe/old\(i)") }
+        try Self.put(f, ".vaulthalla/probe/old0")
+        try f.bucket.remove(".vaulthalla/probe/old1", versionID: nil)
+        try Self.check(f, pageSize: 2)
+        #expect(f.bucket.currentKeys.isEmpty)
+        #expect(try f.bucket.versions("", stopAt: nil, underPrefix: true).isEmpty)
     }
 
     @Test func aConditionalVersionedEmptyBucketIsUsableAndLeftEmpty() throws {

@@ -119,8 +119,11 @@ public final class OwnBucketBacking: DesktopVaultBacking, @unchecked Sendable {
         lock.withLock { checked[uid] = bucket }
     }
 
-    /// Forgets a checked bucket of a vault that wasn't created.
+    /// Forgets a checked bucket (and the key typed for it) of a vault whose creation flow ended without placing it.
     public func forget(_ uid: String) { _ = lock.withLock { checked.removeValue(forKey: uid) } }
+
+    /// Whether a checked bucket of `uid` (with the key typed for it) is still in memory.
+    public func holdsChecked(_ uid: String) -> Bool { lock.withLock { checked[uid] != nil } }
 
     /// Keeps the person's key for `uid`, a vault they are recovering from `bucket` with its kit (``DesktopVaults/adopt``):
     /// the store reads its envelopes with it, and the vault syncs with it once recovered.
@@ -180,6 +183,12 @@ public final class OwnBucketBacking: DesktopVaultBacking, @unchecked Sendable {
 
     /// Nothing to tell anyone: the bucket is the person's. Its key stays (as a vault's keys stay).
     public func release(_ uid: String) async throws(DesktopVaultError) {}
+
+    /// No key of the person's was ever kept for `uid` (not even a refused one's tombstone): this Mac never had a way to
+    /// write to its bucket. A keychain that can't be read says nothing, so never.
+    public func neverPlaced(_ uid: String) -> Bool {
+        do { return try bucketKeys.location(uid) == nil } catch { return false }
+    }
 
     // MARK: another key
 
@@ -246,4 +255,49 @@ final class OwnBucketLink: DesktopVaultLink, @unchecked Sendable {
     }
 
     func stopHolding() async throws(DesktopVaultError) {}
+}
+
+/// The secrets a creation in the person's own bucket holds in memory while its sheet is open: the kit's seed (in
+/// ``RecoveryKitCustody``) and the bucket's key as typed (in ``OwnBucketBacking``). Every way out of the flow ends it
+/// (``end(_:)``: Cancel, choosing another storage, closing the sheet), and so does a creation that succeeded; a creation
+/// in flight when the flow ends forgets them as soon as it returns, so it never loses what it is using.
+public final class OwnBucketCreationFlow: @unchecked Sendable {
+    let kits: RecoveryKitCustody
+    let backing: OwnBucketBacking
+    private let lock = NSLock()
+    private var creating: Set<String> = []
+    private var ended: Set<String> = []
+
+    public init(kits: RecoveryKitCustody, backing: OwnBucketBacking) {
+        self.kits = kits
+        self.backing = backing
+    }
+
+    /// A creation of `uid` starts (Create Vault).
+    public func creationStarted(_ uid: String) { _ = lock.withLock { creating.insert(uid) } }
+
+    /// The creation of `uid` returned: when it created the vault, or the flow ended meanwhile, nothing stays in memory;
+    /// otherwise the seed and the checked bucket stay, so Create can be tried again with the same kit.
+    public func creationEnded(_ uid: String, created: Bool) {
+        let forget = lock.withLock { () -> Bool in
+            creating.remove(uid)
+            return ended.remove(uid) != nil || created
+        }
+        if forget { wipe(uid) }
+    }
+
+    /// The flow of `uid` ended, whichever way: its secrets are forgotten now, or when a creation in flight returns.
+    public func end(_ uid: String) {
+        let now = lock.withLock { () -> Bool in
+            guard creating.contains(uid) else { return true }
+            ended.insert(uid)
+            return false
+        }
+        if now { wipe(uid) }
+    }
+
+    private func wipe(_ uid: String) {
+        kits.discard(uid)
+        backing.forget(uid)
+    }
 }

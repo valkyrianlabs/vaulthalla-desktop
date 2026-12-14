@@ -39,7 +39,7 @@ struct ThisMacRecoveryGroup: View {
             } else {
                 ForEach(held) { record in
                     let line = desktop.inOwnBucket(record.uid)
-                        ? ThisMacRecoveryLine(kitSavedIn: record.kitSavedIn)
+                        ? ThisMacRecoveryLine(kitSavedIn: record.kitSavedIn, unfinished: record.creationUnfinished)
                         : ThisMacRecoveryLine(record: record, coverage: cloud?.coverage[record.uid],
                                               ownStorage: desktop.hasLeft(record.uid), linked: cloud?.phase == .linked)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -70,14 +70,22 @@ nonisolated struct ThisMacRecoveryLine {
 
     /// A vault in the person's own bucket: its own recovery kit, confirmed (read back, opening the vault's envelope)
     /// before anything of it was stored. This Mac keeps no copy of the kit, so it can't check it again.
-    init(kitSavedIn: DesktopVaultKitPlace?) {
-        label = "Recovery kit"
-        tone = .ok
+    /// `unfinished`: the vault's creation isn't finished (the envelope its kit opens isn't confirmed in its bucket yet),
+    /// so the kit doesn't cover it yet.
+    init(kitSavedIn: DesktopVaultKitPlace?, unfinished: Bool) {
         let saved = switch kitSavedIn {
         case .onePassword?: "saved in 1Password"
         case .file?: "a file you saved"
         case nil: "kept by you"
         }
+        guard !unfinished else {
+            label = "Not covered yet"
+            tone = .warn
+            detail = "Its creation isn't finished: its key isn't in your bucket yet, so its recovery kit (\(saved)) can't recover it yet. Keep Vaulthalla open while it finishes, or see This Mac \u{25B8} Vaults."
+            return
+        }
+        label = "Recovery kit"
+        tone = .ok
         detail = "Storage in your own bucket. Recoverable without this Mac with its own recovery kit (\(saved)) and the bucket. If this Mac and the kit are both lost, nobody can open it."
     }
 

@@ -141,7 +141,7 @@ With it on:
   bucket, "Recoverable with its recovery kit" (saved in 1Password, or by you), and **Replace Key…**.
 - **Home's This Mac summary** and the **Recovery Keys "This Mac" group** list the same records (the group's coverage
   line is the cloud's report, or "Not checked" without it; for a vault in the person's own bucket, "Recovery kit" and
-  where it was saved, and Home's row says "Your own storage · Kit in 1Password" or "Kit you keep").
+  where it was saved ("Not covered yet" until its creation finished), and Home's row says "Your own storage · Kit in 1Password" or "Kit you keep").
 - **Vaulthalla Cloud ▸ Storage** keeps the account's view of the vaults this Mac doesn't hold: those another Mac holds,
   those this Mac stopped holding or lost, and a vault the account holder placed here that waits for **Sync on This
   Mac**; Home's "waits to sync" row opens it there.
@@ -239,7 +239,9 @@ lifecycle changed.
 
 - One vault per bucket, in `S3Store`'s immutable layout (`immutableConditional`: `objects/<id>` written create-only,
   `manifests/head` with conditional native versions). Before a bucket is used, `S3ProviderCheck` (VHVaultEngine) checks
-  it is empty and that the provider honours `If-None-Match: *` (taken once, then 412), `If-Match` (412 when wrong, taken
+  it is empty (every page of current objects and of versions, older versions and delete markers included; only an
+  interrupted earlier check's objects under `.vaulthalla/probe/` may be there, and they are deleted by version id) and
+  that the provider honours `If-None-Match: *` (taken once, then 412), `If-Match` (412 when wrong, taken
   when right), keeps distinct versions newest first and reads one by id, and refuses a multipart completion with
   `If-None-Match: *` on a key that exists: the requests vaulthalla-server's bucket probe makes (its
   `design/encryption/06-publish-without-preconditions.md` §7) plus the completion, on `.vaulthalla/probe/<uid>`, every
@@ -263,7 +265,24 @@ lifecycle changed.
 - **The kit before anything is stored:** `envelope(_:version:key:)`, the first step of `create`, refuses until
   `confirm(_:readBack:savedIn:)` has read the saved kit again from where it was saved (the file, or 1Password through
   `kit.reveal`) and found that its seed opens an envelope wrapped to the draft's recipient for this vault (a throwaway
-  key, KEV1 both ways). The seed lives in memory until the vault is recorded, then is forgotten: this Mac keeps no copy.
+  key, KEV1 both ways). The seed lives in memory until the vault is placed and recorded, then is forgotten: this Mac
+  keeps no copy. Every way out of the sheet (Cancel, choosing managed storage, closing it) and a finished creation
+  forget the seed and the bucket key typed for it (`OwnBucketCreationFlow`); one that ends while a creation runs waits
+  for it to return.
+- **Restartable at every step.** The KEV1 envelope of key 1 (ciphertext wrapped to the kit: never the key, the seed or
+  the kit) is kept in the vault's record (`pendingEnvelope`) from the moment it is made until the engine added the key
+  and the envelope was read back from the bucket after the first publish; then the record drops it. An open of a vault
+  whose record keeps it adds the key from it whatever the engine reports (vl-vaultfmt writes a created vault to its state
+  at once, before any key, so a later open reports the state, not a creation; a key version it has already is no harm).
+  A place that fails (the bucket key not kept) undoes the creation (record, key, local files), the seed still in memory,
+  so Create works again with the same kit. A creation stopped after the record and before the bucket key was kept stored
+  nothing, can't be finished (the seed is gone) and is offered as **Discard…** (`discardUnfinished`, refused for a vault
+  whose bucket key was ever kept). A vault whose key never reached its storage with nothing on this Mac to add it is the
+  state `keyMissing`, said and counted as attention, never silent. Until its envelope is confirmed in the bucket, This
+  Mac, Home and Recovery Keys say the kit doesn't cover the vault yet, and Finder can't show it (the File Provider
+  extension refuses to open it). `OwnBucketCreationTests` stops a creation at each step (after the kit is confirmed,
+  after the record, after placing, after the engine made the vault, after the envelope's PUT failed, before the
+  envelope was read back) and ends each in a vault recovered from the bucket and the kit alone, or a clean discard.
 - **Recovery with this Mac gone:** **Recover a Vault…** takes the kit (a file, or one listed from 1Password) and the
   bucket's address and key; `recover(_:)` lists the vault's storage for its envelopes (in the immutable layout: objects
   of an X25519 envelope's 150 bytes whose id is the envelope's own kid and whose header names this vault and the kit's
@@ -276,7 +295,11 @@ spawns a process): 1Password through the bundled helper (`OnePasswordKitKeeper` 
 offered when Settings ▸ 1Password has an account (the setting Recovery Keys and Lockboxes use; nothing is asked of
 1Password to know it). The helper's new `kit.save` stores the kit as its own Secure Note, never like a key backup and
 never replaced, read back and compared before it answers (`kits.list` and `kit.reveal` serve recovery). Else a file the
-person saves (SwiftUI's file exporter), re-read from where they saved it.
+person saves (SwiftUI's file exporter), re-read from where they saved it. The sheet says the file isn't encrypted and is
+kept like a password; when it is on this Mac's own disk (`RecoveryKitFileLocation`: the volume this app's data is on, or
+another built-in disk) it says that copy is lost with this Mac unless the folder is synced or backed up elsewhere, and
+Create waits for the person to acknowledge it. No place is refused: a synced folder is on this disk too, and the app
+can't tell reliably.
 
 **What the sheet says** (New Vault…): where the vault is stored (the bucket, checked first), how it can be recovered (its
 kit, and where it is saved), and plainly that if this Mac is lost and the kit is too, nobody can open the vault: its

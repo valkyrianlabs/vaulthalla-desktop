@@ -110,6 +110,10 @@ struct OwnBucketVaultForm: View {
     @State private var exporting = false
     @State private var kitPlace: DesktopVaultKitPlace?
     @State private var kitFileName: String?
+    /// The kit file is on this Mac's own disk: lost with this Mac unless that folder is synced or backed up elsewhere.
+    @State private var kitOnThisMac = false
+    /// The person acknowledged that (required before Create Vault).
+    @State private var kitOnThisMacAcknowledged = false
     @State private var problem: String?
     @State private var creating = false
 
@@ -137,7 +141,7 @@ struct OwnBucketVaultForm: View {
             }
 
             Text("2. How it can be recovered").font(.headline)
-            Text("With its recovery kit: a small document only you keep. With the kit and your bucket, Vaulthalla recovers the vault on any Mac, even if this one is gone. Anyone with both can read the vault.")
+            Text("With its recovery kit: a small document you keep. With the kit and your bucket, Vaulthalla recovers the vault on any Mac, even if this one is gone. Anyone with both can read the vault.")
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
             kitStep
 
@@ -155,7 +159,8 @@ struct OwnBucketVaultForm: View {
                 Button("Cancel", role: .cancel) { cancel() }
                 Button("Create Vault") { create() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(creating || !bucketChecked || kitPlace == nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(creating || !bucketChecked || kitPlace == nil || (kitOnThisMac && !kitOnThisMacAcknowledged)
+                              || name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .task {
@@ -169,7 +174,13 @@ struct OwnBucketVaultForm: View {
             case .failure(let error): problem = "The kit wasn't saved: \(error.localizedDescription)"
             }
         }
-        .onDisappear { secret = "" }
+        .onDisappear {
+            // Every way out of the flow (Cancel, the other storage chosen, the sheet closed, a vault created) forgets the
+            // kit's seed and the bucket's key.
+            if let draft { desktop.endOwnVault(draft) }
+            document = nil
+            secret = ""
+        }
     }
 
     private var trimmedName: String {
@@ -180,9 +191,18 @@ struct OwnBucketVaultForm: View {
     @ViewBuilder private var kitStep: some View {
         if let kitPlace {
             Label(kitPlace == .onePassword ? "Saved in 1Password, read back and checked: it opens this vault."
-                  : "Saved as \u{201C}\(kitFileName ?? "your kit")\u{201D}, read back and checked: it opens this vault. Keep it somewhere safe, off this Mac.",
+                  : "Saved as \u{201C}\(kitFileName ?? "your kit")\u{201D}, read back and checked: it opens this vault. The file isn't encrypted: keep it like a password.",
                   systemImage: "checkmark.circle.fill")
                 .foregroundStyle(StatusTone.ok.color).fixedSize(horizontal: false, vertical: true)
+            if kitPlace == .file && kitOnThisMac {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("This copy is on this Mac's own disk. If this Mac is lost, this copy is lost with it, unless that folder is synced or backed up somewhere else.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(StatusTone.warn.color).fixedSize(horizontal: false, vertical: true)
+                    Toggle("I've copied the kit off this Mac, or that folder is synced or backed up somewhere else", isOn: $kitOnThisMacAcknowledged)
+                        .toggleStyle(.checkbox).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         } else {
             HStack {
                 if onePassword {
@@ -198,7 +218,7 @@ struct OwnBucketVaultForm: View {
             }
             Text(onePassword
                  ? "1Password is set up on this Mac, so the kit can go there as its own item: one less thing to keep. Or save it as a file and keep that yourself."
-                 : "Save it where you keep important documents, off this Mac (a USB drive, a printout of the file, a password manager). This Mac reads it back from there to check it before the vault is made.")
+                 : "Save it somewhere that outlives this Mac: a USB drive, or a folder that is synced or backed up elsewhere (you can print it too). The file isn't encrypted: anyone with it and your bucket can read the vault, so keep it like a password. This Mac reads it back from where you saved it to check it before the vault is made.")
                 .font(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -245,11 +265,14 @@ struct OwnBucketVaultForm: View {
 
     private func confirmFile(_ url: URL) {
         guard let draft else { return }
-        if let failed = desktop.confirmKitFile(url, draft: draft) {
+        switch desktop.confirmKitFile(url, draft: draft) {
+        case .refused(let failed):
             problem = failed
-        } else {
+        case .confirmed(let onThisMac):
             kitPlace = .file
             kitFileName = url.lastPathComponent
+            kitOnThisMac = onThisMac
+            kitOnThisMacAcknowledged = false
         }
     }
 
@@ -268,7 +291,7 @@ struct OwnBucketVaultForm: View {
     }
 
     private func cancel() {
-        if let draft { desktop.cancelOwnVault(draft) }
+        if let draft { desktop.endOwnVault(draft) }
         document = nil
         secret = ""
         done()
@@ -354,7 +377,10 @@ struct RecoverVaultSheet: View {
             kitLabel = "The kit \u{201C}\(url.lastPathComponent)\u{201D}"
             problem = nil
         }
-        .onDisappear { secret = "" }
+        .onDisappear {
+            kit = nil
+            secret = ""
+        }
     }
 
     private func loadOnePasswordKits() {
