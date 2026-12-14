@@ -51,6 +51,9 @@ final class RecoveryKeysModel {
     // MARK: State
 
     private(set) var nodeKeys: [NodeID: NodeKeys] = [:]
+    /// Each node's mirror relationships (`mirror.list`), asked only of nodes that hold a vault another paired node
+    /// reports the same uid for: what links a mirror's backup to its core's (``VaultLineage``).
+    private(set) var mirrors: [NodeID: MirrorMembership] = [:]
     private(set) var onePassword: OnePasswordState = .notConfigured
     /// The sync in progress or last finished, shown in the progress sheet.
     var run: KeySyncRun?
@@ -164,7 +167,24 @@ final class RecoveryKeysModel {
             case .failure(let error): nodeKeys[id] = .failed(error, last: lastStatuses(id))
             }
         }
+        await pollMirrors(nodes)
         await notifyIfNeeded()
+    }
+
+    /// `mirror.list` on every connected node holding a vault whose uid another paired node reports too. Nodes with
+    /// no shared vault aren't asked (and their old answer is dropped).
+    private func pollMirrors(_ nodes: [KeyBackupNode]) async {
+        var holders: [String: Set<NodeID>] = [:]
+        for node in pairedNodes {
+            for status in lastStatuses(node.id) ?? [] {
+                if case .value(let uid)? = status.vaultUid, !status.deleted { holders[uid, default: []].insert(node.id) }
+            }
+        }
+        let shared = holders.values.filter { $0.count > 1 }.reduce(into: Set<NodeID>()) { $0.formUnion($1) }
+        for id in Array(mirrors.keys) where !shared.contains(id) { mirrors[id] = nil }
+        for node in nodes where shared.contains(node.id) {
+            mirrors[node.id] = await MirrorMembership.fetch(node.transport)
+        }
     }
 
     private func lastStatuses(_ id: NodeID) -> [WsModel.VaultKeyStatus]? {
@@ -202,21 +222,27 @@ final class RecoveryKeysModel {
     }
 
     /// The table: every vault of `nodes` (all paired nodes when nil). Nodes that are offline, or whose latest poll
-    /// failed, show their last known vaults as unknown, never as backed up.
+    /// failed, show their last known vaults as unknown, never as backed up. Links between copies of one vault on
+    /// different nodes are worked out across every paired node, whichever nodes are shown.
     func rows(for nodes: [Node]? = nil) -> [VaultKeyRow] {
         guard let app else { return [] }
-        let items = items
-        return (nodes ?? pairedNodes).flatMap { node -> [VaultKeyRow] in
+        var live: Set<NodeID> = []
+        let keys = pairedNodes.compactMap { node -> VaultKeyRows.NodeKeys? in
             let target = KeyBackupNode(node: node, transport: app.keyTransport(for: node.id) ?? OfflineTransport())
             switch nodeKeys[node.id] {
             case .loaded(let statuses, _) where app.status(for: node) == .online:
-                return VaultKeyRows.rows(node: target, statuses: statuses, items: items)
+                live.insert(node.id)
+                return .init(node: target, statuses: statuses, mirrors: mirrors[node.id])
             case .loaded(let statuses, _), .failed(_, .some(let statuses)):
-                return VaultKeyRows.rows(node: target, statuses: statuses, items: items).map(\.asUnknown)
+                return .init(node: target, statuses: statuses, mirrors: mirrors[node.id])
             default:
-                return []
+                return nil
             }
         }
+        let shown = Set((nodes ?? pairedNodes).map(\.id))
+        return VaultKeyRows.rows(keys, items: items)
+            .filter { shown.contains($0.nodeID) }
+            .map { live.contains($0.nodeID) ? $0 : $0.asUnknown }
     }
 
     func attentionCount(for node: Node? = nil) -> Int {
@@ -392,7 +418,8 @@ nonisolated extension VaultKeyRow {
     var asUnknown: VaultKeyRow {
         VaultKeyRow(nodeID: nodeID, nodeName: nodeName, backupNodeID: backupNodeID, vaultID: vaultID,
                     vaultName: vaultName, deleted: deleted, daemon: daemon, item: item, status: .unknown,
-                    onePasswordChecked: onePasswordChecked, lastSalvage: lastSalvage)
+                    onePasswordChecked: onePasswordChecked, lastSalvage: lastSalvage, link: link,
+                    canonicalItem: canonicalItem, olderItems: olderItems)
     }
 
     var isKeyUnavailable: Bool {

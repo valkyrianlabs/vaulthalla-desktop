@@ -63,6 +63,8 @@ func (s *Server) handler(op string) (Handler, bool) {
 		return s.itemReveal, true
 	case "item.attest":
 		return s.itemAttest, true
+	case "item.reconcile":
+		return s.itemReconcile, true
 	case "vaults.list":
 		return s.vaultsList, true
 	case "item.create":

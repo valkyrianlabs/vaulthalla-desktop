@@ -53,11 +53,47 @@ See the server's [Secrets And Key Export](https://vaulthalla.io/docs/server/vaul
 
 ## What 1Password holds
 
-One item per vault and node, titled `Vaulthalla · <vault> · <node>`, in the chosen 1Password vault. It holds the
+One item per vault, titled `Vaulthalla · <vault> · <node>`, in the chosen 1Password vault. It holds the
 current key, every earlier key version the vault still needs, each version's key check, and the node's attestation
 for it: a public signature that proves the key belonged to that vault and reveals nothing about it. A version is
-never overwritten, and none is removed while the node still needs it. Desktop finds the item by the node's and
+never overwritten, and none is removed while a node still needs it. Desktop finds the item by the node's and
 vault's ids, so renaming either is safe.
+
+### Vaults on more than one node
+
+A vault that one of your servers mirrors to another keeps **one** item, the one for the server that holds the original
+(its core). When both servers are paired with this Mac, backing up the mirror adds a **Mirror on *node*** section to that
+item: the mirror's own vault id, key checks and attestations. The keys themselves are stored once. Each server still
+has its own row on Recovery Keys, its own key-backup grant and its own record of the backup, and the mirror restores
+from that item even when the original server is gone.
+
+Only the original server's own backups put keys in that item. A backup run does the original before its mirrors, so
+usually that is all there is. When a mirror holds a key the item doesn't have yet (the original hasn't been backed up
+since its last key change, or isn't connected), the mirror's backup goes to an item of its own, as it did before, and
+nothing waits for the original. Once the original has backed that key up too, the mirror's next backup records its own
+item in the vault's item. A restore takes each key the server needs from whichever of these items holds it.
+
+Desktop treats two copies as the same vault only when the servers themselves say so: the same vault id across
+servers, every key of the mirror delivered by the original over their link, and each server listing the other as its
+mirror or original. Seeing that needs a super admin's sign-in on both servers. Anything less keeps a separate item for
+each copy, and the row says why under the vault's name: a detached or diverged copy, a copy that made or recovered keys
+of its own, a server that doesn't report where its keys came from, or a vault on a server this Mac isn't paired with.
+Vaults that share only a name or a number are never combined.
+
+Items an earlier version of Desktop made for a mirror on its own stay where they are. Once the vault's item holds
+every key such an item holds, the mirror's next backup records it in the vault's item, after checking that both hold
+the same keys. The mirror's inspector then says the older item is covered, and you can archive it in 1Password once
+you've checked its notes. An older item with keys the vault's item doesn't hold (from before a key change the original
+never backed up, for example) is a separate older backup: the inspector says so, Desktop leaves it as it is, and the
+mirror backs up normally. Desktop never archives or deletes an item. If the two hold different keys for the same
+version, nothing is changed, that mirror isn't backed up, and the inspector asks you to check both items.
+
+### This Mac's own vaults
+
+With vaults kept by this Mac turned on, Recovery Keys also lists them under **This Mac**, each with how it can be
+recovered without this Mac: covered by your account recovery key, by another recipient, or not yet. Their keys are
+made and kept on this Mac and recovered through your account recovery key (**Vaulthalla Cloud › Recovery Key**), not
+1Password; **This Mac's Vaults** and **Recovery Key…** open where you manage them.
 
 ## Backup status
 
@@ -149,6 +185,8 @@ interrupted salvage resumes when you run it again.
 | --- | --- | --- |
 | **Check** never connects, or "1Password didn't answer in time" | 1Password is waiting for your approval, isn't running, or doesn't allow other apps. | Look for 1Password's prompt. Check that 1Password is open and signed in, and that **Integrate with other apps** is on. |
 | **Check** can't find the account | The account name doesn't match. | Enter it exactly as it appears at the top of 1Password's sidebar. |
+| A mirror reads "Backed up on its own" | Desktop couldn't confirm it is a mirror of a vault on another paired server (the reason shows under the vault's name). | Pair this Mac with both servers, signed in as a super admin on each, and update Vaulthalla on them. A detached or diverged copy stays separate on purpose. |
+| A mirror's backup fails with "doesn't hold the same keys" | An older item for that mirror and the vault's item disagree about a key. | Nothing was changed. Compare both items in 1Password, then [report a problem](/troubleshooting#report-a-problem). |
 | A vault reads **Mismatch** | 1Password and the node disagree about a key. | Open **Restore from 1Password…** to compare by key check. Desktop never resolves this on its own; if you can't tell why, [report a problem](/troubleshooting#report-a-problem). |
 | A vault reads **Unknown** | The node didn't answer. | Check that the node is connected, then **Check 1Password** again. |
 | The grant reads **Paused** | More than 60 vault keys were exported in an hour. | Back up again: it asks once on this Mac and resumes the grant. |

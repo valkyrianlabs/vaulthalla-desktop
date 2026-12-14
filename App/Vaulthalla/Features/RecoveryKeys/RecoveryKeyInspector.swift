@@ -33,6 +33,21 @@ struct RecoveryKeyInspector: View {
 
                 actions
 
+                if row.link != .alone || !row.olderItems.isEmpty {
+                    KeySection("Other nodes") {
+                        Text(row.linkDetail)
+                            .font(.callout)
+                            .foregroundStyle(.fgMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ForEach(row.olderItems, id: \.itemID) { older in
+                            Text(row.olderItemDetail(older))
+                                .font(.callout)
+                                .foregroundStyle(.fgMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+
                 if let assurance = row.recoveryAssurance {
                     KeySection("Recovery") {
                         StatusBadge(label: assurance.label, tone: assurance.tone)
@@ -329,6 +344,7 @@ private struct SyncEntryRow: View {
             case .export: "reading the key"
             case .store: "storing it in 1Password"
             case .confirm: "recording the backup"
+            case .reconcile: "recording its older 1Password item in the vault's item"
             }
             return "\(node) · failed while \(stage): \(message)"
         }

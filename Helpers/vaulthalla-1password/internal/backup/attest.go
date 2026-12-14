@@ -116,7 +116,8 @@ func (s *Server) itemAttest(ctx context.Context, raw []byte, r *Redactor) (any, 
 		r.add(sv.Value)
 	}
 	if parsed.NodeID != p.NodeID || parsed.VaultUUID != p.VaultUUID {
-		return nil, newError(CodeVersionConflict, "that item backs up another node or vault; nothing was written")
+		// Another node holding the same vault, recorded in this item (placement.go).
+		return s.attestPlacement(ctx, b, it, parsed, p, r)
 	}
 
 	desired := it.Clone()

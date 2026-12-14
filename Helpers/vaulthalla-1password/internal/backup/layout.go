@@ -133,6 +133,8 @@ type parsedItem struct {
 	Credential     string
 	Versions       map[int]storedVersion
 	Issues         []string
+	// Other nodes that hold the same vault (placement.go); empty for an item one node backs up.
+	Placements []placement
 }
 
 // parseItem reads an item's Vaulthalla fields. ok is false when the item isn't a Vaulthalla backup (no node id or
@@ -209,6 +211,7 @@ func parseItem(it store.Item) (parsedItem, bool) {
 			p.Issues = append(p.Issues, fmt.Sprintf("the key check differs from %s's", versionField(p.CurrentVersion)))
 		}
 	}
+	parsePlacements(&p)
 	return p, true
 }
 
@@ -262,6 +265,9 @@ type UpsertParams struct {
 	VaultName      string            `json:"vault_name"`
 	Versions       []IncomingVersion `json:"versions"`
 	CurrentVersion int               `json:"current_version"`
+	// Optional: the vault's canonical placement (its core), when this request is for another node that holds the same
+	// vault. The versions are then stored in the canonical item and recorded for this node (placement.go).
+	Canonical *CanonicalRef `json:"canonical,omitempty"`
 }
 
 func (p *UpsertParams) wipe() {
@@ -342,6 +348,14 @@ func (p *UpsertParams) validate() *Error {
 	if !seen[p.CurrentVersion] {
 		return newError(CodeBadRequest, "current_version must be one of the listed versions")
 	}
+	if c := p.Canonical; c != nil {
+		if e := c.validate(); e != nil {
+			return e
+		}
+		if c.NodeID == p.NodeID && c.VaultUUID == p.VaultUUID {
+			p.Canonical = nil // the request is for the canonical placement itself
+		}
+	}
 	return nil
 }
 
@@ -361,7 +375,10 @@ func (p *UpsertParams) incoming(v int) (IncomingVersion, bool) {
 func merge(base *parsedItem, p *UpsertParams, now time.Time, r *Redactor) (store.Item, bool, *Error) {
 	var it store.Item
 	stored := map[int]storedVersion{}
+	// Versions another node holding this vault still needs are never marked retired by this node's backup.
+	elsewhere := map[int]bool{}
 	if base != nil {
+		elsewhere = base.neededElsewhere(p.NodeID, p.VaultUUID)
 		it = base.Item.Clone()
 		stored = base.Versions
 		for _, v := range p.Versions {
@@ -428,17 +445,6 @@ func merge(base *parsedItem, p *UpsertParams, now time.Time, r *Redactor) (store
 	}
 	sort.Sort(sort.Reverse(sort.IntSlice(versions)))
 
-	var others, foreign []store.Field
-	for _, f := range it.Fields {
-		switch {
-		case f.SectionID != SectionVersions:
-			others = append(others, f)
-		case isVersionFieldID(f.ID):
-			// regenerated below
-		default:
-			foreign = append(foreign, f)
-		}
-	}
 	section := make([]store.Field, 0, 3*len(versions))
 	for _, v := range versions {
 		in, listed := p.incoming(v)
@@ -455,7 +461,7 @@ func merge(base *parsedItem, p *UpsertParams, now time.Time, r *Redactor) (store
 		switch {
 		case v == p.CurrentVersion:
 			state = StateCurrent
-		case listed && in.Needed:
+		case listed && in.Needed, elsewhere[v]:
 			state = StateNeeded
 		}
 		// Attestation metadata: the node's latest (a re-backup refreshes it, e.g. one taken before the node attested
@@ -476,13 +482,37 @@ func merge(base *parsedItem, p *UpsertParams, now time.Time, r *Redactor) (store
 				store.Field{ID: attestSigField(v), Title: name + " attestation", SectionID: SectionVersions, Type: store.FieldText, Value: attestation.Signature})
 		}
 	}
-	it.Fields = append(append(others, section...), foreign...)
+	replaceSection(&it, SectionVersions, isVersionFieldID, section)
 
 	changed := base == nil || !sameContent(before, it)
 	if changed {
 		setField(&it, SectionMeta, FieldBackedUpAt, "backed up", store.FieldText, now.UTC().Format(time.RFC3339))
 	}
 	return it, changed, nil
+}
+
+// replaceSection puts `section` in place of the fields of sectionID that ours() claims, where the section's fields
+// are now (at the end for a new one), and keeps the section's other fields after it: a rewrite that changes nothing
+// leaves the item equal.
+func replaceSection(it *store.Item, sectionID string, ours func(string) bool, section []store.Field) {
+	var before, after, foreign []store.Field
+	placed := false
+	for _, f := range it.Fields {
+		switch {
+		case f.SectionID == sectionID:
+			placed = true
+			if !ours(f.ID) {
+				foreign = append(foreign, f)
+			}
+		case placed:
+			after = append(after, f)
+		default:
+			before = append(before, f)
+		}
+	}
+	fields := append(before, section...)
+	fields = append(fields, foreign...)
+	it.Fields = append(fields, after...)
 }
 
 func isVersionFieldID(id string) bool {

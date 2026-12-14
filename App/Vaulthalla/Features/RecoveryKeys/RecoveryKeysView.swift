@@ -62,6 +62,12 @@ struct RecoveryKeysScreen: View {
                 .padding(.bottom, 16)
             banners(rows)
                 .padding(.horizontal, Theme.pagePadding)
+            // This Mac's own vaults (only with DesktopVaultsFeature on): their recovery, apart from the servers' keys.
+            if scope == .all, let cloud = app.cloud, let desktop = app.thisMacVaults {
+                ThisMacRecoveryGroup(cloud: cloud, desktop: desktop)
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.bottom, 12)
+            }
             content(rows)
         }
         // A Table's column minimums plus the inspector must not push the split view past the window (layout loop).
@@ -284,10 +290,11 @@ struct RecoveryKeysScreen: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.vaultName)
                         .foregroundStyle(.fg)
-                    if scope == .all || row.deleted {
-                        Text(row.deleted ? "\(row.nodeName) · deleted" : row.nodeName)
+                    if let caption = vaultCaption(row) {
+                        Text(caption)
                             .font(.caption)
                             .foregroundStyle(.fgSubtle)
+                            .help(row.link == .alone ? "" : row.linkDetail)
                     }
                 }
                 .lineLimit(1)
@@ -344,6 +351,14 @@ struct RecoveryKeysScreen: View {
             selection = ids.first
             showsInspector = true
         }
+    }
+
+    /// The node (on All Nodes), the deleted mark, and how the copy relates to other nodes' copies of the vault.
+    private func vaultCaption(_ row: VaultKeyRow) -> String? {
+        var parts: [String] = []
+        if scope == .all || row.deleted { parts.append(row.deleted ? "\(row.nodeName) · deleted" : row.nodeName) }
+        if let link = row.linkCaption { parts.append(link) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     @ViewBuilder

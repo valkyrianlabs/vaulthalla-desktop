@@ -14,8 +14,32 @@ public protocol KeyBackupStore: Sendable {
     /// Reads keys back out, for a restore or an export file only. All versions when `versions` is nil.
     func reveal(onePasswordVaultID: String, itemID: String, versions: [Int]?) async throws -> RevealedKeys
     /// Adds the node's attestations to versions an item holds, as metadata: no key moves, and a well-formed
-    /// attestation the item has is kept.
+    /// attestation the item has is kept. For a placement the item records, `update.nodeID`/`vaultUUID` name it.
     func attest(_ update: AttestationUpdate) async throws -> AttestationUpdateOutcome
+    /// Reads keys back out as `placement` restores them (another node holding the same vault, recorded in the item);
+    /// the item's own identity when nil.
+    func reveal(onePasswordVaultID: String, itemID: String, versions: [Int]?, placement: PlacementRef?) async throws
+        -> RevealedKeys
+    /// Records an older per-node item in the vault's canonical item; writes only on matching key bytes.
+    func reconcile(_ request: ReconcileRequest) async throws -> ReconcileOutcome
+}
+
+extension KeyBackupStore {
+    /// A store that keeps one item per node (PREVIEW DATA's stand-in): no placements to reveal for.
+    public func reveal(onePasswordVaultID: String, itemID: String, versions: [Int]?, placement: PlacementRef?) async throws
+        -> RevealedKeys
+    {
+        guard placement == nil else {
+            throw OnePasswordHelperError.refused(code: .notFound, message: "the item records no backup of that node's vault",
+                                                 hint: nil, detail: nil)
+        }
+        return try await reveal(onePasswordVaultID: onePasswordVaultID, itemID: itemID, versions: versions)
+    }
+
+    public func reconcile(_ request: ReconcileRequest) async throws -> ReconcileOutcome {
+        throw OnePasswordHelperError.refused(code: .unknownOp, message: "this store can't reconcile items", hint: nil,
+                                             detail: nil)
+    }
 }
 
 extension OnePasswordHelper: KeyBackupStore {}
