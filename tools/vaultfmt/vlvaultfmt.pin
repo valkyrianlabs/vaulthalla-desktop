@@ -6,13 +6,12 @@
 #
 # The tarball is committed (as tools/keykit/vendor holds vl-keykit's), so no build, CI included, needs a token for the
 # private vl-vaultfmt repository. This one is
-# `git archive --format=tar.gz --prefix=vl-vaultfmt-0.4.1/ 679d6a31e199c5f5f0b12db9448dc57c53dc5042`: commit 679d6a31
-# of vl-vaultfmt, version 0.4.1, untagged (a manifest root PUT of unknown outcome that no listing shows is reported as
-# status 603, store_outcome_unknown, not 4, internal; on top of 0.4.0's one writer safe under Backblaze's start-ordered
-# versions). The archive is reproducible from that commit; replace it with the v0.4.1 release once one is published.
+# `git archive --format=tar.gz --prefix=vl-vaultfmt-0.4.1/ 200e3bf913512b638a3cd7c1797854626631830a`
+# of vl-vaultfmt, version 0.4.1, untagged (shared opaque generation addressing, conditional
+# commits and explicit history copy from provider-versioned stores).
 #
 # vl-vaultfmt is built against the vl-keykit source pinned in tools/keykit/vlkeykit.pin (not the 0.2.0 its own wrap
 # names), and VLVaultfmt.xcframework holds vl-vaultfmt alone: vl-keykit and libcrypto come from VLKeykit.xcframework,
 # so the app links exactly one copy of each.
 VLVAULTFMT_VERSION=0.4.1
-VLVAULTFMT_SOURCE=file:tools/vaultfmt/vendor/vl-vaultfmt-0.4.1-679d6a31.tar.gz#sha256=f4be647a7a970b9450a4f112b92813b5c3327d2bbd7ea37b992f55af5d1b8b36
+VLVAULTFMT_SOURCE=file:tools/vaultfmt/vendor/vl-vaultfmt-0.4.1-200e3bf9.tar.gz#sha256=84faa76b4eb5e19acedf969acd230545f412c7d377d0011c8ebd24a080ee43ac

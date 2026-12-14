@@ -35,7 +35,12 @@ public final class MemoryBucket: VaultStore, @unchecked Sendable {
     private var losing: String?
     private var lost: [Version] = []
 
-    public init(versionLog: Bool = true) { self.versionLog = versionLog }
+    private let conditionalWrites: Bool
+
+    public init(versionLog: Bool = true, conditionalWrites: Bool? = nil) {
+        self.versionLog = versionLog
+        self.conditionalWrites = conditionalWrites ?? !versionLog
+    }
 
     public var requestCount: Int { lock.withLock { requests } }
     public func resetRequestCount() { lock.withLock { requests = 0 } }
@@ -116,10 +121,10 @@ public final class MemoryBucket: VaultStore, @unchecked Sendable {
         switch condition {
         case .none: break
         case .ifAbsent:
-            if versionLog { throw .conditionsUnsupported }
+            if !conditionalWrites { throw .conditionsUnsupported }
             if find(key, nil) != nil { throw .preconditionFailed }
         case .ifMatch(let etag):
-            if versionLog { throw .conditionsUnsupported }
+            if !conditionalWrites { throw .conditionsUnsupported }
             guard let v = find(key, nil), Self.object(v).etag == etag else { throw .preconditionFailed }
         }
         return Self.object(add(key, Data(bytes), marker: false))

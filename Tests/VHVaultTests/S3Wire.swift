@@ -215,6 +215,9 @@ final class S3Wire: S3Transport, @unchecked Sendable {
                     return Answer(status: 200, headers: ["ETag": etag])
                 } catch { return Self.failure(error.status, error.code) }
             case ("POST", let key?) where q["uploadId"] != nil:
+                if l.headers["if-none-match"] == "*", b.currentKeys.contains(key) {
+                    return Self.failure(412, "PreconditionFailed")
+                }
                 let records = XMLRecords.parse(l.body, records: ["Part"]).records
                 let parts = records.map { (number: Int($0.fields["PartNumber"] ?? "") ?? 0, etag: $0.fields["ETag"] ?? "") }
                 do {

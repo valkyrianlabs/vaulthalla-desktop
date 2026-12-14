@@ -1,14 +1,45 @@
 # Desktop-held vaults
 
-A vault with no server: this Mac encrypts it with vl-vaultfmt's engine and keeps it in a Vaulthalla Cloud managed
-bucket. Unfinished and **off by default**: nothing here has run in a signed app.
+A **Desktop-held vault** is a vault whose encryption keys Desktop owns. Desktop runs the same vl-vaultfmt
+engine for each storage location. The light node also handles previews, details and search for its own
+files (#153). A system-wide server remains optional. See vaulthalla-server #555 and
+`design/encryption/04-opaque-vaults.md` §2.
 
-Terms (vaulthalla-server #555, its `design/encryption/04-opaque-vaults.md` §2): a **Desktop-held vault** is a vault
-whose keys a Vaulthalla Desktop owns (formerly "Desktop-only vault"). The design calls Desktop doing for its
-Desktop-held vaults the work a server does for its own (previews, details, search) a **light node** (Desktop #153); the
-thumbnails, details and search below are code toward it inside this unfinished feature, and the light node as #153
-scopes it is not built. Hosting a Desktop-held vault on a paired server as an opaque vault (Desktop #152) is not built
-either: today a Desktop-held vault lives only in its managed bucket.
+## Storage and migration
+
+The package supports local storage without a Cloud account. The existing app creation flow still provisions
+a managed bucket and is **off by default**. Paired-server hosting (#152) needs a separately authorized device
+path before the app can offer it. Pairing by itself never selects a host or transfers the keys.
+
+- The owner engine encrypts content, keeps the full file generation in the encrypted manifest, checks
+  ciphertext on reads and records the latest authenticated epoch and root hash in private local state.
+  A fresh recovery without an independent checkpoint cannot establish freshness.
+- An immutable store sees `objects/<id>` for content, segments and recovery envelopes. The shared C++
+  engine derives each content id from its VHF1 generation. Names, paths and provider version selectors
+  stay out of storage keys. A local directory commits `manifests/<epoch>` with an exclusive, create-only
+  install after comparing the previous ETag under the directory lock. Keep the state file outside that directory.
+- A direct S3 store can use immutable objects when PUT and multipart completion enforce create-only writes
+  and the bucket has native versions and conditional root writes. Select this capability only after verifying
+  the provider. It implements the manifest log as native versions of `manifests/head`. Each conditional commit
+  checks the previous ETag. The sealed root carries the authenticated epoch and previous digest. An uncertain
+  outcome needs reconciliation. A failed condition never triggers an unconditional overwrite.
+- Existing managed buckets retain their original provider-versioned layout. No automatic conversion runs.
+  Both new adapters retain all roots and defer physical purge requests. Reclamation needs an explicit
+  retention decision that accounts for every root still held.
+- Device authorization belongs to the hosting service. A storage adapter never receives recovery secrets.
+  A host checks its own ciphertext hash chain separately from the owner's authenticated root chain.
+
+To copy a vault, pause edits and settle the only writer. Keep a verified offline recovery kit. Supply
+`Vault.copyToImmutable` with a fresh, separate destination. It copies all retained ciphertext and KEV1
+envelopes, checks every pinned generation, and continues the original epoch and previous root digest.
+It leaves the source active. Keep the returned checkpoint independently of the target. Use
+`VaultCopyCheckpoint.openVerifiedCopy` with independently recovered keys and a fresh local state path.
+It checks the checkpoint and streams current, historical and trashed files through the engine before
+returning the reopened vault. A failed copy may leave staged objects or an unconfirmed commit. Inspect
+any committed root before retrying. Keep the source authoritative until recovery succeeds and the owner
+explicitly switches. Never delete it as part of the copy.
+
+## Managed storage in the app
 
 ```sh
 defaults write sh.vaulthalla.app cloud.enabled -bool YES               # the Vaulthalla Cloud section
