@@ -225,6 +225,12 @@ public actor DesktopVaults {
         }
         if !record.adopted { await custody.reattest(uid, keys: vaultKeys, writer: me) }
         await sendName(uid)  // a vault from before labels, or the account key rotated since: nothing if current
+        // Another open of the same vault may have finished across the awaits above (the app's launch and a refresh):
+        // one session per vault, so it is used. Nothing awaits from here until the session is recorded.
+        if let s = sessions[uid] {
+            if engine { await s.takeEngineBack() } else { await s.handOverEngine() }
+            return s
+        }
         let session = try makeSession(uid, name: record.name, writer: me, envelopes: [:])
         sessions[uid] = session
         if !engine { await session.handOverEngine() }

@@ -157,6 +157,25 @@ import VHVaultKeys
         await again.closeAll()
     }
 
+    /// Worth: catches two sessions of one vault (two engines on one state file) when the app's launch and a refresh
+    /// open the vaults it holds at the same time.
+    @Test func overlappingOpensShareOneSession() async throws {
+        let mac = try Mac()
+        defer { mac.cleanUp() }
+        let uid = try await mac.vaults().create(name: "Once").uid
+        for _ in 0 ..< 20 {
+            let vaults = mac.vaults()
+            async let first = vaults.open(uid)
+            async let second = vaults.open(uid)
+            async let held = vaults.openHeld()
+            let (a, b) = try await (first, second)
+            let failed = await held
+            let kept = await vaults.session(uid)
+            #expect(failed.isEmpty && a === b && kept === a)
+            await vaults.closeAll()
+        }
+    }
+
     final class StepLog: @unchecked Sendable {
         private let lock = NSLock()
         private var steps: [DesktopVaultCreationStep] = []
