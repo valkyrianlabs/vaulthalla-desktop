@@ -54,7 +54,10 @@ extension AppModel {
                     let inFinder = desktop.inFinder.contains(record.uid)
                     let status = desktop.states[record.uid]
                     return HomeDashboard.LocalVault(
-                        uid: record.uid, name: record.name, storage: desktop.hasLeft(record.uid) ? .ownAccount : .managed,
+                        uid: record.uid, name: record.name,
+                        storage: desktop.inOwnBucket(record.uid) || desktop.hasLeft(record.uid) ? .ownAccount : .managed,
+                        recovery: !desktop.inOwnBucket(record.uid) ? .accountKey
+                            : record.kitSavedIn == .onePassword ? .kitInOnePassword : .kitKeptByYou,
                         shownInFinder: inFinder, state: inFinder ? nil : status?.state,
                         unpublished: status?.unpublished ?? false, sentence: desktop.sentence(record.uid))
                 },
@@ -337,7 +340,7 @@ private struct ThisMacSummaryPanel: View {
                             .frame(width: 16)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(vault.name).foregroundStyle(.fg).lineLimit(1)
-                            Text(([vault.storedIn] + (vault.place.map { [$0] } ?? [])).joined(separator: " · "))
+                            Text(([vault.storedIn, vault.recoveredBy] + (vault.place.map { [$0] } ?? [])).joined(separator: " · "))
                                 .font(.caption)
                                 .foregroundStyle(.fgSubtle)
                                 .lineLimit(1)

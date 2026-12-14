@@ -46,6 +46,7 @@ private struct ThisMacVaultsPanel: View {
     var cloud: CloudModel?
     var desktop: DesktopVaultsModel
     @State private var creating = false
+    @State private var recovering = false
     @State private var renaming: String?
     @State private var owningKey: String?
     @State private var browsing: String?
@@ -64,16 +65,18 @@ private struct ThisMacVaultsPanel: View {
                 if let problem = problem ?? desktop.problem {
                     Text(problem).font(.caption).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
                 }
-                if cloud != nil {
-                    Button("New Vault in Managed Storage\u{2026}") { creating = true }
+                HStack {
+                    // No Vaulthalla Cloud account needed: the person's own bucket and a recovery kit; managed storage is
+                    // one more choice while the cloud section shows.
+                    Button("New Vault\u{2026}") { creating = true }
                         .disabled(desktop.creating != nil)
-                } else {
-                    Text("New vaults are kept in Vaulthalla Cloud managed storage for now, with their keys recoverable through your account's recovery key.")
-                        .font(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                    Button("Recover a Vault\u{2026}") { recovering = true }
+                        .help("A vault kept in your own bucket, from the bucket and its recovery kit.")
                 }
             }
         }
-        .sheet(isPresented: $creating) { NewDesktopVaultSheet(desktop: desktop) }
+        .sheet(isPresented: $creating) { NewThisMacVaultSheet(desktop: desktop, cloudShows: cloud != nil) }
+        .sheet(isPresented: $recovering) { RecoverVaultSheet(desktop: desktop) }
         .sheet(item: .init(get: { renaming.map(SheetUid.init) }, set: { renaming = $0?.id })) { item in
             RenameDesktopVaultSheet(desktop: desktop, uid: item.id)
         }
@@ -92,8 +95,12 @@ private struct ThisMacVaultsPanel: View {
                 }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Vaulthalla Cloud revokes this Mac's storage key, and the vault waits, held by no device, until you place it on a Mac or a server in the portal. Your files on this Mac are kept; only the previews made of them are removed.")
+        } message: { uid in
+            if desktop.inOwnBucket(uid) {
+                Text("This Mac stops syncing it. Your bucket and everything in it stay as they are, and you can recover the vault on any Mac with the bucket and its recovery kit. Your files on this Mac are kept; only the previews made of them are removed.")
+            } else {
+                Text("Vaulthalla Cloud revokes this Mac's storage key, and the vault waits, held by no device, until you place it on a Mac or a server in the portal. Your files on this Mac are kept; only the previews made of them are removed.")
+            }
         }
     }
 
@@ -115,7 +122,12 @@ private struct ThisMacVaultsPanel: View {
             Toggle("Show in Finder", isOn: .init(get: { desktop.inFinder.contains(uid) },
                                                  set: { on in Task { await desktop.setShownInFinder(uid, on) } }))
                 .toggleStyle(.switch).controlSize(.small)
-            if desktop.takesOwnKey(uid) {
+            if desktop.inOwnBucket(uid) {
+                Button(desktop.states[uid]?.state == .needsOwnKey(.refused) ? "Enter Your Key\u{2026}" : "Replace Key\u{2026}") {
+                    owningKey = uid
+                }
+                .controlSize(.small)
+            } else if desktop.takesOwnKey(uid) {
                 Button(desktop.needsOwnKey(uid) ? "Enter Your Own Key\u{2026}"
                        : desktop.leaving(uid)?.phase == .ownStorage ? "Use Another Key\u{2026}" : "Use Your Own Key\u{2026}") {
                     owningKey = uid
@@ -143,6 +155,9 @@ private struct ThisMacVaultsPanel: View {
     /// Mac's own record); otherwise Vaulthalla Cloud managed storage, with the cloud's word on its storage and this Mac's
     /// key when the cloud section shows and lists it.
     private func storageLines(_ uid: String, left: Bool) -> [(text: String, tone: ManagedStorageWording.Tone)] {
+        if desktop.inOwnBucket(uid) {
+            return [(desktop.ownStorageLine(uid), .neutral), (desktop.recoveryLine(uid), .neutral)]
+        }
         if left {
             let leaving = desktop.leaving(uid)
             let provider = DeviceAccessWording.providerName(leaving?.ejection?.provider)

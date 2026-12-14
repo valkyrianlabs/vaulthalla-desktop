@@ -162,6 +162,20 @@ import VHVault
         #expect(home.headline == "This Mac holds 4 vaults.")
     }
 
+    /// Worth: a vault made in the person's own bucket says so, and says it is recovered by its own kit and where the
+    /// person saved it, never by the account recovery key it doesn't have.
+    @Test func ownBucketVaultsSayTheirKit() throws {
+        let home = HomeDashboard(local: .init(vaults: [
+            HomeDashboard.LocalVault(uid: "a", name: "A", storage: .ownAccount, recovery: .kitInOnePassword, state: .upToDate),
+            HomeDashboard.LocalVault(uid: "b", name: "B", storage: .ownAccount, recovery: .kitKeptByYou, state: .upToDate),
+            Self.vault("C", .upToDate),
+        ]), servers: [])
+        let mac = try #require(home.thisMac)
+        #expect(mac.vaults.map(\.storedIn) == ["Your own storage", "Your own storage", "Vaulthalla Cloud"])
+        #expect(mac.vaults.map(\.recoveredBy) == ["Kit in 1Password", "Kit you keep", "Recovery key"])
+        #expect(mac.ownAccountCount == 2 && mac.managedCount == 1)
+    }
+
     /// Worth: states that settle on their own (opening, syncing, the cloud preparing storage, changes not sent yet)
     /// never raise attention, and "All up to date" is said only when it is true.
     @Test func transientStatesAreNotAttention() throws {

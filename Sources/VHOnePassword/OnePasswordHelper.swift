@@ -1,5 +1,5 @@
 public import Foundation
-import VHCore
+public import VHCore
 
 /// Talks to the bundled `vaulthalla-1password` helper (Helpers/vaulthalla-1password): launches it on first use,
 /// sends one request at a time over JSON lines, and decodes typed results.
@@ -256,6 +256,45 @@ public actor OnePasswordHelper {
                     w.base64(notes)
                 }
             }.value
+        }
+    }
+
+    /// Saves a vault's recovery kit (the `vh.recovery-kit` document) as its own item (`kit.save`). The helper reads the
+    /// item back and compares it byte for byte before answering; a different kit for the same vault fails with
+    /// `version_conflict`, nothing written. The document goes from `SecretBytes` to base64 in the request buffer.
+    public func saveRecoveryKit(onePasswordVaultID: String, vaultUid: String, vaultName: String, kit: SecretBytes) async throws
+        -> OnePasswordKitSaved
+    {
+        try await serialized {
+            try await exchange("kit.save", capacity: 512 + (kit.count + 2) / 3 * 4 + vaultName.utf8.count) { w in
+                w.field("vault_id", onePasswordVaultID)
+                w.field("vault_uid", vaultUid)
+                w.field("vault_name", vaultName)
+                w.key("kit_b64")
+                w.base64(kit)
+            }.value
+        }
+    }
+
+    /// The recovery kits a 1Password vault holds (`kits.list`): never their seeds.
+    public func listRecoveryKits(onePasswordVaultID: String) async throws -> [OnePasswordKit] {
+        try await serialized {
+            let wire: WireKits = try await exchange("kits.list") { w in w.field("vault_id", onePasswordVaultID) }.value
+            return wire.kits
+        }
+    }
+
+    /// One recovery kit's document (`kit.reveal`), lifted out of the response line into `SecretBytes` as keys are.
+    public func revealRecoveryKit(onePasswordVaultID: String, itemID: String) async throws -> SecretBytes {
+        try await serialized {
+            let (wire, secrets): (WireKitReveal, [SecretBytes]) = try await exchange("kit.reveal") { w in
+                w.field("vault_id", onePasswordVaultID)
+                w.field("item_id", itemID)
+            }
+            guard wire.itemID == itemID, secrets.count == 1 else {
+                throw OnePasswordHelperError.protocolViolation("kit.reveal: \(secrets.count) documents")
+            }
+            return secrets[0]
         }
     }
 

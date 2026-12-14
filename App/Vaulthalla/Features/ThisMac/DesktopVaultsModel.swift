@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import VHCloud
 import VHCore
+import VHRecovery
 import VHReplica
 import VHVault
 
@@ -24,6 +25,14 @@ final class DesktopVaultsModel {
     private(set) var inFinder: Set<String> = []
 
     @ObservationIgnored let vaults: DesktopVaults
+    /// The person's own bucket (design/lite-node.md, step 6): the backing of vaults created with no Vaulthalla Cloud
+    /// account, always offered.
+    @ObservationIgnored let ownBucket: OwnBucketBacking
+    /// Their per-vault recovery kits.
+    @ObservationIgnored let kits: RecoveryKitCustody
+    /// Somewhere besides a file to save a kit, when it is available (1Password through the bundled helper); the app sets
+    /// it: this Mac's space links nothing that spawns a process.
+    @ObservationIgnored var kitKeeper: (any RecoveryKitKeeper)?
     @ObservationIgnored private var observed: Set<String> = []
     @ObservationIgnored private var started = false
     /// Finder's domains were read (``inFinder``): until then no vault is opened, so none starts an engine here that the
@@ -31,11 +40,26 @@ final class DesktopVaultsModel {
     @ObservationIgnored private var finderKnown = false
     @ObservationIgnored private var refusalObserver: KeyRefusalSignal.Observer?
 
-    /// `vaultItems`: the vault keys' (and the bucket key's) keychain group shared with the File Provider extension, moved
-    /// from the app-only group on first use; this app alone writes them (it holds the lease).
-    init(backing: any DesktopVaultBacking, custody: any DesktopVaultRecoveryCustody, vaultItems: VaultItems) {
+    /// The keeping of vaults in Vaulthalla Cloud managed storage, with the account recovery key: every record that names
+    /// no keeping (all of them before step 6).
+    static let managedKeeping = "managed"
+
+    /// `managed`: Vaulthalla Cloud's backing and custodian, when this build has a cloud client (nil: only the person's own
+    /// bucket; vaults this Mac keeps in managed storage then wait for it). `vaultItems`: the vault keys' (and the bucket
+    /// key's) keychain group shared with the File Provider extension, moved from the app-only group on first use; this
+    /// app alone writes them (it holds the lease).
+    init(managed: (backing: any DesktopVaultBacking, custody: any DesktopVaultRecoveryCustody)?, vaultItems: VaultItems) {
         let container = RegistryEnvironment.current().groupContainer ?? URL.applicationSupportDirectory
-        vaults = DesktopVaults(backing: backing, custody: custody, vaultItems: vaultItems, container: container)
+        let own = OwnBucketBacking(vaultItems: vaultItems, container: container)
+        let registry = DesktopVaultRegistry(container: container)
+        let kits = RecoveryKitCustody { uid in own.recoveryStore(uid, scratch: registry.scratchURL(uid)) }
+        var keepings = [DesktopVaultKeeping.ownBucket(own, kits: kits)]
+        if let managed {
+            keepings.insert(DesktopVaultKeeping(id: Self.managedKeeping, backing: managed.backing, custody: managed.custody), at: 0)
+        }
+        ownBucket = own
+        self.kits = kits
+        vaults = DesktopVaults(keepings: keepings, unnamed: Self.managedKeeping, vaultItems: vaultItems, container: container)
         records = (try? vaults.registry.load()) ?? []
     }
 
@@ -46,11 +70,19 @@ final class DesktopVaultsModel {
 
     /// The backing when it is Vaulthalla Cloud managed storage: what only it has (leaving it for the person's own
     /// storage account, and their own key after).
-    private var managed: ManagedStorageBacking? { vaults.backing as? ManagedStorageBacking }
+    private var managed: ManagedStorageBacking? { vaults.unnamedKeeping?.backing as? ManagedStorageBacking }
+
+    /// Whether Vaulthalla Cloud managed storage is one of the ways this Mac can keep a new vault.
+    var offersManagedStorage: Bool { managed != nil }
 
     /// Whether the vault left managed storage: its storage is in the person's own provider account. Known from this
     /// Mac's own records, whatever its link to the cloud.
-    func hasLeft(_ uid: String) -> Bool { managed?.hasLeftManagedStorage(uid) == true }
+    func hasLeft(_ uid: String) -> Bool { !inOwnBucket(uid) && managed?.hasLeftManagedStorage(uid) == true }
+
+    /// Whether the vault was made in (or recovered into) the person's own bucket, recovered by its kit.
+    func inOwnBucket(_ uid: String) -> Bool { record(uid)?.keeping == OwnBucketBacking.keepingID }
+
+    func record(_ uid: String) -> DesktopVaultRecord? { records.first { $0.uid == uid } }
 
     /// Opens every vault this Mac holds, once per launch (the app starts it, whatever the cloud's link), and follows the
     /// File Provider extension's refusals. A vault whose backing can't be reached yet opens at a later ``refresh()``.
@@ -245,9 +277,13 @@ final class DesktopVaultsModel {
     /// straight into zeroing bytes and the keychain group shared with the Finder extension; it is never logged.
     func useOwnKey(_ uid: String, keyID: String, secret: String) async -> String? {
         let bytes = SecretBytes(Data(secret.utf8))
-        guard let managed else { return DesktopVaultError.unknownVault.sentence }
         do throws(DesktopVaultError) {
-            try await managed.useOwnKey(uid, keyID: keyID, secret: bytes, in: vaults)
+            if inOwnBucket(uid) {
+                try await ownBucket.useOwnKey(uid, keyID: keyID, secret: bytes, in: vaults)
+            } else {
+                guard let managed else { return DesktopVaultError.unknownVault.sentence }
+                try await managed.useOwnKey(uid, keyID: keyID, secret: bytes, in: vaults)
+            }
         } catch {
             return error.sentence
         }
@@ -288,6 +324,160 @@ final class DesktopVaultsModel {
             problem = "Finder refused (\(error.localizedDescription))."
         }
     }
+
+    // MARK: a vault in the person's own bucket, with a recovery kit
+
+    /// A vault being created in the person's own bucket: its uid is chosen first, because its recovery kit names it.
+    struct OwnDraft: Identifiable {
+        let uid: Uid
+        var id: String { uid.base32 }
+    }
+
+    /// Starts a creation: a fresh uid (its kit comes from ``kitDocument(_:)``).
+    func startOwnVault() -> OwnDraft { OwnDraft(uid: Uid.random()) }
+
+    /// The kit document of `draft`, made from a fresh seed each time: a kit saved before stops counting, so the person
+    /// keeps the one confirmed last. Holds the seed: only for the file the person saves, or 1Password.
+    func kitDocument(_ draft: OwnDraft) -> SecretBytes { kits.draft(for: draft.uid) }
+
+    /// The person cancelled: the draft's seed and checked bucket are forgotten. Nothing was stored.
+    func cancelOwnVault(_ draft: OwnDraft) {
+        kits.discard(draft.id)
+        ownBucket.forget(draft.id)
+    }
+
+    /// Checks the person's bucket for `draft` (empty, create-only writes, versions, conditional roots). Nil when it can
+    /// keep the vault.
+    func checkBucket(_ bucket: OwnBucket, for draft: OwnDraft) async -> String? {
+        do throws(DesktopVaultError) {
+            try await ownBucket.check(bucket, for: draft.id, scratch: vaults.registry.scratchURL(draft.id))
+            return nil
+        } catch {
+            return error.sentence
+        }
+    }
+
+    /// Whether the kit can be offered to 1Password now (set up in Settings ▸ 1Password).
+    func kitKeeperAvailable() async -> Bool { await kitKeeper?.isAvailable() ?? false }
+
+    /// Saves the kit of `draft` to 1Password as its own item, reads it back from there, and confirms it opens the vault's
+    /// envelope. Nil when confirmed.
+    func saveKitToOnePassword(_ document: SecretBytes, draft: OwnDraft, name: String) async -> String? {
+        guard let keeper = kitKeeper else { return "1Password isn't set up on this Mac (Settings \u{25B8} 1Password)." }
+        do {
+            let back = try await keeper.save(document, uid: draft.id, name: name)
+            try kits.confirm(draft.uid, readBack: back, savedIn: keeper.place)
+            return nil
+        } catch let e as DesktopVaultError {
+            return e.sentence
+        } catch {
+            return "1Password didn't save the kit: \(error.localizedDescription)"
+        }
+    }
+
+    /// Confirms the kit file the person saved at `url`: read again from there, it must open the vault's envelope. Nil
+    /// when confirmed.
+    func confirmKitFile(_ url: URL, draft: OwnDraft) -> String? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard var data = try? Data(contentsOf: url) else { return "The saved kit couldn't be read back from where you saved it." }
+        defer { data.resetBytes(in: 0 ..< data.count) }
+        do throws(DesktopVaultError) {
+            try kits.confirm(draft.uid, readBack: SecretBytes(data), savedIn: .file)
+            return nil
+        } catch {
+            return error.sentence
+        }
+    }
+
+    /// Where the kit of `draft` was confirmed saved (nil until it was).
+    func kitConfirmed(_ draft: OwnDraft) -> DesktopVaultKitPlace? { kits.confirmedPlace(draft.id) }
+
+    /// Creates the vault of `draft` in the person's checked bucket, its kit confirmed.
+    func createOwn(_ draft: OwnDraft, name: String) async -> Bool {
+        problem = nil
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            problem = "Give the vault a name."
+            return false
+        }
+        do throws(DesktopVaultError) {
+            _ = try await vaults.create(name: trimmed, uid: draft.uid, keeping: OwnBucketBacking.keepingID) { step in
+                Task { @MainActor [weak self] in self?.creating = step }
+            }
+            creating = nil
+            await observeSessions()
+            await refresh()
+            return true
+        } catch {
+            creating = nil
+            problem = error.sentence
+            await refresh()
+            return false
+        }
+    }
+
+    // MARK: recovering a vault from its kit
+
+    /// The kits 1Password holds (no seed), when it is set up.
+    func onePasswordKits() async throws -> [RecoveryKitListing] { try await kitKeeper?.kits() ?? [] }
+
+    /// One kit from 1Password.
+    func readOnePasswordKit(_ kit: RecoveryKitListing) async throws -> SecretBytes {
+        guard let keeper = kitKeeper else { throw DesktopVaultError.notReady(.unavailable("1Password isn't set up on this Mac.")) }
+        return try await keeper.read(kit)
+    }
+
+    /// Recovers the vault `document` (a kit file, or one read from 1Password) names from the person's `bucket`: its key
+    /// versions from the envelopes in the bucket, opened with the kit; then the vault opens from the bucket and this Mac
+    /// takes it over. Nothing of the old Mac is needed. Nil when recovered.
+    func recover(_ document: SecretBytes, from place: DesktopVaultKitPlace, bucket: OwnBucket, name: String) async -> String? {
+        let uids: [String]
+        do throws(DesktopVaultError) {
+            uids = try kits.supply(document, from: place)
+        } catch {
+            return error.sentence
+        }
+        guard let uid = uids.first(where: { !holds($0) }) else { return "This Mac holds that vault already." }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        do throws(DesktopVaultError) {
+            try ownBucket.keepForRecovery(bucket, uid: uid)
+            _ = try await vaults.adopt(uid, name: trimmed.isEmpty ? "Recovered vault" : trimmed, keeping: OwnBucketBacking.keepingID)
+        } catch {
+            ownBucket.abandonRecovery(uid)
+            return error.sentence
+        }
+        await observeSessions()
+        await refresh()
+        return nil
+    }
+
+    // MARK: in words
+
+    /// Where the vault's files are stored, for a vault in the person's own bucket.
+    func ownStorageLine(_ uid: String) -> String {
+        guard let location = ownBucket.location(uid) else { return "In your own bucket" }
+        let host = URL(string: location.s3Endpoint)?.host ?? location.s3Endpoint
+        return "In your own bucket \u{201C}\(location.bucket)\u{201D} (\(host))"
+    }
+
+    /// How the vault can be recovered without this Mac, from its record.
+    func recoveryLine(_ uid: String) -> String {
+        guard inOwnBucket(uid) else { return "Recoverable with your account's recovery key" }
+        switch record(uid)?.kitSavedIn {
+        case .onePassword?: return "Recoverable with its recovery kit, saved in 1Password"
+        case .file?: return "Recoverable with its recovery kit, saved by you"
+        case nil: return "Recoverable with its recovery kit"
+        }
+    }
+
+    /// What creating a vault in the person's own bucket means, said before anything is made.
+    static let ownLimits: [String] = [
+        "Its files are encrypted on this Mac and kept in your bucket. Nobody else has its key: not Vaulthalla, not your storage provider.",
+        "Its recovery kit is the only way to open it without this Mac. If this Mac is lost and the kit is too, nobody can open the vault, ever: its files stay in your bucket, unreadable.",
+        "One Mac writes to it: this one. On another Mac, recover it from the bucket and the kit, and that Mac takes it over.",
+        "No share links yet. Search finds files by name, on this Mac (Browse\u{2026}).",
+    ]
 
     /// The creation's step in words.
     static func words(_ step: DesktopVaultCreationStep) -> String {

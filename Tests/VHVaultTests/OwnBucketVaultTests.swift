@@ -69,9 +69,9 @@ import VHVaultKeys
         // A kit that names this vault but holds another seed doesn't confirm it.
         let stranger = RecoveryKit.document(seed: RecoverySeed.generate(), vaults: [.init(uid: uid)])
         #expect(throws: DesktopVaultError.kitUnreadable("its recovery seed isn't this vault's")) {
-            try mac.kits.confirm(uid, readBack: Self.data(stranger), savedIn: .file)
+            try mac.kits.confirm(uid, readBack: stranger, savedIn: .file)
         }
-        try mac.kits.confirm(uid, readBack: Self.data(kit), savedIn: .file)
+        try mac.kits.confirm(uid, readBack: kit, savedIn: .file)
         await #expect(throws: DesktopVaultError.notReady(.storageNotChecked)) {
             _ = try await vaults.create(name: "Ledger", uid: uid, keeping: own)
         }
@@ -82,7 +82,7 @@ import VHVaultKeys
         // The bucket checked (its probe objects gone after), then the vault created there, kit first.
         let again = mac.vaults()
         let kit2 = mac.kits.draft(for: uid)
-        try mac.kits.confirm(uid, readBack: Self.data(kit2), savedIn: .onePassword)
+        try mac.kits.confirm(uid, readBack: kit2, savedIn: .onePassword)
         try await mac.backing.check(Self.bucket(f), for: uid.base32, scratch: mac.directory.appending(path: "probe"))
         #expect(f.bucket.currentKeys.isEmpty)
         let session = try await again.create(name: "Ledger", uid: uid, keeping: own)
@@ -108,11 +108,11 @@ import VHVaultKeys
         let restored = other.vaults()
         let wrong = RecoveryKit.document(seed: RecoverySeed.generate(), vaults: [.init(uid: uid)])
         try other.backing.keepForRecovery(Self.bucket(f), uid: uid.base32)
-        try other.kits.supply(Self.data(wrong), from: .file)
+        try other.kits.supply(wrong, from: .file)
         await #expect(throws: DesktopVaultError.kitOpensNoKey) {
             _ = try await restored.adopt(uid.base32, name: "Ledger", keeping: own)
         }
-        #expect(try other.kits.supply(Self.data(kit2), from: .file) == [uid.base32])
+        #expect(try other.kits.supply(kit2, from: .file) == [uid.base32])
         let back = try await restored.adopt(uid.base32, name: "Ledger", keeping: own)
         let vault = try #require(await back.openedVault())
         let names = try await vault.perform { v throws(VaultError) in try v.list(try v.rootUID()).map(\.name) }

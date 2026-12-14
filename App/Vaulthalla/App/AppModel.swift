@@ -214,9 +214,13 @@ final class AppModel {
                                                                    lease: store.lease))
             self.approvals = approvals
             let cloud = CloudModel(lease: store.lease, approvals: approvals)
-            if DesktopVaultsFeature.isEnabled(), let services = cloud.vaultServices(vaultItems: .app(lease: store.lease)) {
-                let vaults = DesktopVaultsModel(backing: services.backing, custody: services.custody,
+            if DesktopVaultsFeature.isEnabled() {
+                // This Mac keeps vaults in the person's own bucket with no cloud account; Vaulthalla Cloud's managed
+                // storage is one more choice when this build has a cloud client.
+                let services = cloud.vaultServices(vaultItems: .app(lease: store.lease))
+                let vaults = DesktopVaultsModel(managed: services.map { ($0.backing, $0.custody) },
                                                 vaultItems: .app(lease: store.lease))
+                vaults.kitKeeper = recoveryKeys.kitKeeper
                 thisMacVaults = vaults
                 Task { await vaults.start() }
             }

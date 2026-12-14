@@ -54,14 +54,9 @@ public final class RecoveryKitCustody: DesktopVaultRecoveryCustody, @unchecked S
     /// Confirms the kit saved for `uid`: `readBack` is the kit as it is where the person saved it, read again from there.
     /// It must be a `vh.recovery-kit` naming this vault whose seed opens an envelope wrapped as the vault's will be (a
     /// throwaway key wrapped to the draft's recipient, opened with the read-back seed: KEV1 both ways, nothing kept).
-    public func confirm(_ uid: Uid, readBack: Data, savedIn: DesktopVaultKitPlace) throws(DesktopVaultError) {
+    public func confirm(_ uid: Uid, readBack: SecretBytes, savedIn: DesktopVaultKitPlace) throws(DesktopVaultError) {
         guard let seed = lock.withLock({ drafts[uid.base32] }) else { throw .notReady(.recoveryKitNotSaved) }
-        let kit: RecoveryKit
-        do {
-            kit = try RecoveryKit(json: readBack)
-        } catch {
-            throw .kitUnreadable("it doesn't read as a recovery kit")
-        }
+        let kit = try Self.parse(readBack)
         guard kit.vault(uid) != nil else { throw .kitUnreadable("it names another vault") }
         let probe = SecretBytes((0 ..< 32).map { _ in UInt8.random(in: .min ... .max) })
         guard let envelope = try? KEV1.wrap(vaultKey: probe, suite: .x25519, keyVersion: 1, vaultUid: uid,
@@ -95,13 +90,8 @@ public final class RecoveryKitCustody: DesktopVaultRecoveryCustody, @unchecked S
     /// A kit the person supplies to recover a vault (a file they kept, or read from 1Password): the vaults it names.
     /// Kept in memory until ``recover(_:)`` uses it.
     @discardableResult
-    public func supply(_ document: Data, from place: DesktopVaultKitPlace) throws(DesktopVaultError) -> [String] {
-        let kit: RecoveryKit
-        do {
-            kit = try RecoveryKit(json: document)
-        } catch {
-            throw .kitUnreadable("it doesn't read as a recovery kit")
-        }
+    public func supply(_ document: SecretBytes, from place: DesktopVaultKitPlace) throws(DesktopVaultError) -> [String] {
+        let kit = try Self.parse(document)
         guard !kit.vaults.isEmpty else { throw .kitUnreadable("it names no vault") }
         let uids = kit.vaults.map(\.uid.base32)
         lock.withLock {
@@ -111,6 +101,17 @@ public final class RecoveryKitCustody: DesktopVaultRecoveryCustody, @unchecked S
             }
         }
         return uids
+    }
+
+    /// Reads a kit document (the copy handed to the reader is wiped after).
+    static func parse(_ document: SecretBytes) throws(DesktopVaultError) -> RecoveryKit {
+        var data = document.withUnsafeBytes { Data($0) }
+        defer { data.resetBytes(in: 0 ..< data.count) }
+        do {
+            return try RecoveryKit(json: data)
+        } catch {
+            throw .kitUnreadable("it doesn't read as a recovery kit")
+        }
     }
 
     // MARK: DesktopVaultRecoveryCustody
@@ -211,11 +212,11 @@ public protocol RecoveryKitKeeper: Sendable {
     func isAvailable() async -> Bool
     /// Saves `kit` (the document) as its own item for the vault `uid` named `name`, then reads it back from there: the
     /// bytes it holds now, for ``RecoveryKitCustody/confirm(_:readBack:savedIn:)``.
-    func save(_ kit: SecretBytes, uid: String, name: String) async throws -> Data
+    func save(_ kit: SecretBytes, uid: String, name: String) async throws -> SecretBytes
     /// The kits it holds (no seed), for recovering a vault.
     func kits() async throws -> [RecoveryKitListing]
     /// One kit's document, for ``RecoveryKitCustody/supply(_:from:)``.
-    func read(_ kit: RecoveryKitListing) async throws -> Data
+    func read(_ kit: RecoveryKitListing) async throws -> SecretBytes
 }
 
 /// A kit a ``RecoveryKitKeeper`` holds, without its seed.

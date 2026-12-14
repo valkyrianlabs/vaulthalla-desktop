@@ -42,13 +42,24 @@ public struct HomeDashboard: Sendable, Equatable {
         public enum Storage: Sendable, Hashable {
             /// Vaulthalla Cloud managed storage.
             case managed
-            /// The person's own storage account (the vault left managed storage).
+            /// The person's own storage account (the vault left managed storage, or was made in their own bucket).
             case ownAccount
+        }
+
+        /// Who can recover its key without this Mac.
+        public enum Recovery: Sendable, Hashable {
+            /// The account recovery key (Vaulthalla Cloud).
+            case accountKey
+            /// Its own recovery kit, saved in 1Password.
+            case kitInOnePassword
+            /// Its own recovery kit, saved by the person (a file they keep).
+            case kitKeptByYou
         }
 
         public var uid: String
         public var name: String
         public var storage: Storage
+        public var recovery: Recovery
         /// Finder shows it: the File Provider extension runs its engine, so the app has no session state for it.
         public var shownInFinder: Bool
         /// Its session's state here; nil while it isn't open in the app.
@@ -60,11 +71,12 @@ public struct HomeDashboard: Sendable, Equatable {
 
         public var id: String { uid }
 
-        public init(uid: String, name: String, storage: Storage, shownInFinder: Bool = false,
+        public init(uid: String, name: String, storage: Storage, recovery: Recovery = .accountKey, shownInFinder: Bool = false,
                     state: DesktopVaultSession.State? = nil, unpublished: Bool = false, sentence: String? = nil) {
             self.uid = uid
             self.name = name
             self.storage = storage
+            self.recovery = recovery
             self.shownInFinder = shownInFinder
             self.state = state
             self.unpublished = unpublished
@@ -135,6 +147,8 @@ public struct HomeDashboard: Sendable, Equatable {
         public var name: String
         /// Where its files are stored: "Vaulthalla Cloud" or "Your own storage".
         public var storedIn: String
+        /// Who recovers it without this Mac: "Recovery key", "Kit in 1Password" or "Kit you keep".
+        public var recoveredBy: String
         /// "In Finder" while Finder shows it.
         public var place: String?
         /// A short state: "Up to date", "Needs your key".
@@ -343,8 +357,14 @@ public struct HomeDashboard: Sendable, Equatable {
         case .needsOwnKey(.refused)?: ("Key refused", .danger, true)
         case .needsOwnKey?: ("Needs your key", .warn, true)
         }
+        let recoveredBy = switch vault.recovery {
+        case .accountKey: "Recovery key"
+        case .kitInOnePassword: "Kit in 1Password"
+        case .kitKeptByYou: "Kit you keep"
+        }
         return VaultRow(uid: vault.uid, name: vault.name,
                         storedIn: vault.storage == .managed ? "Vaulthalla Cloud" : "Your own storage",
+                        recoveredBy: recoveredBy,
                         place: vault.shownInFinder ? "In Finder" : nil, status: status, tone: tone,
                         needsAttention: attention, sentence: vault.sentence)
     }
