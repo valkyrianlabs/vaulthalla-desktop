@@ -32,8 +32,9 @@ Does, for the vaults this Mac holds:
   adapters of PR #176), Vaulthalla Cloud managed storage, or an opaque backing on a paired server that agrees.
 - **Access**: its own users, groups and roles, by the server's permission rules linked as a shared library.
 - **Previews, details and search** of its own files, by the server's preview contract linked the same way.
-- **Works with no server and, as a goal, with no Vaulthalla Cloud account** (today creation still needs the cloud link:
-  step 4).
+- **Works with no server and, as a goal, with no Vaulthalla Cloud account.** Its vaults list, open and sync with no
+  cloud link and no paired server (steps 4 and 5); creating one still needs Vaulthalla Cloud, the only backing and
+  recovery custody built ("Creating a vault without Vaulthalla Cloud", below).
 
 Does not, by decision:
 
@@ -76,6 +77,15 @@ app (composes both; owns Sparkle, payments, AppKit)
 
 Rules:
 
+0. **This Mac owns its vaults; a backing and a custodian serve them.** `DesktopVaults` (VHVault) takes a
+   `DesktopVaultBacking` (where a vault's ciphertext is kept: `readiness`, `writerID`, `place`, `connect` to a
+   `VaultStore` and a per-vault `DesktopVaultLink`, `placedHere`, `release`) and a `DesktopVaultRecoveryCustody` (who
+   can recover its key without this Mac: `readiness`, `envelope`, `record`, `reattest`, `recover`, `sendName`), and
+   names neither Vaulthalla Cloud nor a server. Vaulthalla Cloud is one implementation of each, `ManagedStorageBacking`
+   (managed storage; `DeviceAccess` is its link; leaving it for the person's own key) and `AccountKeyCustody` (KEV1 to
+   the account recovery key, enrolment with this Mac's provenance, the sealed label, the keys of a vault placed here),
+   which the app composes in. They live in VHVault beside the protocols: VHCloud is shared and VHVault links it already,
+   and VHCloud linking VHVault back would be a cycle.
 1. This Mac and shared modules never depend on Servers or app-only modules, directly or through anything they link.
    Nor on a composition module (VHHome), which links both spaces: only the app links it.
 2. Servers modules may depend on This Mac modules (a node module implements a protocol the local space declares); never
@@ -112,11 +122,25 @@ later store app".
 ## The app today
 
 With `DesktopVaultsFeature` off (the default, and every release so far) this Mac's own vaults show nowhere; Home and the
-Servers heading show either way. With it on, the sidebar shows a **This Mac** section with **Vaults**
-(`ThisMacVaultsView`): the vaults this Mac holds, with Show in Finder, Browse…, Rename…, Previews, the person's own key
-and New Vault, moved unchanged from Vaulthalla Cloud ▸ Storage, which no longer shows them while the feature is on. The
-model (`DesktopVaultsModel`) is still owned by `CloudModel`, so the section shows only while the Vaulthalla Cloud
-section does, and the list still comes from the cloud's view (steps 4 and 5).
+Servers heading show either way, and Vaulthalla Cloud ▸ Storage lists the vaults a Mac keeps read-only, as released.
+With it on:
+
+- **The app owns this Mac's vaults** (`AppModel.thisMacVaults`, a `DesktopVaultsModel` over `DesktopVaults`), built at
+  launch from Vaulthalla Cloud's backing and custody whether or not the Vaulthalla Cloud section shows, and started at
+  once: every vault this Mac's records hold is opened (one that can't reach its backing yet, a managed vault while this
+  Mac isn't linked, opens at a later refresh; one that left managed storage opens unlinked, as before).
+- **The This Mac section shows whenever the feature is on**: with no cloud link and no paired server too.
+- **This Mac ▸ Vaults** (`ThisMacVaultsView`) lists this Mac's own records (`DesktopVaultRecord`s it holds), each with
+  where its files are stored (Vaulthalla Cloud managed storage, or the person's own provider account once it left), its
+  state, Show in Finder, Browse…, Rename…, Previews, the person's own key once it left, and Stop Holding… (not for a
+  vault that left: its storage is the person's). Vaulthalla Cloud only adds what it knows to a vault in its managed
+  storage, while its section shows: the storage's state and this Mac's key. **New Vault in Managed Storage…** shows
+  while the Vaulthalla Cloud section does; otherwise one line says new vaults need it for now.
+- **Home's This Mac summary** and the **Recovery Keys "This Mac" group** list the same records (the group's coverage
+  line is the cloud's report, or "Not checked" without it).
+- **Vaulthalla Cloud ▸ Storage** keeps the account's view of the vaults this Mac doesn't hold: those another Mac holds,
+  those this Mac stopped holding or lost, and a vault the account holder placed here that waits for **Sync on This
+  Mac**; Home's "waits to sync" row opens it there.
 
 ## Home and the sidebar (decided by the owner, 2026-12-14)
 
@@ -142,7 +166,7 @@ Built (`App/Vaulthalla/Features/Home/HomeView.swift`, its rules in `Sources/VHHo
   beside a **Servers** panel. This Mac lists each vault it holds (from this Mac's own records, as step 5 makes This Mac
   ▸ Vaults do), where its files are stored (Vaulthalla Cloud or the person's own storage), whether Finder shows it, and
   its state; a vault waiting for its key, paused, refused, stopped or needing a newer Vaulthalla needs attention, as do
-  vaults placed here that wait to sync. Servers lists each saved node with its connection, its health (the daemon's
+  vaults placed here that wait to sync (that row opens Vaulthalla Cloud ▸ Storage, where Sync on This Mac is). Servers lists each saved node with its connection, its health (the daemon's
   status and unattended counts) and the vaults, storage and open conflicts it reported; a revoked Mac, a node needing
   pairing again, an incompatible node, a node unreachable past the menu bar's grace period and each unattended error or
   warning of an online node need attention. Each row opens the page where it can be dealt with.
@@ -173,14 +197,16 @@ the fleet monitor doesn't fetch.
    thumbnail fetcher, pins, conflicts, domain registration and the extension's readiness, plus `FinderError`'s
    mappings of the node's refusals and `FinderItem`'s initializers from the daemon's entries. Removed
    `VHVaultEngine → VHFinder`; the File Provider extension links the two halves separately.
-4. **The lifecycle without the cloud.** `DesktopVaults` takes a backing and a recovery-custody protocol instead of
-   `CloudClient`/`CloudAccount`; Vaulthalla Cloud managed storage becomes one adapter in `VHCloud`. `AppModel` owns the
-   This Mac model, so the section shows whenever the feature is on.
-5. **This Mac lists its own records.** This Mac ▸ Vaults lists the registry's `DesktopVaultRecord`s, with the cloud's
-   holder and key lines as a backing detail; `CloudMacVaultsPanel` shrinks to the account's view (vaults other Macs
-   hold) and stays in Cloud ▸ Storage.
-6. **A backing choice at creation**: a local directory, the person's own bucket (#176's adapters) or managed storage.
-   Needs the owner's word on the picker.
+4. *(Done.)* **The lifecycle without the cloud.** `DesktopVaults` takes a `DesktopVaultBacking` and a
+   `DesktopVaultRecoveryCustody` instead of `CloudClient`/`CloudAccount` (rule 0); Vaulthalla Cloud's implementations
+   are `ManagedStorageBacking` and `AccountKeyCustody`, in VHVault (rule 0 says why not VHCloud). `AppModel` owns the
+   This Mac model, so the section shows whenever the feature is on. `DesktopVaultsSeamTests` runs the lifecycle over a
+   local-directory backing and a seed custodian of its own, with no cloud.
+5. *(Done.)* **This Mac lists its own records.** This Mac ▸ Vaults, Home's summary and the Recovery Keys group list the
+   registry's `DesktopVaultRecord`s, with the cloud's storage and key lines as a backing detail; `CloudMacVaultsPanel`
+   shrinks to the account's view of the vaults this Mac doesn't hold and stays in Cloud ▸ Storage.
+6. **A backing and a custodian chosen at creation**: a local directory, the person's own bucket (#176's adapters) or
+   managed storage, and the recovery of a vault with no cloud account. Needs the owner's word (below).
 7. **Desktop's own access.** Link the server's extracted permission rules as a binary target; a This Mac access module;
    This Mac ▸ Access.
 8. **Previews and search** through the shared preview contract (the remaining gaps of desktop#153).
@@ -189,6 +215,31 @@ the fleet monitor doesn't fetch.
 10. *(Done: "Home and the sidebar" above.)* The sidebar's final shape and the opening page.
 11. **Store readiness on the node side**: `LocalPairing` and `LocalNodeAutopair` out of `VHNodes` (as `cloud-storage.md`
     plans), so a sandboxed target can link the Servers space too.
+
+### Creating a vault without Vaulthalla Cloud (open, for the owner)
+
+Steps 4 and 5 make a vault this Mac holds independent of the cloud once it exists; creating one still goes through
+Vaulthalla Cloud because it is the only backing and the only custodian built. What exists for the rest, and why it
+isn't wired:
+
+- **Backings.** `LocalOpaqueStore` (#176) keeps the immutable object layout in a local directory, with no account;
+  `S3Store` reaches the person's own bucket, immutable only after the provider is verified for create-only writes and
+  native versions (`desktop-vaults.md`, "Storage and migration"). A directory inside the app's container survives
+  nothing that loses this Mac; one outside it (an external disk, a NAS) breaks the store-variant constraint unless it
+  is a folder the person picks (a security-scoped bookmark). The person's own bucket needs a key-entry and
+  provider-check sheet like the ejection's, for a bucket with nothing in it yet.
+- **Recovery without a cloud account.** No existing mechanism is wired for it: the account recovery key is the cloud's;
+  `VHRecovery` reads recovery kits and seeds but Desktop writes none (a kit with a per-vault seed, its KEV1 envelope kept
+  in the vault's storage beside the key, is the server's way and uses only existing formats, but Desktop would have to
+  write `vh.recovery-kit` documents, through vl-keykit's `kit.hpp` or VHRecovery); 1Password key backup (`VHKeyBackup`)
+  is node-space and backs up a node's vault keys, not this Mac's; and "no custodian" means the vault is lost with this
+  Mac (its keys are this-device-only keychain items).
+- **Recommendation:** a per-vault recovery kit as the custodian for a vault with no cloud account (a fresh recovery
+  seed, KEV1 envelopes in the vault's own storage, the kit printed or saved to 1Password as servers' kits are, its
+  offline copy confirmed before anything is stored, as managed storage requires of the account key), and the person's
+  own bucket as the first backing without the cloud; a local folder outside the container only once the store
+  variant's rule for it is decided. Each is one implementation of rule 0's protocols; nothing in `DesktopVaults`
+  changes. Not built until the owner decides the default custodian and the creation sheet's choices.
 
 Not done, by decision: keyed mirrors of a Desktop vault on a server; an S3 gateway or FUSE for Desktop vaults; any
 server feature ported to Desktop vaults where "put that vault on a server" answers the need.

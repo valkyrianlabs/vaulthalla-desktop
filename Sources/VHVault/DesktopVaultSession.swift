@@ -4,9 +4,9 @@ import OSLog
 import VHCore
 import VHRecovery
 
-/// One Desktop-held vault this Mac holds, open: its bucket key's renewal (``DeviceAccess``, started here, which the app
-/// held back until an engine existed) and the engine's sync: publish shortly after each local change, refresh on a timer
-/// (one HEAD while nothing moved), collect garbage once a day. Its state in words is ``Status/sentence``.
+/// One vault this Mac holds, open: its backing's link (``DesktopVaultLink``; for managed storage ``DeviceAccess``, the
+/// bucket key's renewal, started here) and the engine's sync: publish shortly after each local change, refresh on a
+/// timer (one HEAD while nothing moved), collect garbage once a day. Its state in words is ``Status/sentence``.
 public actor DesktopVaultSession {
     public struct Settings: Sendable, Equatable {
         /// A change is published this long after the last one (changes in a burst go in one root).
@@ -33,11 +33,34 @@ public actor DesktopVaultSession {
         case needsUpdate
         /// The engine refused the bucket's root (rollback, fork...): nothing is published until it moves on.
         case refusedRoot(String)
-        /// DeviceAccess stopped (released, moved, revoked...).
+        /// The backing's link stopped (released, moved, revoked...).
         case stopped(DeviceAccess.Stop)
         /// The vault's storage was ejected to the person's own provider account and this Mac waits for a key they make
         /// there (``DesktopVaults/useOwnKey(_:keyID:secret:)``). Nothing local is deleted.
         case needsOwnKey(DeviceAccess.OwnKeyNeed)
+    }
+
+    /// Where the vault's backing stands (``DesktopVaultLink/standing()``). The reasons are managed storage's, the one
+    /// backing built so far; another backing reports its own through them or adds its own cases.
+    public struct Standing: Sendable, Equatable {
+        public enum Reach: Sendable, Equatable {
+            /// The storage can be read and written now.
+            case inForce
+            /// Not yet, and why when the backing says.
+            case waiting(DeviceAccessError?)
+            case stopped(DeviceAccess.Stop)
+            /// Paused until the person enters a key of their own storage account.
+            case needsOwnKey(DeviceAccess.OwnKeyNeed)
+        }
+
+        public var reach: Reach
+        /// Set while the vault's storage is being ejected to the person (and after).
+        public var leaving: Leaving?
+
+        public init(reach: Reach, leaving: Leaving? = nil) {
+            self.reach = reach
+            self.leaving = leaving
+        }
     }
 
     /// The vault leaving managed storage (an ejection), while it does and after.
@@ -92,7 +115,8 @@ public actor DesktopVaultSession {
     public nonisolated let uid: String
     public nonisolated let name: String
     let nodeID: String
-    public nonisolated let access: DeviceAccess
+    /// What keeps the vault's storage reachable, made by its backing.
+    public nonisolated let link: any DesktopVaultLink
     let store: any VaultStore
     let keys: any VaultKeySource
     let registry: DesktopVaultRegistry
@@ -101,22 +125,22 @@ public actor DesktopVaultSession {
     let settings: Settings
 
     public private(set) var vault: Vault?
-    /// Finder shows the vault: the File Provider extension runs its engine; only DeviceAccess runs here.
+    /// Finder shows the vault: the File Provider extension runs its engine; only the backing's link runs here.
     public private(set) var engineHandedOver = false
     public private(set) var status = Status(state: .opening, unpublished: false, lastSynced: nil, contentConflicts: 0, recovered: 0)
-    private var accessTask: Task<Void, Never>?
+    private var linkTask: Task<Void, Never>?
     private var syncTask: Task<Void, Never>?
     private var publishAt: Date?
     private var nextRefresh: Date = .distantPast
     private var observers: [UUID: @Sendable (Status) -> Void] = [:]
     private static let log = Logger(subsystem: "sh.vaulthalla.app", category: "vault.session")
 
-    init(uid: String, name: String, nodeID: String, access: DeviceAccess, store: any VaultStore, keys: any VaultKeySource,
+    init(uid: String, name: String, nodeID: String, link: any DesktopVaultLink, store: any VaultStore, keys: any VaultKeySource,
          registry: DesktopVaultRegistry, envelopes: [UInt32: Data], joining: Bool, settings: Settings) {
         self.uid = uid
         self.name = name
         self.nodeID = nodeID
-        self.access = access
+        self.link = link
         self.store = store
         self.keys = keys
         self.registry = registry
@@ -125,17 +149,15 @@ public actor DesktopVaultSession {
         self.settings = settings
     }
 
-    public var accessPhase: DeviceAccess.Phase { get async { await access.phase } }
-
-    /// Starts the bucket key's renewal and, with ``Settings/automatic``, the sync loop. Opens from the state file at once
-    /// when there is one (listing needs no network).
+    /// Starts the backing's link and, with ``Settings/automatic``, the sync loop. Opens from the state file at once when
+    /// there is one (listing needs no network).
     public func start() async {
-        if accessTask == nil {
-            let access = access
+        if linkTask == nil {
+            let link = link
             if settings.automatic {
-                accessTask = Task { await access.run() }
+                linkTask = Task { await link.run() }
             } else {
-                await access.step()
+                await link.advance()
             }
         }
         if !engineHandedOver, vault == nil, FileManager.default.fileExists(atPath: registry.stateURL(uid).path(percentEncoded: false)) {
@@ -196,7 +218,7 @@ public actor DesktopVaultSession {
     }
 
     /// Hands the engine to the File Provider extension (one engine per vault): what is unpublished is published if it
-    /// can be, then the handle goes (its state lock with it). DeviceAccess keeps running here.
+    /// can be, then the handle goes (its state lock with it). The backing's link keeps running here.
     public func handOverEngine() async {
         guard !engineHandedOver else { return }
         engineHandedOver = true
@@ -218,33 +240,27 @@ public actor DesktopVaultSession {
     /// One round: open if needed, refresh when due, publish when due. Returns how long until the next round is due.
     @discardableResult
     public func syncNow(force: Bool = false) async -> TimeInterval {
-        let phase = await access.phase
-        let leaving: Leaving? = switch phase {
-        case .leaving, .needsOwnKey, .ownStorage: Leaving(phase: phase, ejection: await access.status.ejection)
-        default: nil
-        }
-        if leaving != status.leaving {
+        let standing = await link.standing()
+        if standing.leaving != status.leaving {
             var s = status
-            s.leaving = leaving
+            s.leaving = standing.leaving
             set(s)
         }
-        if case .stopped(let stop) = phase {
+        var waiting: DeviceAccessError?
+        switch standing.reach {
+        case .stopped(let stop):
             set(.stopped(stop))
             return settings.refreshInterval
-        }
-        if case .needsOwnKey(let need) = phase {
+        case .needsOwnKey(let need):
             set(.needsOwnKey(need))
             return min(settings.refreshInterval, 5)
+        case .waiting(let why): waiting = why
+        case .inForce: break
         }
         if engineHandedOver { return settings.refreshInterval }
-        let haveKey = await access.withS3Credentials { _ in true } ?? false
         if vault == nil { await openVault() }
-        guard let vault else {
-            set(.waitingForStorage(Self.waitingReason(phase)))
-            return min(settings.refreshInterval, 5)
-        }
-        guard haveKey else {
-            set(.waitingForStorage(Self.waitingReason(phase)))
+        guard let vault, standing.reach == .inForce else {
+            set(.waitingForStorage(waiting))
             return min(settings.refreshInterval, 5)
         }
         let now = Date()
@@ -299,15 +315,6 @@ public actor DesktopVaultSession {
             if e.isTransient { publishAt = Date() + max(settings.publishDelay, 15) }
         }
         return settings.automatic ? min(settings.refreshInterval, publishAt.map { $0.timeIntervalSinceNow } ?? .infinity) : 0
-    }
-
-    static func waitingReason(_ phase: DeviceAccess.Phase) -> DeviceAccessError? {
-        switch phase {
-        case .waiting(let e): e
-        case .retrying(let e, _, _): e
-        case .paused: .paymentRequired(cause: nil)
-        default: nil
-        }
     }
 
     /// The first root of a vault this Mac just created: the engine makes the vault, adds key 1 with its envelope (PUT
@@ -392,16 +399,16 @@ public actor DesktopVaultSession {
         if !settings.automatic { await syncNow(force: true) }
     }
 
-    /// This Mac stops holding the vault (``DeviceAccess/release()``); the session closes, local data stays.
-    func release() async throws {
-        try await access.release()
+    /// This Mac stops holding the vault (``DesktopVaultLink/stopHolding()``); the session closes, local data stays.
+    func release() async throws(DesktopVaultError) {
+        try await link.stopHolding()
         await close()
     }
 
     public func close() async {
-        accessTask?.cancel()
+        linkTask?.cancel()
         syncTask?.cancel()
-        accessTask = nil
+        linkTask = nil
         syncTask = nil
         vault = nil
     }

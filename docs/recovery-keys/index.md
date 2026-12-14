@@ -91,9 +91,11 @@ version, nothing is changed, that mirror isn't backed up, and the inspector asks
 ### This Mac's own vaults
 
 With vaults kept by this Mac turned on, Recovery Keys also lists them under **This Mac**, each with how it can be
-recovered without this Mac: covered by your account recovery key, by another recipient, or not yet. Their keys are
-made and kept on this Mac and recovered through your account recovery key (**Vaulthalla Cloud › Recovery Key**), not
-1Password; **This Mac's Vaults** and **Recovery Key…** open where you manage them.
+recovered without this Mac: covered by your account recovery key, by another recipient, or not yet. The list is this
+Mac's own, so it shows without Vaulthalla Cloud too; whether your recovery key covers a vault shows once this Mac is
+linked ("Not checked" until then). Their keys are made and kept on this Mac and recovered through your account
+recovery key (**Vaulthalla Cloud › Recovery Key**), not 1Password; **This Mac's Vaults** and **Recovery Key…** open
+where you manage them (**Recovery Key…** while the Vaulthalla Cloud section shows).
 
 ## Backup status
 

@@ -6,10 +6,11 @@ import VHCore
 import VHReplica
 import VHVault
 
-/// Desktop-held vaults in the app (design/desktop-vaults.md), behind ``DesktopVaultsFeature`` (off by default: nothing
-/// here has run in a signed app). It opens a session for every vault this Mac holds (each starts its ``DeviceAccess``,
-/// which the app held back until an engine existed), creates new ones, adopts one the account holder placed here, stops
-/// holding one, and shows each vault's state in words.
+/// This Mac's own vaults in the app (design/desktop-vaults.md; the local space of design/lite-node.md), behind
+/// ``DesktopVaultsFeature`` (off by default: nothing here has run in a signed app). Owned by the app, not by Vaulthalla
+/// Cloud: it lists this Mac's own records, opens a session for every vault this Mac holds (each starts its backing's
+/// link), creates new ones, adopts one the person placed here, stops holding one, and shows each vault's state in words.
+/// Its backing and recovery custody are the protocols ``DesktopVaults`` takes; the app composes Vaulthalla Cloud's.
 @MainActor
 @Observable
 final class DesktopVaultsModel {
@@ -25,71 +26,55 @@ final class DesktopVaultsModel {
     @ObservationIgnored let vaults: DesktopVaults
     @ObservationIgnored private var observed: Set<String> = []
     @ObservationIgnored private var started = false
+    /// Finder's domains were read (``inFinder``): until then no vault is opened, so none starts an engine here that the
+    /// File Provider extension runs.
+    @ObservationIgnored private var finderKnown = false
     @ObservationIgnored private var refusalObserver: KeyRefusalSignal.Observer?
 
-    init(client: CloudClient, account: CloudAccount, items: LeasedAccountItems) {
+    /// `vaultItems`: the vault keys' (and the bucket key's) keychain group shared with the File Provider extension, moved
+    /// from the app-only group on first use; this app alone writes them (it holds the lease).
+    init(backing: any DesktopVaultBacking, custody: any DesktopVaultRecoveryCustody, vaultItems: VaultItems) {
         let container = RegistryEnvironment.current().groupContainer ?? URL.applicationSupportDirectory
-        // Vault keys and the bucket key in the group shared with the File Provider extension, moved from the app-only
-        // group on first use; this app alone writes them (it holds the lease) and alone talks to the cloud.
-        vaults = DesktopVaults(client: client, account: account, items: items, container: container,
-                               vaultItems: .app(lease: items.lease))
+        vaults = DesktopVaults(backing: backing, custody: custody, vaultItems: vaultItems, container: container)
         records = (try? vaults.registry.load()) ?? []
     }
 
-    /// Vaults this Mac holds that left managed storage: their storage is in the person's own provider account. Known from
-    /// this Mac's own records, whatever its link to the cloud.
-    var leftVaults: [DesktopVaultRecord] { records.filter { $0.hold == .holding && vaults.hasLeftManagedStorage($0.uid) } }
-
-    func hasLeft(_ uid: String) -> Bool { vaults.hasLeftManagedStorage(uid) }
-
-    /// Opens the vaults that left managed storage, linked or not (they need no cloud), so their state shows and they take
-    /// the person's own key. The rest open with ``start()`` once this Mac is linked.
-    func startLeft() async {
-        records = await vaults.records()
-        let left = leftVaults
-        guard !left.isEmpty else { return }
-        if !started {
-            inFinder = Set(((try? await NSFileProviderManager.domains()) ?? []).compactMap {
-                DesktopVaultDomainID(identifier: $0.identifier.rawValue)?.vaultUid
-            })
-        }
-        for r in left where await vaults.session(r.uid) == nil {
-            do throws(DesktopVaultError) { _ = try await vaults.open(r.uid, engine: !inFinder.contains(r.uid)) } catch {
-                problem = error.sentence
-            }
-        }
-        if refusalObserver == nil {
-            let vaults = vaults
-            refusalObserver = vaults.refusals.observe { Task { await vaults.followRefusals() } }
-        }
-        await observeSessions()
+    /// The vaults this Mac holds (not the ones it stopped holding), by name: this Mac's own records.
+    var held: [DesktopVaultRecord] {
+        records.filter { $0.hold == .holding }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// The vaults this Mac holds, open, once per launch (after the link is known).
+    /// The backing when it is Vaulthalla Cloud managed storage: what only it has (leaving it for the person's own
+    /// storage account, and their own key after).
+    private var managed: ManagedStorageBacking? { vaults.backing as? ManagedStorageBacking }
+
+    /// Whether the vault left managed storage: its storage is in the person's own provider account. Known from this
+    /// Mac's own records, whatever its link to the cloud.
+    func hasLeft(_ uid: String) -> Bool { managed?.hasLeftManagedStorage(uid) == true }
+
+    /// Opens every vault this Mac holds, once per launch (the app starts it, whatever the cloud's link), and follows the
+    /// File Provider extension's refusals. A vault whose backing can't be reached yet opens at a later ``refresh()``.
     func start() async {
         guard !started else { return await refresh() }
         started = true
         inFinder = Set(((try? await NSFileProviderManager.domains()) ?? []).compactMap {
             DesktopVaultDomainID(identifier: $0.identifier.rawValue)?.vaultUid
         })
-        records = await vaults.records()
-        // Every held vault's bucket key is renewed here; its engine runs here unless Finder shows it.
-        for r in records where r.hold == .holding {
-            do throws(DesktopVaultError) { _ = try await vaults.open(r.uid, engine: !inFinder.contains(r.uid)) } catch {
-                problem = error.sentence
-            }
-        }
+        finderKnown = true
         let vaults = vaults
         if refusalObserver == nil { refusalObserver = vaults.refusals.observe { Task { await vaults.followRefusals() } } }
-        await observeSessions()
         await refresh()
     }
 
+    /// This Mac's records again, every held vault not open yet opened (its backing's link runs here; its engine too
+    /// unless Finder shows it), and what the backing and the custodian say about creating and adopting.
     func refresh() async {
         await vaults.followRefusals()
+        records = await vaults.records()
+        if finderKnown, let failed = await vaults.openHeld(inFinder: inFinder).values.first { problem = failed.sentence }
+        await observeSessions()
         readiness = await vaults.readiness()
         adoptable = (try? await vaults.adoptable()) ?? []
-        records = await vaults.records()
     }
 
     private func observeSessions() async {
@@ -260,8 +245,9 @@ final class DesktopVaultsModel {
     /// straight into zeroing bytes and the keychain group shared with the Finder extension; it is never logged.
     func useOwnKey(_ uid: String, keyID: String, secret: String) async -> String? {
         let bytes = SecretBytes(Data(secret.utf8))
+        guard let managed else { return DesktopVaultError.unknownVault.sentence }
         do throws(DesktopVaultError) {
-            try await vaults.useOwnKey(uid, keyID: keyID, secret: bytes)
+            try await managed.useOwnKey(uid, keyID: keyID, secret: bytes, in: vaults)
         } catch {
             return error.sentence
         }

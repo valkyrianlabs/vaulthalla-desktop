@@ -63,8 +63,8 @@ struct RecoveryKeysScreen: View {
             banners(rows)
                 .padding(.horizontal, Theme.pagePadding)
             // This Mac's own vaults (only with DesktopVaultsFeature on): their recovery, apart from the servers' keys.
-            if scope == .all, let cloud = app.cloud, let desktop = app.thisMacVaults {
-                ThisMacRecoveryGroup(cloud: cloud, desktop: desktop)
+            if scope == .all, let desktop = app.thisMacVaults {
+                ThisMacRecoveryGroup(cloud: app.cloud, desktop: desktop)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 12)
             }

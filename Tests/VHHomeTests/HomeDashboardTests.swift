@@ -181,6 +181,8 @@ import VHVault
         let home = HomeDashboard(local: .init(vaults: [], waitingToSync: 2, problem: "The cloud refused."), servers: [])
         #expect(home.thisMac?.headline == "No vaults yet")
         #expect(home.attention.map(\.title) == ["Something went wrong", "2 vaults wait to sync on this Mac"])
+        // A vault placed here that this Mac doesn't hold yet is the cloud's to list (Storage), not This Mac's.
+        #expect(home.attention.map(\.target) == [.thisMacVaults, .cloudStorage])
     }
 
     // MARK: Both
