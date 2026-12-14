@@ -1,4 +1,5 @@
 import Foundation
+import VHReplica
 import os
 import VHCore
 import VHFinder

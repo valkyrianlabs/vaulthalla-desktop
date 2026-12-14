@@ -10,6 +10,7 @@ import VHCore
 import VHFinder
 import VHIdentity
 import VHNodes
+import VHReplica
 import VHTransport
 
 /// A file added through Finder, through the extension's own write code (``VaultReplica/create(_:contents:mayAlreadyExist:)``

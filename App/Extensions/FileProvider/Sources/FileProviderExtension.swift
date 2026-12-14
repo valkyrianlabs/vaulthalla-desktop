@@ -1,6 +1,7 @@
 import AppKit
 import FileProvider
 import Foundation
+import VHReplica
 import os
 import UniformTypeIdentifiers
 import VHCore
@@ -224,7 +225,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
         let task = Task {
             do throws(FinderError) {
                 let replica = try serving()
-                let template = VaultReplica.Template(name: name, parent: try Self.itemID(parent), kind: kind)
+                let template = FinderTemplate(name: name, parent: try Self.itemID(parent), kind: kind)
                 let made = try await replica.create(template, contents: contents, mayAlreadyExist: mayExist)
                 reply.call(await replica.present(made), [], false, nil)
             } catch {
@@ -250,7 +251,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
         let task = Task {
             do throws(FinderError) {
                 let replica = try serving()
-                let changes = VaultReplica.Changeset(name: name, parent: try parent.map(Self.itemID), contents: contents)
+                let changes = FinderChangeset(name: name, parent: try parent.map(Self.itemID), contents: contents)
                 let done = try await replica.modify(try Self.itemID(identifier), base: base, changes: changes,
                                                     failOnConflict: failOnConflict)
                 reply.call(await replica.present(done.item), [], done.fetchContents, nil)

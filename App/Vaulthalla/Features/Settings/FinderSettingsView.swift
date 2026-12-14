@@ -5,6 +5,7 @@ import VHContract
 import VHCore
 import VHFinder
 import VHNodes
+import VHReplica
 
 /// Settings ▸ Finder: every vault of every paired node, each with a Show in Finder switch (one File Provider domain per
 /// vault, design/architecture.md §7). Finder shows what the paired account may see, as the server decides; files download

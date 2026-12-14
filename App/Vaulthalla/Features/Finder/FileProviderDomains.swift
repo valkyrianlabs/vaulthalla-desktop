@@ -2,6 +2,7 @@ import FileProvider
 import Foundation
 import VHCore
 import VHFinder
+import VHReplica
 
 /// This app's File Provider domains through `NSFileProviderManager` (design/architecture.md §7, File Provider). The
 /// system ties every domain to the extension embedded in the calling app, so this only works from Vaulthalla's own

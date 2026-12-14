@@ -6,6 +6,7 @@ import VHCore
 import VHFinder
 import VHIdentity
 import VHNodes
+import VHReplica
 import VHTransport
 
 /// The File Provider's read of a dataless file, through the extension's own fetch code (``VaultReplica/fetchRange``,

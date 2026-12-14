@@ -1,6 +1,7 @@
 public import Foundation
 import VHCore
 public import VHNodes
+public import VHReplica
 
 /// A `vaulthalla://files?node=<id>&vault=<id>&folder=<path>&select=<name>…` link: a place in Desktop's Files, what
 /// Finder's **Open in Vaulthalla** opens (desktop#35). The File Provider extension builds it from the selected items

@@ -147,7 +147,7 @@ public actor ExtentReader {
             return answer
         }
         // The node sent less than the extent (or the extent went meanwhile): exactly what was asked, unshared.
-        let exact = VaultReplica.aligned(minimal, to: alignment, size: size)
+        let exact = Self.aligned(minimal, to: alignment, size: size)
         let file = directory.appending(path: "vh-\(UUID().uuidString).partial", directoryHint: .notDirectory)
         do throws(FinderError) {
             return Answer(url: file, range: try await download(exact, file))
@@ -189,6 +189,15 @@ public actor ExtentReader {
     }
 
     // MARK: - Planning
+
+    /// `range` widened to multiples of `alignment` (a power of two the system picks), the end capped at `size`.
+    public static func aligned(_ range: Range<Int64>, to alignment: Int64, size: Int64) -> Range<Int64> {
+        let step = max(1, alignment)
+        let start = (range.lowerBound / step) * step
+        let wanted = max(range.upperBound, range.lowerBound + 1)
+        let end = min(size, ((wanted + step - 1) / step) * step)
+        return start..<max(end, min(size, start + 1))
+    }
 
     /// The extent unit: the floor rounded up to a multiple of the alignment.
     static func granule(alignment: Int64, floor: Int64) -> Int64 {

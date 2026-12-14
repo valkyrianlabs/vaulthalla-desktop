@@ -1,5 +1,5 @@
 public import Foundation
-public import VHFinder
+public import VHReplica
 import CryptoKit
 import OSLog
 import VHPreview
@@ -59,7 +59,7 @@ final class EntryNumbers: @unchecked Sendable {
     func uid(_ number: Int64) -> String? { lock.withLock { uids[number] } }
 }
 
-/// A Desktop-held vault's File Provider replica over vl-vaultfmt's engine (behind ``FinderReplica``, as ``VaultReplica``
+/// A Desktop-held vault's File Provider replica over vl-vaultfmt's engine (behind ``FinderReplica``, as `VaultReplica`
 /// is for server vaults): enumeration from the working content, sync anchors from the engine's change log
 /// (`vault_changes`: an anchor of another generation, or too old, is "expired" and the system enumerates again),
 /// contents by authenticated ranged reads, creates and edits as streamed writes with `expected_generation` (an edit
@@ -274,7 +274,7 @@ public actor EngineReplica: FinderReplica {
         }
     }
 
-    public func changes(since anchor: SyncAnchor, limit: Int) async throws(FinderError) -> VaultReplica.Changes {
+    public func changes(since anchor: SyncAnchor, limit: Int) async throws(FinderError) -> FinderChanges {
         guard anchor.storeID.hasPrefix("g"), let generation = UInt64(anchor.storeID.dropFirst()), anchor.revision >= 0 else {
             throw .syncAnchorExpired
         }
@@ -316,7 +316,7 @@ public actor EngineReplica: FinderReplica {
     }
 
     public func fetchRange(_ id: FinderItemID, version: FinderItemVersion, minimal: Range<Int64>, alignment: Int64,
-                           strict: Bool, into directory: URL) async throws(FinderError) -> VaultReplica.PartialFetch {
+                           strict: Bool, into directory: URL) async throws(FinderError) -> FinderPartialFetch {
         let current = try await item(id)
         guard current.kind == .file, let u = numbers.uid(current.entryID) else {
             throw .cannotSynchronize("\(current.name) has no contents to download.")
@@ -330,7 +330,7 @@ public actor EngineReplica: FinderReplica {
             return .make(url: destination, item: current, range: 0 ..< current.size)
         }
         guard let version = current.contentVersion else {
-            let bounds = VaultReplica.aligned(minimal, to: alignment, size: current.size)
+            let bounds = ExtentReader.aligned(minimal, to: alignment, size: current.size)
             try await readInto(destination, uid: u, offset: UInt64(bounds.lowerBound), length: UInt64(bounds.count))
             return .make(url: destination, item: current, range: bounds)
         }
@@ -368,10 +368,10 @@ public actor EngineReplica: FinderReplica {
 
     // MARK: writes
 
-    public func create(_ template: VaultReplica.Template, contents: URL?, mayAlreadyExist: Bool) async throws(FinderError)
+    public func create(_ template: FinderTemplate, contents: URL?, mayAlreadyExist: Bool) async throws(FinderError)
         -> FinderItem
     {
-        if VaultReplica.isExcluded(name: template.name) || template.kind == .symlink { throw .excludedFromSync }
+        if Self.isExcluded(name: template.name) || template.kind == .symlink { throw .excludedFromSync }
         let numbers = numbers
         let parent = template.parent
         let name = template.name
@@ -407,8 +407,8 @@ public actor EngineReplica: FinderReplica {
         return item(entry)
     }
 
-    public func modify(_ id: FinderItemID, base: FinderItemVersion, changes: VaultReplica.Changeset, failOnConflict: Bool)
-        async throws(FinderError) -> VaultReplica.Modified
+    public func modify(_ id: FinderItemID, base: FinderItemVersion, changes: FinderChangeset, failOnConflict: Bool)
+        async throws(FinderError) -> FinderModified
     {
         guard case .entry = id else { return .make(item: try await item(id), fetchContents: false, conflictCopy: nil) }
         let numbers = numbers

@@ -5,6 +5,7 @@ import VHCore
 import VHFinder
 import VHIdentity
 import VHNodes
+import VHReplica
 
 /// Domain identity and naming: `<node id>.<vault id>`, never `/` or `:`, and `<vault> · <node>`.
 ///

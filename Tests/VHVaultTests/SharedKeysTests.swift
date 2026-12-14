@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 import VHCore
-import VHFinder
 import VHRecovery
 @testable import VHVaultEngine
 @testable import VHVaultKeys
@@ -150,7 +149,7 @@ final class FlakyItems: AccountItemStore, @unchecked Sendable {
         while let t = queue.popLast() {
             if seen.insert(t).inserted { queue += deps[t] ?? [] }
         }
-        #expect(seen.contains("VHVaultKeys") && seen.contains("VHFinder"))
+        #expect(seen.contains("VHVaultKeys") && seen.contains("VHReplica"))
         #expect(!seen.contains("VHCloud") && !seen.contains("VHVault") && !seen.contains("VHKeykit"))
         // The Xcode project: the File Provider extension links VHVaultEngine, never VHVault or VHCloud.
         let project = try String(contentsOf: root.appending(path: "App/Vaulthalla.xcodeproj/project.pbxproj"), encoding: .utf8)

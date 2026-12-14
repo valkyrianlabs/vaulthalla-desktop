@@ -15,7 +15,7 @@ import SQLite3
 /// journal (vaulthalla/server#259) the extension finds changes by listing folders again and applying the listings
 /// here (``applyListing(of:children:)``).
 ///
-/// Not thread-safe: one owner (``VaultReplica``, an actor) uses it.
+/// Not thread-safe: one owner (VHFinder's `VaultReplica`, an actor) uses it.
 public final class ReplicaStore {
     public static let schemaVersion = 1
     /// Tombstones kept before the oldest are dropped; an anchor older than the dropped ones expires.

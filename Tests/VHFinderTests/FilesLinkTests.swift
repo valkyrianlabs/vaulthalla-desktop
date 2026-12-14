@@ -3,6 +3,7 @@ import Testing
 import VHCore
 import VHFinder
 import VHNodes
+import VHReplica
 
 struct FilesLinkTests {
     private static let vault = VaultDomainID(nodeID: NodeID(rawValue: "local-3F2A"), vaultID: 7)!

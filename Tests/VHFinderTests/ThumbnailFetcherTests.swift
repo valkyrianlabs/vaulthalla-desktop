@@ -3,6 +3,7 @@ import Synchronization
 import Testing
 import VHFinder
 import VHPreview
+import VHReplica
 import VHTransport
 
 /// Finder's thumbnails of files that are only on the node (``ThumbnailFetcher``), against in-memory answers for

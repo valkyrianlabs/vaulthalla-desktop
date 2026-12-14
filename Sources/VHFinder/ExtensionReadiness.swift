@@ -2,6 +2,7 @@ import Foundation
 public import VHCore
 public import VHIdentity
 public import VHNodes
+public import VHReplica
 
 /// Whether the File Provider extension could serve a domain: it reads the registry and the device identity the
 /// credential owner keeps in the App Group, as a read-only consumer (``CredentialReader``), and changes neither.

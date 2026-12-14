@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import VHCloud
 import VHCore
-import VHFinder
+import VHReplica
 import VHVault
 
 /// Desktop-held vaults in the app (design/desktop-vaults.md), behind ``DesktopVaultsFeature`` (off by default: nothing

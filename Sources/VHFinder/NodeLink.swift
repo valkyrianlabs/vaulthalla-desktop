@@ -2,6 +2,7 @@ import Foundation
 public import VHContract
 public import VHCore
 public import VHNodes
+public import VHReplica
 public import VHTransport
 import os
 

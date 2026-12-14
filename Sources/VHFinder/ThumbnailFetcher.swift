@@ -1,4 +1,5 @@
 public import Foundation
+public import VHReplica
 public import VHTransport
 
 /// Finder's thumbnails of files that are only on the node (`NSFileProviderThumbnailing`), from the node's own renders,

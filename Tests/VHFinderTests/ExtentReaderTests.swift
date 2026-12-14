@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
-import VHFinder
+import VHReplica
 
 /// Ranged fetches of a dataless file (`NSFileProviderPartialContentFetching`) as ``ExtentReader`` answers them, against
 /// an in-memory download, driven the way the system drives them for a POSIX read: a fetch at the first byte not yet
