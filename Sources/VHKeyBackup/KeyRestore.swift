@@ -95,7 +95,8 @@ public struct KeyRestore: Sendable {
     /// indented). The caller writes it with ``SecretFile/write(_:to:)`` and drops it.
     public func exportDocument(_ row: VaultKeyRow, in vault: OnePasswordVault, exportedBy: String) async throws -> SecretBytes {
         guard let item = row.item else { throw RestoreError.noBackup }
-        let revealed = try await store.reveal(onePasswordVaultID: vault.id, itemID: item.itemID, versions: nil)
+        let revealed = try await store.reveal(onePasswordVaultID: vault.id, itemID: item.itemID, versions: nil,
+                                              placement: row.placementRef)
         let set = try Self.keySet(revealed, row: row)
         let writer = SecretJSONWriter(capacity: 1024 + set.versions.count * 160)
         set.write(to: writer, exportedBy: exportedBy)
@@ -129,7 +130,10 @@ public struct KeyRestore: Sendable {
 
         let set: VaultKeySet
         do {
-            let revealed = try await store.reveal(onePasswordVaultID: vault.id, itemID: item.itemID, versions: held)
+            // A mirror's copy restores from its core's item as that node recorded it (its own checks and attestations),
+            // with the core itself unavailable.
+            let revealed = try await store.reveal(onePasswordVaultID: vault.id, itemID: item.itemID, versions: held,
+                                                  placement: row.placementRef)
             // The row's status is this node's: its attestations fill in only for an import to that node.
             set = try Self.keySet(revealed, row: row, nodeAttestations: node.id == row.nodeID)
         } catch let error as RestoreError {

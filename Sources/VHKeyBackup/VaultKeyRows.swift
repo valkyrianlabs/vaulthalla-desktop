@@ -71,11 +71,20 @@ public struct VaultKeyRow: Identifiable, Sendable, Equatable {
     public let onePasswordChecked: Bool
     /// The vault's last key salvage on the node (`last_salvage`), if any.
     public let lastSalvage: WsModel.VaultKeySalvageReport?
+    /// How this node's copy relates to other paired nodes' copies of the same vault (``VaultLineage``).
+    public let link: PlacementLink
+    /// For a verified mirror: its core's item, the vault's one item (nil until 1Password was read and holds one).
+    /// `item` is then that item as this node sees it, once it records this node.
+    public let canonicalItem: BackupItem?
+    /// For a verified mirror: items that back up this node's copy on their own (one item per node, as earlier versions
+    /// wrote them). Never changed or removed by Desktop; recorded in the core's item by a backup.
+    public let olderItems: [BackupItem]
 
     public init(
         nodeID: NodeID, nodeName: String, backupNodeID: String, vaultID: Int64, vaultName: String, deleted: Bool,
         daemon: DaemonKeyStatus, item: BackupItem?, status: BackupStatus, onePasswordChecked: Bool,
-        lastSalvage: WsModel.VaultKeySalvageReport? = nil
+        lastSalvage: WsModel.VaultKeySalvageReport? = nil, link: PlacementLink = .alone,
+        canonicalItem: BackupItem? = nil, olderItems: [BackupItem] = []
     ) {
         self.nodeID = nodeID
         self.nodeName = nodeName
@@ -88,6 +97,48 @@ public struct VaultKeyRow: Identifiable, Sendable, Equatable {
         self.status = status
         self.onePasswordChecked = onePasswordChecked
         self.lastSalvage = lastSalvage
+        self.link = link
+        self.canonicalItem = canonicalItem
+        self.olderItems = olderItems
+    }
+
+    /// The same row with what 1Password holds now (after a reconcile, for example).
+    public func with(items: [BackupItem]) -> VaultKeyRow {
+        let found = VaultKeyRows.items(for: link, backupNodeID: backupNodeID, vaultUUID: daemon.vaultUUID, in: items)
+        return VaultKeyRow(
+            nodeID: nodeID, nodeName: nodeName, backupNodeID: backupNodeID, vaultID: vaultID, vaultName: vaultName,
+            deleted: deleted, daemon: daemon, item: found.item,
+            status: BackupStatus.evaluate(daemon: daemon, item: found.item), onePasswordChecked: true,
+            lastSalvage: lastSalvage, link: link, canonicalItem: found.canonical, olderItems: found.older)
+    }
+
+    // MARK: One item per vault
+
+    /// This node's copy as the core's item records it, for the helper's per-placement reveal: non-nil only when
+    /// `item` is the core's item seen as this node.
+    public var placementRef: PlacementRef? {
+        guard let item, let canonicalItem, item.itemID == canonicalItem.itemID,
+              canonicalItem.placement(nodeID: backupNodeID, vaultUUID: String(vaultID)) != nil else { return nil }
+        return PlacementRef(nodeID: backupNodeID, nodeName: nodeName, vaultUUID: String(vaultID), vaultName: vaultName)
+    }
+
+    /// Whether the core's item covers an older item of this node: every version the older item holds is recorded for
+    /// this node in the core's item under the same key check (each verified by the helper against the stored key over
+    /// this node's vault id, in both items). Only then may the person be told they can archive it.
+    public func coverage(of older: BackupItem) -> OlderItemCoverage {
+        guard let canonicalItem, let recorded = canonicalItem.placement(nodeID: backupNodeID, vaultUUID: String(vaultID)),
+              canonicalItem.issues.isEmpty, recorded.issues.isEmpty
+        else { return .notRecorded }
+        let missing = older.versions.filter { version in
+            recorded.versions.first { $0.version == version.version }?.keyCheck != version.keyCheck
+                || canonicalItem.version(version.version) == nil
+        }.map(\.version)
+        return missing.isEmpty ? .covered(by: canonicalItem) : .missing(versions: missing.sorted(by: >))
+    }
+
+    /// Older items the core's item doesn't cover yet: a backup records them there (when the core's item exists).
+    public var uncoveredOlderItems: [BackupItem] {
+        olderItems.filter { if case .covered = coverage(of: $0) { false } else { true } }
     }
 
     /// Counts toward "N vault keys need backup": a missing or stale backup, or a rotation's key not stored yet.
@@ -158,6 +209,8 @@ public struct VaultKeyRow: Identifiable, Sendable, Equatable {
     /// metadata only), so the backup restores on its own even if the node's records are lost later.
     public var attestationsToStore: [Int] {
         guard let item, item.vaultUUID == daemon.vaultUUID, item.issues.isEmpty else { return [] }
+        // A mirror's attestations go into its core's item only; an older per-node item is never written to.
+        if canonicalItem != nil, placementRef == nil { return [] }
         if case .mismatch = status { return [] }
         var checks = daemon.neededKeyChecks
         if let check = daemon.keyCheck { checks[daemon.version] = check }
@@ -197,12 +250,24 @@ public struct VaultKeyRow: Identifiable, Sendable, Equatable {
 
     /// A sync has something to do: the status wants keys stored or the backup recorded, or 1Password lacks
     /// attestations the node has.
-    public var wantsSync: Bool { status.wantsSync || !attestationsToStore.isEmpty }
+    public var wantsSync: Bool {
+        status.wantsSync || !attestationsToStore.isEmpty || (canonicalItem != nil && !uncoveredOlderItems.isEmpty)
+    }
 
     /// The badge's count: everything that needs a person, never an offline node.
     public var needsAttention: Bool {
         status != .unknown && status.needsAttention && status != .backedUp(confirmed: false)
     }
+}
+
+/// Whether the core's item covers an older per-node item of a mirror.
+public enum OlderItemCoverage: Sendable, Equatable {
+    /// Every version of the older item is in `by`, recorded for this node: it can be archived in 1Password.
+    case covered(by: BackupItem)
+    /// The core's item lacks these versions of it (or records them under other checks): keep it.
+    case missing(versions: [Int])
+    /// The core's item doesn't record this node yet (or there is none): keep it.
+    case notRecorded
 }
 
 public enum RecoveryAssurance: Sendable, Equatable {
@@ -223,18 +288,71 @@ public enum AttestationSource: Sendable, Equatable {
 }
 
 public enum VaultKeyRows {
-    /// The rows of one node's vaults. `items` nil means 1Password wasn't read: statuses then come from the node's
-    /// own record (``recordStatus(_:)``).
-    public static func rows(node: KeyBackupNode, statuses: [WsModel.VaultKeyStatus], items: [BackupItem]?) -> [VaultKeyRow] {
-        statuses.map { status in
-            let daemon = DaemonKeyStatus(status)
-            let item = items?.first { $0.nodeID == node.backupID && $0.vaultUUID == daemon.vaultUUID }
-            let evaluated = items == nil ? recordStatus(daemon) : BackupStatus.evaluate(daemon: daemon, item: item)
-            return VaultKeyRow(
-                nodeID: node.id, nodeName: node.name, backupNodeID: node.backupID, vaultID: status.vaultID,
-                vaultName: status.vaultName, deleted: status.deleted, daemon: daemon, item: item, status: evaluated,
-                onePasswordChecked: items != nil, lastSalvage: status.lastSalvage)
+    /// One node's answers: its key statuses and, when it was asked, its mirror relationships.
+    public struct NodeKeys: Sendable {
+        public let node: KeyBackupNode
+        public let statuses: [WsModel.VaultKeyStatus]
+        public let mirrors: MirrorMembership?
+
+        public init(node: KeyBackupNode, statuses: [WsModel.VaultKeyStatus], mirrors: MirrorMembership? = nil) {
+            self.node = node
+            self.statuses = statuses
+            self.mirrors = mirrors
         }
+    }
+
+    /// The rows of one node's vaults, on their own (no other node's copies considered).
+    public static func rows(node: KeyBackupNode, statuses: [WsModel.VaultKeyStatus], items: [BackupItem]?) -> [VaultKeyRow] {
+        rows([NodeKeys(node: node, statuses: statuses)], items: items)
+    }
+
+    /// The rows of every node's vaults, with each copy's link to the other nodes' copies of the same vault
+    /// (``VaultLineage``). `items` nil means 1Password wasn't read: statuses then come from the node's own record
+    /// (``recordStatus(_:)``).
+    public static func rows(_ nodes: [NodeKeys], items: [BackupItem]?) -> [VaultKeyRow] {
+        let links = VaultLineage.links(nodes.flatMap { keys in
+            keys.statuses.map {
+                VaultLineage.Placement(key: PlacementKey(nodeID: keys.node.id, vaultID: $0.vaultID),
+                                       backupNodeID: keys.node.backupID, nodeName: keys.node.name, status: $0,
+                                       mirrors: keys.mirrors)
+            }
+        })
+        return nodes.flatMap { keys in
+            let node = keys.node
+            return keys.statuses.map { status in
+                let daemon = DaemonKeyStatus(status)
+                let link = links[PlacementKey(nodeID: node.id, vaultID: status.vaultID)] ?? .alone
+                let found = items.map {
+                    Self.items(for: link, backupNodeID: node.backupID, vaultUUID: daemon.vaultUUID, in: $0)
+                }
+                let evaluated = items == nil ? recordStatus(daemon) : BackupStatus.evaluate(daemon: daemon, item: found?.item)
+                return VaultKeyRow(
+                    nodeID: node.id, nodeName: node.name, backupNodeID: node.backupID, vaultID: status.vaultID,
+                    vaultName: status.vaultName, deleted: status.deleted, daemon: daemon, item: found?.item,
+                    status: evaluated, onePasswordChecked: items != nil, lastSalvage: status.lastSalvage, link: link,
+                    canonicalItem: found?.canonical, olderItems: found?.older ?? [])
+            }
+        }
+    }
+
+    /// The item a copy's status rests on. A verified mirror's is its core's item as this node sees it, once that item
+    /// records this node; until then its own older item, if any. Every other copy's is its own item, as always, or,
+    /// when it has none, an item that records this node's copy (written while it was a verified mirror; the helper
+    /// checks each recorded key check against the stored key over this node's vault id): that is how a mirror
+    /// restores when its core is gone or no longer paired.
+    static func items(for link: PlacementLink, backupNodeID: String, vaultUUID: String, in items: [BackupItem])
+        -> (item: BackupItem?, canonical: BackupItem?, older: [BackupItem])
+    {
+        let own = items.filter { $0.nodeID == backupNodeID && $0.vaultUUID == vaultUUID }
+        guard let core = link.core else {
+            if let item = own.first { return (item, nil, []) }
+            let recorded = items.first { $0.placement(nodeID: backupNodeID, vaultUUID: vaultUUID) != nil }
+            return (recorded?.view(nodeID: backupNodeID, vaultUUID: vaultUUID), recorded, [])
+        }
+        let canonical = items.first { $0.nodeID == core.backupNodeID && $0.vaultUUID == String(core.key.vaultID) }
+        let older = own.filter(\.placements.isEmpty)
+        let view = canonical?.view(nodeID: backupNodeID, vaultUUID: vaultUUID)
+        return (view ?? older.first, canonical, older)
     }
 
     /// A vault's status from the node's record alone: `exported_version` moves only when Desktop confirmed a backup

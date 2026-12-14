@@ -38,6 +38,8 @@ public enum VaultSyncStep: String, Sendable, Equatable {
     case store
     /// Recording the backup on the node (`vault.keys.export.confirm`).
     case confirm
+    /// Recording a mirror's older per-node item in its core's item (`item.reconcile`), before anything else.
+    case reconcile
 }
 
 /// Progress of a sync, vault by vault.
@@ -263,6 +265,24 @@ public struct KeyBackupSync: Sendable {
         grants: Bool = true
     ) async -> VaultSyncOutcome {
         let keys = VaultKeyCommands(node.transport)
+        var row = row
+        // A mirror's older per-node items go into its core's item first (the helper compares the key bytes; the older
+        // items stay as they are). A conflict stops this vault: nothing is exported or written over it.
+        if let canonical = row.canonicalItem, row.link.core != nil, !row.uncoveredOlderItems.isEmpty {
+            for older in row.uncoveredOlderItems {
+                do {
+                    _ = try await store.reconcile(ReconcileRequest(
+                        onePasswordVaultID: vault.id, itemID: canonical.itemID, fromItemID: older.itemID))
+                } catch {
+                    return .failed(step: .reconcile, message: KeyBackupWords.reconcile(error, row: row))
+                }
+            }
+            do {
+                row = row.with(items: try await store.listItems(onePasswordVaultID: vault.id))
+            } catch {
+                return .failed(step: .store, message: KeyBackupWords.onePassword(error))
+            }
+        }
         switch Self.plan(row, force: force) {
         case .export:
             break
@@ -302,7 +322,9 @@ public struct KeyBackupSync: Sendable {
                 versions: exported.versions.map {
                     KeyVersion(version: $0.version, key: $0.key, keyCheck: $0.keyCheck, needed: true,
                                attestation: $0.attestation)
-                }))
+                },
+                // A verified mirror stores into its core's item, recorded there for this node.
+                canonical: row.link.core?.ref))
         } catch {
             return .failed(step: .store, message: KeyBackupWords.onePassword(error))
         }
@@ -360,6 +382,15 @@ public enum KeyBackupWords {
         default:
             unsupported(error) ? exportUnsupported(node: node) : self.node(error)
         }
+    }
+
+    /// An older item of a mirror that couldn't be recorded in its core's item.
+    public static func reconcile(_ error: any Error, row: VaultKeyRow) -> String {
+        let core = row.link.core?.nodeName ?? "its core"
+        if (error as? OnePasswordHelperError)?.code == .versionConflict {
+            return "1Password’s older item for \(row.vaultName) on \(row.nodeName) doesn’t hold the same keys as the item for \(core), so neither was changed. Check both items in 1Password."
+        }
+        return onePassword(error)
     }
 
     /// The node's Vaulthalla has no `vault.keys.export`.

@@ -136,6 +136,15 @@ public actor OnePasswordHelper {
                 w.field("vault_uuid", backup.vaultUUID)
                 w.field("vault_name", backup.vaultName)
                 w.field("current_version", backup.currentVersion)
+                if let canonical = backup.canonical {
+                    w.key("canonical")
+                    w.beginObject()
+                    w.field("node_id", canonical.nodeID)
+                    w.field("node_name", canonical.nodeName)
+                    w.field("vault_uuid", canonical.vaultUUID)
+                    w.field("vault_name", canonical.vaultName)
+                    w.endObject()
+                }
                 w.key("versions")
                 w.beginArray()
                 for version in backup.versions {
@@ -184,6 +193,18 @@ public actor OnePasswordHelper {
                     w.endObject()
                 }
                 w.endArray()
+            }.value
+        }
+    }
+
+    /// Records an older per-node item in the vault's canonical item (`item.reconcile`). Writes only on matching key
+    /// bytes; never changes the older item.
+    public func reconcile(_ request: ReconcileRequest) async throws -> ReconcileOutcome {
+        try await serialized {
+            try await exchange("item.reconcile") { w in
+                w.field("vault_id", request.onePasswordVaultID)
+                w.field("item_id", request.itemID)
+                w.field("from_item_id", request.fromItemID)
             }.value
         }
     }
@@ -240,10 +261,23 @@ public actor OnePasswordHelper {
 
     /// Reads key versions back out of 1Password (restore and export only). All versions when `versions` is nil.
     public func reveal(onePasswordVaultID: String, itemID: String, versions: [Int]? = nil) async throws -> RevealedKeys {
+        try await reveal(onePasswordVaultID: onePasswordVaultID, itemID: itemID, versions: versions, placement: nil)
+    }
+
+    /// Reads key versions back out of 1Password as `placement` (another node holding the same vault, recorded in the
+    /// item) restores them: that node's key checks and attestations, each check verified by the helper against the
+    /// item's key over that node's vault id. The item's own identity when `placement` is nil.
+    public func reveal(onePasswordVaultID: String, itemID: String, versions: [Int]?, placement: PlacementRef?) async throws
+        -> RevealedKeys
+    {
         try await serialized {
             let (wire, secrets): (WireReveal, [SecretBytes]) = try await exchange("item.reveal") { w in
                 w.field("vault_id", onePasswordVaultID)
                 w.field("item_id", itemID)
+                if let placement {
+                    w.field("node_id", placement.nodeID)
+                    w.field("vault_uuid", placement.vaultUUID)
+                }
                 if let versions {
                     w.key("versions")
                     w.beginArray()
