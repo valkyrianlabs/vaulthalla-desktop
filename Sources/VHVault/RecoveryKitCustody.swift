@@ -114,6 +114,14 @@ public final class RecoveryKitCustody: DesktopVaultRecoveryCustody, @unchecked S
         }
     }
 
+    /// Forgets supplied kits that weren't used (a recovery that failed or was cancelled): no seed stays in memory.
+    public func forgetSupplied() {
+        lock.withLock {
+            for uid in supplied.keys { places[uid] = nil }
+            supplied = [:]
+        }
+    }
+
     // MARK: DesktopVaultRecoveryCustody
 
     /// Nothing is needed beforehand: each vault's kit is made and confirmed on its own.

@@ -438,13 +438,17 @@ final class DesktopVaultsModel {
         } catch {
             return error.sentence
         }
-        guard let uid = uids.first(where: { !holds($0) }) else { return "This Mac holds that vault already." }
+        guard let uid = uids.first(where: { !holds($0) }) else {
+            kits.forgetSupplied()
+            return "This Mac holds that vault already."
+        }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         do throws(DesktopVaultError) {
             try ownBucket.keepForRecovery(bucket, uid: uid)
             _ = try await vaults.adopt(uid, name: trimmed.isEmpty ? "Recovered vault" : trimmed, keeping: OwnBucketBacking.keepingID)
         } catch {
             ownBucket.abandonRecovery(uid)
+            kits.forgetSupplied()
             return error.sentence
         }
         await observeSessions()
