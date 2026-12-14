@@ -65,8 +65,8 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 | `EngineReplica.swift`, `Sources/VHFinder/FinderReplica.swift` | the File Provider side behind the seam both kinds of vault use |
 | `ThumbnailRenderer.swift`, `ThumbnailCache.swift`, `DerivedSeal.swift` | Desktop's own thumbnails of the vault's files: rendered with the system frameworks, sealed with the vault's content encryption, kept on this Mac ("Thumbnails") |
 | `DesktopVaultTree.swift`, `DesktopVaultFacts.swift` (`Sources/VHVault/`) | the vault's tree in memory, its details for the info sidebar and search by name ("Details and search") |
-| `App/Vaulthalla/Features/Cloud/DesktopVaultsModel.swift` | the app: Vaulthalla Cloud ▸ Storage ▸ Vaults kept by a Mac |
-| `App/Vaulthalla/Features/Cloud/DesktopVaultBrowser.swift` | Browse…: the read-only browser with the info sidebar and search |
+| `App/Vaulthalla/Features/ThisMac/` | the app: This Mac ▸ Vaults (`ThisMacVaultsView`, the sheets in `DesktopVaultSheets.swift`, `DesktopVaultsModel.swift`), the local space of [`lite-node.md`](lite-node.md); the list itself is still Vaults kept by a Mac (`CloudMacVaultsPanel`), from the cloud's view |
+| `App/Vaulthalla/Features/ThisMac/DesktopVaultBrowser.swift` | Browse…: the read-only browser with the info sidebar and search |
 
 ## Lifecycle
 
@@ -80,7 +80,7 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 - **Adopt** (the account holder placed the vault on this Mac): the cloud's envelopes opened with the account key, every
   version into the keychain, a re-anchor, and a publish that **takes the vault over** (its first root names this Mac
   alone; no `join`, see "One Mac writes a vault").
-- **Rename** (Storage ▸ Vaults kept by a Mac ▸ Rename…): the record, Finder's domain name and the sealed label (below).
+- **Rename** (This Mac ▸ Vaults ▸ Rename…): the record, Finder's domain name and the sealed label (below).
   The vault's manifest keeps the name it was created with: the engine's C API has no vault rename.
 - **Leaving managed storage** (an ejection, below): converted in place, reported, then the person's own key.
 - **Stop holding**: `DELETE /v1/vaults/{uid}/replica` through `DeviceAccess.release()`; the session closes; the state,
@@ -419,7 +419,8 @@ shows the vault the extension runs it (one engine per vault), and the button say
    the kept preview).
 7. Previews of files this Mac never had in hand: the "kept with the vault" option ("Thumbnails"), which needs a format
    revision.
-8. Share links and other users: there is no server.
+8. Share links and other users: Desktop's own access model, not built ([`lite-node.md`](lite-node.md): this Mac is a
+   lite server with its own RBAC; no server decides who may use its vaults).
 
 ### Unproven without a signed build
 

@@ -8,6 +8,11 @@ for agents, and 1Password backups of vault keys. The web console stays as the br
 surface. Desktop holds no business logic: the daemon's `ops::` layer authorizes and executes everything, and
 Desktop speaks the daemon's generated command contract.
 
+**Amended 2026-12-14 by [`lite-node.md`](lite-node.md):** the paragraph above describes the *servers* space only.
+Desktop is also a lite server of its own: the vaults this Mac holds, their keys, storage, recovery and access (its own
+RBAC) are Desktop's, decided here and not by any server. Where this document says Desktop is only a client of the
+daemon, read it as "for paired nodes".
+
 ## 1. What already exists and gets reused
 
 | Existing piece | Where | Reuse |

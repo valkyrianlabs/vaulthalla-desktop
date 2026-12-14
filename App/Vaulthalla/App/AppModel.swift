@@ -28,7 +28,8 @@ final class AppModel {
     private(set) var registryProblem: String?
 
     var showsAllNodes = true
-    /// What "All Nodes" shows: the overview, Recovery Keys across every node, or a Vaulthalla Cloud pane.
+    /// What shows while no node's page does: the overview, Recovery Keys across every node, a Vaulthalla Cloud pane, or
+    /// This Mac's vaults.
     var allNodesPage: AllNodesPage = .overview
     /// The Vaulthalla Cloud pane shown while `allNodesPage` is `.cloud`.
     var cloudSection: CloudSection = .account
@@ -917,6 +918,16 @@ final class AppModel {
         return SessionTransport { [weak sessions] in sessions?.session(for: id) }
     }
 
+    /// This Mac's own vaults (the local space, design/lite-node.md); nil unless ``DesktopVaultsFeature`` is on. They
+    /// are still made and held through the Vaulthalla Cloud model, which owns them for now.
+    var thisMacVaults: DesktopVaultsModel? { cloud?.desktopVaults }
+
+    func showThisMacVaults() {
+        guard !showsAllNodes || allNodesPage != .thisMacVaults else { return }
+        showsAllNodes = true
+        allNodesPage = .thisMacVaults
+    }
+
     func showAllRecoveryKeys() {
         guard !showsAllNodes || allNodesPage != .recoveryKeys else { return }
         showsAllNodes = true
@@ -1145,8 +1156,11 @@ final class AppModel {
     }
 }
 
+/// The pages that belong to no one node: All Nodes' own, Vaulthalla Cloud's, and This Mac's (design/lite-node.md).
 enum AllNodesPage: String, Hashable, Sendable {
     case overview
     case recoveryKeys
     case cloud
+    /// This Mac ▸ Vaults: the vaults this Mac holds itself (``AppModel/thisMacVaults``).
+    case thisMacVaults
 }

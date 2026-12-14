@@ -110,9 +110,12 @@ let package = Package(
             dependencies: ["VHCore", "VHRecovery", "VHFinder", "VHTransport", "VHVaultKeys", "VLVaultfmt", "VLKeykit"],
             swiftSettings: strict
         ),
+        // design/lite-node.md: VHVaultEngine and VHVault are this Mac's own vault space and may not depend on the node
+        // space (VHNodes, VHTransport, VHContract, VHIdentity, VHFinder...). The edges that still do are named one by one
+        // in Tests/VHBoundaryTests, each with the step that removes it.
         .target(
             name: "VHVault",
-            dependencies: ["VHVaultEngine", "VHCore", "VHRecovery", "VHKeykit", "VHCloud", "VHFinder", "VHNodes"],
+            dependencies: ["VHVaultEngine", "VHCore", "VHRecovery", "VHKeykit", "VHCloud", "VHNodes"],
             swiftSettings: strict
         ),
         // The identity gates on this Mac (Settings ▸ Security): the app lock's state machine, the sensitive views and the
@@ -158,6 +161,9 @@ let package = Package(
             swiftSettings: strict
         ),
         .testTarget(name: "VHReportsTests", dependencies: ["VHReports"], swiftSettings: strict),
+        // The split between this Mac's vault space and the node space (design/lite-node.md), read from Package.swift and
+        // the sources: no dependencies, it only reads files.
+        .testTarget(name: "VHBoundaryTests", swiftSettings: strict),
         .testTarget(
             name: "VHNodesTests",
             dependencies: [
