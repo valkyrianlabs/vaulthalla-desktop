@@ -51,7 +51,7 @@ Does not, by decision:
 | What | the vaults this Mac holds: files, access, storage and backing, recovery, previews | paired nodes and what Desktop does on them as a client |
 | Sidebar | the "This Mac" section (today: Vaults) | the "Servers" section: All Nodes, Recovery Keys (node vault keys in 1Password), each node and its pages (`NodeSection`) |
 | App code | `App/Vaulthalla/Features/ThisMac/` | `Features/AllNodes`, `Features/NodePage.swift` and every per-node feature folder |
-| Packages | `VHVaultKeys`, `VHVaultEngine`, `VHVault` | `VHContract`, `VHTransport`, `VHIdentity`, `VHNodes`, `VHFinder` (its node half), `VHLockbox`, `VHKeyBackup`, `VHMCP` |
+| Packages | `VHVaultKeys`, `VHVaultEngine`, `VHVault` | `VHContract`, `VHTransport`, `VHIdentity`, `VHNodes`, `VHFinder`, `VHLockbox`, `VHKeyBackup`, `VHMCP` |
 | Finder | `desktop-<uid>` domains | `<node id>.<vault id>` domains |
 
 Vaulthalla Cloud stays its own sidebar section: the account (link, plan, recovery key) spans both spaces. For This Mac
@@ -67,8 +67,9 @@ app-level composition, in neither space.
 app (composes both; owns Sparkle, payments, AppKit)
  ├─ composition: VHHome (Home's rules; links both spaces, linked by neither)
  ├─ This Mac:  VHVault ─ VHVaultEngine ─ VHVaultKeys
- ├─ Servers:   VHMCP, VHKeyBackup, VHFinder (node half) ─ VHNodes ─ VHTransport, VHContract, VHIdentity, VHLockbox
+ ├─ Servers:   VHMCP, VHKeyBackup, VHFinder ─ VHNodes ─ VHTransport, VHContract, VHIdentity, VHLockbox
  ├─ shared:    VHCore, VHRecovery, VHKeykit, VHCloud, VHReports, VHAppLock, VHPageLayout,
+ │             VHReplica (the File Provider replica seam), VHPreview (the preview contract in Swift),
  │             C++: VLVaultfmt (vl-vaultfmt), VLKeykit (vl-keykit), later the permission rules and the preview contract
  └─ app-only:  VHOnePassword, VHAgents (they spawn helpers)
 ```
@@ -87,17 +88,18 @@ Rules:
    and `tools/keykit/` do), wrapped by a This Mac or shared Swift module, never reached through `VHNodes`/`VHContract`.
 
 `Tests/VHBoundaryTests/SpaceBoundaryTests.swift` enforces rule 1 and the store constraint below, from `Package.swift`
-and the sources, and keeps every module placed in a space. Today's graph breaks rule 1 in three edges, named there one
-by one; the list can only shrink:
+and the sources, and keeps every module placed in a space. Rule 1 holds without exceptions: the test's exception
+lists (package edges and app files) are empty, and nothing is ever added to them. The graph broke rule 1 in three
+edges when this document was written, removed by steps 2 and 3:
 
-| Edge | Why today | Removed by |
+| Edge | Why it was there | Removed by |
 | --- | --- | --- |
-| `VHVaultEngine → VHTransport` | the thumbnail sizes (`VaultLanes.thumbnailSizes`) | step 2 |
-| `VHVault → VHNodes` | `FileInfoFact` for the browser's facts (`DesktopVaultFacts`) | step 2 |
-| `VHVaultEngine → VHFinder` | `EngineReplica` implements VHFinder's replica seam; `DesktopVaultDomainID` lives there. VHFinder pulls in VHNodes, which spawns processes (`LocalPairing`) and links VHOnePassword | step 3 |
+| `VHVaultEngine → VHTransport` | the thumbnail sizes (`VaultLanes.thumbnailSizes`) | step 2: `PreviewContract` in `VHPreview` |
+| `VHVault → VHNodes` | `FileInfoFact` for the browser's facts (`DesktopVaultFacts`) | step 2: `FileInfoFact` and `FileInfoLayout` in `VHPreview` |
+| `VHVaultEngine → VHFinder` | `EngineReplica` implemented VHFinder's replica seam; `DesktopVaultDomainID` lived there. VHFinder pulls in VHNodes, which spawns processes (`LocalPairing`) and links VHOnePassword | step 3: the seam in `VHReplica` |
 
-In the app's This Mac folder, `DesktopVaultBrowser.swift` (VHNodes, step 2) and `DesktopVaultsModel.swift` (VHFinder,
-step 3) are the named exceptions. This change removed `VHVault → VHFinder`, which nothing used.
+The app's This Mac folder had two such files, `DesktopVaultBrowser.swift` (VHNodes, now VHPreview) and
+`DesktopVaultsModel.swift` (VHFinder, now VHReplica). Step 1 removed `VHVault → VHFinder`, which nothing used.
 
 ## The store-variant constraint
 
@@ -155,15 +157,22 @@ the fleet monitor doesn't fetch.
 
 ## Steps left, one pull request each
 
-1. *(This change.)* The two spaces in the docs and agent instructions; the boundary test; This Mac ▸ Vaults behind the
+1. *(Done.)* The two spaces in the docs and agent instructions; the boundary test; This Mac ▸ Vaults behind the
    feature switch.
-2. **The preview contract.** Thumbnail sizes and `FileInfoFact` move to a shared module (or to the server's extracted
-   preview contract once it is a library). Removes `VHVaultEngine → VHTransport` and `VHVault → VHNodes`. Touches
-   `Sources/VHVaultEngine`: after #176 merges.
-3. **The replica seam without nodes.** VHFinder splits into a node-free replica module (`FinderReplica`, the replica
-   store, items, errors, anchors, `DesktopVaultDomainID`) and its node half (`NodeLink`, `FilesLink`, the thumbnail
-   fetcher, the node parts of the extension's readiness). Removes `VHVaultEngine → VHFinder`; the File Provider
-   extension links the two halves separately.
+2. *(Done.)* **The preview contract.** A shared module, `VHPreview`: `PreviewContract.thumbnailSizes` and
+   `thumbnailSize(covering:)` (formerly `VaultLanes`'), the Swift mirror of the server's preview contract
+   (`core/include/preview/contract/`, default sizes 128, 256 and 512), replaced in that one place once the contract is
+   a shared C library (rule 4); and the info sidebar's `FileInfoFact` and `FileInfoLayout` (formerly VHNodes'), which
+   both spaces' browsers use. Removed `VHVaultEngine → VHTransport` and `VHVault → VHNodes`.
+3. *(Done.)* **The replica seam without nodes.** VHFinder split in two. `VHReplica` (shared, depends on VHCore only):
+   `FinderReplica` and what crosses it (`FinderChanges`, `FinderPartialFetch`, `FinderTemplate`, `FinderChangeset`,
+   `FinderModified`, formerly nested in `VaultReplica`), the items (`FinderItem` and its ids, versions, kinds,
+   capabilities and content policy), `FinderError`'s cases, `SyncAnchor` and `EnumerationPage`, `ExtentReader`, the
+   replica store (`ReplicaStore`, `ReplicaLocation`), and both kinds of domain identity (`VaultDomainID`,
+   `VaultDomain`, `DesktopVaultDomainID`). `VHFinder` keeps the node half: `VaultReplica`, `NodeLink`, `FilesLink`, the
+   thumbnail fetcher, pins, conflicts, domain registration and the extension's readiness, plus `FinderError`'s
+   mappings of the node's refusals and `FinderItem`'s initializers from the daemon's entries. Removed
+   `VHVaultEngine → VHFinder`; the File Provider extension links the two halves separately.
 4. **The lifecycle without the cloud.** `DesktopVaults` takes a backing and a recovery-custody protocol instead of
    `CloudClient`/`CloudAccount`; Vaulthalla Cloud managed storage becomes one adapter in `VHCloud`. `AppModel` owns the
    This Mac model, so the section shows whenever the feature is on.

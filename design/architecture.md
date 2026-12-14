@@ -115,7 +115,9 @@ Package.swift           VaulthallaKit: the app's logic as Swift packages (unit-t
   Sources/VHTransport   ws client over Network.framework: TLS 1.3 + client identity, SPKI pinning, request map,
                         per-command timeouts, reconnect with backoff, unsolicited-frame stream
   Sources/VHIdentity    device keys (Secure Enclave P-256), self-signed X.509, Keychain identity, SAS
-  Sources/VHFinder      File Provider domains, the extension's readiness, and the vault replica (§7)
+  Sources/VHReplica     the File Provider replica seam without nodes: items, errors, anchors, extents, the replica
+                        database, domain identity (§7)
+  Sources/VHFinder      File Provider for vaults on a server: the vault replica, domains, the extension's readiness
 App/                    Xcode project (thin): SwiftUI scenes, feature views, design system
   Extensions/FileProvider  the File Provider extension (§7)
 contract/               vendored wsContract.json (+ the server version it came from); tools/gen-contract.py
@@ -1021,7 +1023,8 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
   embedded in `Contents/PlugIns`). It serves one domain per vault the operator selects, with
   `supportsSyncingTrash = false` (deletes go to the server's trash and recovery). The extension holds the device
   identity itself, as a read-only consumer (§3), so Finder keeps working with the app quit (desktop#2 E7, E8).
-- **Domains** (`Sources/VHFinder`, pure and tested by `swift test`).
+- **Domains** (`Sources/VHReplica` for the identifiers and names, `Sources/VHFinder` for the rest; pure and tested by
+  `swift test`).
   - The identifier is `<node id>.<vault id>` (`VaultDomainID`). It survives renames and never contains `/` or `:`.
     Node ids are limited to ASCII letters, digits, `-` and `_`, which every id Desktop makes satisfies.
   - The display name is `<vault> · <node label>` (`VaultDomain`). Finder drops spaces from the folder name:
@@ -1061,7 +1064,8 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     Favorites item, and the inspector says so. Desktop's "Remove from Finder" asks the domain's pending set first,
     warns when changes wait, and removes with `preserveDirtyUserData`, naming the folder unsynced changes went to.
 - **As built (the MVP, desktop#4).** The extension (`App/Extensions/FileProvider`) is a thin adapter: every call goes to
-  the domain's `VaultReplica` (`Sources/VHFinder`; its mapping and store are tested by `swift test`, the whole path by
+  the domain's `FinderReplica`: for a server's vault its `VaultReplica` (`Sources/VHFinder` on the node-free seam of
+  `Sources/VHReplica`; its mapping and store are tested by `swift test`, the whole path by
   `tools/interop/finder-e2e.py` against a real daemon), which maps and caches. The server decides; Swift holds no storage, encryption, RBAC or sealing logic.
   - **Identity.** `NodeLink` is a read-only credential consumer (§3): a consumer `NodeSession` for ws (it reloads the
     credentials after `device_unknown` and reports `.revoked` when the refusal survives), and `VaultLanes` for the
@@ -1089,7 +1093,7 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     that is gone or no longer listable goes with its subtree: lost visibility arrives as deletions. An anchor from
     another store expires (`syncAnchorExpired`).
   - **Contents.** `fetchContents` streams `/download/content` (resumable) into the domain's temporary directory and
-    returns the item at the ETag of those bytes. `fetchPartialContents` answers through `ExtentReader` (VHFinder): a
+    returns the item at the ETag of those bytes. `fetchPartialContents` answers through `ExtentReader` (VHReplica): a
     POSIX read of a dataless file arrives as one fetch per fault (a few pages), so the answer is an aligned extent
     instead, at least 256 KiB, ×4 per fetch while the read is sequential up to 64 MiB, the next extent read ahead;
     concurrent fetches inside an extent share its download, and each answer is an APFS clone of the extent file
