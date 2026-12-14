@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import VHContract
 @testable import VHNodes
+import VHPreview
 
 /// The Files info sidebar: what it describes for the selection, remembered open state and width, when it gives way,
 /// and the node's media probe read into facts.

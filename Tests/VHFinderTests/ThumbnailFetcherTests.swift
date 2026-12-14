@@ -2,6 +2,8 @@ import Foundation
 import Synchronization
 import Testing
 import VHFinder
+import VHPreview
+import VHReplica
 import VHTransport
 
 /// Finder's thumbnails of files that are only on the node (``ThumbnailFetcher``), against in-memory answers for
@@ -136,12 +138,12 @@ import VHTransport
     // MARK: Sizes
 
     @Test func askedSizeIsTheSmallestStandardRenderCoveringIt() {
-        #expect(VaultLanes.thumbnailSizes == [128, 256, 512])
-        #expect(VaultLanes.thumbnailSize(covering: 1) == 128)
-        #expect(VaultLanes.thumbnailSize(covering: 128) == 128)
-        #expect(VaultLanes.thumbnailSize(covering: 129) == 256)
-        #expect(VaultLanes.thumbnailSize(covering: 280) == 512)
-        #expect(VaultLanes.thumbnailSize(covering: 4096) == 512)
+        #expect(PreviewContract.thumbnailSizes == [128, 256, 512])
+        #expect(PreviewContract.thumbnailSize(covering: 1) == 128)
+        #expect(PreviewContract.thumbnailSize(covering: 128) == 128)
+        #expect(PreviewContract.thumbnailSize(covering: 129) == 256)
+        #expect(PreviewContract.thumbnailSize(covering: 280) == 512)
+        #expect(PreviewContract.thumbnailSize(covering: 4096) == 512)
     }
 
     // MARK: Answers

@@ -1,5 +1,4 @@
 public import Foundation
-public import VHContract
 
 /// A File Provider item identifier (`NSFileProviderItemIdentifier`'s raw value) in a vault's domain: the domain's root,
 /// its working set, the trash, or one of the vault's entries by its server id.
@@ -52,16 +51,6 @@ public enum FinderItemKind: Int, Hashable, Sendable, Codable {
     case file = 0
     case directory = 1
     case symlink = 2
-
-    /// From `FsEntry.type`: a type a newer daemon adds counts as a file unless it carries folder counts.
-    init(entry: WsModel.FsEntry) {
-        switch entry.type {
-        case WsModel.FsEntry.TypeValue.directory: self = .directory
-        case WsModel.FsEntry.TypeValue.symlink: self = .symlink
-        case WsModel.FsEntry.TypeValue.file: self = .file
-        default: self = entry.fileCount != nil || entry.subdirectoryCount != nil ? .directory : .file
-        }
-    }
 }
 
 /// An item's version as the File Provider keeps it (`NSFileProviderItemVersion`): opaque bytes the system compares
@@ -127,8 +116,8 @@ public struct FinderCapabilities: OptionSet, Hashable, Sendable {
 /// drops it when the server's file changes; everything below inherits that, files added through Finder included, so
 /// they stay on this Mac after their upload and become removable once the server has them (the system marks a file
 /// evictable only after the creation or edit it uploaded completed, which the replica reports after the server's
-/// commit). Only what the person keeps downloaded (``PinStore``) is fetched eagerly and never removed, and everything
-/// below a kept folder inherits that.
+/// commit). Only what the person keeps downloaded (VHFinder's `PinStore`) is fetched eagerly and never removed, and
+/// everything below a kept folder inherits that.
 public enum FinderContentPolicy: Int, Hashable, Sendable {
     case inherited = 0
     case downloadLazily = 1
@@ -177,27 +166,6 @@ public struct FinderItem: Hashable, Sendable {
         self.metadataVersion = metadataVersion
         self.symlinkTarget = symlinkTarget
         self.isHidden = isHidden
-    }
-
-    /// A listed entry. `parent` is the listed folder's id, used when the entry doesn't name its parent.
-    public init(entry: WsModel.FsEntry, parent: Int64?) {
-        let kind = FinderItemKind(entry: entry)
-        self.init(entryID: entry.id, parentEntryID: entry.parentID ?? parent, name: entry.name,
-                  path: Self.normalize(entry.path), kind: kind,
-                  size: kind == .file ? entry.sizeBytes : 0, createdAt: entry.createdAt, updatedAt: entry.updatedAt,
-                  contentVersion: kind == .file ? entry.contentVersion : nil, metadataVersion: entry.metadataVersion,
-                  symlinkTarget: kind == .symlink ? entry.target : nil, isHidden: entry.isHidden)
-    }
-
-    /// An entry from `fs.metadata`, a listing's own folder or a write's answer: the base members only, so the kind
-    /// comes from the caller (`known`), else from whether the entry has a content version (only files do).
-    public init(base: WsModel.FsEntryBase, known: FinderItemKind? = nil) {
-        let kind = known ?? (base.contentVersion != nil ? .file : .directory)
-        self.init(entryID: base.id, parentEntryID: base.parentID, name: base.name,
-                  path: Self.normalize(base.path), kind: kind,
-                  size: kind == .file ? base.sizeBytes : 0, createdAt: base.createdAt, updatedAt: base.updatedAt,
-                  contentVersion: kind == .file ? base.contentVersion : nil, metadataVersion: base.metadataVersion,
-                  isHidden: base.isHidden)
     }
 
     public var isRoot: Bool { parentEntryID == nil }

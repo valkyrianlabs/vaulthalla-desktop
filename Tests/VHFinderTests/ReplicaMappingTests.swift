@@ -5,6 +5,7 @@ import VHContract
 import VHCore
 @testable import VHFinder
 import VHNodes
+@testable import VHReplica
 import VHTransport
 
 /// The replica's pure parts (vaulthalla/desktop#4): identifiers, items from the server's entries, versions,
@@ -245,13 +246,13 @@ import VHTransport
     }
 
     @Test func alignsRanges() {
-        #expect(VaultReplica.aligned(20_971_520..<22_020_096, to: 16384, size: 50_331_648) == 20_971_520..<22_020_096)
-        #expect(VaultReplica.aligned(100..<200, to: 4096, size: 1_000_000) == 0..<4096)
-        #expect(VaultReplica.aligned(5000..<9000, to: 4096, size: 1_000_000) == 4096..<12288)
+        #expect(ExtentReader.aligned(20_971_520..<22_020_096, to: 16384, size: 50_331_648) == 20_971_520..<22_020_096)
+        #expect(ExtentReader.aligned(100..<200, to: 4096, size: 1_000_000) == 0..<4096)
+        #expect(ExtentReader.aligned(5000..<9000, to: 4096, size: 1_000_000) == 4096..<12288)
         // The end of the file isn't a multiple of the alignment.
-        #expect(VaultReplica.aligned(65000..<65537, to: 16384, size: 65537) == 49152..<65537)
-        #expect(VaultReplica.aligned(0..<65537, to: 16384, size: 65536) == 0..<65536)
+        #expect(ExtentReader.aligned(65000..<65537, to: 16384, size: 65537) == 49152..<65537)
+        #expect(ExtentReader.aligned(0..<65537, to: 16384, size: 65536) == 0..<65536)
         // An empty minimal range still asks for one aligned block.
-        #expect(VaultReplica.aligned(4096..<4096, to: 4096, size: 100_000) == 4096..<8192)
+        #expect(ExtentReader.aligned(4096..<4096, to: 4096, size: 100_000) == 4096..<8192)
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VHContract
 import VHNodes
+import VHPreview
 import VHTransport
 
 /// The info sidebar's state for one node's browser: the media and photo details the node already gave (by file

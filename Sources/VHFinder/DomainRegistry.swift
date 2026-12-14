@@ -1,4 +1,5 @@
 public import Foundation
+public import VHReplica
 
 /// A File Provider domain as the system reports it (`NSFileProviderDomain`), without the framework: what the app
 /// lists and the tests fake.

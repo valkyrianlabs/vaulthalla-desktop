@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VHCore
 import VHFinder
+import VHReplica
 
 // One vault's place in Finder, the same everywhere: a compact mark in the Vaults table, a section in the vault's
 // inspector, a control beside Files' path bar, and menu items. Each reads ``FinderVaults/status(for:)``, which follows

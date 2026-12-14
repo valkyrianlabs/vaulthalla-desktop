@@ -5,6 +5,7 @@ import Observation
 import UniformTypeIdentifiers
 import VHCore
 import VHFinder
+import VHReplica
 
 /// This Mac user's vaults in Finder (design/architecture.md §7): the File Provider domains the system reports, and the
 /// selections still waiting behind the consent gate (``ConsentGate``). The system keeps the domains per macOS user, so

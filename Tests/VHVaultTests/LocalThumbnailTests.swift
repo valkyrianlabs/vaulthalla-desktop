@@ -4,8 +4,8 @@ import ImageIO
 import Testing
 import UniformTypeIdentifiers
 import VHCore
-import VHFinder
 import VHRecovery
+import VHReplica
 @testable import VHVaultEngine
 
 // MARK: - helpers: tiny files made in memory

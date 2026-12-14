@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import VHNodes
+import VHPreview
 import VHVault
 
 /// A read-only look at a Desktop-held vault while this app runs its engine (Finder doesn't show it): its folders and

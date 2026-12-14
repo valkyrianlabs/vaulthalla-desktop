@@ -1,7 +1,7 @@
-public import VHNodes
+public import VHPreview
 
 /// The info sidebar's facts for a Desktop-held vault, from what this Mac's engine knows locally (``DesktopVaultTree``),
-/// in the terms the server-backed sidebar uses (``FileInfoFacts``) wherever the fact is the same. Only what the
+/// in the terms the server-backed sidebar uses (VHNodes' `FileInfoFacts`) wherever the fact is the same. Only what the
 /// manifest records: a missing time or size is left out, never guessed, and what only a server can say (when an entry
 /// was created and by whom, sharing, photo and media details) isn't listed at all.
 public enum DesktopVaultFacts {

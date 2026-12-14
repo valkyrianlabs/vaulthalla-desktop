@@ -4,6 +4,7 @@ import VHCore
 import VHFinder
 import VHIdentity
 import VHNodes
+import VHReplica
 
 /// Debug builds: `Vaulthalla.app/Contents/MacOS/Vaulthalla --developer <command>` runs one command headless and
 /// exits, for scripted checks of the File Provider plumbing (the system only accepts domains from the app's own

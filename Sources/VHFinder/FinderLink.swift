@@ -1,5 +1,6 @@
 public import Foundation
 public import VHCore
+public import VHReplica
 
 /// What Desktop remembers about its vaults' File Provider domains between reads of the system's list: each domain it
 /// has seen and whether it was ever on, and the domains that went away without Desktop removing them. The system's

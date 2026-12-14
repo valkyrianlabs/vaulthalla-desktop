@@ -3,10 +3,10 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
-import VHTransport
+import VHPreview
 
 /// Thumbnails Desktop makes itself, from a file's plaintext on this Mac, for a Desktop-held vault (no server can read
-/// it, so none renders them): JPEGs at the sizes a node keeps (``VaultLanes/thumbnailSizes``, 128, 256 and 512 px on
+/// it, so none renders them): JPEGs at the sizes a node keeps (`PreviewContract.thumbnailSizes`, 128, 256 and 512 px on
 /// the long side), made only through the system's thumbnail paths, each with a cap, and never as an error.
 ///
 /// - **Images** (everything ImageIO opens, the camera RAW formats macOS decodes among them):
@@ -47,8 +47,8 @@ struct ThumbnailRenderer: Sendable {
         case image, pdf, video
     }
 
-    /// The sizes made, largest last (``VaultLanes/thumbnailSizes``).
-    static let sizes = VaultLanes.thumbnailSizes
+    /// The sizes made, largest last (`PreviewContract.thumbnailSizes`).
+    static let sizes = PreviewContract.thumbnailSizes
     static var largest: Int { sizes.max() ?? 512 }
 
     let limits: Limits

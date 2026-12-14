@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import VHFinder
+@testable import VHReplica
 
 /// The per-domain replica database: listings applied as revisions, tombstones, moves, change batches, anchors, and
 /// rebuilding when it can't be used (it is a cache).

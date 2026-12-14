@@ -62,7 +62,7 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 | `Sources/VHVaultKeys/` | `VaultKeyStore` (`vault-key.<uid>`, `vault-key.<uid>.<version>`) and `BucketKeyStore` (`storage-key.<uid>`, `storage-key.<uid>.<key id>`) in the shared group, `VaultItems` (the move from the app-only group), `KeyRefusalSignal`, `SharedKeyState`; `Sources/VHCloud/DesktopVaultRoutes.swift`: enrollment (`PUT /v1/recovery/vaults/{uid}`) and the envelope fetch (`GET /v1/keys/vaults/{uid}/envelopes`) |
 | `DesktopVaults.swift`, `DesktopVaultSession.swift` | the lifecycle and one session per open vault (its `DeviceAccess` loop and the sync), the sealed label, the person's own key after an ejection |
 | `Sources/VHVaultEngine/VaultBucketCheck.swift` | whether a key the person brings reaches this vault's bucket: one GET of the root, `vl_vaultfmt_root_open` with the vault's keys |
-| `EngineReplica.swift`, `Sources/VHFinder/FinderReplica.swift` | the File Provider side behind the seam both kinds of vault use |
+| `EngineReplica.swift`, `Sources/VHReplica/FinderReplica.swift` | the File Provider side behind the seam both kinds of vault use (VHReplica: no node code) |
 | `ThumbnailRenderer.swift`, `ThumbnailCache.swift`, `DerivedSeal.swift` | Desktop's own thumbnails of the vault's files: rendered with the system frameworks, sealed with the vault's content encryption, kept on this Mac ("Thumbnails") |
 | `DesktopVaultTree.swift`, `DesktopVaultFacts.swift` (`Sources/VHVault/`) | the vault's tree in memory, its details for the info sidebar and search by name ("Details and search") |
 | `App/Vaulthalla/Features/ThisMac/` | the app: This Mac ▸ Vaults (`ThisMacVaultsView`, the sheets in `DesktopVaultSheets.swift`, `DesktopVaultsModel.swift`), the local space of [`lite-node.md`](lite-node.md); the list itself is still Vaults kept by a Mac (`CloudMacVaultsPanel`), from the cloud's view |
@@ -308,9 +308,9 @@ them itself, from plaintext the extension has in hand anyway, and keeps them **s
   `CGImageSourceCreateThumbnailAtIndex` with a 512 px maximum, after the declared pixel size (from the properties, nothing
   decoded) is checked against 600 MP; PDFs by their first page drawn by Core Graphics (locked documents and pages over
   14,400 pt get none); videos by an `AVAssetImageGenerator` poster with `maximumSize` 512 (at 1 s, or the first frame of
-  a clip of 2 s or less). Sizes 128, 256 and 512 px on the long side (`VaultLanes.thumbnailSizes`, as a node keeps), never
-  enlarged, drawn from the 512 px image into a fresh sRGB bitmap (no metadata of the original, so no location or camera
-  data), JPEG at quality 0.8. Caps: images 512 MiB, PDFs 256 MiB, 15 s per rendering (given up after; Core Graphics
+  a clip of 2 s or less). Sizes 128, 256 and 512 px on the long side (`PreviewContract.thumbnailSizes`, as a node
+  keeps), never enlarged, drawn from the 512 px image into a fresh sRGB bitmap (no metadata of the original, so no
+  location or camera data), JPEG at quality 0.8. Caps: images 512 MiB, PDFs 256 MiB, 15 s per rendering (given up after; Core Graphics
   can't be interrupted, so the renderer's one queue stays busy until it returns). A decode failure, a cap, an
   unsupported type or the time limit is no thumbnail, never an error.
 - **Why the system frameworks in the extension:** the untrusted file is decoded in the extension's process, so only
@@ -331,8 +331,8 @@ them itself, from plaintext the extension has in hand anyway, and keeps them **s
   removed from this Mac keeps its thumbnail; a file edited on another Mac (a new generation) has none until it is
   downloaded here.
 - **Served:** `EngineReplica.thumbnails` rounds the request up as for a server vault
-  (`VaultLanes.thumbnailSize(covering:)`), reads every asked file's current generation in one engine call, opens the
-  batch's thumbnails with one keyring, and answers nil (no error) for a folder, an unsupported type, a file without
+  (`PreviewContract.thumbnailSize(covering:)`), reads every asked file's current generation in one engine call, opens
+  the batch's thumbnails with one keyring, and answers nil (no error) for a folder, an unsupported type, a file without
   sealed thumbnails of its current generation, or one that doesn't open. A cancelled request stops at once; the files
   not answered get no call.
 

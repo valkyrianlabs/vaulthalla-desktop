@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import VHCore
-import VHFinder
+import VHReplica
 @testable import VHVaultEngine
 
 /// A host holding an open vault, counting what the replica tells it.

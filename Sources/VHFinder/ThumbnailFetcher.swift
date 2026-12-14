@@ -1,4 +1,5 @@
 public import Foundation
+public import VHReplica
 public import VHTransport
 
 /// Finder's thumbnails of files that are only on the node (`NSFileProviderThumbnailing`), from the node's own renders,
@@ -68,7 +69,7 @@ public struct ThumbnailFetcher: Sendable {
         self.sleep = sleep
     }
 
-    /// Thumbnails of `files`, `size` px on the long side (one of ``VaultLanes/thumbnailSizes``): one call of `each` per
+    /// Thumbnails of `files`, `size` px on the long side (one of `PreviewContract.thumbnailSizes`): one call of `each` per
     /// file (nil when there is none), unless the task is cancelled first.
     public func fetch(_ files: [File], size: Int, each: @escaping @Sendable (String, Data?) -> Void) async {
         var waiting = files

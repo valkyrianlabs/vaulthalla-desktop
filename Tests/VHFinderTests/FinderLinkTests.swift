@@ -3,6 +3,7 @@ import Synchronization
 import Testing
 import VHCore
 import VHFinder
+import VHReplica
 
 /// Desktop's idea of a vault's place in Finder against a fake system (the File Provider is never asked).
 ///

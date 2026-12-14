@@ -2,6 +2,7 @@ import FileProvider
 import Foundation
 import UniformTypeIdentifiers
 import VHFinder
+import VHReplica
 
 /// A replica entry as the File Provider sees it: identifiers, name, kind, size, dates, version and capabilities, all
 /// from ``FinderItem`` (the server's entry). Immutable once made.

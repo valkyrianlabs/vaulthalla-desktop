@@ -1,6 +1,8 @@
 public import Foundation
 import VHContract
 import VHNodes
+import VHPreview
+public import VHReplica
 import VHTransport
 import os
 
@@ -168,14 +170,7 @@ public actor VaultReplica {
     /// What changed after `anchor`: the enumerated folders are listed again (at most once per
     /// ``refreshInterval``) and diffed against the replica. A folder that is gone, or no longer listable by this
     /// account, goes with what it held: lost visibility arrives as deletions.
-    public struct Changes: Hashable, Sendable {
-        public var updated: [FinderItem]
-        public var deleted: [FinderItemID]
-        public var anchor: SyncAnchor
-        public var moreComing: Bool
-    }
-
-    public func changes(since anchor: SyncAnchor, limit: Int = 200) async throws(FinderError) -> Changes {
+    public func changes(since anchor: SyncAnchor, limit: Int = 200) async throws(FinderError) -> FinderChanges {
         guard store.accepts(anchor) else { throw .syncAnchorExpired }
         if lastRefresh.map({ ContinuousClock.now - $0 >= Self.refreshInterval }) ?? true {
             try await refreshListedFolders()
@@ -184,7 +179,7 @@ public actor VaultReplica {
             try store.changes(after: anchor.revision, limit: max(1, limit))
         }
         let root = store.rootEntryID
-        return Changes(
+        return FinderChanges.make(
             updated: batch.updated,
             deleted: batch.deleted.filter { $0 != root }.map(FinderItemID.entry),
             anchor: SyncAnchor(storeID: store.storeID, revision: batch.last), moreComing: batch.more)
@@ -264,14 +259,6 @@ public actor VaultReplica {
         return (destination, item)
     }
 
-    /// The outcome of a ranged fetch.
-    public struct PartialFetch: Sendable {
-        public var url: URL
-        public var item: FinderItem
-        /// The bytes written to `url`, at these offsets.
-        public var range: Range<Int64>
-    }
-
     /// Downloads at least `minimal` of the file, aligned to `alignment`, into a new sparse file in `directory` at the
     /// same offsets, only while the file is `version` (`If-Range` with its content version). A changed file is
     /// `.versionNoLongerAvailable` when `strict`; otherwise the whole new version is fetched.
@@ -280,7 +267,7 @@ public actor VaultReplica {
     /// file is read in order, and reads the next one ahead (a whole read of a dataless file is one fetch per page fault
     /// otherwise). A version without a strong validator can't guard an extent, and gets exactly the aligned range.
     public func fetchRange(_ id: FinderItemID, version: FinderItemVersion, minimal: Range<Int64>, alignment: Int64,
-                           strict: Bool, into directory: URL) async throws(FinderError) -> PartialFetch {
+                           strict: Bool, into directory: URL) async throws(FinderError) -> FinderPartialFetch {
         var item = try await item(id)
         guard item.kind == .file else { throw .cannotSynchronize("\(item.name) has no contents to download.") }
         let destination = directory.appending(path: "vh-\(UUID().uuidString).partial", directoryHint: .notDirectory)
@@ -290,7 +277,7 @@ public actor VaultReplica {
                                                  attributes: [.posixPermissions: 0o600])
             else { throw .transient("The download file couldn't be created.") }
             if strict, let base, base != item.contentVersion { throw .versionNoLongerAvailable }
-            return PartialFetch(url: destination, item: item, range: 0..<0)
+            return FinderPartialFetch.make(url: destination, item: item, range: 0..<0)
         }
         let (vaultID, path) = (vaultID, item.path)
         if let validator = base, validator.hasPrefix("\"") {
@@ -303,7 +290,7 @@ public actor VaultReplica {
                                                   range: range, into: file)
                 }
                 if validator != item.contentVersion { item.contentVersion = validator }
-                return PartialFetch(url: answer.url, item: item, range: answer.range)
+                return FinderPartialFetch.make(url: answer.url, item: item, range: answer.range)
             } catch .versionNoLongerAvailable {
                 guard !strict else {
                     _ = try? await lookUp(path, known: .file)
@@ -312,7 +299,7 @@ public actor VaultReplica {
                 // Not strict: the whole new version, below.
             }
         }
-        let bounds = Self.aligned(minimal, to: alignment, size: item.size)
+        let bounds = ExtentReader.aligned(minimal, to: alignment, size: item.size)
         let answer = try await link.withLanes(vaultID: vaultID, during: .read) { (lanes: VaultLanes) async throws(TransferError) in
             try await lanes.downloadRange(vaultID: vaultID, path: path, range: bounds.lowerBound...(bounds.upperBound - 1),
                                           contentVersion: base, into: destination, acceptWhole: !strict)
@@ -320,12 +307,12 @@ public actor VaultReplica {
         switch answer {
         case .partial(let offset, let length, _, _):
             if let base, base != item.contentVersion { item.contentVersion = base }
-            return PartialFetch(url: destination, item: item, range: offset..<(offset + length))
+            return FinderPartialFetch.make(url: destination, item: item, range: offset..<(offset + length))
         case .whole(let length, let etag):
             item = (try? await lookUp(path, known: .file)) ?? item
             if let etag, item.contentVersion != etag { item.contentVersion = etag }
             item.size = length
-            return PartialFetch(url: destination, item: item, range: 0..<length)
+            return FinderPartialFetch.make(url: destination, item: item, range: 0..<length)
         case .changed, .unsatisfiable:
             try? FileManager.default.removeItem(at: destination)
             _ = try? await lookUp(path, known: .file)
@@ -347,40 +334,13 @@ public actor VaultReplica {
         }
     }
 
-    /// `range` widened to multiples of `alignment` (a power of two the system picks), the end capped at `size`.
-    public static func aligned(_ range: Range<Int64>, to alignment: Int64, size: Int64) -> Range<Int64> {
-        let step = max(1, alignment)
-        let start = (range.lowerBound / step) * step
-        let wanted = max(range.upperBound, range.lowerBound + 1)
-        let end = min(size, ((wanted + step - 1) / step) * step)
-        return start..<max(end, min(size, start + 1))
-    }
-
     // MARK: - Creating
-
-    /// What the system asks to create.
-    public struct Template: Sendable {
-        public var name: String
-        public var parent: FinderItemID
-        public var kind: FinderItemKind
-
-        public init(name: String, parent: FinderItemID, kind: FinderItemKind) {
-            self.name = name
-            self.parent = parent
-            self.kind = kind
-        }
-    }
-
-    /// Names the replica never sends to the server: Finder's per-folder view settings.
-    public static func isExcluded(name: String) -> Bool {
-        name == ".DS_Store"
-    }
 
     /// Creates `template` on the server: a folder with `fs.dir.create`, a file with `PUT /upload/content` and
     /// `If-None-Match: *` (`contents`, or empty). Symlinks aren't created through Finder (the lanes take files and
     /// folders): they stay local, excluded from sync. With `mayAlreadyExist`, an existing folder of that name is the
     /// answer; anything else already there is a collision, which the system resolves by renaming the local item.
-    public func create(_ template: Template, contents: URL?, mayAlreadyExist: Bool = false) async throws(FinderError)
+    public func create(_ template: FinderTemplate, contents: URL?, mayAlreadyExist: Bool = false) async throws(FinderError)
         -> FinderItem
     {
         if let problem = VaultPath.problem(withName: template.name) { throw .cannotSynchronize(problem) }
@@ -447,38 +407,15 @@ public actor VaultReplica {
 
     // MARK: - Modifying
 
-    /// What changed locally.
-    public struct Changeset: Sendable {
-        public var name: String?
-        public var parent: FinderItemID?
-        /// The complete new contents.
-        public var contents: URL?
-
-        public init(name: String? = nil, parent: FinderItemID? = nil, contents: URL? = nil) {
-            self.name = name
-            self.parent = parent
-            self.contents = contents
-        }
-    }
-
-    public struct Modified: Sendable {
-        /// The item as the server has it now.
-        public var item: FinderItem
-        /// The system should download the item's contents again: the server's version won over a conflicting edit.
-        public var fetchContents: Bool
-        /// Where the conflicting local edit went.
-        public var conflictCopy: FinderItem?
-    }
-
     /// Applies `changes` to the item: the name and folder first (`fs.entry.rename`, or `fs.entry.move` into another
     /// folder), then the contents, conditional on `base` (the version the system based the edit on). See the type's
     /// notes on conflicts. `failOnConflict`: the system's fail-on-conflict flow (it merges and asks again).
-    public func modify(_ id: FinderItemID, base: FinderItemVersion, changes: Changeset, failOnConflict: Bool = false)
-        async throws(FinderError) -> Modified
+    public func modify(_ id: FinderItemID, base: FinderItemVersion, changes: FinderChangeset, failOnConflict: Bool = false)
+        async throws(FinderError) -> FinderModified
     {
         guard case .entry = id else {
             // The root's own metadata isn't the server's to change.
-            return Modified(item: try await item(id), fetchContents: false, conflictCopy: nil)
+            return FinderModified.make(item: try await item(id), fetchContents: false, conflictCopy: nil)
         }
         var item = try await item(id)
         var newParent: FinderItem?
@@ -488,7 +425,7 @@ public actor VaultReplica {
             item = try await relocate(item, name: newName, into: newParent)
         }
         guard let contents = changes.contents, item.kind == .file else {
-            return Modified(item: item, fetchContents: false, conflictCopy: nil)
+            return FinderModified.make(item: item, fetchContents: false, conflictCopy: nil)
         }
         let baseVersion = base.contentETag ?? item.contentVersion ?? ""
         // The server's version first: an edit based on an older one never uploads over it.
@@ -509,7 +446,7 @@ public actor VaultReplica {
         }
         switch written {
         case .committed(let entry):
-            return Modified(item: try await committed(entry, path: item.path), fetchContents: false, conflictCopy: nil)
+            return FinderModified.make(item: try await committed(entry, path: item.path), fetchContents: false, conflictCopy: nil)
         case .conflict:
             let server = try await lookUp(item.path, known: .file)
             return try await conflict(contents, with: server, failOnConflict: failOnConflict)
@@ -518,7 +455,7 @@ public actor VaultReplica {
 
     /// The server's version of `server` stays; the local edit becomes a conflict copy beside it.
     private func conflict(_ contents: URL, with server: FinderItem, failOnConflict: Bool) async throws(FinderError)
-        -> Modified
+        -> FinderModified
     {
         if failOnConflict { throw .localVersionConflictingWithServer }
         let folder = VaultPath(normalizing: server.path).parent.rawValue
@@ -535,7 +472,7 @@ public actor VaultReplica {
             guard case .committed(let entry) = written else { continue }
             let copy = try await committed(entry, path: path)
             log.notice("conflict: kept the local edit of entry \(server.entryID, privacy: .public) as a copy")
-            return Modified(item: server, fetchContents: true, conflictCopy: copy)
+            return FinderModified.make(item: server, fetchContents: true, conflictCopy: copy)
         }
         throw .cannotSynchronize("No free name for the conflict copy of \(server.name).")
     }
@@ -597,7 +534,7 @@ public actor VaultReplica {
     // MARK: - Thumbnails
 
     /// Thumbnails of the files among `ids` from the node's renders, `size` px on the long side (rounded up to one of the
-    /// node's standard sizes, ``VaultLanes/thumbnailSize(covering:)``): one call of `each` per id, with nil data and no
+    /// node's standard sizes, `PreviewContract.thumbnailSize(covering:)`): one call of `each` per id, with nil data and no
     /// error when there is none (a folder, a type the node doesn't render, a remote-only file, the node unreachable),
     /// unless the task is cancelled first. See ``ThumbnailFetcher``.
     public func thumbnails(for ids: [FinderItemID], size: Int,
@@ -611,7 +548,7 @@ public actor VaultReplica {
             }
         }
         guard !files.isEmpty else { return }
-        let size = VaultLanes.thumbnailSize(covering: size)
+        let size = PreviewContract.thumbnailSize(covering: size)
         await thumbnailFetcher.fetch(files, size: size) { key, data in
             guard let id = FinderItemID(rawValue: key) else { return }
             each(id, data, nil)
@@ -653,3 +590,5 @@ public actor VaultReplica {
         }
     }
 }
+
+extension VaultReplica: FinderReplica {}

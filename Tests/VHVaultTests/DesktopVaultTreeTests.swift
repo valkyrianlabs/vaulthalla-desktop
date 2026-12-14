@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import VHCore
-import VHNodes
+import VHPreview
 @testable import VHVault
 @testable import VHVaultEngine
 
