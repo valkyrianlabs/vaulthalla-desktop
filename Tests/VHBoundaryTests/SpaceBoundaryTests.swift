@@ -21,6 +21,8 @@ import Testing
         case nodes
         /// The directly distributed app only (they spawn helpers): never linked by this Mac's vaults or a sandboxed target.
         case appOnly
+        /// What the app composes from both spaces (the Home dashboard): it may see both, and no module of either links it.
+        case composition
     }
 
     /// Every library target in Package.swift, by space. A new target fails ``everyTargetHasASpace()`` until it is placed.
@@ -33,6 +35,7 @@ import Testing
         "VHContract": .nodes, "VHTransport": .nodes, "VHIdentity": .nodes, "VHNodes": .nodes, "VHFinder": .nodes,
         "VHLockbox": .nodes, "VHKeyBackup": .nodes, "VHMCP": .nodes,
         "VHOnePassword": .appOnly, "VHAgents": .appOnly,
+        "VHHome": .composition,
     ]
 
     struct Edge: Hashable, CustomStringConvertible {
@@ -126,7 +129,9 @@ import Testing
 
     static func isLocal(_ name: String) -> Bool { spaces[name] == .thisMac || spaces[name] == .shared }
 
-    static func isForbidden(_ name: String) -> Bool { spaces[name] == .nodes || spaces[name] == .appOnly }
+    static func isForbidden(_ name: String) -> Bool {
+        spaces[name] == .nodes || spaces[name] == .appOnly || spaces[name] == .composition
+    }
 
     // MARK: the graph
 
@@ -170,6 +175,16 @@ import Testing
                     #expect(Self.exceptions[Edge(name, module)] != nil, "\(name)/\(file.name) imports \(module)")
                 }
             }
+        }
+    }
+
+    /// Worth: catches a module of either space that starts linking the app's composition (the Home dashboard), which
+    /// would carry both spaces into it: only the app links a composition module.
+    @Test func noModuleLinksTheAppsComposition() throws {
+        let m = try Self.manifest()
+        for (name, deps) in m.deps.sorted(by: { $0.key < $1.key }) {
+            let composed = deps.filter { Self.space($0) == .composition }
+            #expect(composed.isEmpty, "\(name) links \(composed.sorted()): only the app composes both spaces")
         }
     }
 

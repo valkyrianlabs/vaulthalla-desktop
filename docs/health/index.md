@@ -13,8 +13,8 @@ tags:
 # Server health findings
 
 Each node checks itself and reports **findings**: warnings and errors such as a disk filling up or a sync falling
-behind, most severe first. Desktop shows them on the node's Overview, on All Nodes, in the menu bar panel and in
-notifications.
+behind, most severe first. Desktop shows them on the node's Overview, on Home, on All Nodes, in the menu bar panel and
+in notifications.
 
 On nodes running Vaulthalla 1.28 or later you can also say two things about a finding:
 
@@ -32,6 +32,7 @@ The node keeps this state, so every Mac, the web console and `vh health` see the
 | Place | What it shows |
 | --- | --- |
 | A node's **Overview** | The node's findings under **Needs attention**, and a **Silenced** list. The **Runtime**, **Filesystem**, **Storage** and **Activity** pages (:kbd[⌥+⌘+2] to :kbd[⌥+⌘+5]) show where each comes from. |
+| **Home** | Under **Needs attention**, the errors and warnings of the nodes online now that nobody acknowledged or silenced, with the node's name on each. Its menu has **Acknowledge** and **Silence** too. |
 | **All Nodes** | **Needs attention** across every node, most severe first, with the node's name on each. |
 | The menu bar panel | **Needs attention** and **Silenced**, across every node. See [Menu bar](/menu-bar#the-panel). |
 | Notifications | New errors, and the warnings the node marks as worth telling. See [Notifications](/menu-bar#notifications). |

@@ -8,8 +8,8 @@ import VHCore
 ///     Vaulthalla.app/Contents/MacOS/Vaulthalla -VHDebugSelect 0:files -VHDebugSheet addNode \
 ///         -VHDebugSnapshot /tmp/shell.png
 ///
-/// `-VHDebugSelect` takes `all`, `allKeys` (Recovery Keys across nodes) or `<node position>:<section>`, and for the
-/// Overview a page or a daemon link as a third part (`1:overview:filesystem`, `1:overview:/health/filesystem#fuse`);
+/// `-VHDebugSelect` takes `home`, `all`, `allKeys` (Recovery Keys across nodes) or `<node position>:<section>`, and for
+/// the Overview a page or a daemon link as a third part (`1:overview:filesystem`, `1:overview:/health/filesystem#fuse`);
 /// `<node position>:collapsed` selects the node with its sidebar pages folded;
 /// `-VHDebugSheet` takes `addNode` or `pair:<position>`.
 /// `-VHDebugPreviewData YES` serves the preview nodes from PREVIEW DATA (`PreviewTransport`); with it,
@@ -60,7 +60,9 @@ enum DebugSnapshot {
 
         if let select = defaults.string(forKey: "VHDebugSelect") {
             let parts = select.split(separator: ":").map(String.init)
-            if parts.first == "all" {
+            if parts.first == "home" {
+                model.showHome()
+            } else if parts.first == "all" {
                 model.showAllNodes()
             } else if parts.first == "allKeys" {
                 model.showAllRecoveryKeys()
