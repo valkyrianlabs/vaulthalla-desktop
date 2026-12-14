@@ -12,6 +12,10 @@ struct DetailView: View {
                 nodePage(node)
                     .navigationSubtitle(node.displayName)
                     .id(node.id)
+            } else if model.allNodesPage == .home {
+                HomeView()
+                    .navigationTitle("Home")
+                    .navigationSubtitle("")
             } else if model.allNodesPage == .thisMacVaults, let cloud = model.cloud, let desktop = model.thisMacVaults {
                 ThisMacVaultsView(cloud: cloud, desktop: desktop)
                     .navigationTitle("Vaults")

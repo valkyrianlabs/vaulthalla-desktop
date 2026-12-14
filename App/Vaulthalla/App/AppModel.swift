@@ -28,9 +28,9 @@ final class AppModel {
     private(set) var registryProblem: String?
 
     var showsAllNodes = true
-    /// What shows while no node's page does: the overview, Recovery Keys across every node, a Vaulthalla Cloud pane, or
-    /// This Mac's vaults.
-    var allNodesPage: AllNodesPage = .overview
+    /// What shows while no node's page does: Home (the opening page), the All Nodes overview, Recovery Keys across every
+    /// node, a Vaulthalla Cloud pane, or This Mac's vaults.
+    var allNodesPage: AllNodesPage = .home
     /// The Vaulthalla Cloud pane shown while `allNodesPage` is `.cloud`.
     var cloudSection: CloudSection = .account
     /// Vaulthalla Cloud (optional, hidden until it opens): nil in previews and while neither `cloud.enabled` is set nor
@@ -357,7 +357,7 @@ final class AppModel {
         if let selectedNodeID, node(withID: selectedNodeID) == nil {
             Self.navigationLog.notice("Selected window node disappeared from the registry")
             self.selectedNodeID = nil
-            showAllNodes()
+            showHome()
         }
         syncSessions()
     }
@@ -440,7 +440,7 @@ final class AppModel {
             sectionMemory.record(restorableSelection)
         } else {
             selectedNodeID = nil
-            showAllNodes()
+            showHome()
         }
     }
 
@@ -791,6 +791,11 @@ final class AppModel {
 
     /// ⌘R: refetch what the selected node's visible section shows.
     func refreshVisible() {
+        // Home shows what the fleet monitor keeps: it asks every online node now, figures included.
+        if showsAllNodes, allNodesPage == .home {
+            Task { await fleet.checkNow(figures: true) }
+            return
+        }
         if showsAllNodes, allNodesPage == .overview {
             for node in nodes { if let pulse = pulse(for: node) { Task { await pulse.refresh() } } }
             return
@@ -800,7 +805,9 @@ final class AppModel {
     }
 
     var canRefreshVisible: Bool {
-        if showsAllNodes { return allNodesPage == .overview && nodes.contains { status(for: $0) == .online } }
+        if showsAllNodes {
+            return [.home, .overview].contains(allNodesPage) && nodes.contains { status(for: $0) == .online }
+        }
         guard let node = selectedNode else { return false }
         return status(for: node) == .online
     }
@@ -897,6 +904,13 @@ final class AppModel {
     }
 
     // MARK: - Selection
+
+    /// The opening page: this Mac's vaults and the servers at a glance (design/lite-node.md, step 10).
+    func showHome() {
+        guard !showsAllNodes || allNodesPage != .home else { return }
+        showsAllNodes = true
+        allNodesPage = .home
+    }
 
     func showAllNodes() {
         guard !showsAllNodes || allNodesPage != .overview else { return }
@@ -1085,7 +1099,7 @@ final class AppModel {
 
     /// The app menu can rebuild the split view even when its controls are unavailable.
     func resetWindowNavigation() {
-        showAllNodes()
+        showHome()
         columnVisibility = .all
         navigationGeneration += 1
         Self.navigationLog.notice("Window navigation reset")
@@ -1140,24 +1154,27 @@ final class AppModel {
         set {
             if let raw = newValue.node, let node = node(withID: NodeID(rawValue: raw)) {
                 if newValue.allNodes {
-                    // The window was on All Nodes: the node it names was current, but no page of it was shown.
+                    // The window showed no node's page: the node it names was current. It opens on Home, the
+                    // opening page, as a window without a saved selection does.
                     selectedNodeID = node.id
                     selectedSection = sectionMemory.landing(on: node.id.rawValue)
-                    showAllNodes()
+                    showHome()
                 } else {
                     selectNode(node.id, section: newValue.section)
                 }
             } else {
                 if newValue.node != nil { Self.navigationLog.notice("Saved window node is no longer available") }
                 selectedNodeID = nil
-                showAllNodes()
+                showHome()
             }
         }
     }
 }
 
-/// The pages that belong to no one node: All Nodes' own, Vaulthalla Cloud's, and This Mac's (design/lite-node.md).
+/// The pages that belong to no one node: Home, All Nodes' own, Vaulthalla Cloud's, and This Mac's (design/lite-node.md).
 enum AllNodesPage: String, Hashable, Sendable {
+    /// The opening page: this Mac's vaults and the servers at a glance (`HomeView`).
+    case home
     case overview
     case recoveryKeys
     case cloud

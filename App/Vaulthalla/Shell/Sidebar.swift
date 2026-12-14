@@ -6,6 +6,8 @@ import VHTransport
 /// A sidebar row. Each node row discloses that node's pages beneath it, and only the current node's are ever open: the
 /// highlight then sits on the current page, or on the node row while its pages are folded.
 enum SidebarItem: Hashable {
+    /// The opening page: this Mac's vaults and the servers at a glance.
+    case home
     case allNodes
     /// Recovery Keys across every node.
     case allRecoveryKeys
@@ -25,12 +27,10 @@ struct Sidebar: View {
     @State private var handledClick: Int?
 
     var body: some View {
+        // The owner's order (design/lite-node.md, step 10): Home, then This Mac, then the Servers, then Vaulthalla Cloud.
         List(selection: selection) {
-            Label("All Nodes", systemImage: "square.grid.2x2")
-                .tag(SidebarItem.allNodes)
-            Label("Recovery Keys", systemImage: NodeSection.recoveryKeys.systemImage)
-                .recoveryKeysBadge()
-                .tag(SidebarItem.allRecoveryKeys)
+            Label("Home", systemImage: "house")
+                .tag(SidebarItem.home)
 
             // This Mac's own vaults, apart from the servers below; only with Desktop-held vaults on (off by default).
             if model.thisMacVaults != nil {
@@ -40,16 +40,12 @@ struct Sidebar: View {
                 }
             }
 
-            if model.cloud != nil {
-                Section("Vaulthalla Cloud") {
-                    ForEach(CloudSection.allCases) { section in
-                        Label(section.title, systemImage: section.systemImage)
-                            .tag(SidebarItem.cloud(section))
-                    }
-                }
-            }
-
-            Section("Nodes") {
+            Section("Servers") {
+                Label("All Nodes", systemImage: "square.grid.2x2")
+                    .tag(SidebarItem.allNodes)
+                Label("Recovery Keys", systemImage: NodeSection.recoveryKeys.systemImage)
+                    .recoveryKeysBadge()
+                    .tag(SidebarItem.allRecoveryKeys)
                 ForEach(model.nodes) { node in
                     DisclosureGroup(isExpanded: expanded(node.id)) {
                         ForEach(model.sections(for: node)) { section in
@@ -77,6 +73,15 @@ struct Sidebar: View {
                 // Always under the nodes: the window's one place to add a node (also ⌘N, File ▸ Add Node…).
                 if model.registryProblem == nil {
                     addNodeRow
+                }
+            }
+
+            if model.cloud != nil {
+                Section("Vaulthalla Cloud") {
+                    ForEach(CloudSection.allCases) { section in
+                        Label(section.title, systemImage: section.systemImage)
+                            .tag(SidebarItem.cloud(section))
+                    }
                 }
             }
         }
@@ -155,6 +160,7 @@ struct Sidebar: View {
             set: { item in
                 guard item != selectedItem else { return }
                 switch item {
+                case .home: model.showHome()
                 case .allNodes: model.showAllNodes()
                 case .allRecoveryKeys: model.showAllRecoveryKeys()
                 case .thisMacVaults: model.showThisMacVaults()
@@ -173,6 +179,7 @@ struct Sidebar: View {
         switch model.nodePage {
         case .allNodes:
             switch model.allNodesPage {
+            case .home: return .home
             case .recoveryKeys: return .allRecoveryKeys
             case .cloud: return model.cloud == nil ? .allNodes : .cloud(model.cloudSection)
             case .thisMacVaults: return model.thisMacVaults == nil ? .allNodes : .thisMacVaults

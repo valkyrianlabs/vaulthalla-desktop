@@ -33,6 +33,7 @@ let package = Package(
         .library(name: "VHVaultEngine", targets: ["VHVaultEngine"]),
         .library(name: "VHVault", targets: ["VHVault"]),
         .library(name: "VHAppLock", targets: ["VHAppLock"]),
+        .library(name: "VHHome", targets: ["VHHome"]),
         .executable(name: "vaulthalla-mcp", targets: ["vaulthalla-mcp"]),
     ],
     dependencies: [
@@ -122,6 +123,10 @@ let package = Package(
         // AI-app pause, without AppKit or LocalAuthentication (the app supplies the check, the event monitor and the
         // Mac's events). No dependencies.
         .target(name: "VHAppLock", swiftSettings: strict),
+        // The app's opening page (Home): what it shows from this Mac's own vaults and the paired servers' figures, and
+        // what needs attention across both. App-level composition (design/lite-node.md): it sees both spaces, and
+        // nothing in either space links it. Asks nothing itself.
+        .target(name: "VHHome", dependencies: ["VHCore", "VHCloud", "VHNodes", "VHVault"], swiftSettings: strict),
         // Not linked by anything: the app compiles this folder of its design system itself (a synchronized folder). It
         // is built here only so `swift test` can lay out the guard that keeps a page from setting the window's minimum
         // height (issue #156) with SwiftUI, the code the app runs, without launching the app.
@@ -178,6 +183,11 @@ let package = Package(
             swiftSettings: strict
         ),
         .testTarget(name: "VHAppLockTests", dependencies: ["VHAppLock"], swiftSettings: strict),
+        .testTarget(
+            name: "VHHomeTests",
+            dependencies: ["VHHome", "VHNodes", "VHVault", "VHCloud", "VHCore", "VHContract"],
+            swiftSettings: strict
+        ),
         .testTarget(name: "VHPageLayoutTests", dependencies: ["VHPageLayout"], swiftSettings: strict),
         .testTarget(name: "VHAgentsTests", dependencies: ["VHAgents", "VHCore"], swiftSettings: strict),
         .testTarget(

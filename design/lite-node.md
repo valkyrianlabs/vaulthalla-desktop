@@ -49,7 +49,7 @@ Does not, by decision:
 | | **This Mac** (local vault space) | **Servers** (node-management space) |
 | --- | --- | --- |
 | What | the vaults this Mac holds: files, access, storage and backing, recovery, previews | paired nodes and what Desktop does on them as a client |
-| Sidebar | the "This Mac" section (today: Vaults) | All Nodes, Recovery Keys (node vault keys in 1Password), each node and its pages (`NodeSection`) |
+| Sidebar | the "This Mac" section (today: Vaults) | the "Servers" section: All Nodes, Recovery Keys (node vault keys in 1Password), each node and its pages (`NodeSection`) |
 | App code | `App/Vaulthalla/Features/ThisMac/` | `Features/AllNodes`, `Features/NodePage.swift` and every per-node feature folder |
 | Packages | `VHVaultKeys`, `VHVaultEngine`, `VHVault` | `VHContract`, `VHTransport`, `VHIdentity`, `VHNodes`, `VHFinder` (its node half), `VHLockbox`, `VHKeyBackup`, `VHMCP` |
 | Finder | `desktop-<uid>` domains | `<node id>.<vault id>` domains |
@@ -58,10 +58,14 @@ Vaulthalla Cloud stays its own sidebar section: the account (link, plan, recover
 it is one backing and the recovery key's custody; for Servers it is the account's view of them (Cloud ▸ Servers, each
 server's managed storage).
 
+**Home**, the opening page, is the one place that shows both spaces together (below, "Home and the sidebar"). It is
+app-level composition, in neither space.
+
 ## Package layering
 
 ```
 app (composes both; owns Sparkle, payments, AppKit)
+ ├─ composition: VHHome (Home's rules; links both spaces, linked by neither)
  ├─ This Mac:  VHVault ─ VHVaultEngine ─ VHVaultKeys
  ├─ Servers:   VHMCP, VHKeyBackup, VHFinder (node half) ─ VHNodes ─ VHTransport, VHContract, VHIdentity, VHLockbox
  ├─ shared:    VHCore, VHRecovery, VHKeykit, VHCloud, VHReports, VHAppLock, VHPageLayout,
@@ -72,6 +76,7 @@ app (composes both; owns Sparkle, payments, AppKit)
 Rules:
 
 1. This Mac and shared modules never depend on Servers or app-only modules, directly or through anything they link.
+   Nor on a composition module (VHHome), which links both spaces: only the app links it.
 2. Servers modules may depend on This Mac modules (a node module implements a protocol the local space declares); never
    the reverse. The app wires the two together.
 3. **An opaque backing on a paired server is a store adapter the local space owns**: a `VaultStore` over the immutable
@@ -104,12 +109,49 @@ later store app".
 
 ## The app today
 
-With `DesktopVaultsFeature` off (the default, and every release so far) nothing changes. With it on, the sidebar shows a
-**This Mac** section with **Vaults** (`ThisMacVaultsView`): the vaults this Mac holds, with Show in Finder, Browse…,
-Rename…, Previews, the person's own key and New Vault, moved unchanged from Vaulthalla Cloud ▸ Storage, which no
-longer shows them while the feature is on. The model (`DesktopVaultsModel`) is still owned by `CloudModel`, so the
-section shows only while the Vaulthalla Cloud section does, and the list still comes from the cloud's view (steps 4
-and 5).
+With `DesktopVaultsFeature` off (the default, and every release so far) this Mac's own vaults show nowhere; Home and the
+Servers heading show either way. With it on, the sidebar shows a **This Mac** section with **Vaults**
+(`ThisMacVaultsView`): the vaults this Mac holds, with Show in Finder, Browse…, Rename…, Previews, the person's own key
+and New Vault, moved unchanged from Vaulthalla Cloud ▸ Storage, which no longer shows them while the feature is on. The
+model (`DesktopVaultsModel`) is still owned by `CloudModel`, so the section shows only while the Vaulthalla Cloud
+section does, and the list still comes from the cloud's view (steps 4 and 5).
+
+## Home and the sidebar (decided by the owner, 2026-12-14)
+
+The owner's answers to the open questions of step 10:
+
+1. The local space is named **This Mac**.
+2. The sidebar's order: **Home** first; then **This Mac**; then a **Servers** heading over All Nodes, Recovery Keys and
+   the nodes (with Add Node… at its end); then **Vaulthalla Cloud**. All Nodes and Recovery Keys keep their pages.
+3. The opening page is "a dashboard/metrics page that consolidates the external nodes summary with the local desktop
+   vaults summary": one page over both spaces that still looks clean with nothing paired.
+
+Built (`App/Vaulthalla/Features/Home/HomeView.swift`, its rules in `Sources/VHHome/HomeDashboard.swift`, tested in
+`Tests/VHHomeTests`):
+
+- **Home** is the first sidebar row and the page the window opens on: a fresh window, a restored window that wasn't on
+  a node's page, a reset window and the fallback when the selected node is removed. A window restored on a node's page
+  still opens there, and notifications, the menu bar and `vaulthalla:` links still go where they went.
+- **Nothing paired and no vault on this Mac**: a greeting, not panels of zeros. One sentence on what Desktop does, **Add
+  Node…**, **Pair This Mac…** for each saved node not paired yet, and **Vaults on This Mac** only while the This Mac
+  section shows. While this Mac's own server is being set up, it says so instead.
+- **Otherwise**: tiles (This Mac's vaults; servers online; vaults, storage used and open sync conflicts on the servers,
+  "not available" until a node reported them), one **Needs attention** list over both spaces, and a **This Mac** panel
+  beside a **Servers** panel. This Mac lists each vault it holds (from this Mac's own records, as step 5 makes This Mac
+  ▸ Vaults do), where its files are stored (Vaulthalla Cloud or the person's own storage), whether Finder shows it, and
+  its state; a vault waiting for its key, paused, refused, stopped or needing a newer Vaulthalla needs attention, as do
+  vaults placed here that wait to sync. Servers lists each saved node with its connection, its health (the daemon's
+  status and unattended counts) and the vaults, storage and open conflicts it reported; a revoked Mac, a node needing
+  pairing again, an incompatible node, a node unreachable past the menu bar's grace period and each unattended error or
+  warning of an online node need attention. Each row opens the page where it can be dealt with.
+- With `DesktopVaultsFeature` off (the default) Home says nothing about this Mac's vaults.
+- Home asks nothing itself: the servers' figures are those the fleet monitor keeps for the menu bar (health every
+  minute, the slow figures every five), and ⌘R asks every online node now.
+
+Left out: the size of this Mac's vaults and the storage they use (no existing call gives it per vault: Vaulthalla
+Cloud reports the account's usage as a whole, servers' managed storage included), and any This Mac figure beyond each
+vault's state. Left to All Nodes: S3 spend, and recent activity, which fans out over every vault of every node and which
+the fleet monitor doesn't fetch.
 
 ## Steps left, one pull request each
 
@@ -135,8 +177,7 @@ and 5).
 8. **Previews and search** through the shared preview contract (the remaining gaps of desktop#153).
 9. **An opaque backing on a paired server** (desktop#152): the transport protocol in the local space, its node-space
    implementation over the paired session, and the server's agreement by the handshake.
-10. **The sidebar's final shape** once the owner answers the open questions (a "Servers" heading over All Nodes,
-    Recovery Keys and the nodes).
+10. *(Done: "Home and the sidebar" above.)* The sidebar's final shape and the opening page.
 11. **Store readiness on the node side**: `LocalPairing` and `LocalNodeAutopair` out of `VHNodes` (as `cloud-storage.md`
     plans), so a sandboxed target can link the Servers space too.
 

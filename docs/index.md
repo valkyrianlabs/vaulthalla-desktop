@@ -76,8 +76,8 @@ Turn a vault on in Settings, allow Vaulthalla once in System Settings, and open 
 
 | I want to | Where in the app | Read |
 | --- | --- | --- |
-| See how all my servers are doing | **All Nodes**, or the menu bar icon | [Working with nodes](/nodes), [Menu bar](/menu-bar) |
-| Deal with a warning a server reports | The finding's menu on Overview, All Nodes or the menu bar panel | [Health findings](/health) |
+| See how all my servers are doing | **Home** or **All Nodes**, or the menu bar icon | [Working with nodes](/nodes), [Menu bar](/menu-bar) |
+| Deal with a warning a server reports | The finding's menu on Overview, Home, All Nodes or the menu bar panel | [Health findings](/health) |
 | Browse or share files | A node's **Files** and **Shares** | [Working with nodes](/nodes) |
 | Open vault files from Finder | **Settings › Finder** | [Vaults in Finder](/finder) |
 | Pair another Mac | **Pair Another Device…** on a node's Overview or Devices | [Devices and approvals](/devices) |
@@ -95,7 +95,7 @@ Turn a vault on in Settings, allow Vaulthalla once in System Settings, and open 
 :::cards{columns="3" cardTheme="muted"}
 
 :::card[Nodes]{href="/nodes" linkScope="title"}
-All Nodes, and each node's sections, with keyboard shortcuts.
+Home, All Nodes, and each node's sections, with keyboard shortcuts.
 :::
 
 :::card[Health findings]{href="/health" linkScope="title"}

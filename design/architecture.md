@@ -130,6 +130,8 @@ docs/                   this plan, the pairing protocol, release notes
   - Feature sections: Overview/Health, Files, Vaults, Mirrored vaults (only on a node whose `meta.hello` lists
     `mirror.list`), Shares, Access (users, groups, roles), Sync conflicts, Cost, S3 gateway, Recovery keys, Settings.
   - "All nodes" views cover what spans deployments: overview, key backup status, devices.
+  - The window opens on Home, the sidebar's first row, over this Mac's own vaults and the servers; the nodes sit under
+    a "Servers" heading (design/lite-node.md, "Home and the sidebar").
   - ⌘1–9 switch nodes. A menu bar item shows the fleet's state and keeps the app running in the background
     (`design/mac-experience.md`). The ⌘K command palette planned here is not built.
 - Each node is an `@Observable NodeSession` actor-backed model that owns one `WsClient` and a small query cache. The

@@ -1,7 +1,7 @@
 ---
 title: Working with nodes
 navTitle: Nodes
-description: The All Nodes dashboard and each node's sections in Vaulthalla Desktop, from Overview and Files to Cost, S3 Gateway and Devices, with keyboard shortcuts and links to the server documentation.
+description: Home, the All Nodes dashboard and each node's sections in Vaulthalla Desktop, from Overview and Files to Cost, S3 Gateway and Devices, with keyboard shortcuts and links to the server documentation.
 order: 30
 status: published
 tags:
@@ -11,13 +11,13 @@ tags:
 
 # Working with nodes
 
-Each paired server is a **node** in the sidebar. Click one, and its sections open beneath it, closing the node open
-before; click it again to fold them away. A node opens on its Overview, or on the section you last had open on it
-since Vaulthalla started; :kbd[⌘+1] to :kbd[⌘+9], the menu bar item and the All Nodes cards open nodes the same way.
-**Add Node…** sits
-at the end of the sidebar's node list (also :kbd[⌘+N]). Desktop shows a
-section only when the node supports it, and an action only when your account may use it: the server decides, as it
-does for the web console and `vh`.
+Vaulthalla opens on [Home](#home), the first row of the sidebar. Under **Servers** come **All Nodes**,
+**Recovery Keys** and each paired server, a **node**. Click one, and its sections open beneath it, closing the node
+open before; click it again to fold them away. A node opens on its Overview, or on the section you last had open on it
+since Vaulthalla started; :kbd[⌘+1] to :kbd[⌘+9], the menu bar item, Home and the All Nodes cards open nodes the same
+way. **Add Node…** sits at the end of the Servers list (also :kbd[⌘+N]). Desktop shows a section only when the node
+supports it, and an action only when your account may use it: the server decides, as it does for the web console and
+`vh`.
 
 :::toc[On this page]{depth="2" theme="compact"}
 :::
@@ -58,6 +58,21 @@ in Settings › Security (see [Security](/security#sensitive-views)).
 
 The **Node** menu also has **Go To** (every section of the selected node) and **Pair This Mac…** for a node that needs
 pairing again.
+
+## Home
+
+Your servers at a glance, and what needs you:
+
+- **Totals**: how many nodes are online, and the vaults, storage used and open sync conflicts they report. A figure no
+  node has reported yet says "not available", never zero.
+- **Needs attention**: a server that no longer accepts this Mac or needs pairing again, one that can't be reached or
+  needs a newer Vaulthalla, and the errors and warnings online nodes report that nobody acknowledged or silenced. Click
+  one to go where you can deal with it.
+- **Servers**: each node with its connection, health, vaults and storage. Click one to open it; **All Nodes** has the
+  full cards.
+
+With nothing paired yet, Home says how to start: **Add Node…**, and **Pair This Mac…** for a server you saved but
+haven't paired. :kbd[⌘+R] asks every online node again.
 
 ## All Nodes
 
