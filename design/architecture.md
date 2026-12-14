@@ -978,6 +978,12 @@ There is no device-scoped permission system.
   - Tags `vaulthalla`, `vaulthalla/<node>`.
   - Notes: how to restore.
   - The item is found by its stable identifiers (node id + vault id fields), never by title, so renames are safe.
+  - **One item per vault across nodes (desktop#175).** A verified mirror backs up into its core's item instead of an item
+    of its own: the keys once, plus a "Mirror on *node*" section with that node's vault id, key checks over it and
+    attestations, each check verified against the stored key. Mirrors are linked only on the nodes' own records (vault
+    uid, every version's origin naming the core vault, the mirror relationship from both ends; `VaultLineage`); anything
+    else keeps its own item and says why. Older per-node items are recorded in the core's item (`item.reconcile`,
+    by matching key bytes) and never changed or removed. Helper README, "One item per vault".
 - **Status per vault:** `backed up` (1Password's version and key check equal the daemon's), `needs backup` (never or
   stale after a rotation), `rotating` (waits for the rotation to complete, and keeps the old key in the item
   meanwhile), `mismatch` (key check differs), `unknown` (node offline). A macOS notification fires when vaults need

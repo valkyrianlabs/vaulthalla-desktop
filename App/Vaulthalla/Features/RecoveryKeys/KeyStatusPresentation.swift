@@ -198,3 +198,47 @@ private struct RecoveryKeysBadge: ViewModifier {
         }
     }
 }
+
+/// How a vault's copy relates to other paired nodes' copies of it (desktop#175), in plain words.
+nonisolated extension VaultKeyRow {
+    /// One short line under the vault's name in the table; nil for a vault no other paired node holds.
+    var linkCaption: String? {
+        switch link {
+        case .alone: nil
+        case .mirror(let core): "Mirror of \(core.nodeName) · one backup"
+        case .canonical(let mirrors): mirrors.count == 1 ? "Its mirror shares this backup" : "\(mirrors.count) mirrors share this backup"
+        case .separate: "Backed up on its own"
+        }
+    }
+
+    /// What the link means, for the inspector.
+    var linkDetail: String {
+        switch link {
+        case .alone:
+            return "No other paired node holds this vault."
+        case .mirror(let core):
+            let pending = onePasswordChecked && canonicalItem == nil
+                ? " The item is made by the first backup of either node." : ""
+            return "A mirror of \(core.vaultName) on \(core.nodeName). Its keys are backed up once, in that vault’s 1Password item, with \(nodeName)’s own key checks and attestations, so it restores from there even without \(core.nodeName). \(nodeName) keeps its own backup approval and its own record of the backup.\(pending)"
+        case .canonical(let mirrors):
+            return mirrors.count == 1
+                ? "This vault’s mirror on another node backs up into the same 1Password item: one item for every copy."
+                : "\(mirrors.count) mirrors of this vault on other nodes back up into the same 1Password item: one item for every copy."
+        case .separate(let reason):
+            return "Another paired node holds a vault with the same id, but its backup stays separate. \(reason)"
+        }
+    }
+
+    /// An older item that backs up this node's copy on its own, and whether the vault's item covers it.
+    func olderItemDetail(_ older: BackupItem) -> String {
+        let title = older.title.isEmpty ? older.itemID : older.title
+        switch coverage(of: older) {
+        case .covered(let canonical):
+            return "“\(title)”, an older item for \(nodeName) alone, is covered by “\(canonical.title)”: every key version it holds is there, byte for byte. You can archive it in 1Password once you have checked its notes; Vaulthalla never removes it."
+        case .missing(let versions):
+            return "“\(title)”, an older item for \(nodeName) alone, holds \(Self.versionWords(versions)) the vault’s item doesn’t record for \(nodeName) yet. Keep it; Back Up Now records it."
+        case .notRecorded:
+            return "“\(title)”, an older item for \(nodeName) alone, is recorded in the vault’s item at the next backup. Keep it until then."
+        }
+    }
+}
