@@ -1,0 +1,154 @@
+# Desktop as a lite server
+
+Status: **decided by the owner, 2026-12-14.** This document supersedes every earlier sentence that calls Desktop only a
+client of the daemon, says a Desktop-held vault has "no server" or "no other users" as a matter of design, or ties
+Desktop-held vaults to Vaulthalla Cloud (see "What this supersedes").
+
+## The decision
+
+Vaulthalla Desktop becomes a **lite server**: a slimmed-down Vaulthalla node of its own that works alongside servers or
+fully on its own, in userland. Its vaults are its own, and its permissions are its own RBAC model. A paired server that
+agrees by the handshake may host an **opaque backing** of a Desktop vault (ciphertext only; the server holds no usable
+keys), and that is the only way a server ever holds one. A server never decides whether Desktop may create, own or
+administer a vault. Code is shared with the server wherever possible.
+
+The interface keeps **a clean split between local vault space and external node-management space**: *This Mac* (its own
+vaults) and *Servers* (paired nodes, and everything Desktop does on them as a client).
+
+**The principle:** when a capability is what a server is for (a readable mirror, people working in a vault on a server,
+takeover, an S3 gateway, FUSE), the answer is "put that vault on a server", not a Desktop port. Such a vault lives on a
+server as its core, and Desktop sees it in the Servers space as an external node. Features like these are where the
+server differs from the lite Desktop; Desktop vaults run in userland, and duplicating server features onto them is out.
+
+## What the lite server does and does not do
+
+Does, for the vaults this Mac holds:
+
+- **Keys**: made and kept on this Mac (the Desktop-held vault model, [`desktop-vaults.md`](desktop-vaults.md)); recovery
+  through the account recovery key's envelopes and the recovery kit (`VHRecovery`, `VHKeykit`).
+- **Files**: vl-vaultfmt's engine, the same C++ engine the server uses; in Finder through the File Provider extension,
+  and in the app's browser.
+- **Storage and backing**, chosen per vault by this Mac: a local directory or the person's own S3 bucket (the store
+  adapters of PR #176), Vaulthalla Cloud managed storage, or an opaque backing on a paired server that agrees.
+- **Access**: its own users, groups and roles, by the server's permission rules linked as a shared library.
+- **Previews, details and search** of its own files, by the server's preview contract linked the same way.
+- **Works with no server and, as a goal, with no Vaulthalla Cloud account** (today creation still needs the cloud link:
+  step 4).
+
+Does not, by decision:
+
+- An S3 gateway, FUSE, or anything that needs a system-wide, always-on daemon. It runs while the app, its per-user
+  background agent or its File Provider extension runs, as the logged-in user.
+- **Keyed mirrors on a server.** A server never gets a Desktop vault's keys. A vault that needs a readable mirror,
+  people working in it on a server, or takeover is a server's vault (the principle above).
+- Let a server, a pairing or Vaulthalla Cloud decide whether this Mac may create, own or administer a vault. Pairing by
+  itself never selects a host or transfers keys.
+
+## The two spaces
+
+| | **This Mac** (local vault space) | **Servers** (node-management space) |
+| --- | --- | --- |
+| What | the vaults this Mac holds: files, access, storage and backing, recovery, previews | paired nodes and what Desktop does on them as a client |
+| Sidebar | the "This Mac" section (today: Vaults) | All Nodes, Recovery Keys (node vault keys in 1Password), each node and its pages (`NodeSection`) |
+| App code | `App/Vaulthalla/Features/ThisMac/` | `Features/AllNodes`, `Features/NodePage.swift` and every per-node feature folder |
+| Packages | `VHVaultKeys`, `VHVaultEngine`, `VHVault` | `VHContract`, `VHTransport`, `VHIdentity`, `VHNodes`, `VHFinder` (its node half), `VHLockbox`, `VHKeyBackup`, `VHMCP` |
+| Finder | `desktop-<uid>` domains | `<node id>.<vault id>` domains |
+
+Vaulthalla Cloud stays its own sidebar section: the account (link, plan, recovery key) spans both spaces. For This Mac
+it is one backing and the recovery key's custody; for Servers it is the account's view of them (Cloud ▸ Servers, each
+server's managed storage).
+
+## Package layering
+
+```
+app (composes both; owns Sparkle, payments, AppKit)
+ ├─ This Mac:  VHVault ─ VHVaultEngine ─ VHVaultKeys
+ ├─ Servers:   VHMCP, VHKeyBackup, VHFinder (node half) ─ VHNodes ─ VHTransport, VHContract, VHIdentity, VHLockbox
+ ├─ shared:    VHCore, VHRecovery, VHKeykit, VHCloud, VHReports, VHAppLock, VHPageLayout,
+ │             C++: VLVaultfmt (vl-vaultfmt), VLKeykit (vl-keykit), later the permission rules and the preview contract
+ └─ app-only:  VHOnePassword, VHAgents (they spawn helpers)
+```
+
+Rules:
+
+1. This Mac and shared modules never depend on Servers or app-only modules, directly or through anything they link.
+2. Servers modules may depend on This Mac modules (a node module implements a protocol the local space declares); never
+   the reverse. The app wires the two together.
+3. **An opaque backing on a paired server is a store adapter the local space owns**: a `VaultStore` over the immutable
+   object layout (#176), whose bytes travel through a small transport protocol declared in the local space. The node
+   space only implements that transport over the paired session; it never sees a key, a name or a path, and never
+   chooses the backing.
+4. Shared C++ libraries plug in as binary targets built from pinned source (`tools/<library>/`, as `tools/vaultfmt/`
+   and `tools/keykit/` do), wrapped by a This Mac or shared Swift module, never reached through `VHNodes`/`VHContract`.
+
+`Tests/VHBoundaryTests/SpaceBoundaryTests.swift` enforces rule 1 and the store constraint below, from `Package.swift`
+and the sources, and keeps every module placed in a space. Today's graph breaks rule 1 in three edges, named there one
+by one; the list can only shrink:
+
+| Edge | Why today | Removed by |
+| --- | --- | --- |
+| `VHVaultEngine → VHTransport` | the thumbnail sizes (`VaultLanes.thumbnailSizes`) | step 2 |
+| `VHVault → VHNodes` | `FileInfoFact` for the browser's facts (`DesktopVaultFacts`) | step 2 |
+| `VHVaultEngine → VHFinder` | `EngineReplica` implements VHFinder's replica seam; `DesktopVaultDomainID` lives there. VHFinder pulls in VHNodes, which spawns processes (`LocalPairing`) and links VHOnePassword | step 3 |
+
+In the app's This Mac folder, `DesktopVaultBrowser.swift` (VHNodes, step 2) and `DesktopVaultsModel.swift` (VHFinder,
+step 3) are the named exceptions. This change removed `VHVault → VHFinder`, which nothing used.
+
+## The store-variant constraint
+
+Desktop stays a directly distributed, unsandboxed app that handles its own payments. A later Mac App Store or iPhone
+variant would be a separate target using in-app purchase. So everything the This Mac space links (rule 1's modules and
+all they reach) spawns no process, imports neither Sparkle nor AppKit, and names no path outside the app's container;
+the test checks the sources for each. Payments stay in the app. This extends `cloud-storage.md`, "Structure for the
+later store app".
+
+## The app today
+
+With `DesktopVaultsFeature` off (the default, and every release so far) nothing changes. With it on, the sidebar shows a
+**This Mac** section with **Vaults** (`ThisMacVaultsView`): the vaults this Mac holds, with Show in Finder, Browse…,
+Rename…, Previews, the person's own key and New Vault, moved unchanged from Vaulthalla Cloud ▸ Storage, which no
+longer shows them while the feature is on. The model (`DesktopVaultsModel`) is still owned by `CloudModel`, so the
+section shows only while the Vaulthalla Cloud section does, and the list still comes from the cloud's view (steps 4
+and 5).
+
+## Steps left, one pull request each
+
+1. *(This change.)* The two spaces in the docs and agent instructions; the boundary test; This Mac ▸ Vaults behind the
+   feature switch.
+2. **The preview contract.** Thumbnail sizes and `FileInfoFact` move to a shared module (or to the server's extracted
+   preview contract once it is a library). Removes `VHVaultEngine → VHTransport` and `VHVault → VHNodes`. Touches
+   `Sources/VHVaultEngine`: after #176 merges.
+3. **The replica seam without nodes.** VHFinder splits into a node-free replica module (`FinderReplica`, the replica
+   store, items, errors, anchors, `DesktopVaultDomainID`) and its node half (`NodeLink`, `FilesLink`, the thumbnail
+   fetcher, the node parts of the extension's readiness). Removes `VHVaultEngine → VHFinder`; the File Provider
+   extension links the two halves separately.
+4. **The lifecycle without the cloud.** `DesktopVaults` takes a backing and a recovery-custody protocol instead of
+   `CloudClient`/`CloudAccount`; Vaulthalla Cloud managed storage becomes one adapter in `VHCloud`. `AppModel` owns the
+   This Mac model, so the section shows whenever the feature is on.
+5. **This Mac lists its own records.** This Mac ▸ Vaults lists the registry's `DesktopVaultRecord`s, with the cloud's
+   holder and key lines as a backing detail; `CloudMacVaultsPanel` shrinks to the account's view (vaults other Macs
+   hold) and stays in Cloud ▸ Storage.
+6. **A backing choice at creation**: a local directory, the person's own bucket (#176's adapters) or managed storage.
+   Needs the owner's word on the picker.
+7. **Desktop's own access.** Link the server's extracted permission rules as a binary target; a This Mac access module;
+   This Mac ▸ Access.
+8. **Previews and search** through the shared preview contract (the remaining gaps of desktop#153).
+9. **An opaque backing on a paired server** (desktop#152): the transport protocol in the local space, its node-space
+   implementation over the paired session, and the server's agreement by the handshake.
+10. **The sidebar's final shape** once the owner answers the open questions (a "Servers" heading over All Nodes,
+    Recovery Keys and the nodes).
+11. **Store readiness on the node side**: `LocalPairing` and `LocalNodeAutopair` out of `VHNodes` (as `cloud-storage.md`
+    plans), so a sandboxed target can link the Servers space too.
+
+Not done, by decision: keyed mirrors of a Desktop vault on a server; an S3 gateway or FUSE for Desktop vaults; any
+server feature ported to Desktop vaults where "put that vault on a server" answers the need.
+
+## What this supersedes
+
+- `architecture.md`, the opening ("Desktop holds no business logic"): true for the Servers space only; amended in place.
+- `desktop-vaults.md`: "Share links and other users: there is no server" (fixed in place: Desktop's own access, not
+  built); its app paths (now `Features/ThisMac`). Its introduction's "a vault with no server" is rewritten by #176.
+- `cloud.md`, "Desktop-held vaults": a vault is not defined by managed storage (fixed in place); `cloud-storage.md`,
+  "Wave 4 allowance": "vaults that have no server" means no server *holds their keys*, not that Desktop is no server.
+- Issue text quoted in those documents (desktop#152, #153): #152's hosting is an opaque backing only; #153's "light
+  node" is this lite server's previews, details and search.

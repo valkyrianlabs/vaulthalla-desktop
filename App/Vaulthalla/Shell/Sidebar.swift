@@ -9,6 +9,8 @@ enum SidebarItem: Hashable {
     case allNodes
     /// Recovery Keys across every node.
     case allRecoveryKeys
+    /// This Mac ▸ Vaults: the vaults this Mac holds itself, apart from the servers (design/lite-node.md).
+    case thisMacVaults
     /// A pane of the top-level Vaulthalla Cloud section (it spans every server, unpaired ones too).
     case cloud(CloudSection)
     case node(NodeID)
@@ -29,6 +31,14 @@ struct Sidebar: View {
             Label("Recovery Keys", systemImage: NodeSection.recoveryKeys.systemImage)
                 .recoveryKeysBadge()
                 .tag(SidebarItem.allRecoveryKeys)
+
+            // This Mac's own vaults, apart from the servers below; only with Desktop-held vaults on (off by default).
+            if model.thisMacVaults != nil {
+                Section("This Mac") {
+                    Label("Vaults", systemImage: "internaldrive")
+                        .tag(SidebarItem.thisMacVaults)
+                }
+            }
 
             if model.cloud != nil {
                 Section("Vaulthalla Cloud") {
@@ -147,6 +157,7 @@ struct Sidebar: View {
                 switch item {
                 case .allNodes: model.showAllNodes()
                 case .allRecoveryKeys: model.showAllRecoveryKeys()
+                case .thisMacVaults: model.showThisMacVaults()
                 case .cloud(let section): model.showCloud(section)
                 case .node(let id): nodeRowSelected(id)
                 case .page(let id, let section):
@@ -164,6 +175,7 @@ struct Sidebar: View {
             switch model.allNodesPage {
             case .recoveryKeys: return .allRecoveryKeys
             case .cloud: return model.cloud == nil ? .allNodes : .cloud(model.cloudSection)
+            case .thisMacVaults: return model.thisMacVaults == nil ? .allNodes : .thisMacVaults
             case .overview: return .allNodes
             }
         case .unavailable:

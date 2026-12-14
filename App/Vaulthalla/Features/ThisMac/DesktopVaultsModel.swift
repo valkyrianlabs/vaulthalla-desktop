@@ -320,7 +320,7 @@ final class DesktopVaultsModel {
     /// What a Desktop-held vault can't do yet, said where it is created.
     static let limits: [String] = [
         "One Mac writes to it for now: this one. Another Mac gets it only when you move it there in the portal.",
-        "No share links: there is no server. Search finds files by name, on this Mac (Browse\u{2026}).",
+        "No share links yet. Search finds files by name, on this Mac (Browse\u{2026}).",
         "Recovering it without this Mac needs your account's recovery key (the offline copy you saved).",
         "If this Mac is lost, changes it hadn't sent yet lose their names: the files' bytes stay in storage and come back under \u{201C}Recovered\u{201D}, without their names or folders.",
     ]

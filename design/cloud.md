@@ -42,7 +42,9 @@ key's flows, node mapping, portal links and wording, Desktop-held vault access),
 
 ## Desktop-held vaults (wave 4, client side)
 
-A vault with no server, kept in managed storage by one Mac. The cloud's contract is vaulthalla-cloud
+A vault this Mac holds itself (Desktop as a lite server, [`lite-node.md`](lite-node.md)); managed storage is one
+backing for it, not what defines it, and an account with Vaulthalla Cloud is not meant to be required (step 4 there).
+The cloud's contract is vaulthalla-cloud
 `docs/design/account-model.md` ("As built" 16 to 21) and `managed-storage.md` ("As built" 25 and 26); the client
 follows the daemon's code (`src/accounts/Deployments.cpp`, `src/storage/`). Built in `Sources/VHCloud`, short of the
 sync engine:
