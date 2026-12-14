@@ -187,7 +187,8 @@ already downloaded can't be revoked after the fact.
 
 - It doesn't encrypt a node's vaults or hold their keys: the node does. The exception is Desktop-held vaults, which are
   off by default (`cloud.desktopVaults.enabled`): Desktop encrypts those itself and holds their vault keys and bucket
-  keys. Linked to Vaulthalla Cloud, it also holds a Cloud link key and your account's holder key. Besides those, its
+  keys (for a vault in your own bucket, the key you made for that bucket). It keeps no copy of such a vault's recovery
+  kit: the kit is only where you saved it (a file, or 1Password). Linked to Vaulthalla Cloud, it also holds a Cloud link key and your account's holder key. Besides those, its
   own device and approval keys, and the lockbox keys described above, it holds no keys.
 - It doesn't run in the Mac App Store sandbox. The app is signed with Developer ID, notarized and runs with the
   hardened runtime; its Finder extension is sandboxed.

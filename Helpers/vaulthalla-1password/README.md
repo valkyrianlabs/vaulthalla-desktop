@@ -89,6 +89,9 @@ request, is answered with `"id": null` and the stream continues.
 
 | `vaults.list` | (none) | `vaults: [{vault_id, title}]`, sorted by title. 1Password's SDK doesn't report the user's own permissions in a vault listing, so read-only vaults are listed too; `item.create` into one fails with `denied` |
 | `item.create` | `vault_id, title, category, fields?: [{label, type, section?, purpose?, value_b64}], websites?: [{url_b64, label?}], notes_b64?` | `item_id, vault_id, title, category`. A plain item, nothing Vaulthalla-specific (see "Plain items") |
+| `kit.save` | `vault_id, vault_uid, vault_name, kit_b64` | `item_id, vault_id, created, written, saved_at`. Stores a recovery kit as its own item, read back and compared before answering (see "Recovery kits") |
+| `kits.list` | `vault_id` | `kits: [{item_id, vault_id, title, vault_uid, vault_name, saved_at}]`, by vault name. Never a kit's document |
+| `kit.reveal` | `vault_id, item_id` | `item_id, vault_id, vault_uid, vault_name, key_b64` (the kit document; recovering a vault only) |
 
 `vault_id` is always the 1Password vault; `vault_uuid` is the Vaulthalla vault's numeric id as ASCII decimal (the
 key check binds it). Keys are 32 bytes. Params are strict: unknown fields are `bad_request`.
@@ -189,9 +192,35 @@ tag, section, identifier or note of its own, and never reads the item back.
   buffers the helper wipes, like keys. Limits: 128 fields, 32 websites, 64 KiB per value, 256 KiB of notes; a website
   address is one line.
 
+## Recovery kits (`kit.save`, `kits.list`, `kit.reveal`)
+
+For a vault Desktop holds with no Vaulthalla Cloud account (design/lite-node.md, step 6): its recovery kit, a
+`vh.recovery-kit` document holding that vault's recovery seed. One **Secure Note** per kit, in the same 1Password vault
+as the backups:
+
+- Title `Vaulthalla recovery kit · <vault>`; no tags; notes saying what the kit is and how to recover with it.
+- Section **Vaulthalla recovery kit** (`vaulthalla_recovery_kit`): `vh_kit_format` (`vaulthalla-recovery-kit/1`),
+  `vh_kit_vault_uid` (26 lower-case base32 symbols), `vh_kit_vault_name`, `vh_kit_saved_at`, and `vh_kit_document`
+  (concealed): the document, exactly as the app sent it.
+
+It shares nothing with a key backup (`vaulthalla-key-backup/1`): another category, its own section and field ids, its
+own format. `items.list`, `item.upsert` and the other backup ops never read a kit, and the kit ops never read a backup
+(`kit.reveal` of a backup item is `not_found`).
+
+Rules: `kit_b64` must be a `vh.recovery-kit` document of version 1 naming `vault_uid` (the helper reads no further: the
+app checks the seed by opening the vault's envelope with the kit read back). A kit is found by `vh_kit_vault_uid`, never
+by title. It is written once and never replaced: the same document again writes nothing (`written: false`); another
+document for the same vault fails with `version_conflict`, nothing written. After the write the item is read back and
+compared byte for byte (`verify_failed` otherwise), and the app then reads it back itself with `kit.reveal`, so a kit
+counts as saved only on what 1Password holds. Restoring reads a kit through `kits.list` and `kit.reveal` and goes the
+same way as a kit file the person supplies. The document crosses the pipe as base64 into a buffer the handler wipes and
+leaves only as `kit.reveal`'s `key_b64`, which the app lifts out of the line like a key; it is never logged and is
+scrubbed from error details.
+
 ## Secrets
 
-Key bytes, and the values of `item.create`, arrive only on stdin; keys leave only on stdout (`item.reveal`): never argv,
+Key bytes, recovery kits, and the values of `item.create`, arrive only on stdin; keys and kits leave only on stdout
+(`item.reveal`, `kit.reveal`): never argv,
 environment, files or logs.
 stderr carries op names, ids, error codes and timings; error details are scrubbed of every key value the request
 touched, and of every `item.create` value, address and note of 4 characters or more (shorter ones would scrub
