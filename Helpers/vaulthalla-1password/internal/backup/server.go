@@ -40,6 +40,8 @@ type Server struct {
 
 	backend      store.Backend
 	boundAccount string
+	// kitParamsWiped sees kit.save's received kit bytes after the handler wiped them (tests).
+	kitParamsWiped func(kit []byte)
 }
 
 func (s *Server) now() time.Time {

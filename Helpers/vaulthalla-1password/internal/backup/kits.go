@@ -105,6 +105,21 @@ type KitSaveParams struct {
 	Kit       []byte `json:"kit_b64"`
 }
 
+// wipe zeroes the kit document received (it holds the vault's recovery seed).
+func (p *KitSaveParams) wipe() { wipe(p.Kit) }
+
+// addKit registers a kit document with the redactor, and the recovery seed inside it on its own: a message of
+// 1Password's may quote the seed without the rest of the document.
+func addKit(r *Redactor, doc []byte) {
+	r.add(string(doc))
+	var kit struct {
+		Seed string `json:"recovery_seed"`
+	}
+	if json.Unmarshal(doc, &kit) == nil {
+		r.add(kit.Seed)
+	}
+}
+
 type KitSaveResult struct {
 	ItemID  string `json:"item_id"`
 	VaultID string `json:"vault_id"`
@@ -148,7 +163,12 @@ func kitNotes(name string) string {
 
 func (s *Server) kitSave(ctx context.Context, raw []byte, r *Redactor) (any, error) {
 	var p KitSaveParams
-	defer wipe(p.Kit)
+	defer func() {
+		p.wipe() // p.Kit is decoded below: wiping it is deferred as a call on p, not on today's (nil) slice
+		if s.kitParamsWiped != nil {
+			s.kitParamsWiped(p.Kit)
+		}
+	}()
 	if err := strictUnmarshal(raw, &p); err != nil {
 		msg := sanitizeJSONError(err)
 		if strings.Contains(err.Error(), "illegal base64") {
@@ -165,6 +185,7 @@ func (s *Server) kitSave(ctx context.Context, raw []byte, r *Redactor) (any, err
 	if e := validText("vault_name", p.VaultName, true); e != nil {
 		return nil, e
 	}
+	addKit(r, p.Kit)
 	if e := checkKitDocument(p.Kit, p.VaultUID); e != nil {
 		return nil, e
 	}
@@ -173,7 +194,6 @@ func (s *Server) kitSave(ctx context.Context, raw []byte, r *Redactor) (any, err
 		return nil, e
 	}
 	document := string(p.Kit) // the SDK takes strings, which can't be wiped (see secure.go)
-	r.add(document)
 	existing, err := kits(ctx, b, p.VaultID)
 	if err != nil {
 		return nil, err
@@ -182,7 +202,7 @@ func (s *Server) kitSave(ctx context.Context, raw []byte, r *Redactor) (any, err
 		if k.VaultUID != p.VaultUID {
 			continue
 		}
-		r.add(k.Document)
+		addKit(r, []byte(k.Document))
 		if subtle.ConstantTimeCompare([]byte(k.Document), p.Kit) == 1 {
 			return KitSaveResult{ItemID: k.Item.ID, VaultID: k.Item.VaultID, SavedAt: k.SavedAt}, nil
 		}
@@ -214,7 +234,7 @@ func (s *Server) kitSave(ctx context.Context, raw []byte, r *Redactor) (any, err
 	}
 	stored, ok := parseKit(readBack)
 	if ok {
-		r.add(stored.Document)
+		addKit(r, []byte(stored.Document))
 	}
 	if !ok || stored.VaultUID != p.VaultUID || subtle.ConstantTimeCompare([]byte(stored.Document), p.Kit) != 1 {
 		return nil, newError(CodeVerifyFailed, "1Password's copy of the recovery kit doesn't match what was written")
@@ -255,7 +275,7 @@ func (s *Server) kitsList(ctx context.Context, raw []byte, r *Redactor) (any, er
 	}
 	res := KitsListResult{Kits: make([]KitMeta, 0, len(all))}
 	for _, k := range all {
-		r.add(k.Document)
+		addKit(r, []byte(k.Document))
 		res.Kits = append(res.Kits, KitMeta{ItemID: k.Item.ID, VaultID: k.Item.VaultID, Title: k.Item.Title,
 			VaultUID: k.VaultUID, VaultName: k.VaultName, SavedAt: k.SavedAt})
 	}
@@ -326,7 +346,7 @@ func (s *Server) kitReveal(ctx context.Context, raw []byte, r *Redactor) (any, e
 	if !ok {
 		return nil, newError(CodeNotFound, fmt.Sprintf("item %s isn't a Vaulthalla recovery kit", p.ItemID))
 	}
-	r.add(k.Document)
+	addKit(r, []byte(k.Document))
 	return &KitRevealResult{ItemID: it.ID, VaultID: it.VaultID, VaultUID: k.VaultUID, VaultName: k.VaultName,
 		Document: []byte(k.Document)}, nil
 }

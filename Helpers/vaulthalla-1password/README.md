@@ -214,8 +214,8 @@ document for the same vault fails with `version_conflict`, nothing written. Afte
 compared byte for byte (`verify_failed` otherwise), and the app then reads it back itself with `kit.reveal`, so a kit
 counts as saved only on what 1Password holds. Restoring reads a kit through `kits.list` and `kit.reveal` and goes the
 same way as a kit file the person supplies. The document crosses the pipe as base64 into a buffer the handler wipes and
-leaves only as `kit.reveal`'s `key_b64`, which the app lifts out of the line like a key; it is never logged and is
-scrubbed from error details.
+leaves only as `kit.reveal`'s `key_b64`, which the app lifts out of the line like a key; it is never logged, and both
+the document and the recovery seed inside it are scrubbed from error details.
 
 ## Secrets
 

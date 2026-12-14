@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -148,5 +149,42 @@ func TestKitSaveValidatesParams(t *testing.T) {
 	}
 	if h.mem.Writes != 0 {
 		t.Fatalf("writes = %d", h.mem.Writes)
+	}
+}
+
+// Worth: catches kit.save leaving the kit it received (the vault's recovery seed) in the helper's memory: the deferred
+// wipe must zero the decoded bytes, not the empty slice they replaced.
+func TestKitSaveWipesTheKitItReceived(t *testing.T) {
+	h, vaultID := connected(t)
+	var seen []byte
+	h.server.kitParamsWiped = func(kit []byte) { seen = kit }
+	h.ok("kit.save", kitParams(vaultID, kitDoc("abcdefghjkmnpqrstvwxyz01234")), nil)
+	if len(seen) == 0 {
+		t.Fatal("kit.save decoded no kit")
+	}
+	for _, c := range seen {
+		if c != 0 {
+			t.Fatal("kit.save left the kit it received in memory")
+		}
+	}
+	// A refused request is wiped too.
+	seen = nil
+	h.fails("kit.save", kitParams(vaultID, strings.Replace(kitDoc("abcdefghjkmnpqrstvwxyz01234"), `"v":1`, `"v":2`, 1)), CodeBadRequest)
+	if len(seen) == 0 || strings.Trim(string(seen), "\x00") != "" {
+		t.Fatal("a refused kit.save left the kit in memory")
+	}
+}
+
+// Worth: catches the recovery seed reaching an error or the log when 1Password quotes it without the rest of the kit.
+func TestKitSeedAloneIsRedacted(t *testing.T) {
+	h, vaultID := connected(t)
+	const seed = "abcdefghjkmnpqrstvwxyz01234"
+	h.mem.FailCreate = errors.New("You do not have the right permissions: field value " + seed)
+	e := h.fails("kit.save", kitParams(vaultID, kitDoc(seed)), CodeDenied)
+	if strings.Contains(e.Detail, seed) || !strings.Contains(e.Detail, "[redacted]") {
+		t.Fatalf("detail not scrubbed: %q", e.Detail)
+	}
+	if strings.Contains(h.log.String(), seed) {
+		t.Fatal("the log carries the seed")
 	}
 }
