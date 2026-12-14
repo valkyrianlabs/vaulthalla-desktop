@@ -24,6 +24,20 @@ public enum DesktopVaultThumbnails: String, Codable, Sendable, Hashable {
     }
 }
 
+/// Where the person saved a vault's recovery kit (a vault whose custodian is a per-vault recovery kit), confirmed
+/// before anything of the vault was stored. Said where the vault is listed; never the kit itself.
+public enum DesktopVaultKitPlace: String, Codable, Sendable, Hashable {
+    /// Saved to 1Password as its own item, read back before it counted.
+    case onePassword
+    /// Saved as a file by the person, read back and checked before it counted.
+    case file
+
+    /// A value this build doesn't know (written by a later one) reads as a file the person keeps.
+    public init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .file
+    }
+}
+
 /// A Desktop-held vault this Mac holds or held: its uid, its name, and how far its creation got. Names and uids only
 /// (the state file beside it holds the tree in plaintext too, under the system's data protection); no key.
 public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
@@ -45,9 +59,19 @@ public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
     public var labelGeneration: UInt32?
     /// The person's thumbnail choice for this vault on this Mac; nil: never chosen (``DesktopVaultThumbnails/default``).
     public var thumbnails: DesktopVaultThumbnails?
+    /// How the vault is kept (its backing and recovery custodian, ``DesktopVaults``' keepings); nil for the keeping of
+    /// records that name none (Vaulthalla Cloud managed storage and the account recovery key, as every record written
+    /// before the choice existed).
+    public var keeping: String?
+    /// The vault's storage keeps immutable objects (the person's own bucket, checked for create-only writes before it
+    /// was used): the File Provider extension opens it the same way. nil: the provider-versioned layout.
+    public var immutableStore: Bool?
+    /// Where the person saved the vault's recovery kit, for a vault a recovery kit covers; nil otherwise.
+    public var kitSavedIn: DesktopVaultKitPlace?
 
     public init(uid: String, name: String, createdAt: Date, published: Bool, adopted: Bool, hold: Hold, nodeID: String? = nil,
-                labelGeneration: UInt32? = nil, thumbnails: DesktopVaultThumbnails? = nil) {
+                labelGeneration: UInt32? = nil, thumbnails: DesktopVaultThumbnails? = nil, keeping: String? = nil,
+                immutableStore: Bool? = nil, kitSavedIn: DesktopVaultKitPlace? = nil) {
         self.uid = uid
         self.name = name
         self.createdAt = createdAt
@@ -57,6 +81,9 @@ public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
         self.nodeID = nodeID
         self.labelGeneration = labelGeneration
         self.thumbnails = thumbnails
+        self.keeping = keeping
+        self.immutableStore = immutableStore
+        self.kitSavedIn = kitSavedIn
     }
 
     public var id: String { uid }

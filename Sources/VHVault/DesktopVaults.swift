@@ -1,7 +1,7 @@
 public import Foundation
 public import VHCloud
 import VHCore
-import VHRecovery
+public import VHRecovery
 import OSLog
 
 // MARK: - the switch
@@ -30,6 +30,10 @@ public enum DesktopVaultReadiness: Sendable, Equatable {
     /// The plan gives no storage to write to (`storage_access` and its cause).
     case noStorage(access: String, cause: String)
     case unavailable(String)
+    /// The vault's recovery kit isn't confirmed saved yet (a vault a recovery kit covers): nothing is stored before it is.
+    case recoveryKitNotSaved
+    /// The person's own bucket wasn't checked for this vault yet (or the check refused it).
+    case storageNotChecked
 
     public var sentence: String {
         switch self {
@@ -42,6 +46,9 @@ public enum DesktopVaultReadiness: Sendable, Equatable {
             access == "read_delete" ? "Your plan is read-only right now (\(cause)): new vaults can't be stored."
                 : "Your plan doesn't include managed storage right now (\(cause))."
         case .unavailable(let why): why
+        case .recoveryKitNotSaved:
+            "Save the vault's recovery kit first, and confirm you have it. Nothing of the vault is stored before that."
+        case .storageNotChecked: "Check your bucket first: it must be empty and keep what a vault stores without overwriting it."
         }
     }
 }
@@ -63,6 +70,12 @@ public enum DesktopVaultError: Error, Sendable, Equatable, CustomStringConvertib
     case ownKey(VaultBucketCheck.Refusal)
     /// What the person typed isn't a key (`what`: the key ID or the application key).
     case invalidKey(String)
+    /// The recovery kit the person supplied is no kit, or names another vault.
+    case kitUnreadable(String)
+    /// None of the vault's key envelopes in its storage opens with the supplied kit.
+    case kitOpensNoKey
+    /// The person's own bucket can't keep a vault (``S3ProviderCheck``).
+    case bucket(S3ProviderCheck.Refusal)
 
     public var description: String { "DesktopVaultError(\(sentence))" }
 
@@ -78,6 +91,10 @@ public enum DesktopVaultError: Error, Sendable, Equatable, CustomStringConvertib
         case .stillManaged: "This vault is still in Vaulthalla Cloud's managed storage: it needs no key of yours."
         case .ownKey(let r): r.sentence
         case .invalidKey(let what): "That isn't a \(what) (copy it from your storage account, without spaces)."
+        case .kitUnreadable(let why): "That isn't this vault's recovery kit (\(why))."
+        case .kitOpensNoKey:
+            "None of the vault's keys in its storage opens with that recovery kit. Check that the kit and the bucket are the same vault's."
+        case .bucket(let refusal): refusal.sentence
         }
     }
 
@@ -102,6 +119,29 @@ public enum DesktopVaultCreationStep: Sendable, Equatable {
     case done
 }
 
+// MARK: - how a vault is kept
+
+/// How one vault is kept: where its ciphertext is (its backing) and who can recover its key without this Mac (its
+/// custodian), chosen per vault when it is created or recovered and named in this Mac's record of it
+/// (``DesktopVaultRecord/keeping``). Vaulthalla Cloud's managed storage with the account recovery key is one keeping; the
+/// person's own bucket with a per-vault recovery kit is another (design/lite-node.md, step 6).
+public struct DesktopVaultKeeping: Sendable {
+    public let id: String
+    public let backing: any DesktopVaultBacking
+    public let custody: any DesktopVaultRecoveryCustody
+    /// What the keeping notes in a vault's record when it creates or recovers one (the File Provider extension reads
+    /// the record too).
+    public let mark: @Sendable (inout DesktopVaultRecord) -> Void
+
+    public init(id: String, backing: any DesktopVaultBacking, custody: any DesktopVaultRecoveryCustody,
+                mark: @escaping @Sendable (inout DesktopVaultRecord) -> Void = { _ in }) {
+        self.id = id
+        self.backing = backing
+        self.custody = custody
+        self.mark = mark
+    }
+}
+
 // MARK: - the lifecycle
 
 /// The vaults this Mac holds itself (design/desktop-vaults.md; Desktop as a lite server, design/lite-node.md): creating
@@ -111,11 +151,11 @@ public enum DesktopVaultCreationStep: Sendable, Equatable {
 /// is a ``DesktopVaultSession``: its backing's link and its sync loop. The vaults, their keys and their records are this
 /// Mac's: the backing and the custodian only keep ciphertext and recovery material.
 public actor DesktopVaults {
-    /// Where the vaults' ciphertext is kept (one backing for every vault until a backing is chosen per vault at
-    /// creation, design/lite-node.md step 6).
-    public nonisolated let backing: any DesktopVaultBacking
-    /// Who can recover the vaults' keys without this Mac.
-    public nonisolated let custody: any DesktopVaultRecoveryCustody
+    /// Every way this Mac keeps its vaults: a backing and a custodian each, chosen per vault (design/lite-node.md, step 6).
+    public nonisolated let keepings: [DesktopVaultKeeping]
+    /// The keeping of records that name none (``DesktopVaultRecord/keeping`` nil): every record written before the
+    /// choice existed. A record names its keeping only when it is another.
+    public nonisolated let unnamed: String
     nonisolated let vaultKeys: VaultKeyStore
     public nonisolated let registry: DesktopVaultRegistry
     let clock: any DeviceAccessClock
@@ -129,17 +169,51 @@ public actor DesktopVaults {
 
     /// `vaultItems`: where the vault keys live, the keychain group shared with the File Provider extension (the app passes
     /// ``VaultItems/app(lease:)``). `container`: the app group container (the registry, the state files, the signals).
-    public init(backing: any DesktopVaultBacking, custody: any DesktopVaultRecoveryCustody, vaultItems: VaultItems,
-                container: URL, clock: any DeviceAccessClock = SystemDeviceAccessClock(),
-                syncSettings: DesktopVaultSession.Settings = .init(), storageWait: TimeInterval = 120) {
-        self.backing = backing
-        self.custody = custody
+    /// `keepings`: how this Mac may keep its vaults; `unnamed`: the id of the one records naming none belong to (it may be
+    /// absent: those vaults then wait until it is there, as a managed vault waits for the cloud).
+    public init(keepings: [DesktopVaultKeeping], unnamed: String, vaultItems: VaultItems, container: URL,
+                clock: any DeviceAccessClock = SystemDeviceAccessClock(), syncSettings: DesktopVaultSession.Settings = .init(),
+                storageWait: TimeInterval = 120) {
+        self.keepings = keepings
+        self.unnamed = unnamed
         vaultKeys = VaultKeyStore(vaultItems: vaultItems)
         refusals = KeyRefusalSignal(container: container)
         registry = DesktopVaultRegistry(container: container)
         self.clock = clock
         self.syncSettings = syncSettings
         self.storageWait = storageWait
+    }
+
+    /// One keeping for every vault (its records name none).
+    public init(backing: any DesktopVaultBacking, custody: any DesktopVaultRecoveryCustody, vaultItems: VaultItems,
+                container: URL, clock: any DeviceAccessClock = SystemDeviceAccessClock(),
+                syncSettings: DesktopVaultSession.Settings = .init(), storageWait: TimeInterval = 120) {
+        self.init(keepings: [DesktopVaultKeeping(id: "", backing: backing, custody: custody)], unnamed: "",
+                  vaultItems: vaultItems, container: container, clock: clock, syncSettings: syncSettings,
+                  storageWait: storageWait)
+    }
+
+    /// The keeping `id` names (nil: the unnamed one).
+    public nonisolated func keeping(_ id: String?) -> DesktopVaultKeeping? {
+        let wanted = id ?? unnamed
+        return keepings.first { $0.id == wanted }
+    }
+
+    /// The keeping of records that name none, when this Mac has it.
+    public nonisolated var unnamedKeeping: DesktopVaultKeeping? { keeping(nil) }
+
+    /// The keeping a vault's record names.
+    public nonisolated func keeping(of record: DesktopVaultRecord) -> DesktopVaultKeeping? { keeping(record.keeping) }
+
+    private func keeping(for uid: String) throws(DesktopVaultError) -> DesktopVaultKeeping {
+        guard let record = try? registry.record(uid) else { throw .unknownVault }
+        guard let k = keeping(of: record) else { throw .notReady(.unavailable("This Mac can't reach where this vault is kept right now.")) }
+        return k
+    }
+
+    private func required(_ id: String?) throws(DesktopVaultError) -> DesktopVaultKeeping {
+        guard let k = keeping(id) else { throw .notReady(.unavailable("That way of keeping a vault isn't available on this Mac.")) }
+        return k
     }
 
     /// The vaults this Mac holds or held: its own records, whatever any backing or custodian can be reached.
@@ -149,24 +223,32 @@ public actor DesktopVaults {
 
     // MARK: readiness
 
-    /// The custodian ready to make a new vault recoverable, then the backing ready to keep it.
-    public func readiness() async -> DesktopVaultReadiness {
-        let recovery = await custody.readiness()
+    /// The custodian of `keeping` (nil: the unnamed one) ready to make a new vault recoverable, then its backing ready to
+    /// keep it.
+    public func readiness(keeping id: String? = nil) async -> DesktopVaultReadiness {
+        guard let k = keeping(id) else { return .unavailable("That way of keeping a vault isn't available on this Mac.") }
+        let recovery = await k.custody.readiness()
         guard recovery == .ready else { return recovery }
-        return await backing.readiness()
+        return await k.backing.readiness()
     }
 
     // MARK: creating
 
-    /// Creates a vault named `name`. When its storage isn't ready within the wait, the vault is placed, recoverable and
-    /// recorded, and its session finishes the creation once the storage is reachable.
-    public func create(name: String, progress: @escaping @Sendable (DesktopVaultCreationStep) -> Void = { _ in })
+    /// Creates a vault named `name`, kept as `keeping` says (nil: the unnamed keeping). `uid`: the vault's uid when it was
+    /// chosen before (a recovery kit names it, and is confirmed saved before anything is stored); a fresh one otherwise.
+    /// When its storage isn't ready within the wait, the vault is placed, recoverable and recorded, and its session
+    /// finishes the creation once the storage is reachable.
+    public func create(name: String, uid chosen: Uid? = nil, keeping id: String? = nil,
+                       progress: @escaping @Sendable (DesktopVaultCreationStep) -> Void = { _ in })
         async throws(DesktopVaultError) -> DesktopVaultSession
     {
-        let readiness = await readiness()
+        let k = try required(id)
+        let readiness = await readiness(keeping: id)
         guard readiness == .ready else { throw .notReady(readiness) }
-        let uid = Uid.random()
+        let backing = k.backing, custody = k.custody
+        let uid = chosen ?? Uid.random()
         let text = uid.base32
+        guard (try? registry.record(text)) == nil else { throw .notReady(.unavailable("This Mac already knows a vault with that id.")) }
         let me = try await backing.writerID(for: text, recorded: nil)
         do {
             // The key first, and only on this Mac until it is recoverable without it.
@@ -174,15 +256,17 @@ public actor DesktopVaults {
             let key = newVaultKey()
             let envelope = try await custody.envelope(uid, version: 1, key: key)
             try vaultKeys.save(text, version: 1, key: key)
-            try registry.save(DesktopVaultRecord(uid: text, name: name, createdAt: Date(), published: false, adopted: false,
-                                                 hold: .holding, nodeID: me))
+            var record = DesktopVaultRecord(uid: text, name: name, createdAt: Date(), published: false, adopted: false,
+                                            hold: .holding, nodeID: me, keeping: k.id == unnamed ? nil : k.id)
+            k.mark(&record)
+            try registry.save(record)
             // Recoverable before anything is stored, with this Mac's provenance of version 1.
             progress(.enrolling)
             try await custody.record(text, envelopes: [envelope], versions: [1], keys: vaultKeys, writer: me)
             try await backing.place(text, progress: progress)
             // Its name, sealed for the custodian's view of the account.
             await sendName(text)
-            let session = try makeSession(text, name: name, writer: me, envelopes: [1: envelope])
+            let session = try makeSession(text, name: name, writer: me, envelopes: [1: envelope], keeping: k)
             sessions[text] = session
             await session.start()
             progress(.waitingForStorage(nil))
@@ -217,13 +301,14 @@ public actor DesktopVaults {
             return s
         }
         guard var record = try? registry.record(uid), record.hold == .holding else { throw .unknownVault }
-        let me = try await backing.writerID(for: uid, recorded: record.nodeID)
+        let k = try keeping(for: uid)
+        let me = try await k.backing.writerID(for: uid, recorded: record.nodeID)
         guard (try? vaultKeys.versions(uid)) != nil else { throw .noKeyForVault }
         if record.nodeID == nil {  // the extension opens it as this Mac's writer too
             record.nodeID = me
             try? registry.save(record)
         }
-        if !record.adopted { await custody.reattest(uid, keys: vaultKeys, writer: me) }
+        if !record.adopted { await k.custody.reattest(uid, keys: vaultKeys, writer: me) }
         await sendName(uid)  // a vault from before labels, or the account key rotated since: nothing if current
         // Another open of the same vault may have finished across the awaits above (the app's launch and a refresh):
         // one session per vault, so it is used. Nothing awaits from here until the session is recorded.
@@ -231,7 +316,7 @@ public actor DesktopVaults {
             if engine { await s.takeEngineBack() } else { await s.handOverEngine() }
             return s
         }
-        let session = try makeSession(uid, name: record.name, writer: me, envelopes: [:])
+        let session = try makeSession(uid, name: record.name, writer: me, envelopes: [:], keeping: k)
         sessions[uid] = session
         if !engine { await session.handOverEngine() }
         await session.start()
@@ -262,9 +347,10 @@ public actor DesktopVaults {
         return failed
     }
 
-    /// Vaults the backing places on this Mac that it has no keys for yet: placed here from another Mac.
+    /// Vaults the unnamed keeping's backing places on this Mac that it has no keys for yet: placed here from another Mac.
     public func adoptable() async throws(DesktopVaultError) -> [String] {
-        try await backing.placedHere().filter { (try? vaultKeys.versions($0)) == nil }
+        guard let k = unnamedKeeping else { return [] }
+        return try await k.backing.placedHere().filter { (try? vaultKeys.versions($0)) == nil }
     }
 
     // MARK: adopting
@@ -272,23 +358,33 @@ public actor DesktopVaults {
     /// The person placed `uid` on this Mac (for managed storage, the portal's `PUT /v1/vaults/{uid}/desktop`): its keys
     /// come back from the custodian, then the vault opens from its storage (a re-anchor) and this Mac takes it over (its
     /// first publish names this Mac alone: one Mac writes a vault).
-    public func adopt(_ uid: String, name: String) async throws(DesktopVaultError) -> DesktopVaultSession {
-        let me = try await backing.writerID(for: uid, recorded: nil)
-        guard try await backing.placedHere().contains(uid) else { throw .notHeldHere }
-        let recovered = try await custody.recover(uid)
+    ///
+    /// `keeping` (nil: the unnamed one) is how it is kept from now on; for a recovery kit, the kit the person supplied
+    /// and their bucket give the keys back with this Mac gone.
+    public func adopt(_ uid: String, name: String, keeping id: String? = nil) async throws(DesktopVaultError) -> DesktopVaultSession {
+        let k = try required(id)
+        if let held = try? registry.record(uid), held.hold == .holding, (try? vaultKeys.versions(uid)) != nil {
+            throw .notReady(.unavailable("This Mac holds that vault already."))
+        }
+        let me = try await k.backing.writerID(for: uid, recorded: nil)
+        guard try await k.backing.placedHere().contains(uid) else { throw .notHeldHere }
+        let recovered = try await k.custody.recover(uid)
         guard let current = recovered.keys.keys.max() else { throw .noKeyForVault }
         do {
             for (version, key) in recovered.keys.sorted(by: { $0.key < $1.key }) {
                 try vaultKeys.save(uid, version: version, key: key, makeCurrent: version == current)
             }
             // A vault this Mac held before keeps the thumbnail choice made for it here.
-            try registry.save(DesktopVaultRecord(uid: uid, name: name, createdAt: Date(), published: true, adopted: true,
-                                                 hold: .holding, nodeID: me, thumbnails: try? registry.record(uid)?.thumbnails))
+            var record = DesktopVaultRecord(uid: uid, name: name, createdAt: Date(), published: true, adopted: true,
+                                            hold: .holding, nodeID: me, thumbnails: try? registry.record(uid)?.thumbnails,
+                                            keeping: k.id == unnamed ? nil : k.id)
+            k.mark(&record)
+            try registry.save(record)
         } catch {
             throw DesktopVaultError.from(error)
         }
         await sendName(uid)
-        let session = try makeSession(uid, name: name, writer: me, envelopes: recovered.envelopes, joining: true)
+        let session = try makeSession(uid, name: name, writer: me, envelopes: recovered.envelopes, joining: true, keeping: k)
         sessions[uid] = session
         await session.start()
         return session
@@ -310,9 +406,9 @@ public actor DesktopVaults {
     /// Sends the vault's name to its custodian unless it has it for the current generation already. Best effort: a
     /// failure is logged and tried at the next open.
     func sendName(_ uid: String) async {
-        guard let record = try? registry.record(uid), record.hold == .holding else { return }
+        guard let record = try? registry.record(uid), record.hold == .holding, let k = keeping(of: record) else { return }
         do {
-            guard let generation = try await custody.sendName(record.name, of: uid, sentFor: record.labelGeneration) else { return }
+            guard let generation = try await k.custody.sendName(record.name, of: uid, sentFor: record.labelGeneration) else { return }
             if var r = try registry.record(uid) {
                 r.labelGeneration = generation
                 try registry.save(r)
@@ -346,7 +442,7 @@ public actor DesktopVaults {
         if let s = sessions.removeValue(forKey: uid) {
             try await s.release()
         } else {
-            try await backing.release(uid)
+            try await keeping(for: uid).backing.release(uid)
         }
         do {
             if var r = try registry.record(uid) {
@@ -370,8 +466,8 @@ public actor DesktopVaults {
     }
 
     private func makeSession(_ uid: String, name: String, writer: String, envelopes: [UInt32: Data],
-                             joining: Bool = false) throws(DesktopVaultError) -> DesktopVaultSession {
-        let connection = try backing.connect(uid, writer: writer, scratch: registry.scratchURL(uid))
+                             joining: Bool = false, keeping k: DesktopVaultKeeping) throws(DesktopVaultError) -> DesktopVaultSession {
+        let connection = try k.backing.connect(uid, writer: writer, scratch: registry.scratchURL(uid))
         return DesktopVaultSession(uid: uid, name: name, nodeID: writer, link: connection.link, store: connection.store,
                                    keys: KeychainVaultKeys(store: vaultKeys, uid: uid), registry: registry,
                                    envelopes: envelopes, joining: joining, settings: syncSettings)

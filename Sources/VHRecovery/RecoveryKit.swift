@@ -1,4 +1,5 @@
 public import Foundation
+public import VHCore
 
 /// The recovery kit (vaulthalla-server spec 03 §5.3; vl-keykit `kit.hpp`), the document a customer keeps to recover
 /// vaults from their buckets (in the vault's 1Password item, printed, or from `vh-recovery kit create`):
@@ -80,5 +81,74 @@ public struct RecoveryKit: Sendable {
                              checkpoint: checkpoint))
         }
         vaults = out
+    }
+}
+
+// MARK: - writing a kit
+
+extension RecoveryKit {
+    /// One vault a written kit names: its uid and, when known, where it was made (the kit's `origin`).
+    public struct Entry: Sendable, Equatable {
+        public var uid: Uid
+        public var originNodeID: String?
+        public var originVaultID: UInt64?
+
+        public init(uid: Uid, originNodeID: String? = nil, originVaultID: UInt64? = nil) {
+            self.uid = uid
+            self.originNodeID = originNodeID
+            self.originVaultID = originVaultID
+        }
+    }
+
+    /// The kit document for `seed` and `vaults`, exactly the members vl-keykit's `toJson(const Kit&)` (`kit.cpp`) writes:
+    /// `type`, `v`, `recovery_seed`, and per vault `vault_uid`, `attestation_public_keys` (none: this Mac attests
+    /// through its custodian's records, never in a kit) and `origin` when known; keys sorted as nlohmann writes them,
+    /// two-space indents so a person can read or print it. Nothing about the format is new: ``init(json:)`` and
+    /// vl-keykit's `parseKit` read it back. The bytes hold the recovery seed: they go only where the person keeps the kit
+    /// (a file they save, 1Password), never a log.
+    public static func document(seed: RecoverySeed, vaults: [Entry]) -> SecretBytes {
+        var out: [UInt8] = []
+        defer { out.withUnsafeMutableBufferPointer { $0.update(repeating: 0) } }
+        func add(_ s: String) { out.append(contentsOf: Array(s.utf8)) }
+        func string(_ s: String) {
+            out.append(UInt8(ascii: "\""))
+            for scalar in s.unicodeScalars {
+                switch scalar {
+                case "\"": add("\\\"")
+                case "\\": add("\\\\")
+                case "\n": add("\\n")
+                case "\r": add("\\r")
+                case "\t": add("\\t")
+                case _ where scalar.value < 0x20: add(String(format: "\\u%04x", scalar.value))
+                default: add(String(scalar))
+                }
+            }
+            out.append(UInt8(ascii: "\""))
+        }
+        add("{\n  \"recovery_seed\": ")
+        string(seed.text())
+        add(",\n  \"type\": ")
+        string(type)
+        add(",\n  \"v\": \(version),\n  \"vaults\": [")
+        for (i, v) in vaults.enumerated() {
+            add(i == 0 ? "\n    {\n" : ",\n    {\n")
+            add("      \"attestation_public_keys\": [],\n")
+            if v.originNodeID != nil || v.originVaultID != nil {
+                add("      \"origin\": {")
+                var first = true
+                if let node = v.originNodeID {
+                    add("\n        \"node_id\": ")
+                    string(node)
+                    first = false
+                }
+                if let id = v.originVaultID { add((first ? "\n" : ",\n") + "        \"vault_id\": \(id)") }
+                add("\n      },\n")
+            }
+            add("      \"vault_uid\": ")
+            string(v.uid.base32)
+            add("\n    }")
+        }
+        add(vaults.isEmpty ? "]\n}\n" : "\n  ]\n}\n")
+        return SecretBytes(out)
     }
 }

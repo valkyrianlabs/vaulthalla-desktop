@@ -15,8 +15,8 @@ struct WireFixture {
     let directory = FileManager.default.temporaryDirectory.appending(path: "vh-multipart-\(UUID().uuidString)")
     var scratch: URL { directory.appending(path: "scratch") }
 
-    init(keys: Set<String> = ["AK1"], conditionalWrites: Bool = false) {
-        bucket = MemoryBucket(conditionalWrites: conditionalWrites)
+    init(keys: Set<String> = ["AK1"], versionLog: Bool = true, conditionalWrites: Bool = false) {
+        bucket = MemoryBucket(versionLog: versionLog, conditionalWrites: conditionalWrites)
         bucket.minimumPartSize = 1024
         endpoint = S3Wire.register(bucket: bucket, keys: keys)
         wire = S3Wire(endpoint)

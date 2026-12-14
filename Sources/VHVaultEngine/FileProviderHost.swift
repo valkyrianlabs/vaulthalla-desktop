@@ -88,7 +88,9 @@ public actor ExtensionEngineHost: EngineHost {
             failure = "Open Vaulthalla once: it prepares this vault for Finder."
             return
         }
-        let store = S3Store(credentials: credentials, scratch: registry.scratchURL(uid))
+        // The layout the app opened it with: the person's own bucket keeps immutable objects (checked before it was used).
+        let store = S3Store(credentials: credentials, scratch: registry.scratchURL(uid),
+                            persistence: record.immutableStore == true ? .immutableConditional : .providerVersions)
         let keys = KeychainVaultKeys(store: VaultKeyStore(vaultItems: items), uid: uid)
         do throws(VaultError) {
             vault = try await Vault.open(uid: wire, store: store, keys: keys, stateURL: registry.stateURL(uid), nodeID: node).vault
