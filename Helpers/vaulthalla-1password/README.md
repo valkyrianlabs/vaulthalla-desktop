@@ -212,6 +212,12 @@ without the entitlement. If 1Password declines an ad-hoc-signed caller, sign the
 certificate and try again. Useful runs: normal (expect `ok` lines), with 1Password locked, with “Integrate with
 other apps” off, and declining the prompt once; each failure should print its code and hint.
 
+Mirrors (desktop#175), not yet run against a real account: with a server and its mirror paired, both signed in as a
+super admin, back up both from Recovery Keys. 1Password should hold one item, for the server with the original, with a
+"Mirror on *node*" section, and both rows should read Backed up. Back up again: nothing is written (the item's
+modified time doesn't change). An item an earlier Desktop made for the mirror stays untouched, and the mirror's inspector
+says it is covered.
+
 Verified 2026-10-20 on macOS 27.0.1 with 1Password 8.12.40 and SDK v0.4.1: an ad-hoc-signed local build connects
 through desktop-app authorization (normal run). The locked, integration-off and declined cases are still unverified,
 so their codes rest on keyword matching until someone runs them.
