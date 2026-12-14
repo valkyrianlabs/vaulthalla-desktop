@@ -61,6 +61,7 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 | `SigV4.swift`, `S3Store.swift`, `S3Multipart.swift` | Signature Version 4 with CryptoKit; the bucket over `URLSession` (path-style, whole and ranged reads, sealed buffers for content PUTs, multipart uploads above 64 MiB, conditional PUT headers, version listings, deletes by version id), the key lent per request by `DeviceAccess`, a 401/403 reported through `providerRefusedKey()` |
 | `Sources/VHVaultKeys/` | `VaultKeyStore` (`vault-key.<uid>`, `vault-key.<uid>.<version>`) and `BucketKeyStore` (`storage-key.<uid>`, `storage-key.<uid>.<key id>`) in the shared group, `VaultItems` (the move from the app-only group), `KeyRefusalSignal`, `SharedKeyState`; `Sources/VHCloud/DesktopVaultRoutes.swift`: enrollment (`PUT /v1/recovery/vaults/{uid}`) and the envelope fetch (`GET /v1/keys/vaults/{uid}/envelopes`) |
 | `DesktopVaults.swift`, `DesktopVaultSession.swift`, `DesktopVaultBacking.swift` | the lifecycle over two protocols (`DesktopVaultBacking` with its per-vault `DesktopVaultLink`, `DesktopVaultRecoveryCustody`; [`lite-node.md`](lite-node.md), rule 0) and one session per open vault (its backing's link and the sync) |
+| `OwnBucketBacking.swift`, `RecoveryKitCustody.swift`, `Sources/VHVaultEngine/S3ProviderCheck.swift` | the person's own bucket (checked for create-only writes, their key kept as an ejected vault's) and a per-vault recovery kit, with no cloud account ([`lite-node.md`](lite-node.md), step 6) |
 | `ManagedStorageBacking.swift`, `AccountKeyCustody.swift` | Vaulthalla Cloud's implementations: managed storage (registration, the storage switch, `DeviceAccess` as the link, the vaults placed on this Mac, the release, the person's own key after an ejection) and the account recovery key (KEV1 envelopes, enrolment with provenance, the sealed label, the keys of a vault placed here) |
 | `Sources/VHVaultEngine/VaultBucketCheck.swift` | whether a key the person brings reaches this vault's bucket: one GET of the root, `vl_vaultfmt_root_open` with the vault's keys |
 | `EngineReplica.swift`, `Sources/VHReplica/FinderReplica.swift` | the File Provider side behind the seam both kinds of vault use (VHReplica: no node code) |
@@ -71,8 +72,15 @@ and 20); the engine's is vl-vaultfmt `docs/engine.md`. Fields, statuses and reas
 
 ## Lifecycle
 
-- **Create** (through Vaulthalla Cloud, the only backing and custodian built ([`lite-node.md`](lite-node.md), "Creating
-  a vault without Vaulthalla Cloud"); gated: linked, the account recovery key held, its offline copy confirmed, a plan with `storage_access`
+- **Create in the person's own bucket** ([`lite-node.md`](lite-node.md), "Creating a vault without Vaulthalla Cloud"):
+  the bucket checked (`S3ProviderCheck`); a fresh uid and recovery seed; the kit saved and read back (1Password, or a
+  file) and confirmed to open the vault's envelope; then a new vault key in the keychain, KEV1 to the kit's seed, a local
+  record (keeping `own-bucket`, `immutableStore`, `kitSavedIn`, and the envelope as `pendingEnvelope` until it is
+  confirmed in the bucket), the bucket key kept (a failure undoes the creation), and the engine creates the vault in the
+  immutable layout, adds the key and publishes. Restartable at every step ([`lite-node.md`](lite-node.md), "Restartable
+  at every step"). **Recover** one from its bucket and kit with this Mac gone (`adopt` with the
+  own-bucket keeping).
+- **Create in managed storage** (gated: linked, the account recovery key held, its offline copy confirmed, a plan with `storage_access`
   `full`; the sheet leads to Recovery Key otherwise): a new vault key in the keychain; KEV1 to the account key's X25519
   key; a local record; **enrolled** (which registers the vault as this Mac's) before anything is stored; registered
   (idempotent); storage switched on; `DeviceAccess` waits for the bucket and gets the key; the engine creates the vault,
@@ -186,8 +194,10 @@ The UI is behind `cloud.desktopVaults.enabled`, as the rest of this feature.
 
 ## One Mac writes a vault
 
-A Desktop-held vault has exactly one writer, the Mac that holds it. Every Desktop-held vault is on a version_log bucket
-(Backblaze B2), and Backblaze orders a key's versions by when their upload **started**, not when it finished (measured
+A Desktop-held vault has exactly one writer, the Mac that holds it. A vault in the person's own bucket uses the
+immutable layout, where the engine refuses a second writer outright ("opaque storage has one key owner and one writer");
+another Mac takes it over by recovering it from the bucket and its kit. Every vault in managed storage is on a
+version_log bucket (Backblaze B2), and Backblaze orders a key's versions by when their upload **started**, not when it finished (measured
 live 2026-11-16; vl-vaultfmt 0.4.0's CHANGELOG): another writer's slow root PUT can land below a root this Mac already
 settled, which nothing in the protocol makes safe yet (vaulthalla-server `design/encryption/06-publish-without-preconditions.md`
 §11 has the proposal). So the engine refuses a second writer on such a bucket: `join` answers `writers_refused`
@@ -615,6 +625,14 @@ over its C API; no Swift copy of the formats):
 - `swift test --filter DesktopVaultsSeamTests`: the lifecycle through its two protocols alone (a local-directory
   backing and a recovery-seed custodian of the test's own, no cloud): created, listed from this Mac's records, opened
   again, its key recovered, released; and overlapping opens sharing one session.
+- `swift test --filter "OwnBucketVaultTests|S3ProviderCheckTests"`: a vault in the person's own bucket (the real
+  `S3Store` in the immutable layout over the in-memory S3 wire) with a recovery kit: nothing stored before the kit is
+  confirmed or the bucket checked, a kit of another seed refused, the layout (opaque objects and the versioned head,
+  create-only content), and the vault recovered from the bucket and kit alone after every local file and keychain item is
+  gone, then written to; the kit's document read back by `RecoveryKit`; the bucket check (usable and left empty;
+  conditions refused, a refused key, a bucket with files, no versions; every page and every version listed, an earlier
+  check's leftovers cleaned up). `OwnBucketCreationTests`: a creation stopped at each step finishes or is discarded
+  clean, and the sheet's secrets are forgotten on every exit.
 - `swift test --filter DesktopVaultLifecycleTests`: the lifecycle against `FakeDeviceCloud` (extended from the daemon's
   `Enrollment.cpp` and `KeyManager.cpp`) with a bucket that checks the bucket key.
 - `swift test --filter DesktopVaultLabelTests`: the label sealed on creation and a rename and opened with the real

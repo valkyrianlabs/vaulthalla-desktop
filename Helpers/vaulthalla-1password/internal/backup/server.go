@@ -40,6 +40,8 @@ type Server struct {
 
 	backend      store.Backend
 	boundAccount string
+	// kitParamsWiped sees kit.save's received kit bytes after the handler wiped them (tests).
+	kitParamsWiped func(kit []byte)
 }
 
 func (s *Server) now() time.Time {
@@ -69,6 +71,12 @@ func (s *Server) handler(op string) (Handler, bool) {
 		return s.vaultsList, true
 	case "item.create":
 		return s.itemCreate, true
+	case "kit.save":
+		return s.kitSave, true
+	case "kits.list":
+		return s.kitsList, true
+	case "kit.reveal":
+		return s.kitReveal, true
 	}
 	h, ok := s.Extra[op]
 	return h, ok
@@ -155,6 +163,9 @@ func (s *Server) handleLine(ctx context.Context, line []byte) *secureBuf {
 	}
 	if rr, ok := result.(*RevealResult); ok {
 		defer rr.wipe()
+	}
+	if kr, ok := result.(*KitRevealResult); ok {
+		defer kr.wipe()
 	}
 	resp, encErr := okResponse(id, result)
 	if encErr != nil {

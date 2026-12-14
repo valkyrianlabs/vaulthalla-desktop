@@ -25,16 +25,17 @@ server differs from the lite Desktop; Desktop vaults run in userland, and duplic
 Does, for the vaults this Mac holds:
 
 - **Keys**: made and kept on this Mac (the Desktop-held vault model, [`desktop-vaults.md`](desktop-vaults.md)); recovery
-  through the account recovery key's envelopes and the recovery kit (`VHRecovery`, `VHKeykit`).
+  through the account recovery key's envelopes (a vault in managed storage) or the vault's own recovery kit (a vault
+  made with no cloud account; `VHRecovery`, `VHKeykit`).
 - **Files**: vl-vaultfmt's engine, the same C++ engine the server uses; in Finder through the File Provider extension,
   and in the app's browser.
 - **Storage and backing**, chosen per vault by this Mac: a local directory or the person's own S3 bucket (the store
   adapters of PR #176), Vaulthalla Cloud managed storage, or an opaque backing on a paired server that agrees.
 - **Access**: its own users, groups and roles, by the server's permission rules linked as a shared library.
 - **Previews, details and search** of its own files, by the server's preview contract linked the same way.
-- **Works with no server and, as a goal, with no Vaulthalla Cloud account.** Its vaults list, open and sync with no
-  cloud link and no paired server (steps 4 and 5); creating one still needs Vaulthalla Cloud, the only backing and
-  recovery custody built ("Creating a vault without Vaulthalla Cloud", below).
+- **Works with no server and no Vaulthalla Cloud account.** Its vaults list, open and sync with no cloud link and no
+  paired server (steps 4 and 5), and one is created and recovered with none: the person's own bucket and a per-vault
+  recovery kit (step 6, "Creating a vault without Vaulthalla Cloud", below).
 
 Does not, by decision:
 
@@ -126,18 +127,21 @@ Servers heading show either way, and Vaulthalla Cloud ▸ Storage lists the vaul
 With it on:
 
 - **The app owns this Mac's vaults** (`AppModel.thisMacVaults`, a `DesktopVaultsModel` over `DesktopVaults`), built at
-  launch from Vaulthalla Cloud's backing and custody whether or not the Vaulthalla Cloud section shows, and started at
-  once: every vault this Mac's records hold is opened (one that can't reach its backing yet, a managed vault while this
+  launch from two keepings, the person's own bucket with a recovery kit (always) and Vaulthalla Cloud's backing and
+  custody (when the build has a cloud client, whether or not the Vaulthalla Cloud section shows), and started at once: every vault this Mac's records hold is opened (one that can't reach its backing yet, a managed vault while this
   Mac isn't linked, opens at a later refresh; one that left managed storage opens unlinked, as before).
 - **The This Mac section shows whenever the feature is on**: with no cloud link and no paired server too.
 - **This Mac ▸ Vaults** (`ThisMacVaultsView`) lists this Mac's own records (`DesktopVaultRecord`s it holds), each with
   where its files are stored (Vaulthalla Cloud managed storage, or the person's own provider account once it left), its
   state, Show in Finder, Browse…, Rename…, Previews, the person's own key once it left, and Stop Holding… (not for a
   vault that left: its storage is the person's). Vaulthalla Cloud only adds what it knows to a vault in its managed
-  storage, while its section shows: the storage's state and this Mac's key. **New Vault in Managed Storage…** shows
-  while the Vaulthalla Cloud section does; otherwise one line says new vaults need it for now.
+  storage, while its section shows: the storage's state and this Mac's key. **New Vault…** needs no cloud link: the
+  person's own bucket and a recovery kit, with Vaulthalla Cloud managed storage as a second choice while its section
+  shows; **Recover a Vault…** brings one back from its bucket and kit. A vault in the person's own bucket shows the
+  bucket, "Recoverable with its recovery kit" (saved in 1Password, or by you), and **Replace Key…**.
 - **Home's This Mac summary** and the **Recovery Keys "This Mac" group** list the same records (the group's coverage
-  line is the cloud's report, or "Not checked" without it).
+  line is the cloud's report, or "Not checked" without it; for a vault in the person's own bucket, "Recovery kit" and
+  where it was saved ("Not covered yet" until its creation finished), and Home's row says "Your own storage · Kit in 1Password" or "Kit you keep").
 - **Vaulthalla Cloud ▸ Storage** keeps the account's view of the vaults this Mac doesn't hold: those another Mac holds,
   those this Mac stopped holding or lost, and a vault the account holder placed here that waits for **Sync on This
   Mac**; Home's "waits to sync" row opens it there.
@@ -205,8 +209,9 @@ the fleet monitor doesn't fetch.
 5. *(Done.)* **This Mac lists its own records.** This Mac ▸ Vaults, Home's summary and the Recovery Keys group list the
    registry's `DesktopVaultRecord`s, with the cloud's storage and key lines as a backing detail; `CloudMacVaultsPanel`
    shrinks to the account's view of the vaults this Mac doesn't hold and stays in Cloud ▸ Storage.
-6. **A backing and a custodian chosen at creation**: a local directory, the person's own bucket (#176's adapters) or
-   managed storage, and the recovery of a vault with no cloud account. Needs the owner's word (below).
+6. *(Done, but for a local directory.)* **A backing and a custodian chosen at creation**: the person's own bucket with a
+   per-vault recovery kit, or managed storage with the account recovery key ("Creating a vault without Vaulthalla
+   Cloud", below). A local directory waits for the store variant's rule on folders outside the container.
 7. **Desktop's own access.** Link the server's extracted permission rules as a binary target; a This Mac access module;
    This Mac ▸ Access.
 8. **Previews and search** through the shared preview contract (the remaining gaps of desktop#153).
@@ -216,30 +221,93 @@ the fleet monitor doesn't fetch.
 11. **Store readiness on the node side**: `LocalPairing` and `LocalNodeAutopair` out of `VHNodes` (as `cloud-storage.md`
     plans), so a sandboxed target can link the Servers space too.
 
-### Creating a vault without Vaulthalla Cloud (open, for the owner)
+### Creating a vault without Vaulthalla Cloud (decided 2026-12-15, built)
 
-Steps 4 and 5 make a vault this Mac holds independent of the cloud once it exists; creating one still goes through
-Vaulthalla Cloud because it is the only backing and the only custodian built. What exists for the rest, and why it
-isn't wired:
+The owner's word on the default custodian: "Recovery kit as default but if we could detect 1Password availability and
+prompt in those cases that might be nice cause its one less thing to worry about". So a vault created with no Vaulthalla
+Cloud account is covered by **its own recovery kit**; when 1Password is set up on this Mac the app **offers** to save the
+kit there, and otherwise (or if the person declines, or 1Password fails) the person saves it as a file. The account
+recovery key stays the custodian of vaults in managed storage.
 
-- **Backings.** `LocalOpaqueStore` (#176) keeps the immutable object layout in a local directory, with no account;
-  `S3Store` reaches the person's own bucket, immutable only after the provider is verified for create-only writes and
-  native versions (`desktop-vaults.md`, "Storage and migration"). A directory inside the app's container survives
-  nothing that loses this Mac; one outside it (an external disk, a NAS) breaks the store-variant constraint unless it
-  is a folder the person picks (a security-scoped bookmark). The person's own bucket needs a key-entry and
-  provider-check sheet like the ejection's, for a bucket with nothing in it yet.
-- **Recovery without a cloud account.** No existing mechanism is wired for it: the account recovery key is the cloud's;
-  `VHRecovery` reads recovery kits and seeds but Desktop writes none (a kit with a per-vault seed, its KEV1 envelope kept
-  in the vault's storage beside the key, is the server's way and uses only existing formats, but Desktop would have to
-  write `vh.recovery-kit` documents, through vl-keykit's `kit.hpp` or VHRecovery); 1Password key backup (`VHKeyBackup`)
-  is node-space and backs up a node's vault keys, not this Mac's; and "no custodian" means the vault is lost with this
-  Mac (its keys are this-device-only keychain items).
-- **Recommendation:** a per-vault recovery kit as the custodian for a vault with no cloud account (a fresh recovery
-  seed, KEV1 envelopes in the vault's own storage, the kit printed or saved to 1Password as servers' kits are, its
-  offline copy confirmed before anything is stored, as managed storage requires of the account key), and the person's
-  own bucket as the first backing without the cloud; a local folder outside the container only once the store
-  variant's rule for it is decided. Each is one implementation of rule 0's protocols; nothing in `DesktopVaults`
-  changes. Not built until the owner decides the default custodian and the creation sheet's choices.
+**Keepings.** `DesktopVaults` takes `DesktopVaultKeeping`s (an id, a backing, a custodian, and what the keeping notes in
+a record) instead of one backing and one custodian; a vault's record names its keeping (`DesktopVaultRecord.keeping`),
+and records that name none (all of them before this step) belong to the unnamed one, managed storage. `create` and
+`adopt` take the keeping, and `create` an optional uid chosen before (the kit names the vault). Nothing else in the
+lifecycle changed.
+
+**The person's own bucket** (`OwnBucketBacking`, VHVault):
+
+- One vault per bucket, in `S3Store`'s immutable layout (`immutableConditional`: `objects/<id>` written create-only,
+  `manifests/head` with conditional native versions). Before a bucket is used, `S3ProviderCheck` (VHVaultEngine) checks
+  it is empty (every page of current objects and of versions, older versions and delete markers included; only an
+  interrupted earlier check's objects under `.vaulthalla/probe/` may be there, and they are deleted by version id) and
+  that the provider honours `If-None-Match: *` (taken once, then 412), `If-Match` (412 when wrong, taken
+  when right), keeps distinct versions newest first and reads one by id, and refuses a multipart completion with
+  `If-None-Match: *` on a key that exists: the requests vaulthalla-server's bucket probe makes (its
+  `design/encryption/06-publish-without-preconditions.md` §7) plus the completion, on `.vaulthalla/probe/<uid>`, every
+  version deleted by id after. Desktop had no provider check before; this one is new, and writes nothing of a vault.
+- The key the person made for the bucket is kept where an ejected vault's own key is (`BucketKeyStore`, `origin`
+  customer, no expiry, the group shared with the File Provider extension), so Finder signs with it too; the record's
+  `immutableStore` tells the extension the layout. A refused key pauses the vault (`needsOwnKey(.refused)`) until
+  **Replace Key…**, checked with reads only (`VaultBucketCheck`) first, as after an ejection. The writer id is a fresh
+  `mac-<uid>` per vault (no cloud installation id to borrow). Stop Holding tells nobody: the bucket is the person's.
+- **Product choice made here:** the bucket must pass the create-only check, so a provider that refuses or ignores
+  conditional writes is refused for a new vault, with the reason in words; managed storage's Backblaze B2 buckets
+  publish as `version_log` instead, so a B2 bucket that refuses the check can't take one. Allowing the one-writer `version_log` layout there instead is the owner's call.
+
+**The recovery kit** (`RecoveryKitCustody`, VHVault), with existing formats and primitives only:
+
+- A fresh recovery seed per vault (`RecoverySeed.generate()`); each key version wrapped in KEV1, suite X25519, to the
+  seed's recipient (`KEV1.wrap`) and kept with the vault's own storage (the engine PUTs it with the key version,
+  `objects/<kid>` in the immutable layout); the kit written as a `vh.recovery-kit` document
+  (`RecoveryKit.document(seed:vaults:)`, the members vl-keykit's `toJson(Kit)` writes, read back by `RecoveryKit(json:)`
+  and vl-keykit's `parseKit`). No attestation keys in the kit (a kit carries none of this Mac's provenance).
+- **The kit before anything is stored:** `envelope(_:version:key:)`, the first step of `create`, refuses until
+  `confirm(_:readBack:savedIn:)` has read the saved kit again from where it was saved (the file, or 1Password through
+  `kit.reveal`) and found that its seed opens an envelope wrapped to the draft's recipient for this vault (a throwaway
+  key, KEV1 both ways). The seed lives in memory until the vault is placed and recorded, then is forgotten: this Mac
+  keeps no copy. Every way out of the sheet (Cancel, choosing managed storage, closing it) and a finished creation
+  forget the seed and the bucket key typed for it (`OwnBucketCreationFlow`); one that ends while a creation runs waits
+  for it to return.
+- **Restartable at every step.** The KEV1 envelope of key 1 (ciphertext wrapped to the kit: never the key, the seed or
+  the kit) is kept in the vault's record (`pendingEnvelope`) from the moment it is made until the engine added the key
+  and the envelope was read back from the bucket after the first publish; then the record drops it. An open of a vault
+  whose record keeps it adds the key from it whatever the engine reports (vl-vaultfmt writes a created vault to its state
+  at once, before any key, so a later open reports the state, not a creation; a key version it has already is no harm).
+  A place that fails (the bucket key not kept) undoes the creation (record, key, local files), the seed still in memory,
+  so Create works again with the same kit. A creation stopped after the record and before the bucket key was kept stored
+  nothing, can't be finished (the seed is gone) and is offered as **Discard…** (`discardUnfinished`, refused for a vault
+  whose bucket key was ever kept). A vault whose key never reached its storage with nothing on this Mac to add it is the
+  state `keyMissing`, said and counted as attention, never silent. Until its envelope is confirmed in the bucket, This
+  Mac, Home and Recovery Keys say the kit doesn't cover the vault yet, and Finder can't show it (the File Provider
+  extension refuses to open it). `OwnBucketCreationTests` stops a creation at each step (after the kit is confirmed,
+  after the record, after placing, after the engine made the vault, after the envelope's PUT failed, before the
+  envelope was read back) and ends each in a vault recovered from the bucket and the kit alone, or a clean discard.
+- **Recovery with this Mac gone:** **Recover a Vault…** takes the kit (a file, or one listed from 1Password) and the
+  bucket's address and key; `recover(_:)` lists the vault's storage for its envelopes (in the immutable layout: objects
+  of an X25519 envelope's 150 bytes whose id is the envelope's own kid and whose header names this vault and the kit's
+  recipient), opens them with the kit's seed, and `adopt` re-anchors from the bucket and takes the vault over.
+  `OwnBucketVaultTests` creates a vault, throws away every local file, record and keychain item, and opens it again from
+  the bucket and the kit alone, then writes to it.
+
+**Where the kit goes** (`RecoveryKitKeeper`, a protocol in VHVault the app composes; This Mac's modules link nothing that
+spawns a process): 1Password through the bundled helper (`OnePasswordKitKeeper` in the app's Recovery Keys folder),
+offered when Settings ▸ 1Password has an account (the setting Recovery Keys and Lockboxes use; nothing is asked of
+1Password to know it). The helper's new `kit.save` stores the kit as its own Secure Note, never like a key backup and
+never replaced, read back and compared before it answers (`kits.list` and `kit.reveal` serve recovery). Else a file the
+person saves (SwiftUI's file exporter), re-read from where they saved it. The sheet says the file isn't encrypted and is
+kept like a password; when it is on this Mac's own disk (`RecoveryKitFileLocation`: the volume this app's data is on, or
+another built-in disk) it says that copy is lost with this Mac unless the folder is synced or backed up elsewhere, and
+Create waits for the person to acknowledge it. No place is refused: a synced folder is on this disk too, and the app
+can't tell reliably.
+
+**What the sheet says** (New Vault…): where the vault is stored (the bucket, checked first), how it can be recovered (its
+kit, and where it is saved), and plainly that if this Mac is lost and the kit is too, nobody can open the vault: its
+files stay in the bucket, unreadable.
+
+**Not built:** a local directory as a backing (the store variant's rule on a folder outside the container comes first);
+an account recovery key as the custodian of a vault in the person's own bucket (own bucket always comes with a kit);
+checking later that a kit still exists where it was saved (this Mac keeps no copy to compare).
 
 Not done, by decision: keyed mirrors of a Desktop vault on a server; an S3 gateway or FUSE for Desktop vaults; any
 server feature ported to Desktop vaults where "put that vault on a server" answers the need.

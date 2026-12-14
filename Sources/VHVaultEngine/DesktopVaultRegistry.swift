@@ -24,6 +24,20 @@ public enum DesktopVaultThumbnails: String, Codable, Sendable, Hashable {
     }
 }
 
+/// Where the person saved a vault's recovery kit (a vault whose custodian is a per-vault recovery kit), confirmed
+/// before anything of the vault was stored. Said where the vault is listed; never the kit itself.
+public enum DesktopVaultKitPlace: String, Codable, Sendable, Hashable {
+    /// Saved to 1Password as its own item, read back before it counted.
+    case onePassword
+    /// Saved as a file by the person, read back and checked before it counted.
+    case file
+
+    /// A value this build doesn't know (written by a later one) reads as a file the person keeps.
+    public init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .file
+    }
+}
+
 /// A Desktop-held vault this Mac holds or held: its uid, its name, and how far its creation got. Names and uids only
 /// (the state file beside it holds the tree in plaintext too, under the system's data protection); no key.
 public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
@@ -45,9 +59,25 @@ public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
     public var labelGeneration: UInt32?
     /// The person's thumbnail choice for this vault on this Mac; nil: never chosen (``DesktopVaultThumbnails/default``).
     public var thumbnails: DesktopVaultThumbnails?
+    /// How the vault is kept (its backing and recovery custodian, ``DesktopVaults``' keepings); nil for the keeping of
+    /// records that name none (Vaulthalla Cloud managed storage and the account recovery key, as every record written
+    /// before the choice existed).
+    public var keeping: String?
+    /// The vault's storage keeps immutable objects (the person's own bucket, checked for create-only writes before it
+    /// was used): the File Provider extension opens it the same way. nil: the provider-versioned layout.
+    public var immutableStore: Bool?
+    /// Where the person saved the vault's recovery kit, for a vault a recovery kit covers; nil otherwise.
+    public var kitSavedIn: DesktopVaultKitPlace?
+    /// The KEV1 envelope of the new vault's first key version, for a vault whose custodian's envelopes live only in the
+    /// vault's own storage (a recovery kit): ciphertext wrapped to the kit, never the key, the seed or the kit. Kept here
+    /// from the moment it is made until the engine added the key and the envelope was read back from the storage, so a
+    /// creation that stops anywhere is finished by the next open from it; nil after, and for every other vault. While it
+    /// is set the creation isn't finished: the kit doesn't cover the vault yet.
+    public var pendingEnvelope: Data?
 
     public init(uid: String, name: String, createdAt: Date, published: Bool, adopted: Bool, hold: Hold, nodeID: String? = nil,
-                labelGeneration: UInt32? = nil, thumbnails: DesktopVaultThumbnails? = nil) {
+                labelGeneration: UInt32? = nil, thumbnails: DesktopVaultThumbnails? = nil, keeping: String? = nil,
+                immutableStore: Bool? = nil, kitSavedIn: DesktopVaultKitPlace? = nil, pendingEnvelope: Data? = nil) {
         self.uid = uid
         self.name = name
         self.createdAt = createdAt
@@ -57,9 +87,16 @@ public struct DesktopVaultRecord: Codable, Sendable, Hashable, Identifiable {
         self.nodeID = nodeID
         self.labelGeneration = labelGeneration
         self.thumbnails = thumbnails
+        self.keeping = keeping
+        self.immutableStore = immutableStore
+        self.kitSavedIn = kitSavedIn
+        self.pendingEnvelope = pendingEnvelope
     }
 
     public var id: String { uid }
+
+    /// The vault's creation isn't finished: its first key's envelope isn't confirmed in its storage yet.
+    public var creationUnfinished: Bool { pendingEnvelope != nil }
 
     /// Where this Mac keeps the vault's thumbnails, the default when never chosen.
     public var thumbnailChoice: DesktopVaultThumbnails { thumbnails ?? .default }
@@ -118,6 +155,21 @@ public struct DesktopVaultRegistry: Sendable {
     public func save(_ record: DesktopVaultRecord) throws {
         var all = try load().filter { $0.uid != record.uid }
         all.append(record)
+        try write(all)
+    }
+
+    /// Forgets `uid`'s record and this Mac's files of it (its state, uploads, entry numbers and thumbnails): only for a
+    /// creation discarded before anything of it was stored.
+    public func remove(_ uid: String) throws {
+        let all = try load()
+        if all.contains(where: { $0.uid == uid }) { try write(all.filter { $0.uid != uid }) }
+        for url in [stateURL(uid), URL(filePath: stateURL(uid).path(percentEncoded: false) + ".lock"), scratchURL(uid),
+                    numbersURL(uid), thumbnailsURL(uid)] {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func write(_ all: [DesktopVaultRecord]) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let e = JSONEncoder()

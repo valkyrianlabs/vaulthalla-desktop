@@ -23,7 +23,7 @@ extension DesktopVaults {
             vaultItems: vaultItems, container: container, clock: clock, syncSettings: syncSettings, storageWait: storageWait)
     }
 
-    var managed: ManagedStorageBacking { backing as! ManagedStorageBacking }
+    var managed: ManagedStorageBacking { unnamedKeeping!.backing as! ManagedStorageBacking }
 
     /// ``ManagedStorageBacking/useOwnKey(_:keyID:secret:in:)`` for one of these vaults.
     func useOwnKey(_ uid: String, keyID: String, secret: SecretBytes) async throws(DesktopVaultError) {
@@ -31,7 +31,7 @@ extension DesktopVaults {
     }
 
     nonisolated func hasLeftManagedStorage(_ uid: String) -> Bool {
-        (backing as! ManagedStorageBacking).hasLeftManagedStorage(uid)
+        (unnamedKeeping!.backing as! ManagedStorageBacking).hasLeftManagedStorage(uid)
     }
 }
 

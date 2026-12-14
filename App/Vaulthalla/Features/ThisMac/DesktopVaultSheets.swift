@@ -81,25 +81,28 @@ struct OwnKeySheet: View {
     @State private var checking = false
 
     var body: some View {
-        let leaving = desktop.leaving(uid)
-        let provider = DeviceAccessWording.providerName(leaving?.ejection?.provider)
-        let bucket = leaving?.ejection?.location?.bucket
+        if desktop.inOwnBucket(uid) { ownBucketBody } else { ejectedBody }
+    }
+
+    /// A vault in the person's own bucket: its key was refused, or they replace it.
+    private var ownBucketBody: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Your Own Key for \u{201C}\(desktop.name(uid) ?? "this vault")\u{201D}").font(.title2.bold())
-            Text("Your storage moved out of Vaulthalla Cloud: the bucket\(bucket.map { " \u{201C}\($0)\u{201D}" } ?? "") is yours now, in your own \(provider) account. The key this Mac used for it stops working once the move is done, and no other comes, so this Mac needs a key you make there.")
+            Text("A Key for \u{201C}\(desktop.name(uid) ?? "this vault")\u{201D}").font(.title2.bold())
+            Text("\(desktop.ownStorageLine(uid)). Make an application key there that may read and write this bucket, and enter it here.")
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("1. Sign in to \(provider) (it emailed you when the account became yours).")
-                Text("2. Make an application key that may read and write\(bucket.map { " the bucket \u{201C}\($0)\u{201D}" } ?? " this vault's bucket").")
-                Text("3. Enter its key ID and the application key here.")
-            }
-            .font(.callout).fixedSize(horizontal: false, vertical: true)
             TextField("Key ID", text: $keyID).textFieldStyle(.roundedBorder)
             SecureField("Application key", text: $secret).textFieldStyle(.roundedBorder)
-            Text("This Mac only reads the vault's state with the key first, to check it is this vault's bucket; nothing is written until then. The key stays on this Mac, in its keychain.")
+            Text("This Mac only reads the vault's state with the key first, to check it is this vault's bucket; nothing is written until then. The key stays on this Mac, in its keychain. Until a key works, the vault stays paused here; nothing here or in the bucket is deleted.")
                 .font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
-            Text("Until you enter one, the vault stays paused on this Mac. Nothing here or in the bucket is deleted; the bucket stays in your \(provider) account.")
-                .font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+            footer
+        }
+        .padding(20)
+        .frame(width: 520)
+        .onDisappear { secret = "" }
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 8) {
             if let problem { Text(problem).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 if checking { ProgressView().controlSize(.small) }
@@ -124,25 +127,48 @@ struct OwnKeySheet: View {
                 .disabled(checking || keyID.trimmingCharacters(in: .whitespaces).isEmpty || secret.isEmpty)
             }
         }
+    }
+
+    @ViewBuilder private var ejectedBody: some View {
+        let leaving = desktop.leaving(uid)
+        let provider = DeviceAccessWording.providerName(leaving?.ejection?.provider)
+        let bucket = leaving?.ejection?.location?.bucket
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Your Own Key for \u{201C}\(desktop.name(uid) ?? "this vault")\u{201D}").font(.title2.bold())
+            Text("Your storage moved out of Vaulthalla Cloud: the bucket\(bucket.map { " \u{201C}\($0)\u{201D}" } ?? "") is yours now, in your own \(provider) account. The key this Mac used for it stops working once the move is done, and no other comes, so this Mac needs a key you make there.")
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("1. Sign in to \(provider) (it emailed you when the account became yours).")
+                Text("2. Make an application key that may read and write\(bucket.map { " the bucket \u{201C}\($0)\u{201D}" } ?? " this vault's bucket").")
+                Text("3. Enter its key ID and the application key here.")
+            }
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
+            TextField("Key ID", text: $keyID).textFieldStyle(.roundedBorder)
+            SecureField("Application key", text: $secret).textFieldStyle(.roundedBorder)
+            Text("This Mac only reads the vault's state with the key first, to check it is this vault's bucket; nothing is written until then. The key stays on this Mac, in its keychain.")
+                .font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+            Text("Until you enter one, the vault stays paused on this Mac. Nothing here or in the bucket is deleted; the bucket stays in your \(provider) account.")
+                .font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+            footer
+        }
         .padding(20)
         .frame(width: 520)
         .onDisappear { secret = "" }
     }
 }
 
-/// "New Vault in Managed Storage": a vault this Mac holds itself, backed by Vaulthalla Cloud's managed storage. Gated
-/// on the account (linked, the recovery key held, its offline copy confirmed, a plan with storage); the limits are said
-/// here, before anything is made.
-struct NewDesktopVaultSheet: View {
+/// Managed storage as one choice of "New Vault…": a vault this Mac holds itself, backed by Vaulthalla Cloud's managed
+/// storage. Gated on the account (linked, the recovery key held, its offline copy confirmed, a plan with storage); the
+/// limits are said here, before anything is made.
+struct ManagedVaultForm: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
     var desktop: DesktopVaultsModel
+    var done: () -> Void
     @State private var name = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("New Vault in Managed Storage").font(.title2.bold())
-            Text("A vault this Mac holds itself: it encrypts every file and keeps it in your Vaulthalla Cloud storage. Its key is made on this Mac and wrapped to your account's recovery key before anything is stored.")
+            Text("It encrypts every file and keeps it in your Vaulthalla Cloud storage. Its key is made on this Mac and wrapped to your account's recovery key before anything is stored.")
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
                 Text("For now").font(.headline)
@@ -158,7 +184,7 @@ struct NewDesktopVaultSheet: View {
                 Button("Go to Recovery Key") {
                     // From the This Mac space too, not only from a Vaulthalla Cloud pane.
                     app.showCloud(.recoveryKey)
-                    dismiss()
+                    done()
                 }
             case let r?:
                 Text(r.sentence).foregroundStyle(StatusTone.warn.color).fixedSize(horizontal: false, vertical: true)
@@ -169,17 +195,15 @@ struct NewDesktopVaultSheet: View {
             if let problem = desktop.problem { Text(problem).foregroundStyle(StatusTone.danger.color) }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Cancel", role: .cancel) { done() }
                 Button("Create Vault") {
-                    Task { if await desktop.create(name: name) { dismiss() } }
+                    Task { if await desktop.create(name: name) { done() } }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(desktop.readiness != .ready || desktop.creating != nil
                           || name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(20)
-        .frame(width: 480)
         .task { await desktop.refresh() }
     }
 }
