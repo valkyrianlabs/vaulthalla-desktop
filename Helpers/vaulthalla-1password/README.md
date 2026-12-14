@@ -82,9 +82,9 @@ request, is answered with `"id": null` and the stream continues.
 | `account.check` | `account` | `account, connected, vault_count`. Opens the session (approval prompt); required before the others |
 | `vault.ensure` | `title` | `vault_id, title, created`. Finds the vault by exact title or creates it; two with that title → `ambiguous_vault` |
 | `items.list` | `vault_id` | `items: [{item_id, vault_id, title, node_id, node_name, vault_uuid, vault_name, current_version, key_check, versions: [{version, key_check, state, attestation?}], updated_at, backed_up_at, issues, placements: [{node_id, node_name, vault_uuid, current_version, key_check, needed, versions, backed_up_at, issues}]}]`. Never key values |
-| `item.upsert` | `vault_id, node_id, node_name, vault_uuid, vault_name, current_version, versions: [{version, key_b64, key_check, needed, attestation?: {key_id, signature}}], canonical?: {node_id, node_name, vault_uuid, vault_name}` | `item_id, vault_id, created, written, current_version, key_check, stored_versions: [{version, key_check, state}], updated_at`, read back from 1Password after the write. With `canonical` (another node's copy of the same vault, see "One item per vault") the result is that node's: its current version and its key checks |
+| `item.upsert` | `vault_id, node_id, node_name, vault_uuid, vault_name, current_version, versions: [{version, key_b64, key_check, needed, attestation?: {key_id, signature}}], canonical?: {node_id, node_name, vault_uuid, vault_name}` | `item_id, vault_id, created, written, current_version, key_check, stored_versions: [{version, key_check, state}], updated_at, in_canonical`, read back from 1Password after the write. With `canonical` (another node's copy of the same vault, see "One item per vault") the result is that node's: its current version and its key checks; `in_canonical` says whether it was recorded in the core's item or stored in the node's own |
 | `item.reveal` | `vault_id, item_id, versions?, node_id?, vault_uuid?` | `item_id, vault_id, node_id, vault_uuid, current_version, versions: [{version, key_check, state, attestation?, key_b64}]` (restore/export only). `node_id` + `vault_uuid` naming a placement the item records: that node's checks and attestations, each check verified against the key over that node's vault id first |
-| `item.reconcile` | `vault_id, item_id, from_item_id` | `item_id, vault_id, from_item_id, written, added, covered, node_id, vault_uuid, stored_versions, updated_at`. Records an older per-node item (`from_item_id`) in the canonical item (`item_id`); see "One item per vault" |
+| `item.reconcile` | `vault_id, item_id, from_item_id` | `item_id, vault_id, from_item_id, written, covered, missing, reason?, node_id, vault_uuid, stored_versions, updated_at`. Records an older per-node item (`from_item_id`) in the canonical item (`item_id`) when the canonical item holds every version of it; see "One item per vault" |
 | `item.attest` | `vault_id, item_id, node_id, vault_uuid, versions: [{version, key_check, attestation: {key_id, signature}}]` | `item_id, vault_id, written, stored, kept, stored_versions, updated_at`. For a placement the item records, `node_id` + `vault_uuid` name it and its record gets the attestations. Adds the node's attestations to versions the item holds, metadata only (no key in the request; keys, checks, states and `backed_up_at` unchanged, read back and verified). A version stored under another key check, a version the item lacks, or another node's or vault's item fails the whole request (`version_conflict`/`not_found`), nothing written. A well-formed stored attestation is never replaced (`kept`); a missing or malformed one is filled in (`stored`) |
 
 | `vaults.list` | (none) | `vaults: [{vault_id, title}]`, sorted by title. 1Password's SDK doesn't report the user's own permissions in a vault listing, so read-only vaults are listed too; `item.create` into one fails with `denied` |
@@ -144,23 +144,32 @@ name) with a mirror's upsert only after it verified, from the nodes' own records
 (Desktop's `VaultLineage`: the vault uid, every version's origin naming the core vault over their link, and the mirror
 relationship from both ends). The helper never decides that; it checks the keys:
 
-- The key bytes are stored once, in **Key versions**, each version's check over the core's vault id (computed by the
-  helper for a version only a mirror sent). A mirror's version whose bytes differ from the stored ones fails with
-  `version_conflict`, nothing written. The item is created under the core's identity when a mirror backs up first.
+- The key bytes are stored once, in **Key versions**, and **only the core's own upsert adds a version there or moves
+  the item's current version**. A mirror's upsert is recorded in the core's item only when that item already holds
+  every version the mirror sent, byte for byte; it then writes the mirror's section and changes nothing else in the
+  item (not its versions, their states, its current version or its key check). A version the item holds with other
+  bytes fails with `version_conflict`, nothing written anywhere.
+- When there is no core item yet, or it lacks a version the mirror sent (the core hasn't backed up yet, or the mirror is
+  ahead of it), the mirror's keys go to the **mirror's own item** (its own `vh_node_id` + `vh_vault_id`), exactly as an
+  upsert without `canonical` stores them, and `in_canonical` is false. Nothing waits on the core. Once the core's item
+  holds those versions, `item.reconcile` records the mirror's own item there.
 - Each mirror gets a section **Mirror on *node*** (`vh_placement_<k>`): `p<k>_node_id`, `p<k>_node_name`,
   `p<k>_vault_id`, `p<k>_key_version`, `p<k>_needed` (comma-separated), `p<k>_backed_up_at`, and per version
   `p<k>_v<N>_check` (over the mirror's own vault id) and the mirror's attestation (`p<k>_v<N>_attest_key_id`,
   `p<k>_v<N>_attest_sig`). Every recorded check is recomputed from the item's key over the mirror's vault id when the
-  item is read: one that doesn't match is a placement issue and is never revealed.
-- The item's current version never moves back: a mirror that lags its core leaves it alone, and a core reporting an
-  older current version than the item holds is refused (`version_conflict`). No version a placement still needs is
-  marked `retired`.
-- `item.reconcile` records an older item that backs up a mirror's copy on its own (one item per node, as earlier
-  versions wrote them) in the canonical item: only when the two share at least one version with identical bytes and
-  disagree on none (`version_conflict` otherwise, nothing written). Versions only the older item holds are added; its
-  checks and attestations go into the mirror's section. The older item is never changed, archived or deleted;
-  `covered: true` means every version it holds is in the canonical item byte for byte, so the person may archive it in
-  1Password.
+  item is read: one that doesn't match is a placement issue and is never revealed. In `items.list`, a placement's
+  version states are that node's (current, needed by it, retired for it).
+- Neither the item's current version nor a mirror's recorded one moves back: an older current version than recorded is
+  refused (`version_conflict`). The core's own upsert never marks `retired` a version a placement still needs.
+- `item.reconcile` records an older item that backs up a mirror's copy on its own (one item per node: what earlier
+  versions wrote, and where a mirror's keys go while the core's item lacks them) in the canonical item, and never adds a
+  key version to it. The older item's checks and attestations go into the mirror's section, and its current version
+  when it is newer than the section's, only when the canonical item holds **every** version of it with identical
+  bytes: `covered: true`. A version both hold with other bytes (or recorded for that node under another check) fails
+  with `version_conflict`, nothing written. An older item the canonical item lacks versions of, including one that
+  shares none with it, is a separate backup: nothing is written, `covered: false`, `missing` lists the versions the
+  canonical item lacks. A damaged older item is left alone too (`covered: false`, `reason`). The older item is never
+  changed, archived or deleted; only `covered: true` means the person may archive it in 1Password.
 
 The format stays `vaulthalla-key-backup/1`: an item without placement sections is what earlier versions wrote, and
 earlier helpers keep the sections as fields they don't own.
@@ -213,8 +222,8 @@ certificate and try again. Useful runs: normal (expect `ok` lines), with 1Passwo
 other apps” off, and declining the prompt once; each failure should print its code and hint.
 
 Mirrors (desktop#175), not yet run against a real account: with a server and its mirror paired, both signed in as a
-super admin, back up both from Recovery Keys. 1Password should hold one item, for the server with the original, with a
-"Mirror on *node*" section, and both rows should read Backed up. Back up again: nothing is written (the item's
+super admin, back up both from Recovery Keys (one run backs the server up before its mirror). 1Password should hold
+one item, for the server with the original, with a "Mirror on *node*" section, and both rows should read Backed up. Back up again: nothing is written (the item's
 modified time doesn't change). An item an earlier Desktop made for the mirror stays untouched, and the mirror's inspector
 says it is covered.
 

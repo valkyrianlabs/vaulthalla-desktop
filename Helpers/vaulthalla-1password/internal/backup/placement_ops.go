@@ -131,19 +131,29 @@ func (s *Server) attestPlacement(ctx context.Context, b store.Backend, it store.
 		}
 	}
 	return AttestResult{ItemID: after.Item.ID, VaultID: after.Item.VaultID, Written: len(stored) > 0,
-		Stored: nonNil(stored), Kept: nonNil(kept), StoredVersions: got.meta(after).Versions,
+		Stored: nonNil(stored), Kept: nonNil(kept), StoredVersions: got.meta().Versions,
 		UpdatedAt: timeString(after.Item.UpdatedAt)}, nil
 }
 
 // --- item.reconcile ---
 //
-// Records an older item that backs up one node's copy of a vault on its own (one item per node, as earlier versions
-// wrote them) in the vault's canonical item, so the canonical item covers it: every key version of the older item,
-// byte for byte, with that node's key checks and attestations. The app sends it only for a node whose copy it
-// verified is the same vault as the canonical item's. The helper checks the keys themselves: the two items must share
-// at least one version with identical bytes and disagree on none, or nothing is written (version_conflict). The older
-// item is never changed, archived or deleted; once this succeeds, every version it holds is in the canonical item and
-// the app may suggest archiving it in 1Password, which the person does.
+// Records an older item that backs up one node's copy of a vault on its own (one item per node: what earlier versions
+// wrote, and where a mirror's keys still go while its core's item lacks some of them) in the vault's canonical item,
+// so the canonical item covers it: that node's key checks and attestations, for keys the canonical item already holds.
+// The app sends it only for a node whose copy it verified is the same vault as the canonical item's. The helper checks
+// the keys themselves, and never adds a key version to the canonical item (only the core's own upsert does):
+//
+//   - a version both items hold with different bytes, or one the canonical item records for that node under another
+//     check, fails with version_conflict, nothing written: a real disagreement;
+//   - an older item the canonical item doesn't hold every version of (it is ahead of the core's item, or holds a version
+//     the core never backed up, or shares none with it) is left as it is and nothing is written: `covered: false`, with
+//     the versions the canonical item lacks in `missing`. It stays a separate backup; a later reconcile records it once
+//     the canonical item holds them all;
+//   - an older item that looks damaged is left as it is (`covered: false`, `reason`), nothing written.
+//
+// The older item is never changed, archived or deleted. `covered: true` means every version it holds is in the
+// canonical item byte for byte with that node's check, so the app may suggest archiving it in 1Password, which the
+// person does.
 
 type reconcileParams struct {
 	VaultID    string `json:"vault_id"`
@@ -154,12 +164,15 @@ type reconcileParams struct {
 // ReconcileResult: what the canonical item holds for the older item's node afterwards, read back. Covered is true
 // only when every version of the older item is in the canonical item with the same key and the node's check.
 type ReconcileResult struct {
-	ItemID         string        `json:"item_id"`
-	VaultID        string        `json:"vault_id"`
-	FromItemID     string        `json:"from_item_id"`
-	Written        bool          `json:"written"`
-	Added          []int         `json:"added"`
-	Covered        bool          `json:"covered"`
+	ItemID     string `json:"item_id"`
+	VaultID    string `json:"vault_id"`
+	FromItemID string `json:"from_item_id"`
+	Written    bool   `json:"written"`
+	Covered    bool   `json:"covered"`
+	// Versions of the older item the canonical item doesn't hold (nothing was written when non-empty).
+	Missing []int `json:"missing"`
+	// Why the older item wasn't recorded, when Covered is false.
+	Reason         string        `json:"reason,omitempty"`
 	NodeID         string        `json:"node_id"`
 	VaultUUID      string        `json:"vault_uuid"`
 	StoredVersions []VersionMeta `json:"stored_versions"`
@@ -211,8 +224,6 @@ func (s *Server) itemReconcile(ctx context.Context, raw []byte, r *Redactor) (an
 	switch {
 	case len(canon.Issues) > 0:
 		return refuse(CodeVersionConflict, "the canonical item looks damaged ("+strings.Join(canon.Issues, "; ")+")")
-	case len(from.Issues) > 0:
-		return refuse(CodeVersionConflict, "the older item looks damaged ("+strings.Join(from.Issues, "; ")+")")
 	case len(from.Placements) > 0:
 		return refuse(CodeBadRequest, "the older item records other nodes itself")
 	case from.NodeID == canon.NodeID && from.VaultUUID == canon.VaultUUID:
@@ -220,20 +231,26 @@ func (s *Server) itemReconcile(ctx context.Context, raw []byte, r *Redactor) (an
 	case len(from.Versions) == 0:
 		return refuse(CodeBadRequest, "the older item holds no key versions")
 	}
-	// The keys decide: one shared version with identical bytes at least, and none that differs.
-	shared := 0
-	for n, fv := range from.Versions {
+	notCovered := func(missing []int, reason string) (any, error) {
+		return ReconcileResult{ItemID: canon.Item.ID, VaultID: canon.Item.VaultID, FromItemID: p.FromItemID,
+			Missing: nonNil(missing), Reason: reason, NodeID: from.NodeID, VaultUUID: from.VaultUUID,
+			StoredVersions: []VersionMeta{}}, nil
+	}
+	if len(from.Issues) > 0 {
+		return notCovered(nil, "the older item looks damaged ("+strings.Join(from.Issues, "; ")+")")
+	}
+	// The keys decide: a shared version with other bytes is a disagreement; a version only the older item holds keeps it
+	// a separate backup.
+	var missing []int
+	for _, n := range from.sortedVersions() {
 		cv, ok := canon.Versions[n]
 		if !ok {
+			missing = append(missing, n)
 			continue
 		}
-		if !sameKeyText(cv.Value, fv.Value) {
+		if !sameKeyText(cv.Value, from.Versions[n].Value) {
 			return refuse(CodeVersionConflict, fmt.Sprintf("the two items hold different keys for version %d", n))
 		}
-		shared++
-	}
-	if shared == 0 {
-		return refuse(CodeVersionConflict, "the two items share no key version, so they can't be shown to hold the same keys")
 	}
 	old := canon.placement(from.NodeID, from.VaultUUID)
 	if old != nil {
@@ -246,54 +263,30 @@ func (s *Server) itemReconcile(ctx context.Context, raw []byte, r *Redactor) (an
 			}
 		}
 	}
+	if len(missing) > 0 {
+		return notCovered(missing, "the vault's item doesn't hold every key version the older item holds")
+	}
 
+	// The node's record: the older item's checks and attestations added where it has none; its current and needed
+	// versions taken from the older item when it is newer than the record.
 	it := canon.Item.Clone()
 	before := it.Clone()
-	// Versions only the older item holds join the canonical item's keys, checked over the canonical vault id.
-	var added []int
-	rows := make([]versionRow, 0, len(canon.Versions)+len(from.Versions))
-	for n, sv := range canon.Versions {
-		rows = append(rows, versionRow{Version: n, Value: sv.Value, KeyCheck: sv.KeyCheck, State: sv.State, Attestation: sv.Attestation})
-	}
-	elsewhere := canon.neededElsewhere(from.NodeID, from.VaultUUID)
-	for n, fv := range from.Versions {
-		if _, ok := canon.Versions[n]; ok {
-			continue
-		}
-		key, err := base64.StdEncoding.DecodeString(fv.Value)
-		check, ok := KeyCheck(key, canon.VaultUUID, n)
-		wipe(key)
-		if err != nil || !ok {
-			return refuse(CodeVerifyFailed, fmt.Sprintf("version %d of the older item can't be checked", n))
-		}
-		state := StateRetired
-		if elsewhere[n] || (old == nil && (fv.State == StateCurrent || fv.State == StateNeeded)) {
-			state = StateNeeded
-		}
-		rows = append(rows, versionRow{Version: n, Value: fv.Value, KeyCheck: check, State: state})
-		added = append(added, n)
-	}
-	if len(added) > 0 {
-		writeVersions(&it, rows)
-	}
-
-	// The node's record: kept as a newer backup left it, with the older item's checks and attestations added where it
-	// has none.
 	pl := placement{Index: nextPlacementIndex(canon), NodeID: from.NodeID, NodeName: from.NodeName,
-		VaultUUID: from.VaultUUID, CurrentVersion: from.CurrentVersion, BackedUpAt: from.BackedUpAt,
-		Versions: map[int]placementVersion{}}
-	for n, fv := range from.Versions {
-		if fv.State == StateCurrent || fv.State == StateNeeded {
-			pl.Needed = append(pl.Needed, n)
-		}
-	}
+		VaultUUID: from.VaultUUID, Versions: map[int]placementVersion{}}
 	if old != nil {
 		pl = *old
-		versions := map[int]placementVersion{}
+		pl.Versions = map[int]placementVersion{}
 		for n, pv := range old.Versions {
-			versions[n] = pv
+			pl.Versions[n] = pv
 		}
-		pl.Versions = versions
+	}
+	if old == nil || from.CurrentVersion > old.CurrentVersion {
+		pl.CurrentVersion, pl.BackedUpAt, pl.Needed = from.CurrentVersion, from.BackedUpAt, nil
+		for n, fv := range from.Versions {
+			if n == from.CurrentVersion || fv.State == StateCurrent || fv.State == StateNeeded {
+				pl.Needed = append(pl.Needed, n)
+			}
+		}
 	}
 	for n, fv := range from.Versions {
 		pv, ok := pl.Versions[n]
@@ -329,11 +322,11 @@ func (s *Server) itemReconcile(ctx context.Context, raw []byte, r *Redactor) (an
 		return nil, newError(CodeVerifyFailed, "1Password's copy doesn't match what was written: "+what)
 	}
 	if after.NodeID != canon.NodeID || after.VaultUUID != canon.VaultUUID || after.CurrentVersion != canon.CurrentVersion ||
-		len(after.Issues) > 0 {
-		return fail("identifiers or current version")
+		len(after.Issues) > 0 || len(after.Versions) != len(canon.Versions) {
+		return fail("identifiers, current version or key versions")
 	}
 	for n, sv := range canon.Versions {
-		if a, ok := after.Versions[n]; !ok || a.Value != sv.Value || a.KeyCheck != sv.KeyCheck {
+		if a, ok := after.Versions[n]; !ok || a.Value != sv.Value || a.KeyCheck != sv.KeyCheck || a.State != sv.State {
 			return fail(versionField(n) + " changed")
 		}
 	}
@@ -351,6 +344,6 @@ func (s *Server) itemReconcile(ctx context.Context, raw []byte, r *Redactor) (an
 		}
 	}
 	return ReconcileResult{ItemID: after.Item.ID, VaultID: after.Item.VaultID, FromItemID: p.FromItemID,
-		Written: changed, Added: nonNil(added), Covered: true, NodeID: got.NodeID, VaultUUID: got.VaultUUID,
-		StoredVersions: got.meta(after).Versions, UpdatedAt: timeString(after.Item.UpdatedAt)}, nil
+		Written: changed, Covered: true, Missing: []int{}, NodeID: got.NodeID, VaultUUID: got.VaultUUID,
+		StoredVersions: got.meta().Versions, UpdatedAt: timeString(after.Item.UpdatedAt)}, nil
 }

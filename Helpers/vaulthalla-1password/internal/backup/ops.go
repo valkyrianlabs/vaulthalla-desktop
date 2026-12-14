@@ -67,6 +67,9 @@ type UpsertResult struct {
 	KeyCheck       string        `json:"key_check"`
 	StoredVersions []VersionMeta `json:"stored_versions"`
 	UpdatedAt      string        `json:"updated_at,omitempty"`
+	// InCanonical: a request with `canonical` was recorded in the core's item (every version it sent is there with the
+	// same bytes). False when it went to the node's own item instead, and for every request without `canonical`.
+	InCanonical bool `json:"in_canonical"`
 }
 
 func timeString(t time.Time) string {
@@ -87,7 +90,7 @@ func (p parsedItem) meta() ItemMeta {
 			Attestation: sv.Attestation})
 	}
 	for _, pl := range p.Placements {
-		m.Placements = append(m.Placements, pl.meta(p))
+		m.Placements = append(m.Placements, pl.meta())
 	}
 	return m
 }
@@ -315,20 +318,26 @@ func (s *Server) itemUpsert(ctx context.Context, raw []byte, r *Redactor) (any, 
 	if p.Canonical != nil {
 		return s.placementUpsert(ctx, b, &p, r)
 	}
+	return s.ownUpsert(ctx, b, &p, r)
+}
+
+// ownUpsert stores p in the item of p's own node and vault (one item per node and vault), creating it when there is
+// none. p.Canonical is ignored.
+func (s *Server) ownUpsert(ctx context.Context, b store.Backend, p *UpsertParams, r *Redactor) (UpsertResult, error) {
 	existing, err := findBackup(ctx, b, p.VaultID, p.NodeID, p.VaultUUID)
 	if err != nil {
-		return nil, err
+		return UpsertResult{}, err
 	}
 	// The item's current version never moves back: a node that reports an older current version than 1Password holds
 	// was reset or restored from an old copy (the app shows that as a mismatch and doesn't sync it).
 	if existing != nil && existing.CurrentVersion > p.CurrentVersion {
-		return nil, newError(CodeVersionConflict, fmt.Sprintf(
+		return UpsertResult{}, newError(CodeVersionConflict, fmt.Sprintf(
 			"1Password already holds version %d as this vault's current key, newer than %d; nothing was written",
 			existing.CurrentVersion, p.CurrentVersion))
 	}
-	desired, changed, merr := merge(existing, &p, s.now(), r)
+	desired, changed, merr := merge(existing, p, s.now(), r)
 	if merr != nil {
-		return nil, merr
+		return UpsertResult{}, merr
 	}
 
 	var written store.Item
@@ -341,24 +350,24 @@ func (s *Server) itemUpsert(ctx context.Context, raw []byte, r *Redactor) (any, 
 		written = existing.Item
 	}
 	if err != nil {
-		return nil, err
+		return UpsertResult{}, err
 	}
 
 	// Read back what 1Password holds now and verify it, so the app confirms the export to the daemon only on what
 	// was actually stored.
 	readBack, err := b.GetItem(ctx, p.VaultID, written.ID)
 	if err != nil {
-		return nil, err
+		return UpsertResult{}, err
 	}
 	stored, ok := parseItem(readBack)
 	if !ok {
-		return nil, newError(CodeVerifyFailed, "the item read back from 1Password has no Vaulthalla identifiers")
+		return UpsertResult{}, newError(CodeVerifyFailed, "the item read back from 1Password has no Vaulthalla identifiers")
 	}
 	for _, v := range stored.Versions {
 		r.add(v.Value)
 	}
-	if e := verify(stored, &p); e != nil {
-		return nil, e
+	if e := verify(stored, p); e != nil {
+		return UpsertResult{}, e
 	}
 	res := UpsertResult{ItemID: stored.Item.ID, VaultID: stored.Item.VaultID, Created: existing == nil,
 		Written: existing == nil || changed, CurrentVersion: stored.CurrentVersion, KeyCheck: stored.KeyCheck,

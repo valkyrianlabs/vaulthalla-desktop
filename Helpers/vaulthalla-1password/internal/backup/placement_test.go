@@ -13,9 +13,11 @@ import (
 
 // One item per vault, however many nodes hold it (desktop#175): a core and its mirrors back up into the core's item,
 // each mirror's own key checks (over its own vault id) and attestations recorded beside the keys, which are stored
-// once. Worth: catches a mirror that creates its own item again, a lagging mirror that rolls the current key back or
-// retires a version its core still needs, any write that changes stored key bytes, and an older per-node item that is
-// changed, merged without matching keys, or reported covered when it isn't.
+// once and only by the core. Worth: catches a mirror that creates its own item again once the core's holds its keys, a
+// mirror that adds a version to the core's item, creates it, or moves its current version (and so blocks the core's
+// own key), a lagging mirror that rolls a record back or retires a version its core still needs, any write that changes
+// stored key bytes, and an older per-node item that is changed, merged without matching keys, reported covered when it
+// isn't, or blocks a backup when it merely holds other versions.
 
 // The vault's placements in these tests: the core holds it as vault 42 on node-1 (testVault), its mirrors as vault 7
 // on node-2 and vault 9 on node-3. Same key bytes, different vault ids, so different key checks.
@@ -72,8 +74,28 @@ func TestCoreAndTwoMirrorsConvergeOnOneItem(t *testing.T) {
 					h.ok("item.upsert", mirrorParams(vaultID, mirrorB, mirrorBName, vaultB, 2, pv(vaultB, 2, 2), pv(vaultB, 1, 1)), nil)
 				},
 			}
+			// A mirror that backs up before its core keeps its own item (nothing waits on the core); once the core's
+			// item holds its keys, its next backup is recorded there and its own item is reconciled into it.
 			for _, node := range order {
 				sync[node]()
+			}
+			for _, node := range order {
+				sync[node]()
+			}
+			var canon ItemMeta
+			for _, it := range h.list(vaultID) {
+				if it.NodeID == coreNode {
+					canon = it
+				}
+			}
+			for _, it := range h.list(vaultID) {
+				if it.NodeID != coreNode {
+					var res ReconcileResult
+					h.ok("item.reconcile", map[string]any{"vault_id": vaultID, "item_id": canon.ItemID, "from_item_id": it.ItemID}, &res)
+					if !res.Covered {
+						t.Fatalf("an older mirror item isn't covered: %+v", res)
+					}
+				}
 			}
 			// Repeated syncs, in any order, write nothing more.
 			writes := h.mem.Writes
@@ -84,10 +106,14 @@ func TestCoreAndTwoMirrorsConvergeOnOneItem(t *testing.T) {
 				t.Fatalf("a repeated sync wrote %d times", h.mem.Writes-writes)
 			}
 			items := h.list(vaultID)
-			if len(items) != 1 {
-				t.Fatalf("want one item, got %d", len(items))
+			var it ItemMeta
+			for _, i := range items {
+				if i.NodeID == coreNode {
+					it = i
+				} else if len(i.Placements) != 0 {
+					t.Fatalf("a mirror's own item records placements: %+v", i)
+				}
 			}
-			it := items[0]
 			if it.NodeID != coreNode || it.VaultUUID != coreVault || it.CurrentVersion != 2 || it.KeyCheck != kc(2, 2) ||
 				len(it.Issues) != 0 || len(it.Placements) != 2 {
 				t.Fatalf("canonical item %+v", it)
@@ -103,28 +129,48 @@ func TestCoreAndTwoMirrorsConvergeOnOneItem(t *testing.T) {
 	}
 }
 
-func TestAMirrorFirstCreatesTheCanonicalItemUnderTheCoreIdentity(t *testing.T) {
+func TestTheCoreFirstEndsWithOneItem(t *testing.T) {
+	h, vaultID := connected(t)
+	h.ok("item.upsert", upsertParams(vaultID, 2, v(2, 2), v(1, 1)), nil)
+	var res UpsertResult
+	h.ok("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 2, pv(vaultA, 2, 2), pv(vaultA, 1, 1)), &res)
+	h.ok("item.upsert", mirrorParams(vaultID, mirrorB, mirrorBName, vaultB, 2, pv(vaultB, 2, 2), pv(vaultB, 1, 1)), nil)
+	if !res.InCanonical || res.Created || res.CurrentVersion != 2 || res.KeyCheck != kcFor(vaultA, 2, 2) {
+		t.Fatalf("result %+v", res)
+	}
+	if items := h.list(vaultID); len(items) != 1 || len(items[0].Placements) != 2 {
+		t.Fatalf("%+v", items)
+	}
+}
+
+// Finding 1 of the review: a mirror that backs up before its core never creates the core's item or writes under its
+// identity; its keys go to its own item, as before #175.
+func TestAMirrorBeforeItsCoreKeepsItsOwnItem(t *testing.T) {
 	h, vaultID := connected(t)
 	var res UpsertResult
 	h.ok("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 1, pv(vaultA, 1, 1)), &res)
 	// The result is the mirror's: what the app confirms to that node.
-	if !res.Created || res.CurrentVersion != 1 || res.KeyCheck != kcFor(vaultA, 1, 1) {
+	if res.InCanonical || !res.Created || res.CurrentVersion != 1 || res.KeyCheck != kcFor(vaultA, 1, 1) {
 		t.Fatalf("result %+v", res)
 	}
 	it := h.item(vaultID, res.ItemID)
-	if field(t, it, SectionMeta, FieldNodeID) != coreNode || field(t, it, SectionMeta, FieldVaultUUID) != coreVault ||
-		field(t, it, SectionVersions, "v1_check") != kc(1, 1) || it.Title != "Vaulthalla · Photos · Home Lab" {
-		t.Fatalf("canonical identity or check over the core's vault id missing: %+v", it)
+	if field(t, it, SectionMeta, FieldNodeID) != mirrorA || field(t, it, SectionMeta, FieldVaultUUID) != vaultA {
+		t.Fatalf("the mirror's keys were filed under another identity: %+v", it)
 	}
-	if _, ok := it.Field(SectionVersions, attestKeyField(1)); ok {
-		t.Fatal("a mirror's attestation was written as the core's")
+	// The core then backs up into an item of its own, with its own attestation; the mirror's next backup is recorded
+	// there, and its own item is left as it is.
+	var core UpsertResult
+	h.ok("item.upsert", upsertParams(vaultID, 1, attested(1, 1, 4, "Y29yZS1zaWc=")), &core)
+	if !core.Created || core.ItemID == res.ItemID {
+		t.Fatalf("core %+v", core)
 	}
-	// The core then backs up into it with its own attestation, and the mirror's record stays.
-	h.ok("item.upsert", upsertParams(vaultID, 1, attested(1, 1, 4, "Y29yZS1zaWc=")), &res)
-	items := h.list(vaultID)
-	if len(items) != 1 || items[0].Versions[0].Attestation == nil || items[0].Versions[0].Attestation.KeyID != 4 ||
-		len(items[0].Placements) != 1 {
-		t.Fatalf("after the core: %+v", items)
+	before := h.item(vaultID, res.ItemID)
+	h.ok("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 1, pv(vaultA, 1, 1)), &res)
+	if !res.InCanonical || res.ItemID != core.ItemID {
+		t.Fatalf("the mirror wasn't recorded in its core's item: %+v", res)
+	}
+	if after := h.item(vaultID, before.ID); !reflect.DeepEqual(before, after) {
+		t.Fatal("the mirror's own item was changed")
 	}
 }
 
@@ -159,20 +205,95 @@ func TestRotationAndALaggingMirrorNeverRollBackOrRetire(t *testing.T) {
 	h.fails("item.upsert", upsertParams(vaultID, 1, v(1, 1)), CodeVersionConflict)
 }
 
-func TestAMirrorAheadOfTheItemAddsTheNewVersion(t *testing.T) {
+// Finding 1 of the review: the item holds v1; a mirror ahead of it backs up v2. Before the fix its v2 joined the
+// core's item and became current, so the core's real v2 (other bytes) could never be stored, nor its v1 again.
+func TestAMirrorAheadOfItsCoreNeverTakesTheCoresNextVersion(t *testing.T) {
 	h, vaultID := connected(t)
-	h.ok("item.upsert", upsertParams(vaultID, 1, v(1, 1)), nil)
-	h.ok("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 2, pv(vaultA, 2, 2), pv(vaultA, 1, 1)), nil)
-	it := h.list(vaultID)[0]
-	if it.CurrentVersion != 2 || it.KeyCheck != kc(2, 2) || it.Versions[1].State != StateNeeded || len(it.Issues) != 0 {
-		t.Fatalf("%+v", it)
-	}
-	// The core's own backup of v2 then agrees byte for byte.
+	var core UpsertResult
+	h.ok("item.upsert", upsertParams(vaultID, 1, v(1, 1)), &core)
+	before := h.item(vaultID, core.ItemID)
 	var res UpsertResult
-	h.ok("item.upsert", upsertParams(vaultID, 2, v(2, 2), v(1, 1)), &res)
-	if res.Created || len(h.list(vaultID)) != 1 {
-		t.Fatal("the core made a second item")
+	h.ok("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 2, pv(vaultA, 2, 9), pv(vaultA, 1, 1)), &res)
+	if res.InCanonical || res.ItemID == core.ItemID || res.CurrentVersion != 2 || res.KeyCheck != kcFor(vaultA, 2, 9) {
+		t.Fatalf("result %+v", res)
 	}
+	if after := h.item(vaultID, core.ItemID); !reflect.DeepEqual(before, after) {
+		t.Fatal("a mirror's backup changed its core's item")
+	}
+	// The core's own rotation is stored.
+	h.ok("item.upsert", upsertParams(vaultID, 2, v(2, 2)), nil)
+	// The two now disagree about v2: recording the mirror's item in the core's is refused, both left as they are.
+	mirrorItem := h.item(vaultID, res.ItemID)
+	h.fails("item.reconcile", map[string]any{"vault_id": vaultID, "item_id": core.ItemID, "from_item_id": res.ItemID}, CodeVersionConflict)
+	if after := h.item(vaultID, res.ItemID); !reflect.DeepEqual(mirrorItem, after) {
+		t.Fatal("the mirror's item was changed")
+	}
+	// And the mirror's next backup can't be recorded in the core's item either.
+	h.fails("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 2, pv(vaultA, 2, 9), pv(vaultA, 1, 1)), CodeVersionConflict)
+}
+
+func TestAMirrorAheadOfItsCoreIsRecordedOnceTheCoreCatchesUp(t *testing.T) {
+	h, vaultID := connected(t)
+	var core UpsertResult
+	h.ok("item.upsert", upsertParams(vaultID, 1, v(1, 1)), &core)
+	var res UpsertResult
+	h.ok("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 2, pv(vaultA, 2, 2), pv(vaultA, 1, 1)), &res)
+	if res.InCanonical {
+		t.Fatalf("%+v", res)
+	}
+	it := h.list(vaultID)
+	if len(it) != 2 {
+		t.Fatalf("want the core's item and the mirror's own: %+v", it)
+	}
+	// Until the core's item holds v2, the mirror's own item isn't covered and is left alone.
+	var rec ReconcileResult
+	h.ok("item.reconcile", map[string]any{"vault_id": vaultID, "item_id": core.ItemID, "from_item_id": res.ItemID}, &rec)
+	if rec.Covered || rec.Written || !reflect.DeepEqual(rec.Missing, []int{2}) {
+		t.Fatalf("%+v", rec)
+	}
+	h.ok("item.upsert", upsertParams(vaultID, 2, v(2, 2), v(1, 1)), nil)
+	h.ok("item.reconcile", map[string]any{"vault_id": vaultID, "item_id": core.ItemID, "from_item_id": res.ItemID}, &rec)
+	if !rec.Covered || !rec.Written {
+		t.Fatalf("%+v", rec)
+	}
+	if p := placementOf(t, h.list(vaultID)[0], mirrorA); p.CurrentVersion != 2 || len(p.Versions) != 2 {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// A mirror's record changes nothing in the item but its own section: not the item's states, keys or current version.
+func TestAMirrorsWriteChangesOnlyItsRecord(t *testing.T) {
+	h, vaultID := connected(t)
+	var core UpsertResult
+	h.ok("item.upsert", upsertParams(vaultID, 1, v(1, 1)), &core)
+	h.ok("item.upsert", upsertParams(vaultID, 2, v(2, 2)), &core) // v1 retired: the core no longer needs it
+	ours := func(it store.Item) []store.Field {
+		var out []store.Field
+		for _, f := range it.Fields {
+			if !strings.HasPrefix(f.SectionID, placementSectionPrefix) {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+	before := ours(h.item(vaultID, core.ItemID))
+	// The mirror still needs v1.
+	h.ok("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 2, pv(vaultA, 2, 2), pv(vaultA, 1, 1)), nil)
+	if after := ours(h.item(vaultID, core.ItemID)); !reflect.DeepEqual(before, after) {
+		t.Fatalf("a mirror's write changed the core's fields:\n%+v\n%+v", before, after)
+	}
+	// Its own record says what it needs.
+	p := placementOf(t, h.list(vaultID)[0], mirrorA)
+	if p.Versions[0].State != StateCurrent || p.Versions[1].State != StateNeeded {
+		t.Fatalf("%+v", p.Versions)
+	}
+	// The core's next backup keeps v1 as needed, for the mirror.
+	h.ok("item.upsert", upsertParams(vaultID, 2, v(2, 2)), nil)
+	if it := h.list(vaultID)[0]; it.Versions[1].State != StateNeeded {
+		t.Fatalf("%+v", it.Versions)
+	}
+	// A mirror reporting an older current version than it recorded was reset: refused, as for the core.
+	h.fails("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 1, pv(vaultA, 1, 1)), CodeVersionConflict)
 }
 
 func TestASameVersionConflictChangesNothing(t *testing.T) {
@@ -199,7 +320,8 @@ func TestDifferentDestinationsAreNeverMerged(t *testing.T) {
 	other := h.mem.AddVault("Vaulthalla Work")
 	h.ok("item.upsert", upsertParams(vaultID, 1, v(1, 1)), nil)
 	h.ok("item.upsert", mirrorParams(other.ID, mirrorA, mirrorAName, vaultA, 1, pv(vaultA, 1, 1)), nil)
-	if a, b := h.list(vaultID), h.list(other.ID); len(a) != 1 || len(b) != 1 || len(a[0].Placements) != 0 || len(b[0].Placements) != 1 {
+	if a, b := h.list(vaultID), h.list(other.ID); len(a) != 1 || len(b) != 1 || len(a[0].Placements) != 0 ||
+		len(b[0].Placements) != 0 || b[0].NodeID != mirrorA {
 		t.Fatalf("destinations mixed: %+v / %+v", a, b)
 	}
 }
@@ -366,7 +488,7 @@ func TestReconcileRecordsAnOlderItemWithoutTouchingIt(t *testing.T) {
 
 	var res ReconcileResult
 	h.ok("item.reconcile", map[string]any{"vault_id": vaultID, "item_id": core.ItemID, "from_item_id": from}, &res)
-	if !res.Covered || !res.Written || res.NodeID != mirrorA || res.VaultUUID != vaultA || len(res.Added) != 0 {
+	if !res.Covered || !res.Written || res.NodeID != mirrorA || res.VaultUUID != vaultA || len(res.Missing) != 0 {
 		t.Fatalf("%+v", res)
 	}
 	if after := h.item(vaultID, from); !reflect.DeepEqual(untouched, after) {
@@ -393,20 +515,41 @@ func TestReconcileRecordsAnOlderItemWithoutTouchingIt(t *testing.T) {
 	}
 }
 
-func TestReconcileKeepsAVersionOnlyTheOlderItemHolds(t *testing.T) {
+// The sibling of finding 1 in item.reconcile: a version only the older item holds is never added to the core's item.
+// The older item stays a separate backup, untouched, and isn't reported covered.
+func TestReconcileNeverAddsAVersionToTheCoresItem(t *testing.T) {
 	h, vaultID := connected(t)
 	var core UpsertResult
 	h.ok("item.upsert", upsertParams(vaultID, 3, v(3, 3), v(2, 2)), &core)
+	before := h.item(vaultID, core.ItemID)
 	from := legacy(h, vaultID, 2, pv(vaultA, 2, 2), pv(vaultA, 1, 1))
 	var res ReconcileResult
 	h.ok("item.reconcile", map[string]any{"vault_id": vaultID, "item_id": core.ItemID, "from_item_id": from}, &res)
-	if !res.Covered || !reflect.DeepEqual(res.Added, []int{1}) {
+	if res.Covered || res.Written || !reflect.DeepEqual(res.Missing, []int{1}) {
 		t.Fatalf("%+v", res)
 	}
-	it := h.item(vaultID, core.ItemID)
-	if field(t, it, SectionVersions, "v1") != b64(key(1)) || field(t, it, SectionVersions, "v1_check") != kc(1, 1) ||
-		field(t, it, SectionMeta, FieldKeyVersion) != "3" {
-		t.Fatal("the unique version wasn't added with a check over the canonical vault id, or the current moved")
+	if after := h.item(vaultID, core.ItemID); !reflect.DeepEqual(before, after) {
+		t.Fatal("the core's item was changed")
+	}
+}
+
+func TestReconcileTakesANewerCurrentFromTheOlderItem(t *testing.T) {
+	h, vaultID := connected(t)
+	var core UpsertResult
+	h.ok("item.upsert", upsertParams(vaultID, 1, v(1, 1)), &core)
+	h.ok("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 1, pv(vaultA, 1, 1)), nil)
+	// The mirror moved to v2 before the core backed it up: its own item holds it.
+	var own UpsertResult
+	h.ok("item.upsert", mirrorParams(vaultID, mirrorA, mirrorAName, vaultA, 2, pv(vaultA, 2, 2), pv(vaultA, 1, 1)), &own)
+	if own.InCanonical {
+		t.Fatalf("%+v", own)
+	}
+	h.ok("item.upsert", upsertParams(vaultID, 2, v(2, 2), v(1, 1)), nil)
+	var res ReconcileResult
+	h.ok("item.reconcile", map[string]any{"vault_id": vaultID, "item_id": core.ItemID, "from_item_id": own.ItemID}, &res)
+	p := placementOf(t, h.list(vaultID)[0], mirrorA)
+	if !res.Covered || p.CurrentVersion != 2 || p.KeyCheck != kcFor(vaultA, 2, 2) || len(p.Issues) != 0 {
+		t.Fatalf("%+v / %+v", res, p)
 	}
 }
 
@@ -421,12 +564,29 @@ func TestAmbiguousOlderItemsStayIntact(t *testing.T) {
 	// Another key under a shared version number: a diverged copy.
 	diverged := legacy(h, vaultID, 2, pv(vaultA, 2, 9))
 	h.fails("item.reconcile", call(diverged), CodeVersionConflict)
-	// No version in common: nothing proves the keys are the same vault's.
+	// No version in common (finding 3 of the review): not a conflict, a separate older backup, left as it is.
 	h2, vaultID2 := connected(t)
 	var c2 UpsertResult
 	h2.ok("item.upsert", upsertParams(vaultID2, 2, v(2, 2)), &c2)
 	disjoint := legacy(h2, vaultID2, 1, pv(vaultA, 1, 1))
-	h2.fails("item.reconcile", map[string]any{"vault_id": vaultID2, "item_id": c2.ItemID, "from_item_id": disjoint}, CodeVersionConflict)
+	var res ReconcileResult
+	h2.ok("item.reconcile", map[string]any{"vault_id": vaultID2, "item_id": c2.ItemID, "from_item_id": disjoint}, &res)
+	if res.Covered || res.Written || !reflect.DeepEqual(res.Missing, []int{1}) {
+		t.Fatalf("%+v", res)
+	}
+	// An older item that looks damaged: left as it is, not covered, nothing written.
+	damaged := legacy(h2, vaultID2, 2, pv(vaultA, 2, 2))
+	dm := h2.item(vaultID2, damaged)
+	for i, f := range dm.Fields {
+		if f.ID == "v2_check" {
+			dm.Fields[i].Value = kcFor(vaultA, 2, 5)
+		}
+	}
+	h2.mem.Put(dm)
+	h2.ok("item.reconcile", map[string]any{"vault_id": vaultID2, "item_id": c2.ItemID, "from_item_id": damaged}, &res)
+	if res.Covered || res.Written || res.Reason == "" {
+		t.Fatalf("%+v", res)
+	}
 	// The same item, or two backups of the same node's vault.
 	h.fails("item.reconcile", call(core.ItemID), CodeBadRequest)
 	if after := h.item(vaultID, core.ItemID); !reflect.DeepEqual(before, after) {

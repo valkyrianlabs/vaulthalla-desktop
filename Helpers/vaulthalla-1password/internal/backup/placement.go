@@ -2,7 +2,6 @@ package backup
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"regexp"
 	"slices"
@@ -28,15 +27,19 @@ import (
 //	  p<k>_v<N>_check                               version N's key check over that node's vault id
 //	  p<k>_v<N>_attest_key_id, p<k>_v<N>_attest_sig that node's attestation of version N, when it made one
 //
-// The key bytes are stored once, in the item's own "Key versions" section. A placement's key check is verified
-// against those bytes under the placement's vault id whenever the item is read, so a placement can only ever name
-// exactly the keys the item holds. Format stays vaulthalla-key-backup/1: an item without placement sections is exactly
-// what earlier versions wrote, and earlier helpers keep the sections untouched (fields they don't own).
+// The key bytes are stored once, in the item's own "Key versions" section, and only the core's own backups put them
+// there: a mirror is recorded only for versions the item already holds with the same bytes, and its record changes
+// nothing else in the item. A mirror's versions the core's item lacks go to the mirror's own item (one item per node,
+// as before), which item.reconcile records here once the core's item holds them all. A placement's key check is
+// verified against the item's bytes under the placement's vault id whenever the item is read, so a placement can only
+// ever name exactly the keys the item holds. Format stays vaulthalla-key-backup/1: an item without placement sections
+// is exactly what earlier versions wrote, and earlier helpers keep the sections untouched (fields they don't own).
 //
 // The helper never decides that two nodes hold the same vault; the app does, from the nodes' own records (vault uid,
 // each version's origin, the mirror relationship on both sides), and sends `canonical` only then. What the helper
-// guarantees is that it never stores different key bytes under one version number: a placement whose key differs
-// from the item's fails with version_conflict and nothing is written.
+// guarantees is that it never stores different key bytes under one version number, and that a mirror never takes a
+// version number or the current-version slot of its core's item: a placement whose key differs from the item's fails
+// with version_conflict and nothing is written.
 
 const placementSectionPrefix = "vh_placement_"
 
@@ -229,16 +232,23 @@ type PlacementMeta struct {
 	Issues         []string      `json:"issues"`
 }
 
-// meta is the placement as listed: each version with the placement's own check and attestation, and the item's
-// state for it.
-func (pl placement) meta(item parsedItem) PlacementMeta {
+// meta is the placement as listed: each version with the placement's own check and attestation, and its state for
+// that node (current, needed by it, or retired for it; the item's own states are the core's).
+func (pl placement) meta() PlacementMeta {
 	m := PlacementMeta{NodeID: pl.NodeID, NodeName: pl.NodeName, VaultUUID: pl.VaultUUID,
 		CurrentVersion: pl.CurrentVersion, KeyCheck: pl.Versions[pl.CurrentVersion].KeyCheck,
 		Needed: append([]int{}, pl.Needed...), BackedUpAt: pl.BackedUpAt, Issues: append([]string{}, pl.Issues...),
 		Versions: []VersionMeta{}}
 	for _, v := range pl.sortedVersions() {
 		pv := pl.Versions[v]
-		m.Versions = append(m.Versions, VersionMeta{Version: v, KeyCheck: pv.KeyCheck, State: item.Versions[v].State,
+		state := StateRetired
+		switch {
+		case v == pl.CurrentVersion:
+			state = StateCurrent
+		case slices.Contains(pl.Needed, v):
+			state = StateNeeded
+		}
+		m.Versions = append(m.Versions, VersionMeta{Version: v, KeyCheck: pv.KeyCheck, State: state,
 			Attestation: pv.Attestation})
 	}
 	return m
@@ -295,35 +305,6 @@ func nextPlacementIndex(p parsedItem) int {
 	return next
 }
 
-// versionRow is one version of the item's own "Key versions" section.
-type versionRow struct {
-	Version     int
-	Value       string
-	KeyCheck    string
-	State       string
-	Attestation *Attestation
-}
-
-// writeVersions regenerates the item's "Key versions" section, newest first, keeping fields there that aren't ours.
-func writeVersions(it *store.Item, rows []versionRow) {
-	sort.Slice(rows, func(i, j int) bool { return rows[i].Version > rows[j].Version })
-	section := make([]store.Field, 0, 3*len(rows))
-	for _, r := range rows {
-		name := versionField(r.Version)
-		section = append(section,
-			store.Field{ID: name, Title: name, SectionID: SectionVersions, Type: store.FieldConcealed, Value: r.Value},
-			store.Field{ID: checkField(r.Version), Title: name + " key check", SectionID: SectionVersions, Type: store.FieldText, Value: r.KeyCheck},
-			store.Field{ID: stateField(r.Version), Title: name + " state", SectionID: SectionVersions, Type: store.FieldText, Value: r.State},
-		)
-		if a := r.Attestation; a != nil {
-			section = append(section,
-				store.Field{ID: attestKeyField(r.Version), Title: name + " attestation key", SectionID: SectionVersions, Type: store.FieldText, Value: strconv.FormatUint(uint64(a.KeyID), 10)},
-				store.Field{ID: attestSigField(r.Version), Title: name + " attestation", SectionID: SectionVersions, Type: store.FieldText, Value: a.Signature})
-		}
-	}
-	replaceSection(it, SectionVersions, isVersionFieldID, section)
-}
-
 // --- item.upsert with `canonical` ---
 
 // CanonicalRef names the placement whose item is the vault's one item (its core), when the request is for another
@@ -350,55 +331,38 @@ func (c *CanonicalRef) validate() *Error {
 	return nil
 }
 
-// placementUpsert stores a placement's versions in its vault's canonical item: creates the item (under the canonical
-// identity, key checks computed over the canonical vault id) when there is none, adds versions it lacks, and records
-// the placement's own key checks and attestations in its section. Never changes a stored key: a version stored with
-// other bytes, or recorded for this placement under another check, fails with version_conflict and nothing is written.
-// The item's current version never moves back (a mirror that lags its core leaves it alone), and a version any
-// placement still needs is never marked retired.
+// placementUpsert records a mirror's backup in its vault's canonical item (the core's), when that item already holds
+// every version the mirror sent, byte for byte: the mirror's section gets its own key checks and attestations, and
+// nothing else in the item changes. Only the core's own upsert adds key versions to its item or moves its current
+// version (finding 1 of the desktop#175 review: a mirror that could add a version, or raise the current one, could take
+// a version number the core later needs for its own key).
+//
+// A version the canonical item holds with other bytes fails with version_conflict and nothing is written anywhere. When
+// there is no canonical item yet, or it lacks a version the mirror sent (the core hasn't backed up yet, or the mirror is
+// ahead of it), the mirror's keys go to the mirror's own item, exactly as a request without `canonical` would store
+// them; item.reconcile records that item in the canonical one once the core's item holds all of its versions.
 func (s *Server) placementUpsert(ctx context.Context, b store.Backend, p *UpsertParams, r *Redactor) (any, error) {
 	canon := p.Canonical
 	existing, err := findBackup(ctx, b, p.VaultID, canon.NodeID, canon.VaultUUID)
 	if err != nil {
 		return nil, err
 	}
-	base := existing
-	if base == nil {
-		// A new canonical item: the canonical identity, with each version's check over the canonical vault id (the
-		// helper computes it from the key; nothing from the app is relabelled). The placement is added below.
-		prim := UpsertParams{VaultID: p.VaultID, NodeID: canon.NodeID, NodeName: canon.NodeName,
-			VaultUUID: canon.VaultUUID, VaultName: canon.VaultName, CurrentVersion: p.CurrentVersion}
-		for _, v := range p.Versions {
-			check, ok := KeyCheck(v.Key, canon.VaultUUID, v.Version)
-			if !ok {
-				return nil, newError(CodeBadRequest, fmt.Sprintf("version %d can't be checked for the canonical vault", v.Version))
-			}
-			// Key aliases p's slice: p.wipe() wipes it, prim is never wiped itself.
-			prim.Versions = append(prim.Versions, IncomingVersion{Version: v.Version, Key: v.Key, KeyCheck: check, Needed: v.Needed})
-		}
-		created, _, merr := merge(nil, &prim, s.now(), r)
-		if merr != nil {
-			return nil, merr
-		}
-		parsed, _ := parseItem(created)
-		base = &parsed
+	if existing == nil {
+		return s.ownUpsert(ctx, b, p, r)
 	}
-	desired, changed, merr := mergePlacement(base, p, s.now(), r)
+	desired, changed, held, merr := mergePlacement(existing, p, s.now(), r)
 	if merr != nil {
 		return nil, merr
 	}
-
-	var written store.Item
-	switch {
-	case existing == nil:
-		written, err = b.CreateItem(ctx, desired)
-	case changed:
-		written, err = b.PutItem(ctx, desired)
-	default:
-		written = existing.Item
+	if !held {
+		return s.ownUpsert(ctx, b, p, r)
 	}
-	if err != nil {
-		return nil, err
+
+	written := existing.Item
+	if changed {
+		if written, err = b.PutItem(ctx, desired); err != nil {
+			return nil, err
+		}
 	}
 	readBack, err := b.GetItem(ctx, p.VaultID, written.ID)
 	if err != nil {
@@ -411,101 +375,66 @@ func (s *Server) placementUpsert(ctx context.Context, b store.Backend, p *Upsert
 	for _, v := range stored.Versions {
 		r.add(v.Value)
 	}
-	pl, e := verifyPlacement(stored, p)
+	pl, e := verifyPlacement(stored, *existing, p)
 	if e != nil {
 		return nil, e
 	}
-	meta := pl.meta(stored)
-	return UpsertResult{ItemID: stored.Item.ID, VaultID: stored.Item.VaultID, Created: existing == nil,
-		Written: existing == nil || changed, CurrentVersion: pl.CurrentVersion, KeyCheck: meta.KeyCheck,
-		StoredVersions: meta.Versions, UpdatedAt: timeString(stored.Item.UpdatedAt)}, nil
+	meta := pl.meta()
+	return UpsertResult{ItemID: stored.Item.ID, VaultID: stored.Item.VaultID, Created: false, Written: changed,
+		CurrentVersion: pl.CurrentVersion, KeyCheck: meta.KeyCheck, StoredVersions: meta.Versions,
+		UpdatedAt: timeString(stored.Item.UpdatedAt), InCanonical: true}, nil
 }
 
-// mergePlacement computes the canonical item with p's placement recorded. changed is false when the item already
-// says everything p says.
-func mergePlacement(base *parsedItem, p *UpsertParams, now time.Time, r *Redactor) (store.Item, bool, *Error) {
+// mergePlacement computes the canonical item with p's placement recorded. held is false (and nothing else is
+// computed) when the item lacks a version p sent: p then belongs in its own node's item. changed is false when the item
+// already says everything p says. Only the placement's own section is ever rewritten.
+func mergePlacement(base *parsedItem, p *UpsertParams, now time.Time, r *Redactor) (store.Item, bool, bool, *Error) {
 	if len(base.Issues) > 0 {
-		return store.Item{}, false, newError(CodeVersionConflict,
+		return store.Item{}, false, false, newError(CodeVersionConflict,
 			"1Password's item for this vault looks damaged ("+strings.Join(base.Issues, "; ")+"); nothing was written")
 	}
+	// The keys decide first: a shared version with other bytes is a real disagreement, wherever the keys would go.
+	held := true
 	for _, v := range p.Versions {
 		sv, ok := base.Versions[v.Version]
 		if !ok {
+			held = false
 			continue
 		}
 		r.add(sv.Value)
 		if !sameKey(sv.Value, v.Key) {
-			return store.Item{}, false, newError(CodeVersionConflict,
+			return store.Item{}, false, false, newError(CodeVersionConflict,
 				fmt.Sprintf("1Password already holds a different key for version %d of this vault; nothing was written", v.Version))
 		}
+	}
+	if !held {
+		return store.Item{}, false, false, nil
 	}
 	old := base.placement(p.NodeID, p.VaultUUID)
 	if old != nil {
 		if len(old.Issues) > 0 {
-			return store.Item{}, false, newError(CodeVersionConflict,
+			return store.Item{}, false, false, newError(CodeVersionConflict,
 				"the item's record of this mirror looks damaged ("+strings.Join(old.Issues, "; ")+"); nothing was written")
 		}
 		for _, v := range p.Versions {
 			if pv, ok := old.Versions[v.Version]; ok && pv.KeyCheck != v.KeyCheck {
-				return store.Item{}, false, newError(CodeVersionConflict,
+				return store.Item{}, false, false, newError(CodeVersionConflict,
 					fmt.Sprintf("version %d is recorded for this node with a different key check; nothing was written", v.Version))
 			}
+		}
+		// As for an item's own current version: a node reporting an older one than it backed up was reset or restored
+		// from an old copy.
+		if old.CurrentVersion > p.CurrentVersion {
+			return store.Item{}, false, false, newError(CodeVersionConflict, fmt.Sprintf(
+				"1Password already records version %d as this node's current key, newer than %d; nothing was written",
+				old.CurrentVersion, p.CurrentVersion))
 		}
 	}
 
 	it := base.Item.Clone()
 	before := it.Clone()
-
-	// The item's own versions: every stored one unchanged, each new one with its check over the canonical vault id.
-	current := base.CurrentVersion
-	if p.CurrentVersion > current {
-		current = p.CurrentVersion // a mirror never promotes a version its core hasn't named current
-	}
-	thisNeeds := map[int]bool{p.CurrentVersion: true}
-	for _, v := range p.Versions {
-		if v.Needed {
-			thisNeeds[v.Version] = true
-		}
-	}
-	elsewhere := base.neededElsewhere(p.NodeID, p.VaultUUID)
-	rows := map[int]versionRow{}
-	for n, sv := range base.Versions {
-		rows[n] = versionRow{Version: n, Value: sv.Value, KeyCheck: sv.KeyCheck, State: sv.State, Attestation: sv.Attestation}
-	}
-	for _, v := range p.Versions {
-		if _, ok := rows[v.Version]; ok {
-			continue
-		}
-		check, ok := KeyCheck(v.Key, base.VaultUUID, v.Version)
-		if !ok {
-			return store.Item{}, false, newError(CodeBadRequest, fmt.Sprintf("version %d can't be checked for the canonical vault", v.Version))
-		}
-		value := base64.StdEncoding.EncodeToString(v.Key)
-		r.add(value)
-		rows[v.Version] = versionRow{Version: v.Version, Value: value, KeyCheck: check, State: StateRetired}
-	}
-	list := make([]versionRow, 0, len(rows))
-	for n, row := range rows {
-		switch {
-		case n == current:
-			row.State = StateCurrent
-		case row.State == StateCurrent || row.State == StateNeeded || thisNeeds[n] || elsewhere[n]:
-			row.State = StateNeeded
-		case row.State == "":
-			row.State = StateRetired
-		}
-		list = append(list, row)
-	}
-	writeVersions(&it, list)
-	if current != base.CurrentVersion {
-		cur := rows[current]
-		setField(&it, "", FieldCredential, "credential", store.FieldConcealed, cur.Value)
-		setField(&it, SectionMeta, FieldKeyVersion, "key version", store.FieldText, strconv.Itoa(current))
-		setField(&it, SectionMeta, FieldKeyCheck, "key check", store.FieldText, cur.KeyCheck)
-	}
-
 	// The placement's own record: its checks over its own vault id, its node's attestations (a newer one replaces a
-	// stored one, as for the item's own versions; none sent keeps what is stored).
+	// stored one, as for the item's own versions; none sent keeps what is stored), the versions it needs.
 	pl := placement{Index: nextPlacementIndex(*base), NodeID: p.NodeID, NodeName: p.NodeName, VaultUUID: p.VaultUUID,
 		Versions: map[int]placementVersion{}}
 	if old != nil {
@@ -515,7 +444,13 @@ func mergePlacement(base *parsedItem, p *UpsertParams, now time.Time, r *Redacto
 		}
 	}
 	pl.CurrentVersion = p.CurrentVersion
-	for n := range thisNeeds {
+	needs := map[int]bool{p.CurrentVersion: true}
+	for _, v := range p.Versions {
+		if v.Needed {
+			needs[v.Version] = true
+		}
+	}
+	for n := range needs {
 		pl.Needed = append(pl.Needed, n)
 	}
 	for _, v := range p.Versions {
@@ -532,13 +467,13 @@ func mergePlacement(base *parsedItem, p *UpsertParams, now time.Time, r *Redacto
 		pl.BackedUpAt = now.UTC().Format(time.RFC3339)
 		writePlacement(&it, pl)
 	}
-	return it, changed, nil
+	return it, changed, true, nil
 }
 
 // verifyPlacement checks the read-back item against a placement request: the canonical identity, the item's key bytes
-// for every version sent, the placement's record of each with the check sent, and that check recomputed from the
-// item's key over the placement's vault id.
-func verifyPlacement(stored parsedItem, p *UpsertParams) (placement, *Error) {
+// for every version sent, the placement's record of each with the check sent, that check recomputed from the item's key
+// over the placement's vault id, and every key the item held before (`base`) still there unchanged.
+func verifyPlacement(stored, base parsedItem, p *UpsertParams) (placement, *Error) {
 	fail := func(what string) (placement, *Error) {
 		return placement{}, newError(CodeVerifyFailed, "1Password's copy doesn't match what was written: "+what)
 	}
@@ -574,7 +509,12 @@ func verifyPlacement(stored parsedItem, p *UpsertParams) (placement, *Error) {
 			return fail(versionField(n) + " doesn't match its key check")
 		}
 	}
-	if pl.CurrentVersion != p.CurrentVersion || stored.CurrentVersion < p.CurrentVersion {
+	for n, bv := range base.Versions {
+		if sv, ok := stored.Versions[n]; !ok || sv.Value != bv.Value || sv.KeyCheck != bv.KeyCheck {
+			return fail(versionField(n) + " changed")
+		}
+	}
+	if pl.CurrentVersion != p.CurrentVersion || stored.CurrentVersion < base.CurrentVersion {
 		return fail("current version")
 	}
 	return *pl, nil
