@@ -6,6 +6,7 @@ import VHContract
 import VHCore
 import VHFinder
 import VHNodes
+import VHPreview
 import VHTransport
 
 /// Files: a Mac file browser over the node's vaults. Listings and changes go over ws (`fs.*`); bytes go over the

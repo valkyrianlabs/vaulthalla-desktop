@@ -2,7 +2,7 @@ public import Foundation
 public import VHFinder
 import CryptoKit
 import OSLog
-import VHTransport
+import VHPreview
 
 /// What the engine-backed replica needs from whoever holds the vault open: the handle, and to hear of local changes
 /// (``DesktopVaultSession`` publishes them shortly after) and of writes that met another edit.
@@ -476,7 +476,7 @@ public actor EngineReplica: FinderReplica {
     // MARK: thumbnails
 
     /// Thumbnails of the files among `ids` from the ones this Mac made and sealed (``ThumbnailMaker``), `size` px on the
-    /// long side rounded up to one of the sizes kept (``VaultLanes/thumbnailSize(covering:)``, as for a server vault):
+    /// long side rounded up to one of the sizes kept (`PreviewContract.thumbnailSize(covering:)`, as for a server vault):
     /// one call of `each` per id, with nil data and no error when there is none (a folder, a type without thumbnails, a
     /// file whose current version this Mac never had in hand, a sealed file that doesn't open), unless the task is
     /// cancelled first: then it stops at once, and the ids not answered get no call. The system asks only for files it
@@ -484,7 +484,7 @@ public actor EngineReplica: FinderReplica {
     /// for the vault (and any still on disk, left by an app that quit before deleting them, go).
     public func thumbnails(for ids: [FinderItemID], size: Int,
                            each: @escaping @Sendable (FinderItemID, Data?, FinderError?) -> Void) async {
-        let size = VaultLanes.thumbnailSize(covering: size)
+        let size = PreviewContract.thumbnailSize(covering: size)
         let targets = ids.map { id -> (FinderItemID, String?) in
             if case .entry(let n) = id { return (id, numbers.uid(n)) }
             return (id, nil)

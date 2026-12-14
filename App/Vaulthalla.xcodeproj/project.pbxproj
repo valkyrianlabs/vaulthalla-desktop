@@ -36,6 +36,7 @@
 		7AB0000000000000000000A1 /* VHReports in Frameworks */ = {isa = PBXBuildFile; productRef = 7AB0000000000000000000C1 /* VHReports */; };
 		7AC0000000000000000000A1 /* VHAppLock in Frameworks */ = {isa = PBXBuildFile; productRef = 7AC0000000000000000000C1 /* VHAppLock */; };
 		7AD0000000000000000000A1 /* VHHome in Frameworks */ = {isa = PBXBuildFile; productRef = 7AD0000000000000000000C1 /* VHHome */; };
+		7AE0000000000000000000A1 /* VHPreview in Frameworks */ = {isa = PBXBuildFile; productRef = 7AE0000000000000000000C1 /* VHPreview */; };
 		7A30000000000000000000A3 /* vaulthalla-1password in Embed 1Password Helper */ = {isa = PBXBuildFile; fileRef = 7A3000000000000000000010 /* vaulthalla-1password */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		7A40000000000000000000A1 /* VHCore in Frameworks */ = {isa = PBXBuildFile; productRef = 7A40000000000000000000C1 /* VHCore */; };
 		7A40000000000000000000A2 /* VHIdentity in Frameworks */ = {isa = PBXBuildFile; productRef = 7A40000000000000000000C2 /* VHIdentity */; };
@@ -158,6 +159,7 @@
 				7AB0000000000000000000A1 /* VHReports in Frameworks */,
 				7AC0000000000000000000A1 /* VHAppLock in Frameworks */,
 				7AD0000000000000000000A1 /* VHHome in Frameworks */,
+				7AE0000000000000000000A1 /* VHPreview in Frameworks */,
 				7A40000000000000000000A6 /* VHFinder in Frameworks */,
 				7A80000000000000000000A1 /* VHVault in Frameworks */,
 				7A90000000000000000000A1 /* VHAgents in Frameworks */,
@@ -273,6 +275,7 @@
 				7AB0000000000000000000C1 /* VHReports */,
 				7AC0000000000000000000C1 /* VHAppLock */,
 				7AD0000000000000000000C1 /* VHHome */,
+				7AE0000000000000000000C1 /* VHPreview */,
 				7A40000000000000000000C5 /* VHFinder */,
 				7A80000000000000000000C1 /* VHVault */,
 				7A90000000000000000000C1 /* VHAgents */,
@@ -798,6 +801,10 @@
 		7AD0000000000000000000C1 /* VHHome */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = VHHome;
+		};
+		7AE0000000000000000000C1 /* VHPreview */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VHPreview;
 		};
 		7A40000000000000000000C1 /* VHCore */ = {
 			isa = XCSwiftPackageProductDependency;

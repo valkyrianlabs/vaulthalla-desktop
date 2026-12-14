@@ -1130,7 +1130,7 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
     materialized ones) goes to `ThumbnailFetcher` (VHFinder), which asks like the Files tab's `ThumbnailStore` and
     through the same `VaultLanes` client: `/preview/batch` for readiness (100 files a request), then `/preview` for the
     ready ones, never the original. The requested points ×2 are rounded up to one of the node's kept sizes
-    (`VaultLanes.thumbnailSizes`, 128/256/512; another size is rendered per request and never reported ready). A
+    (`PreviewContract.thumbnailSizes`, 128/256/512; another size is rendered per request and never reported ready). A
     render still `queued` (or a 202) is asked again after 0.25, 0.5, 1 and 2 s, since the system keeps what it gets
     until the content version changes; at most 4 image requests run at once; cancelling the returned `Progress` stops
     at once. Every file without a thumbnail (`missing`, `unsupported`, `failed`, a refusal, an unreachable node) is

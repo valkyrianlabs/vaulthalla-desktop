@@ -34,6 +34,7 @@ let package = Package(
         .library(name: "VHVault", targets: ["VHVault"]),
         .library(name: "VHAppLock", targets: ["VHAppLock"]),
         .library(name: "VHHome", targets: ["VHHome"]),
+        .library(name: "VHPreview", targets: ["VHPreview"]),
         .executable(name: "vaulthalla-mcp", targets: ["vaulthalla-mcp"]),
     ],
     dependencies: [
@@ -43,6 +44,11 @@ let package = Package(
         .target(name: "VHCore", swiftSettings: strict),
         .target(name: "VHContract", dependencies: ["VHCore"], swiftSettings: strict),
         .target(name: "VHTransport", dependencies: ["VHCore", "VHContract"], swiftSettings: strict),
+        // The preview contract in Swift (design/lite-node.md): the thumbnail sizes and the info sidebar's facts and size,
+        // the same for a vault on a server and one this Mac holds. The mirror of vaulthalla-server's
+        // core/include/preview/contract/, replaced in this one place once that contract is a shared C library. No
+        // dependencies.
+        .target(name: "VHPreview", swiftSettings: strict),
         .target(name: "VHOnePassword", dependencies: ["VHCore"], swiftSettings: strict),
         .target(
             name: "VHIdentity",
@@ -51,7 +57,9 @@ let package = Package(
         ),
         .target(
             name: "VHNodes",
-            dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity", "VHLockbox", "VHVaultKeys", "VHOnePassword"],
+            dependencies: [
+                "VHCore", "VHContract", "VHTransport", "VHIdentity", "VHLockbox", "VHVaultKeys", "VHOnePassword", "VHPreview",
+            ],
             swiftSettings: strict
         ),
         // Problem reports (design/mac-experience.md §8): the vh-report/1 document, redaction (vh-redact/1) and the
@@ -95,7 +103,7 @@ let package = Package(
         // enumeration, fetches and writes) without the FileProvider framework, so `swift test` covers them.
         .target(
             name: "VHFinder",
-            dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity", "VHNodes"],
+            dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity", "VHNodes", "VHPreview"],
             swiftSettings: strict
         ),
         // vl-vaultfmt's C API (the vault format and the engine for Desktop-held vaults; static, built from the pinned
@@ -108,7 +116,7 @@ let package = Package(
         // extension links (it reads keys from the shared group and never talks to the cloud).
         .target(
             name: "VHVaultEngine",
-            dependencies: ["VHCore", "VHRecovery", "VHFinder", "VHTransport", "VHVaultKeys", "VLVaultfmt", "VLKeykit"],
+            dependencies: ["VHCore", "VHRecovery", "VHFinder", "VHPreview", "VHVaultKeys", "VLVaultfmt", "VLKeykit"],
             swiftSettings: strict
         ),
         // design/lite-node.md: VHVaultEngine and VHVault are this Mac's own vault space and may not depend on the node
@@ -116,7 +124,7 @@ let package = Package(
         // in Tests/VHBoundaryTests, each with the step that removes it.
         .target(
             name: "VHVault",
-            dependencies: ["VHVaultEngine", "VHCore", "VHRecovery", "VHKeykit", "VHCloud", "VHNodes"],
+            dependencies: ["VHVaultEngine", "VHCore", "VHRecovery", "VHKeykit", "VHCloud", "VHPreview"],
             swiftSettings: strict
         ),
         // The identity gates on this Mac (Settings ▸ Security): the app lock's state machine, the sensitive views and the
@@ -173,6 +181,7 @@ let package = Package(
             name: "VHNodesTests",
             dependencies: [
                 "VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity", "VHLockbox", "VHVaultKeys", "VHOnePassword",
+                "VHPreview",
             ],
             resources: [.copy("Resources")],
             swiftSettings: strict
@@ -197,13 +206,13 @@ let package = Package(
         ),
         .testTarget(
             name: "VHFinderTests",
-            dependencies: ["VHFinder", "VHCore", "VHContract", "VHTransport", "VHIdentity", "VHNodes"],
+            dependencies: ["VHFinder", "VHCore", "VHContract", "VHTransport", "VHIdentity", "VHNodes", "VHPreview"],
             swiftSettings: strict
         ),
         // VHVault's tests; VHVaultTests/Live runs only with VH_LIVE_S3 set (tools/vaultfmt/live-s3.sh).
         .testTarget(
             name: "VHVaultTests",
-            dependencies: ["VHVault", "VHVaultEngine", "VHVaultKeys", "VHCloud", "VHCore", "VHRecovery", "VHKeykit", "VHFinder", "VHNodes"],
+            dependencies: ["VHVault", "VHVaultEngine", "VHVaultKeys", "VHCloud", "VHCore", "VHRecovery", "VHKeykit", "VHFinder", "VHPreview"],
             swiftSettings: strict
         ),
         // Opt-in: runs only with VH_LIVE_NODE set, against a live daemon (design/interop-testing.md).

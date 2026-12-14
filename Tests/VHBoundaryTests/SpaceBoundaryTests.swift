@@ -9,7 +9,7 @@ import Testing
 /// Sparkle or AppKit, or reach outside the app's container, so a later sandboxed target (Mac App Store, iPhone) can link
 /// them.
 ///
-/// Today's graph breaks the first rule in three places. Each is named below with the step of design/lite-node.md that
+/// Today's graph breaks the first rule in one place. Each is named below with the step of design/lite-node.md that
 /// removes it, and the list can only shrink: an exception that no longer exists fails the test until it is deleted here.
 @Suite struct SpaceBoundaryTests {
     enum Space: String {
@@ -32,6 +32,8 @@ import Testing
         // this Mac's vaults, and the account's view of servers. None of them reaches a node itself.
         "VHCore": .shared, "VHRecovery": .shared, "VHKeykit": .shared, "VHCloud": .shared,
         "VHReports": .shared, "VHAppLock": .shared, "VHPageLayout": .shared,
+        // The preview contract (thumbnail sizes, the info sidebar's facts and size): both spaces' browsers.
+        "VHPreview": .shared,
         "VHContract": .nodes, "VHTransport": .nodes, "VHIdentity": .nodes, "VHNodes": .nodes, "VHFinder": .nodes,
         "VHLockbox": .nodes, "VHKeyBackup": .nodes, "VHMCP": .nodes,
         "VHOnePassword": .appOnly, "VHAgents": .appOnly,
@@ -48,14 +50,11 @@ import Testing
     /// The known exceptions: Package.swift edges from this Mac's space into the node space, each with what it is for
     /// and the step (design/lite-node.md, "Steps left") that removes it. Never add one.
     static let exceptions: [Edge: String] = [
-        Edge("VHVaultEngine", "VHTransport"): "the thumbnail sizes (VaultLanes.thumbnailSizes): step 2, the preview contract",
-        Edge("VHVault", "VHNodes"): "FileInfoFact for the browser's facts (DesktopVaultFacts): step 2, the preview contract",
         Edge("VHVaultEngine", "VHFinder"): "EngineReplica implements VHFinder's replica seam: step 3, the seam without nodes",
     ]
 
     /// Files of the app's This Mac space that still import a node-space module, and why: the same steps.
     static let appExceptions: [String: Set<String>] = [
-        "DesktopVaultBrowser.swift": ["VHNodes"],  // FileInfoFact: step 2
         "DesktopVaultsModel.swift": ["VHFinder"],  // DesktopVaultDomainID: step 3
     ]
 

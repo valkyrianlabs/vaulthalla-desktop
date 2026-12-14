@@ -1,5 +1,6 @@
 public import Foundation
 public import Observation
+import VHPreview
 
 /// The Files views, in Finder's order (View ▸ as Icons, as List, as Columns, as Gallery).
 public enum FileViewMode: String, CaseIterable, Identifiable, Sendable {

@@ -1,6 +1,7 @@
 public import Foundation
 import VHContract
 import VHNodes
+import VHPreview
 import VHTransport
 import os
 
@@ -597,7 +598,7 @@ public actor VaultReplica {
     // MARK: - Thumbnails
 
     /// Thumbnails of the files among `ids` from the node's renders, `size` px on the long side (rounded up to one of the
-    /// node's standard sizes, ``VaultLanes/thumbnailSize(covering:)``): one call of `each` per id, with nil data and no
+    /// node's standard sizes, `PreviewContract.thumbnailSize(covering:)`): one call of `each` per id, with nil data and no
     /// error when there is none (a folder, a type the node doesn't render, a remote-only file, the node unreachable),
     /// unless the task is cancelled first. See ``ThumbnailFetcher``.
     public func thumbnails(for ids: [FinderItemID], size: Int,
@@ -611,7 +612,7 @@ public actor VaultReplica {
             }
         }
         guard !files.isEmpty else { return }
-        let size = VaultLanes.thumbnailSize(covering: size)
+        let size = PreviewContract.thumbnailSize(covering: size)
         await thumbnailFetcher.fetch(files, size: size) { key, data in
             guard let id = FinderItemID(rawValue: key) else { return }
             each(id, data, nil)
