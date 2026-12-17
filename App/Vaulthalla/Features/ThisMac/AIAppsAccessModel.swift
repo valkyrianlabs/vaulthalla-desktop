@@ -64,6 +64,11 @@ final class AIAppsAccessModel {
 
     func grant(_ client: AgentClient, _ uid: String) -> AccessGrant? { state.book?.grant(client, uid) }
 
+    /// How many of `held` (the vaults this Mac holds) an app has access to now (its grants that are on).
+    func vaultCount(_ client: AgentClient, held: Set<String>) -> Int {
+        (state.book?.grants ?? []).filter { $0.client == client.rawValue && $0.enabled && held.contains($0.vault) }.count
+    }
+
     func role(_ ref: AccessRoleRef) -> AccessRoleInfo? { roles.first { $0.ref == ref } }
 
     /// "Reader", or the custom role's name; "Unknown role" for one that no longer reads (its grant is refused).

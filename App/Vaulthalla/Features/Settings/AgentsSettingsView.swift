@@ -216,8 +216,12 @@ struct AgentsSettingsView: View {
             } header: {
                 Text("MCP bridge")
             } footer: {
-                Text("AI apps start the bridge themselves. It reaches the nodes this Mac is paired with, through the "
-                    + "same pairing the app uses; Vaulthalla doesn't need to be open.")
+                Text(model.thisMacAIApps == nil
+                    ? "AI apps start the bridge themselves. It reaches the nodes this Mac is paired with, through the "
+                        + "same pairing the app uses; Vaulthalla doesn't need to be open."
+                    : "AI apps start the bridge themselves. It reaches the nodes this Mac is paired with, through the "
+                        + "same pairing the app uses, whether or not Vaulthalla is open; This Mac's own vaults only "
+                        + "while it is open.")
                     .font(.caption)
                     .foregroundStyle(.fgSubtle)
             }
@@ -286,6 +290,10 @@ struct AgentsSettingsView: View {
                     AgentNodePairings(node: node)
                         .padding(.vertical, 2)
                 }
+                if let access = model.thisMacAIApps, let vaults = model.thisMacVaults {
+                    ThisMacAgentAccess(access: access, held: Set(vaults.held.map(\.uid)))
+                        .padding(.vertical, 2)
+                }
             } header: {
                 Text("Nodes")
             } footer: {
@@ -308,6 +316,11 @@ struct AgentsSettingsView: View {
                         + "with that account's permissions. Destructive commands wait for your approval in the app, "
                         + "and AI apps can never export or import vault keys.")
                         .foregroundStyle(.fgMuted)
+                    if model.thisMacAIApps != nil {
+                        Text("On This Mac, an AI app has only the role you gave it on each vault, and nothing on a "
+                            + "vault you didn't give it.")
+                            .foregroundStyle(.fgMuted)
+                    }
                 }
             }
 
@@ -372,6 +385,40 @@ struct AgentsSettingsView: View {
     private func remove(_ client: AgentClient) async {
         await apps.remove(client, bridge: helper)
         await agents.removeClient(client)
+    }
+}
+
+/// This Mac as AI apps see it, beside the nodes: what each app has here (its grants on the vaults this Mac holds) and the
+/// way to the page that sets them. No switch of its own: access here comes only from the grants.
+struct ThisMacAgentAccess: View {
+    @Environment(AppModel.self) private var model
+    var access: AIAppsAccessModel
+    var held: Set<String>
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("This Mac")
+                Spacer()
+                Button("Set Access in This Mac \u{25B8} Vaults") {
+                    model.showThisMacVaults()
+                    NSApp.activate()
+                }
+                .controlSize(.small)
+            }
+            ForEach(AgentClient.allCases) { client in
+                let count = access.vaultCount(client, held: held)
+                LabeledContent(client.displayName) {
+                    Text(count == 0 ? "No access" : count == 1 ? "1 vault" : "\(count) vaults")
+                        .foregroundStyle(count == 0 ? Color.fgSubtle : Color.fgMuted)
+                }
+                .font(.callout)
+            }
+            Text("An app with access sees This Mac as one of its nodes, with the role you gave it on each vault, while "
+                + "Vaulthalla is open. Give or change access per vault in This Mac \u{25B8} Vaults \u{25B8} AI Apps.")
+                .font(.caption)
+                .foregroundStyle(.fgSubtle)
+        }
     }
 }
 
