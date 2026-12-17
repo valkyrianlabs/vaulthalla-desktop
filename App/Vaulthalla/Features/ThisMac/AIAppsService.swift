@@ -125,13 +125,14 @@ nonisolated final class AppVaultSource: AgentVaultSource, @unchecked Sendable {
 /// signature before anything is sent. Nothing here reads the vault's files through their paths on this Mac.
 nonisolated final class FinderEngineAccess: VaultEngineAccess, @unchecked Sendable {
     let uid: String
-    private let connection = Mutex<NSXPCConnection?>(nil)
+    /// An `NSXPCConnection` is safe from any thread; it isn't marked Sendable, so the lock holds it unchecked.
+    private let connection = OSAllocatedUnfairLock<NSXPCConnection?>(uncheckedState: nil)
 
     init(uid: String) {
         self.uid = uid
     }
 
-    deinit { connection.withLock { $0?.invalidate() } }
+    deinit { connection.withLockUnchecked { $0?.invalidate() } }
 
     static let unreachable = "Finder shows this vault and Vaulthalla couldn't reach it there just now. Try again in a moment, or ask the person to stop showing it in Finder."
 
@@ -149,14 +150,14 @@ nonisolated final class FinderEngineAccess: VaultEngineAccess, @unchecked Sendab
             proxy.perform(data) { reply in finish(reply) }
         }
         guard let answer else {
-            connection.withLock { $0?.invalidate(); $0 = nil }
+            connection.withLockUnchecked { $0?.invalidate(); $0 = nil }
             throw .unavailable(Self.unreachable)
         }
         return try VaultEngineService.decode(answer).get()
     }
 
     private func connect() async throws -> NSXPCConnection {
-        if let existing = connection.withLock({ $0 }) { return existing }
+        if let existing = connection.withLockUnchecked({ $0 }) { return existing }
         let domain = NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier(rawValue: DesktopVaultDomainID.prefix + uid),
                                           displayName: "")
         guard let manager = NSFileProviderManager(for: domain) else { throw CocoaError(.fileNoSuchFile) }
@@ -174,10 +175,10 @@ nonisolated final class FinderEngineAccess: VaultEngineAccess, @unchecked Sendab
         let uid = uid
         made.invalidationHandler = { [weak self] in
             guard let self, self.uid == uid else { return }
-            self.connection.withLock { $0 = nil }
+            self.connection.withLockUnchecked { $0 = nil }
         }
         made.resume()
-        connection.withLock { $0 = made }
+        connection.withLockUnchecked { $0 = made }
         return made
     }
 }

@@ -236,7 +236,7 @@ final class AppModel {
                 let service = AIAppsService(grants: aiApps.grants, vaults: vaults, paused: gates.agentPause)
                 aiApps.onChange = { [weak service] in service?.changed() }
                 vaults.onVaultsChange = { [weak service] in service?.changed() }
-                gates.agentPause.onChange { Task { @MainActor [weak service] in service?.changed() } }
+                gates.agentPause.onChange { [weak service] in Task { @MainActor in service?.changed() } }
                 thisMacAIService = service
                 service.start()
                 Task { await vaults.start() }
