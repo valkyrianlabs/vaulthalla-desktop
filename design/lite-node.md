@@ -7,7 +7,7 @@ Desktop-held vaults to Vaulthalla Cloud (see "What this supersedes").
 ## The decision
 
 Vaulthalla Desktop becomes a **lite server**: a slimmed-down Vaulthalla node of its own that works alongside servers or
-fully on its own, in userland. Its vaults are its own, and its permissions are its own RBAC model. A paired server that
+fully on its own, in userland. Its vaults are its own, each owned by the one macOS user whose account holds it. A paired server that
 agrees by the handshake may host an **opaque backing** of a Desktop vault (ciphertext only; the server holds no usable
 keys), and that is the only way a server ever holds one. A server never decides whether Desktop may create, own or
 administer a vault. Code is shared with the server wherever possible.
@@ -31,7 +31,8 @@ Does, for the vaults this Mac holds:
   and in the app's browser.
 - **Storage and backing**, chosen per vault by this Mac: a local directory or the person's own S3 bucket (the store
   adapters of PR #176), Vaulthalla Cloud managed storage, or an opaque backing on a paired server that agrees.
-- **Access**: its own users, groups and roles, by the server's permission rules linked as a shared library.
+- **Access**: one owner, the macOS user whose account holds the vault, and nobody else. An AI app may be granted limited
+  permissions on a vault, judged by the server's permission rules linked as a shared library ("Access: one owner", below).
 - **Previews, details and search** of its own files, by the server's preview contract linked the same way.
 - **Works with no server and no Vaulthalla Cloud account.** Its vaults list, open and sync with no cloud link and no
   paired server (steps 4 and 5), and one is created and recovered with none: the person's own bucket and a per-vault
@@ -41,6 +42,8 @@ Does not, by decision:
 
 - An S3 gateway, FUSE, or anything that needs a system-wide, always-on daemon. It runs while the app, its per-user
   background agent or its File Provider extension runs, as the logged-in user.
+- **Users and groups.** Nobody is added to or removed from a Desktop vault. Two people on one Mac use two macOS
+  accounts; a shared space is a server's vault. They can share a server and still keep their own vaults here.
 - **Keyed mirrors on a server.** A server never gets a Desktop vault's keys. A vault that needs a readable mirror,
   people working in it on a server, or takeover is a server's vault (the principle above).
 - Let a server, a pairing or Vaulthalla Cloud decide whether this Mac may create, own or administer a vault. Pairing by
@@ -53,7 +56,7 @@ Does not, by decision:
 | What | the vaults this Mac holds: files, access, storage and backing, recovery, previews | paired nodes and what Desktop does on them as a client |
 | Sidebar | the "This Mac" section (today: Vaults) | the "Servers" section: All Nodes, Recovery Keys (node vault keys in 1Password), each node and its pages (`NodeSection`) |
 | App code | `App/Vaulthalla/Features/ThisMac/` | `Features/AllNodes`, `Features/NodePage.swift` and every per-node feature folder |
-| Packages | `VHVaultKeys`, `VHVaultEngine`, `VHVault` | `VHContract`, `VHTransport`, `VHIdentity`, `VHNodes`, `VHFinder`, `VHLockbox`, `VHKeyBackup`, `VHMCP` |
+| Packages | `VHVaultKeys`, `VHVaultEngine`, `VHVault`, `VHVaultAccess` | `VHContract`, `VHTransport`, `VHIdentity`, `VHNodes`, `VHFinder`, `VHLockbox`, `VHKeyBackup`, `VHMCP` |
 | Finder | `desktop-<uid>` domains | `<node id>.<vault id>` domains |
 
 Vaulthalla Cloud stays its own sidebar section: the account (link, plan, recovery key) spans both spaces. For This Mac
@@ -68,11 +71,12 @@ app-level composition, in neither space.
 ```
 app (composes both; owns Sparkle, payments, AppKit)
  ├─ composition: VHHome (Home's rules; links both spaces, linked by neither)
- ├─ This Mac:  VHVault ─ VHVaultEngine ─ VHVaultKeys
+ ├─ This Mac:  VHVault ─ VHVaultEngine ─ VHVaultKeys; VHVaultAccess (AI apps' grants) ─ VHVaultKeys, VLRbac
  ├─ Servers:   VHMCP, VHKeyBackup, VHFinder ─ VHNodes ─ VHTransport, VHContract, VHIdentity, VHLockbox
  ├─ shared:    VHCore, VHRecovery, VHKeykit, VHCloud, VHReports, VHAppLock, VHPageLayout,
  │             VHReplica (the File Provider replica seam), VHPreview (the preview contract in Swift),
- │             C++: VLVaultfmt (vl-vaultfmt), VLKeykit (vl-keykit), later the permission rules and the preview contract
+ │             C++: VLVaultfmt (vl-vaultfmt), VLKeykit (vl-keykit), VLRbac (vl-rbac, the permission rules),
+ │                  later the preview contract
  └─ app-only:  VHOnePassword, VHAgents (they spawn helpers)
 ```
 
@@ -212,14 +216,77 @@ the fleet monitor doesn't fetch.
 6. *(Done, but for a local directory.)* **A backing and a custodian chosen at creation**: the person's own bucket with a
    per-vault recovery kit, or managed storage with the account recovery key ("Creating a vault without Vaulthalla
    Cloud", below). A local directory waits for the store variant's rule on folders outside the container.
-7. **Desktop's own access.** Link the server's extracted permission rules as a binary target; a This Mac access module;
-   This Mac ▸ Access.
+7. **AI apps' permissions** ("Access: one owner", below). *Part A done:* vl-rbac linked as `VLRbac` (`tools/rbac/`),
+   roles and grants (`VHVaultAccess`), the shared role editor and the grants' page. *Part B left:* the app's local
+   service and the bridge's tools for this Mac's vaults.
 8. **Previews and search** through the shared preview contract (the remaining gaps of desktop#153).
 9. **An opaque backing on a paired server** (desktop#152): the transport protocol in the local space, its node-space
    implementation over the paired session, and the server's agreement by the handshake.
 10. *(Done: "Home and the sidebar" above.)* The sidebar's final shape and the opening page.
 11. **Store readiness on the node side**: `LocalPairing` and `LocalNodeAutopair` out of `VHNodes` (as `cloud-storage.md`
     plans), so a sandboxed target can link the Servers space too.
+
+### Access: one owner (decided 2026-12-17; part A built, part B not)
+
+The owner's words: "keep it restrictive as its pure userland"; a vault here is "strictly that users userland space. If
+they want to have elaborate user accounts and such, that is what server is for."
+
+- **The owner** is the macOS user. Everything the app and Finder do for them is theirs to do; no role is evaluated for
+  them, and there is no user, group or admin role on Desktop.
+- **AI apps** (`AgentClient`) are the only other permission holders. Each has at most one vault role per vault, in
+  vl-rbac's role format, judged by vl-rbac's evaluator (`vl_rbac_decide` with only `own` set). No role, an unreadable
+  one or any failure: refused. A new vault, and a newly added app, start with nothing.
+- **Roles, as elsewhere.** Giving an app access to a vault starts it at Reader, the default; the owner changes it there,
+  to a basic role (vl-rbac's presets: Reader, Contributor, Editor...) or to a custom one. A custom role starts from any
+  role and is edited permission by permission, is saved once and can be used for any app and vault. A grant may carry
+  path overrides (allow or deny, by folder or glob), as a vault assignment on a server does. The editor is the one the
+  Servers space uses for vault roles, moved to shared code, not a second one.
+- **Only permissions that do something here are offered.** File and folder permissions are. Role management, sync and
+  sharing permissions are not: an app never gives access, and this Mac's vaults have no shares. No role reaches keys,
+  recovery material, storage settings, grants, or a vault's creation and removal.
+- **The tools follow the role**: list, search, describe and read; and with the permission, write, create folders, rename,
+  move, copy and delete. A delete goes to the vault's trash, never further, and asks for the same confirmation a
+  server's destructive tools ask for.
+- **The app enforces.** One process holds a vault's engine (the app, or the File Provider extension while the vault is
+  in Finder), so `vaulthalla-mcp` asks the app over a local socket and holds no key, engine or grant. The app accepts
+  only a peer running as this user and signed as Vaulthalla's own bridge. With the app closed, or locked with AI apps
+  paused, the tools say so and nothing is read.
+- **Grants live in the app's own keychain group**, not in a file: an AI app with a shell could edit a file and widen
+  its own role.
+- **What this does not stop.** The bridge is told which app it serves by its registration (`--client`), so another
+  program of the same user can start it under another app's name. And a vault shown in Finder is files on this Mac: an
+  app macOS lets into that folder reads them without asking Vaulthalla. A grant limits what an AI app can do through
+  Vaulthalla; it isn't a sandbox around programs running as the owner. The grants' page says so.
+
+**Built (step 7, part A).** Behind `DesktopVaultsFeature`, and used by nothing yet: the bridge doesn't serve this Mac's
+vaults until part B.
+
+- **vl-rbac** is linked as `VLRbac.xcframework`, built by the library's own Apple build from a pinned, committed
+  source (`tools/rbac/`), exporting only `vl_rbac_*`.
+- **`VHVaultAccess`** (This Mac space): `AccessPermissions` is the one rule of what an app can hold here, the 16 file
+  and folder permissions (`vault.fs.files.*`, `vault.fs.directories.*`, sharing excluded). Every role is rebuilt from
+  those alone before it decides (`stripped`), presets included, so role management, sync and sharing are never granted;
+  a permission the catalogue adds is hidden and denied until it is placed there (its tests fail until it is). **Basic
+  roles** are the presets that still differ once stripped, each the first in the library's order: Guest, Reader,
+  Contributor, Editor and Manager (Power User and Full strip to Manager, Role Manager and Sync Operator to Reader,
+  Implicit Deny to nothing; "None" is no grant). **Custom roles** are kept in the library's role JSON. A **grant** is app
+  × vault → role, path overrides (checked by the library's tokenizer when added) and on/off; giving access starts at
+  Reader. `AIAppGrants.decide` is the part B question ("may this app do this here?"), allowed or refused with the reason
+  in words, and `visible` leaves out entries an app may not see (the library's Lookup per entry). Every decision is
+  `vl_rbac_decide` with only `own` set. Paths and rules go to the library in Unicode's composed form: it matches bytes,
+  and a Mac stores one name either way.
+- **The store** is one item (`sh.vaulthalla.app.ai-access`) in the app-only keychain group (the file keychain in a build
+  without the entitlement), a versioned document (`vh.ai-access`, version 1). A newer version, damage (not the format, or
+  ambiguous: two grants for one app on one vault) or a keychain that doesn't answer refuses every request, says so on the
+  page, and is never written over; only a damaged one can be discarded, and only on the owner's Start Over. An edit
+  re-reads the item and writes only if it is unchanged.
+- **The page** (This Mac ▸ Vaults ▸ AI Apps…): each AI app with whether its bridge is added (Settings' check), Give
+  Access, the role picker (None, basic roles, custom roles, New Custom Role…), on/off, Folder Rules… (the shared
+  override editor) and what the grant lets it do in plain words. **AI App Roles…** manages custom roles in the shared
+  role editor (`Features/RoleEditing`, which the Servers space's vault roles and overrides use unchanged); saving an edit
+  says how many grants it changes, and deleting a role in use asks where its grants go (another role, chosen by the
+  owner, or no access). Until part B the page says AI apps can't reach this Mac's vaults yet, and it carries the two
+  limits above. Stopping holding a vault, or discarding an unfinished one, removes its grants.
 
 ### Creating a vault without Vaulthalla Cloud (decided 2026-12-15, built)
 
@@ -315,7 +382,7 @@ server feature ported to Desktop vaults where "put that vault on a server" answe
 ## What this supersedes
 
 - `architecture.md`, the opening ("Desktop holds no business logic"): true for the Servers space only; amended in place.
-- `desktop-vaults.md`: "Share links and other users: there is no server" (fixed in place: Desktop's own access, not
+- `desktop-vaults.md`: "Share links and other users: there is no server" (fixed in place: one owner per vault, AI apps' permissions not
   built); its app paths (now `Features/ThisMac`). Its introduction's "a vault with no server" is rewritten by #176.
 - `cloud.md`, "Desktop-held vaults": a vault is not defined by managed storage (fixed in place); `cloud-storage.md`,
   "Wave 4 allowance": "vaults that have no server" means no server *holds their keys*, not that Desktop is no server.

@@ -11,6 +11,9 @@ struct ThisMacVaultsView: View {
     /// Nil while the Vaulthalla Cloud section doesn't show.
     var cloud: CloudModel?
     var desktop: DesktopVaultsModel
+    /// AI apps' grants on these vaults; nil only where the app has none to show (previews).
+    var aiApps: AIAppsAccessModel?
+    @State private var managingRoles = false
 
     var body: some View {
         ScrollView {
@@ -24,11 +27,19 @@ struct ThisMacVaultsView: View {
                     }
                     .controlSize(.small)
                     .disabled(cloud?.busy == true)
+                    if aiApps != nil {
+                        Button("AI App Roles\u{2026}", systemImage: "lock.shield") { managingRoles = true }
+                            .controlSize(.small)
+                            .help("Custom roles for AI apps on this Mac's vaults.")
+                    }
                 }
-                ThisMacVaultsPanel(cloud: cloud, desktop: desktop)
+                ThisMacVaultsPanel(cloud: cloud, desktop: desktop, aiApps: aiApps)
             }
             .padding(Theme.pagePadding)
             .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .sheet(isPresented: $managingRoles) {
+            if let aiApps { AIAppRolesSheet(access: aiApps) }
         }
         .task {
             await desktop.start()
@@ -45,6 +56,8 @@ struct ThisMacVaultsView: View {
 private struct ThisMacVaultsPanel: View {
     var cloud: CloudModel?
     var desktop: DesktopVaultsModel
+    var aiApps: AIAppsAccessModel?
+    @State private var aiAppsFor: String?
     @State private var creating = false
     @State private var recovering = false
     @State private var renaming: String?
@@ -86,6 +99,11 @@ private struct ThisMacVaultsPanel: View {
         }
         .sheet(item: .init(get: { browsing.map(SheetUid.init) }, set: { browsing = $0?.id })) { item in
             DesktopVaultBrowser(desktop: desktop, uid: item.id)
+        }
+        .sheet(item: .init(get: { aiAppsFor.map(SheetUid.init) }, set: { aiAppsFor = $0?.id })) { item in
+            if let aiApps {
+                VaultAIAppsSheet(access: aiApps, uid: item.id, vaultName: desktop.name(item.id) ?? "this vault")
+            }
         }
         .confirmationDialog("Discard this unfinished vault?", isPresented: .init(get: { discarding != nil }, set: { if !$0 { discarding = nil } }),
                             titleVisibility: .visible, presenting: discarding) { uid in
@@ -169,6 +187,11 @@ private struct ThisMacVaultsPanel: View {
                       ? "Its folders, files, details and search, from the vault's records on this Mac."
                       : "Finder shows this vault: browse and search it there.")
             Button("Rename\u{2026}") { renaming = uid }.controlSize(.small)
+            if aiApps != nil {
+                Button("AI Apps\u{2026}") { aiAppsFor = uid }
+                    .controlSize(.small)
+                    .help("Which AI apps may use this vault through Vaulthalla, and what they may do.")
+            }
             if !left {
                 Button("Stop Holding\u{2026}") { releasing = uid }.controlSize(.small)
             }

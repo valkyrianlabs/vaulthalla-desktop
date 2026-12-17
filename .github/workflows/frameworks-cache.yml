@@ -1,13 +1,14 @@
 name: Frameworks cache
-# Saves main's copy of the VLKeykit and VLVaultfmt frameworks (.github/actions/frameworks). A pull request can restore
+# Saves main's copy of the VLKeykit, VLVaultfmt and VLRbac frameworks (.github/actions/frameworks). A pull request can restore
 # only its own caches and main's, and CI runs on pull requests only, so without this every pull request's first run
-# would build both frameworks, and install their build tools, in each of its Mac jobs.
+# would build the frameworks, and install their build tools, in each of its Mac jobs.
 on:
   push:
     branches: [main]
     paths:
       - tools/keykit/**
       - tools/vaultfmt/**
+      - tools/rbac/**
       - .github/actions/frameworks/**
       - .github/workflows/frameworks-cache.yml
   workflow_dispatch:

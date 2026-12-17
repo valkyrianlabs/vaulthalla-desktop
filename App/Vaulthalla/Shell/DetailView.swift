@@ -17,7 +17,7 @@ struct DetailView: View {
                     .navigationTitle("Home")
                     .navigationSubtitle("")
             } else if model.allNodesPage == .thisMacVaults, let desktop = model.thisMacVaults {
-                ThisMacVaultsView(cloud: model.cloud, desktop: desktop)
+                ThisMacVaultsView(cloud: model.cloud, desktop: desktop, aiApps: model.thisMacAIApps)
                     .navigationTitle("Vaults")
                     .navigationSubtitle("This Mac")
             } else if model.allNodesPage == .cloud, model.cloud != nil {

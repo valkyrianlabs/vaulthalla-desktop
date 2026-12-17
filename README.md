@@ -37,7 +37,7 @@ vault's row into Finder).
 
 | Path | What |
 |---|---|
-| `Package.swift`, `Sources/`, `Tests/` | VaulthallaKit: `VHCore` (models, secret handling), `VHContract` (generated daemon contract), `VHTransport` (ws client, mTLS), `VHIdentity` (device keys and certificates), `VHOnePassword` (1Password helper client, backup status, plain items), `VHRecovery` (KEV1 envelopes, the recovery seed, uids and the recovery kit, against the shared golden vectors), `VHKeykit` (vl-keykit's account key formats through its C API: statements, chains, KAK1, holder proofs, labels, policies, comparison codes, sealed storage credentials; tested against the library's vectors), `VHCloud` (optional Vaulthalla Cloud link: VHC1-signed requests, linking, delivering a cloud restore from a recovery kit, a Desktop-held vault's short-lived bucket key), `VHMCP` (the MCP bridge), `VHAgents` (adding the bridge to Claude Code, Codex and Claude), `VHReplica` (the File Provider replica seam both kinds of vault use, with no node code: items, versions, errors, anchors, the per-domain database, domain identity), `VHFinder` (File Provider for vaults on a server: the node-backed replica, conflicts, domains), `VHPreview` (the preview contract's thumbnail sizes and the info sidebar's facts, for both kinds of vault), `VHVault` (Desktop-held vaults through vl-vaultfmt's engine: SigV4 and the S3 store, the lifecycle, the engine-backed Finder replica; off by default, [`design/desktop-vaults.md`](design/desktop-vaults.md)) |
+| `Package.swift`, `Sources/`, `Tests/` | VaulthallaKit: `VHCore` (models, secret handling), `VHContract` (generated daemon contract), `VHTransport` (ws client, mTLS), `VHIdentity` (device keys and certificates), `VHOnePassword` (1Password helper client, backup status, plain items), `VHRecovery` (KEV1 envelopes, the recovery seed, uids and the recovery kit, against the shared golden vectors), `VHKeykit` (vl-keykit's account key formats through its C API: statements, chains, KAK1, holder proofs, labels, policies, comparison codes, sealed storage credentials; tested against the library's vectors), `VHCloud` (optional Vaulthalla Cloud link: VHC1-signed requests, linking, delivering a cloud restore from a recovery kit, a Desktop-held vault's short-lived bucket key), `VHMCP` (the MCP bridge), `VHAgents` (adding the bridge to Claude Code, Codex and Claude), `VHReplica` (the File Provider replica seam both kinds of vault use, with no node code: items, versions, errors, anchors, the per-domain database, domain identity), `VHFinder` (File Provider for vaults on a server: the node-backed replica, conflicts, domains), `VHPreview` (the preview contract's thumbnail sizes and the info sidebar's facts, for both kinds of vault), `VHVault` (Desktop-held vaults through vl-vaultfmt's engine: SigV4 and the S3 store, the lifecycle, the engine-backed Finder replica; off by default, [`design/desktop-vaults.md`](design/desktop-vaults.md)), `VHVaultAccess` (what AI apps may do in this Mac's vaults: basic and custom roles, grants with path overrides, kept in the app-only keychain group, every decision vl-rbac's) |
 | `Sources/vaulthalla-mcp/` | the stdio MCP bridge the app embeds at `Contents/Helpers/vaulthalla-mcp` (see "AI agents" below) |
 | `Helpers/vaulthalla-1password/` | the Go helper that backs vault keys up to 1Password and saves opened lockboxes as plain items (desktop-app authorization); `./build.sh`, see its README |
 | `App/` | the Xcode project: SwiftUI app, design system, features. Source folders are synchronized: add files on disk, no project edits |
@@ -60,11 +60,14 @@ CI checks reproducibility of the archive and checks the built app for dynamic Op
 tarball is committed under `tools/keykit/vendor/`, so no access to the private `valkyrianlabs/vl-keykit` repository is needed. The vault format
 and the engine for Desktop-held vaults come the same way from vl-vaultfmt as `VLVaultfmt.xcframework`
 (`tools/vaultfmt/`, built into `build/vlvaultfmt/` against VLKeykit's vl-keykit source; its tarball is under
-`tools/vaultfmt/vendor/`).
+`tools/vaultfmt/vendor/`). The vault permission rules that decide what AI apps may do in this Mac's vaults come from
+vl-rbac as `VLRbac.xcframework` (`tools/rbac/`, built into `build/vlrbac/` by the library's own Apple build from its
+committed sources; its tarball is under `tools/rbac/vendor/`).
 
 ```sh
 tools/keykit/build-vlkeykit.sh                              # once, and after the pin changes
 tools/vaultfmt/build-vlvaultfmt.sh                          # VLVaultfmt.xcframework (after VLKeykit); same tools
+tools/rbac/build-vlrbac.sh                                  # VLRbac.xcframework; meson, ninja, pkg-config
 swift test                                                  # VaulthallaKit
 VH_LIVE_NODE=<host>:36982 swift test --filter Live         # against a live daemon (design/interop-testing.md)
 open App/Vaulthalla.xcodeproj                               # or:

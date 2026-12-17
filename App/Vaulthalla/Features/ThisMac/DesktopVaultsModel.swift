@@ -36,6 +36,8 @@ final class DesktopVaultsModel {
     /// Somewhere besides a file to save a kit, when it is available (1Password through the bundled helper); the app sets
     /// it: this Mac's space links nothing that spawns a process.
     @ObservationIgnored var kitKeeper: (any RecoveryKitKeeper)?
+    /// AI apps' grants on these vaults: a vault this Mac stops holding loses them (the app sets it).
+    @ObservationIgnored var aiApps: AIAppsAccessModel?
     @ObservationIgnored private var observed: Set<String> = []
     @ObservationIgnored private var started = false
     /// Finder's domains were read (``inFinder``): until then no vault is opened, so none starts an engine here that the
@@ -160,7 +162,7 @@ final class DesktopVaultsModel {
             if inFinder.contains(uid) { await setShownInFinder(uid, false) }
             try await vaults.stopHolding(uid)
             await refresh()
-            return nil
+            return aiApps?.removeVault(uid)
         } catch {
             return error.sentence
         }
@@ -368,7 +370,7 @@ final class DesktopVaultsModel {
         observed.remove(uid)
         states[uid] = nil
         await refresh()
-        return nil
+        return aiApps?.removeVault(uid)
     }
 
     /// Checks the person's bucket for `draft` (empty, create-only writes, versions, conditional roots). Nil when it can

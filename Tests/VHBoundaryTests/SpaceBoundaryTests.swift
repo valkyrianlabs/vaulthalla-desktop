@@ -28,6 +28,8 @@ import Testing
     /// Every library target in Package.swift, by space. A new target fails ``everyTargetHasASpace()`` until it is placed.
     static let spaces: [String: Space] = [
         "VHVaultKeys": .thisMac, "VHVaultEngine": .thisMac, "VHVault": .thisMac,
+        // AI apps' roles and grants on this Mac's vaults, decided by vl-rbac (design/lite-node.md, "Access: one owner").
+        "VHVaultAccess": .thisMac,
         // Recovery formats, the account key's formats and the Vaulthalla Cloud client: a backing and recovery custody for
         // this Mac's vaults, and the account's view of servers. None of them reaches a node itself.
         "VHCore": .shared, "VHRecovery": .shared, "VHKeykit": .shared, "VHCloud": .shared,
@@ -222,6 +224,17 @@ import Testing
     }
 
     // MARK: the app's This Mac space
+
+    /// Worth: catches the shared role editor (Features/RoleEditing: the permission catalog, matrix and override editor
+    /// both spaces use) taking a node-space type, which would keep This Mac's AI app roles from using it.
+    @Test func theSharedRoleEditorImportsNoNodeModule() throws {
+        let files = try Self.sources("App/Vaulthalla/Features/RoleEditing"), imports = Imports()
+        #expect(!files.isEmpty)
+        for file in files {
+            let forbidden = imports(file.code).filter(Self.isForbidden)
+            #expect(forbidden.isEmpty, "RoleEditing/\(file.name) imports \(forbidden.sorted())")
+        }
+    }
 
     /// Worth: catches the app's This Mac pages reaching into the node space beyond the named files (the app composes both
     /// spaces, but these pages are the local space's own).

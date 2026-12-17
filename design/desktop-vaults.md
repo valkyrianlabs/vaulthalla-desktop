@@ -432,8 +432,9 @@ shows the vault the extension runs it (one engine per vault), and the button say
    the kept preview).
 7. Previews of files this Mac never had in hand: the "kept with the vault" option ("Thumbnails"), which needs a format
    revision.
-8. Share links and other users: Desktop's own access model, not built ([`lite-node.md`](lite-node.md): this Mac is a
-   lite server with its own RBAC; no server decides who may use its vaults).
+8. AI apps' permissions on a vault: decided; roles, grants and their page built, the bridge serving them not yet
+   ([`lite-node.md`](lite-node.md), "Access: one owner", step 7). Other
+   users are out by decision: a vault here belongs to one macOS user, and a shared space is a server's vault.
 
 ### Unproven without a signed build
 

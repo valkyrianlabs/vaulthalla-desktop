@@ -1,6 +1,6 @@
-name: VLKeykit and VLVaultfmt
+name: VLKeykit, VLVaultfmt and VLRbac
 description: >
-  The two binary targets Package.swift points at (build/vlkeykit, build/vlvaultfmt), built from their pinned, committed
+  The three binary targets Package.swift points at (build/vlkeykit, build/vlvaultfmt, build/vlrbac), built from their pinned, committed
   sources. Each is a static library with its dependencies linked in, so a cached copy needs none of the build tools:
   on a cache hit the build scripts find their STAMP, say "is current" and Homebrew isn't touched.
 
@@ -21,7 +21,8 @@ runs:
         path: |
           build/vlkeykit
           build/vlvaultfmt
-        key: frameworks-${{ runner.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ hashFiles('tools/keykit/**', 'tools/vaultfmt/**') }}
+          build/vlrbac
+        key: frameworks-${{ runner.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ hashFiles('tools/keykit/**', 'tools/vaultfmt/**', 'tools/rbac/**') }}
     - name: Build tools
       if: steps.cache.outputs.cache-hit != 'true' || inputs.check-openssl == 'true'
       shell: bash
@@ -41,3 +42,7 @@ runs:
     - name: VLVaultfmt
       shell: bash
       run: tools/vaultfmt/build-vlvaultfmt.sh
+    # VLRbac (the vault permission rules) needs neither of the others: its own committed fmt and nlohmann/json headers.
+    - name: VLRbac
+      shell: bash
+      run: tools/rbac/build-vlrbac.sh

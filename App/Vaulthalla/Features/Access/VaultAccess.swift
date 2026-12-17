@@ -385,7 +385,7 @@ private struct OverridesSheet: View {
 
     @State private var removing: WsModel.PermissionOverride?
     @State private var permission = ""
-    @State private var effect = Ws.Role.Vault.Overrides.Update.Payload.Effect.deny
+    @State private var effect = Ws.Role.Vault.Overrides.Update.Payload.Effect.deny.rawValue
     @State private var pattern = "/"
     @State private var update: NodeMutation<Ws.Role.Vault.Overrides.Update>
     @State private var remove: NodeMutation<Ws.Role.Vault.Overrides.Remove>
@@ -472,110 +472,33 @@ private struct OverridesSheet: View {
         }
     }
 
-    @ViewBuilder
     private func list(_ items: [WsModel.PermissionOverride]) -> some View {
-        if items.isEmpty {
-            Text("No overrides: the role alone decides.")
-                .font(.callout)
-                .foregroundStyle(.fgSubtle)
-        } else {
-            InspectorList {
-                ForEach(items, id: \.id) { item in
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(PermissionCatalog.longLabel(.vault, item.permission.qualified))
-                                .foregroundStyle(item.enabled ? Color.fg : Color.fgSubtle)
-                                .help(item.permission.description)
-                            Text(item.globPath.isEmpty ? "/" : item.globPath)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.fgSubtle)
-                        }
-                        Spacer(minLength: 0)
-                        Picker("Effect", selection: effectBinding(item)) {
-                            Text("Allow").tag(WsModel.PermissionOverride.Effect.allow)
-                            Text("Deny").tag(WsModel.PermissionOverride.Effect.deny)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
-                        Toggle("Enabled", isOn: enabledBinding(item))
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
-                            .labelsHidden()
-                            .help(item.enabled ? "Turn this override off" : "Turn this override on")
-                        Button("Remove", systemImage: "trash") { removing = item }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.fgSubtle)
-                            .help("Remove this override")
-                    }
-                    .font(.callout)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    if item.id != items.last?.id { Divider().opacity(0.4) }
-                }
-            }
-            .disabled(update.isRunning || remove.isRunning)
-        }
+        PathOverrideList(
+            items: items.map {
+                PathOverrideItem(id: String($0.id), permission: $0.permission.qualified, help: $0.permission.description,
+                                 glob: $0.globPath, effect: $0.effect, enabled: $0.enabled)
+            },
+            busy: update.isRunning || remove.isRunning,
+            setEffect: { item, effect in if let o = items.first(where: { String($0.id) == item.id }) { patch(o, effect: effect) } },
+            setEnabled: { item, on in if let o = items.first(where: { String($0.id) == item.id }) { patch(o, enabled: on) } },
+            remove: { item in removing = items.first { String($0.id) == item.id } })
     }
 
     private var addForm: some View {
-        let fsPermissions = (catalog.value?.permissions ?? []).filter { $0.qualified.hasPrefix("vault.fs.") }
-        let chosen = fsPermissions.first { $0.qualified == permission }
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Add an override")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.fg)
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
-                GridRow {
-                    Text("Permission").foregroundStyle(.fgSubtle)
-                    Picker("Permission", selection: $permission) {
-                        Text(catalog.value == nil ? "Loading…" : "Choose a file or folder permission…").tag("")
-                        ForEach(fsPermissions, id: \.qualified) { item in
-                            Text(PermissionCatalog.longLabel(.vault, item.qualified)).tag(item.qualified)
-                        }
-                    }
-                    .labelsHidden()
-                }
-                GridRow {
-                    Text("Effect").foregroundStyle(.fgSubtle)
-                    Picker("Effect", selection: $effect) {
-                        Text("Deny").tag(Ws.Role.Vault.Overrides.Update.Payload.Effect.deny)
-                        Text("Allow").tag(Ws.Role.Vault.Overrides.Update.Payload.Effect.allow)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                GridRow {
-                    Text("Path pattern").foregroundStyle(.fgSubtle)
-                    VStack(alignment: .leading, spacing: 3) {
-                        TextField("Path pattern", text: $pattern, prompt: Text("/docs/**"))
-                            .textFieldStyle(.roundedBorder)
-                            .font(.callout.monospaced())
-                            .labelsHidden()
-                        Text(patternProblem ?? chosen?.description ?? "Vault-relative glob: /docs/**, /finance/*.csv")
-                            .font(.caption)
-                            .foregroundStyle(patternProblem == nil ? Color.fgSubtle : StatusTone.danger.color)
-                    }
-                }
-            }
-            .font(.callout)
+        PathOverrideAddForm(
+            permissions: catalog.value.map { $0.permissions.filter { $0.qualified.hasPrefix("vault.fs.") }.map(\.entry) },
+            permission: $permission, effect: $effect, pattern: $pattern, patternProblem: patternProblem,
+            busy: add.isRunning, add: { Task { await addOverride() } }
+        ) {
             MutationError(error: add.error)
-            HStack {
-                Spacer()
-                Button("Add Override") { Task { await addOverride() } }
-                    .disabled(permission.isEmpty || trimmedPattern.isEmpty || patternProblem != nil || add.isRunning)
-            }
         }
-        .padding(14)
-        .panelSurface(radius: Theme.radiusCard)
     }
 
     private func addOverride() async {
         let payload = Ws.Role.Vault.Overrides.Add.Payload(
             vaultID: vaultID, subjectType: row.subject.overridesAdd, subjectID: row.subjectID,
-            permissions: [.init(qualified: permission, value: effect == .allow)], pattern: trimmedPattern, enabled: true)
+            permissions: [.init(qualified: permission, value: effect == Ws.Role.Vault.Overrides.Update.Payload.Effect.allow.rawValue)],
+            pattern: trimmedPattern, enabled: true)
         if await add.run(payload) != nil {
             permission = ""
             pattern = "/"
@@ -590,14 +513,6 @@ private struct OverridesSheet: View {
         }
         if let enabled { payload.enabled = .value(enabled) }
         Task { await update.run(payload) }
-    }
-
-    private func effectBinding(_ item: WsModel.PermissionOverride) -> Binding<String> {
-        Binding(get: { item.effect }, set: { patch(item, effect: $0) })
-    }
-
-    private func enabledBinding(_ item: WsModel.PermissionOverride) -> Binding<Bool> {
-        Binding(get: { item.enabled }, set: { patch(item, enabled: $0) })
     }
 
     private var isRemoving: Binding<Bool> {

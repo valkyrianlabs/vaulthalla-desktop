@@ -141,6 +141,10 @@ jobs:
       # needed.
       - name: VLVaultfmt
         run: tools/vaultfmt/build-vlvaultfmt.sh
+      # VLRbac.xcframework (the vault permission rules for AI apps on this Mac's vaults) from the pinned vl-rbac source
+      # (tools/rbac/vlrbac.pin); committed, so no token is needed. It carries its own fmt and nlohmann/json headers.
+      - name: VLRbac
+        run: tools/rbac/build-vlrbac.sh
       - name: Build, sign and notarize
         run: tools/release/build.sh --out "$RUNNER_TEMP/release"
 
