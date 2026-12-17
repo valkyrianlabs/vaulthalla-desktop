@@ -2,16 +2,6 @@ import Foundation
 import VHContract
 import VHNodes
 
-/// The two kinds of role the daemon defines: admin roles (one per account, what it can manage across the node) and
-/// vault roles (assigned to a user or group on a vault, what it can do inside).
-nonisolated enum RoleKind: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case admin, vault
-
-    var id: Self { self }
-    var title: String { self == .admin ? "Admin Roles" : "Vault Roles" }
-    var noun: String { self == .admin ? "admin role" : "vault role" }
-}
-
 /// Whether a control is live, and why not. The daemon authorizes every request; a verdict only decides what the UI
 /// offers and explains, so a person isn't refused after the fact.
 nonisolated struct Verdict: Hashable, Sendable {
@@ -258,29 +248,4 @@ nonisolated enum AccessRules {
         }
         return nil
     }
-}
-
-/// Role and permission names as people read them.
-nonisolated enum AccessFormat {
-    /// `power_user` → "Power User" (the web's `titleCase`).
-    static func roleLabel(_ name: String?) -> String {
-        guard let name, !name.isEmpty else { return "—" }
-        return name.split(whereSeparator: { $0 == "_" || $0 == "-" || $0 == " " })
-            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
-            .joined(separator: " ")
-    }
-
-    static func initials(_ name: String) -> String {
-        let parts = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        let letters = parts.prefix(2).compactMap(\.first)
-        return letters.isEmpty ? "?" : String(letters).uppercased()
-    }
-
-    /// Unix seconds as a day.
-    static func day(epoch seconds: Int64?) -> String? {
-        guard let seconds, seconds > 0 else { return nil }
-        return Date(timeIntervalSince1970: TimeInterval(seconds)).formatted(date: .abbreviated, time: .omitted)
-    }
-
-    static func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
 }

@@ -156,37 +156,6 @@ struct RolesPane: View {
     }
 }
 
-/// "12 / 40" with a small bar.
-struct PermissionMeter: View {
-    var granted: Int
-    var total: Int
-
-    var body: some View {
-        if total == 0 {
-            Text("—").foregroundStyle(.fgFaint)
-        } else {
-            HStack(spacing: 8) {
-                Capsule()
-                    .fill(.surface3)
-                    .frame(width: 44, height: 4)
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(Color.accentFill)
-                            .frame(width: 44 * Double(granted) / Double(total), height: 4)
-                    }
-                HStack(spacing: 0) {
-                    Text("\(granted)")
-                        .foregroundStyle(.fgMuted)
-                    Text(" / \(total)")
-                        .foregroundStyle(.fgFaint)
-                }
-            }
-            .monospacedDigit()
-            .help("\(granted) of \(total) permissions granted")
-        }
-    }
-}
-
 // MARK: - Inspector
 
 struct RoleInspectorHost: View {

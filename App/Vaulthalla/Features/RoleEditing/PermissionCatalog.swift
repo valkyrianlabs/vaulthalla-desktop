@@ -1,5 +1,53 @@
 import Foundation
-import VHContract
+
+/// The role editor both spaces share (design/lite-node.md, "Access: one owner": "The editor is the one the Servers space
+/// uses for vault roles, moved to shared code, not a second one"): this folder imports no node module, so This Mac's
+/// pages use it too. Servers maps the daemon's permissions onto ``PermissionEntry`` (Access/PermissionCatalog+Contract);
+/// This Mac maps vl-rbac's catalogue.
+
+/// One permission as the editor shows it: its qualified name, its description (always the source's: the daemon's or
+/// vl-rbac's), its place in the catalogue, and whether a role grants it.
+nonisolated struct PermissionEntry: Hashable, Sendable {
+    var qualified: String
+    var description: String
+    var bitPosition: Int64
+    var value: Bool?
+}
+
+/// The two kinds of role the daemon defines: admin roles (one per account, what it can manage across the node) and
+/// vault roles (assigned to a user or group on a vault, what it can do inside). This Mac's roles are vault roles.
+nonisolated enum RoleKind: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case admin, vault
+
+    var id: Self { self }
+    var title: String { self == .admin ? "Admin Roles" : "Vault Roles" }
+    var noun: String { self == .admin ? "admin role" : "vault role" }
+}
+
+/// Role and permission names as people read them.
+nonisolated enum AccessFormat {
+    /// `power_user` → "Power User" (the web's `titleCase`).
+    static func roleLabel(_ name: String?) -> String {
+        guard let name, !name.isEmpty else { return "—" }
+        return name.split(whereSeparator: { $0 == "_" || $0 == "-" || $0 == " " })
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+    }
+
+    static func initials(_ name: String) -> String {
+        let parts = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        let letters = parts.prefix(2).compactMap(\.first)
+        return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+
+    /// Unix seconds as a day.
+    static func day(epoch seconds: Int64?) -> String? {
+        guard let seconds, seconds > 0 else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(seconds)).formatted(date: .abbreviated, time: .omitted)
+    }
+
+    static func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+}
 
 /// Readable names for the permissions the daemon exports (the web console's `roles/permissionCatalog.ts`). Groups come
 /// from the qualified-name prefix and labels from the remaining segments; descriptions always come from the server. A
@@ -112,7 +160,7 @@ nonisolated enum PermissionCatalog {
     }
 
     /// Groups in catalog order (unknown groups last), items in the server's bit order.
-    static func groups(_ kind: RoleKind, _ permissions: [WsModel.Permission]) -> [Group] {
+    static func groups(_ kind: RoleKind, _ permissions: [PermissionEntry]) -> [Group] {
         let order = defs(kind).map(\.prefix)
         var groups: [String: Group] = [:]
         for permission in permissions {
@@ -133,7 +181,7 @@ nonisolated enum PermissionCatalog {
     }
 
     /// The `{qualified, value}` map of a role's exported permissions.
-    static func snapshot(_ permissions: [WsModel.Permission]) -> [String: Bool] {
+    static func snapshot(_ permissions: [PermissionEntry]) -> [String: Bool] {
         Dictionary(permissions.map { ($0.qualified, $0.value ?? false) }, uniquingKeysWith: { first, _ in first })
     }
 }

@@ -185,7 +185,7 @@ private struct RoleForm: View {
 
             Divider().opacity(0.5)
 
-            PermissionMatrix(kind: kind, permissions: permissions, values: $values, readOnly: !editable,
+            PermissionMatrix(kind: kind, permissions: permissions.map(\.entry), values: $values, readOnly: !editable,
                              locked: locked, changed: changed)
 
             Divider().opacity(0.5)
@@ -229,43 +229,15 @@ private struct RoleForm: View {
     }
 
     private var details: some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
-            GridRow {
-                Text("Name").foregroundStyle(.fgSubtle)
-                TextField("Name", text: $name, prompt: Text("e.g. support_lead"))
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(!editable)
-                    .labelsHidden()
-            }
-            GridRow {
-                Text("Description").foregroundStyle(.fgSubtle)
-                TextField("Description", text: $summary, prompt: Text("What it's for"))
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(!editable)
-                    .labelsHidden()
-            }
-            if creating, !templates.isEmpty {
-                GridRow {
-                    Text("Start from").foregroundStyle(.fgSubtle)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Picker("Start from", selection: $template) {
-                            Text(kind == .admin ? "Unprivileged (nothing granted)" : "Nothing granted").tag(Int64?.none)
-                            Divider()
-                            ForEach(templates.sorted { $0.name < $1.name }, id: \.id) { template in
-                                Text(AccessFormat.roleLabel(template.name)).tag(Int64?.some(template.id))
-                            }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                        Text("Copies that role's permissions as a starting point. The new role keeps its own copy.")
-                            .font(.caption)
-                            .foregroundStyle(.fgSubtle)
-                    }
-                }
-            }
-        }
-        .font(.callout)
-        .onChange(of: template) { _, id in apply(template: id) }
+        RoleDetailsFields<Int64>(
+            name: $name, summary: $summary, editable: editable, namePrompt: "e.g. support_lead",
+            startFrom: creating && !templates.isEmpty
+                ? RoleDetailsFields<Int64>.StartFrom(selection: $template,
+                        noneLabel: kind == .admin ? "Unprivileged (nothing granted)" : "Nothing granted",
+                        options: templates.sorted { $0.name < $1.name }
+                            .map { RoleDetailsFields<Int64>.Option(id: $0.id, label: AccessFormat.roleLabel($0.name)) })
+                : nil)
+            .onChange(of: template) { _, id in apply(template: id) }
     }
 
     private var footer: some View {
@@ -367,209 +339,6 @@ private struct RoleForm: View {
                 onSaved(id)
                 dismiss()
             }
-        }
-    }
-}
-
-// MARK: - Permission matrix
-
-/// A grouped checklist (the web's PermissionMatrix): every permission with a readable label and the server's
-/// description, a switch each, a bulk grant/revoke per group, search, and granted/not-granted filters.
-struct PermissionMatrix: View {
-    enum Show: String, CaseIterable, Identifiable {
-        case all = "All", granted = "Granted", denied = "Not Granted"
-        var id: Self { self }
-    }
-
-    var kind: RoleKind
-    var permissions: [WsModel.Permission]
-    @Binding var values: [String: Bool]
-    var readOnly: Bool
-    /// Why a permission can't be granted by this account (it stays revocable); nil when nothing is locked.
-    var locked: ((String) -> String?)?
-    var changed: Set<String>
-
-    @State private var search = ""
-    @State private var show = Show.all
-
-    var body: some View {
-        let groups = PermissionCatalog.groups(kind, permissions)
-        let visible = filtered(groups)
-        let granted = permissions.filter { values[$0.qualified] == true }.count
-
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                TextField("Search permissions", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 240)
-                Picker("Show", selection: $show) {
-                    ForEach(Show.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                Spacer()
-                Text("\(granted) of \(permissions.count) granted")
-                    .font(.callout)
-                    .foregroundStyle(.fgSubtle)
-                    .monospacedDigit()
-            }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-
-            ScrollView {
-                if visible.isEmpty {
-                    Text(emptyText)
-                        .foregroundStyle(.fgSubtle)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 40)
-                } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top),
-                                        GridItem(.flexible(), spacing: 14, alignment: .top)],
-                              alignment: .leading, spacing: 14) {
-                        ForEach(visible) { group in
-                            GroupCard(group: group, full: groups.first { $0.key == group.key } ?? group,
-                                      values: $values, readOnly: readOnly, locked: locked, changed: changed)
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 18)
-                }
-            }
-        }
-    }
-
-    private var emptyText: String {
-        if !search.isEmpty { return "No permission matches “\(search)”." }
-        if permissions.isEmpty { return "The node returned no permissions for this role type." }
-        return show == .granted ? "This role grants nothing yet." : "This role grants everything."
-    }
-
-    private func filtered(_ groups: [PermissionCatalog.Group]) -> [PermissionCatalog.Group] {
-        let needle = search.trimmingCharacters(in: .whitespaces).lowercased()
-        return groups.compactMap { group in
-            var group = group
-            group.items = group.items.filter { item in
-                let on = values[item.qualified] == true
-                if show == .granted, !on { return false }
-                if show == .denied, on { return false }
-                guard !needle.isEmpty else { return true }
-                return [item.label, item.description, item.qualified, group.label]
-                    .contains { $0.lowercased().contains(needle) }
-            }
-            return group.items.isEmpty ? nil : group
-        }
-    }
-}
-
-private struct GroupCard: View {
-    var group: PermissionCatalog.Group
-    /// The whole group: the bulk toggle acts on all of it, not just the filtered rows.
-    var full: PermissionCatalog.Group
-    @Binding var values: [String: Bool]
-    var readOnly: Bool
-    var locked: ((String) -> String?)?
-    var changed: Set<String>
-
-    var body: some View {
-        let on = full.items.filter { values[$0.qualified] == true }.count
-        let all = on == full.items.count
-
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(group.label)
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(.fg)
-                        Text("\(on)/\(full.items.count)")
-                            .font(.caption)
-                            .foregroundStyle(.fgSubtle)
-                            .monospacedDigit()
-                    }
-                    if let hint = group.hint {
-                        Text(hint)
-                            .font(.caption)
-                            .foregroundStyle(.fgSubtle)
-                    }
-                }
-                Spacer()
-                if !readOnly {
-                    Button(all ? "Revoke All" : "Grant All") { bulk(grant: !all) }
-                        .controlSize(.small)
-                        .help(all ? "Revoke every \(group.label) permission"
-                                  : "Grant every \(group.label) permission you can grant")
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-
-            Divider().opacity(0.5)
-
-            ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
-                row(item)
-                if index < group.items.count - 1 { Divider().opacity(0.3).padding(.leading, 14) }
-            }
-        }
-        .panelSurface(radius: Theme.radiusCard)
-    }
-
-    private func row(_ item: PermissionCatalog.Item) -> some View {
-        let value = values[item.qualified] == true
-        let lockReason = value ? nil : locked?(item.qualified)
-        let isChanged = changed.contains(item.qualified)
-        return HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(item.label)
-                        .foregroundStyle(value ? Color.fg : Color.fgMuted)
-                    if isChanged {
-                        Circle().fill(Color.accentFill).frame(width: 6, height: 6)
-                            .accessibilityLabel("changed")
-                    }
-                }
-                Text(item.description)
-                    .font(.caption)
-                    .foregroundStyle(.fgSubtle)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .help(item.qualified)
-            Spacer(minLength: 0)
-            if let lockReason, !readOnly {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill")
-                        .font(.caption)
-                        .foregroundStyle(.fgFaint)
-                    Toggle(item.label, isOn: .constant(false))
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .labelsHidden()
-                        .disabled(true)
-                }
-                .help(lockReason)
-            } else {
-                Toggle(item.label, isOn: binding(item.qualified))
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .labelsHidden()
-                    .disabled(readOnly)
-            }
-        }
-        .font(.callout)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(isChanged ? Color.accentSoft.opacity(0.5) : .clear)
-    }
-
-    private func binding(_ qualified: String) -> Binding<Bool> {
-        Binding(get: { values[qualified] == true }, set: { values[qualified] = $0 })
-    }
-
-    /// Bulk grant skips what this account can't grant; bulk revoke always applies.
-    private func bulk(grant: Bool) {
-        for item in full.items {
-            if grant, values[item.qualified] != true, locked?(item.qualified) != nil { continue }
-            values[item.qualified] = grant
         }
     }
 }

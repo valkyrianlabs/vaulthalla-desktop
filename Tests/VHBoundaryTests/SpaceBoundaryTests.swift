@@ -225,6 +225,17 @@ import Testing
 
     // MARK: the app's This Mac space
 
+    /// Worth: catches the shared role editor (Features/RoleEditing: the permission catalog, matrix and override editor
+    /// both spaces use) taking a node-space type, which would keep This Mac's AI app roles from using it.
+    @Test func theSharedRoleEditorImportsNoNodeModule() throws {
+        let files = try Self.sources("App/Vaulthalla/Features/RoleEditing"), imports = Imports()
+        #expect(!files.isEmpty)
+        for file in files {
+            let forbidden = imports(file.code).filter(Self.isForbidden)
+            #expect(forbidden.isEmpty, "RoleEditing/\(file.name) imports \(forbidden.sorted())")
+        }
+    }
+
     /// Worth: catches the app's This Mac pages reaching into the node space beyond the named files (the app composes both
     /// spaces, but these pages are the local space's own).
     @Test func theAppsThisMacPagesImportNoNodeModule() throws {
