@@ -245,6 +245,16 @@ public final class AIAppGrants: Sendable {
         return .refused("\(app)'s role on this vault, \(roleName), doesn't let it \(action.phrase).")
     }
 
+    /// Whether a folder rule of `client`'s grant on `vault` may match `path` or anything below it; false only when
+    /// everything there is decided by its kind alone (vl-rbac's `vl_rbac_overrides_may_affect_listing` on the role
+    /// ``decide(_:_:in:path:exists:isDirectory:)`` decides on). True whenever that can't be told.
+    public func rulesMayReach(_ client: AgentClient, in vault: String, path: String) -> Bool {
+        guard let book = state.book, let grant = book.grant(client, vault), grant.enabled,
+              let role = try? roleForDecision(grant, in: book)
+        else { return true }
+        return (try? role.overridesMayAffect(path)) ?? true
+    }
+
     /// The entries of `directory` that `client` may see, when it may list the folder at all: the library's Lookup on each
     /// (an entry hidden by a folder rule is left out). A refusal to list says why.
     public func visible<Entry>(_ client: AgentClient, in vault: String, directory: String, entries: [Entry],
