@@ -81,6 +81,8 @@ final class TestSource: AgentVaultSource, @unchecked Sendable {
     var engines: [String: any VaultEngineAccess] = [:]
     /// Kept alive with the source: a vault's folder goes when its TestVault does.
     var kept: [TestVault] = []
+    /// The vaults whose engine was asked for, in order.
+    var asked: [String] = []
 
     func add(_ v: TestVault, inFinder: Bool = false) {
         lock.withLock {
@@ -93,7 +95,10 @@ final class TestSource: AgentVaultSource, @unchecked Sendable {
     func heldVaults() async -> [HeldVault] { lock.withLock { vaults } }
 
     func engine(for uid: String) async -> AgentVaultEngine {
-        lock.withLock { engines[uid].map { .ready($0) } ?? .unavailable("This vault isn't open yet.") }
+        lock.withLock {
+            asked.append(uid)
+            return engines[uid].map { .ready($0) } ?? .unavailable("This vault isn't open yet.")
+        }
     }
 }
 

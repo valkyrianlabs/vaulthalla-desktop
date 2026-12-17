@@ -21,6 +21,7 @@ import VHVaultKeys
         case seeing = "the server's seeing (an entry inside a hidden folder is seen)"
         case number = "names a vault by number: this Mac's vaults have none"
         case unsupported = "a vault holding no files these tools reach: this Mac holds none"
+        case links = "a copy that copies links: this Mac's refuses them"
         case injected = "an operation refusing in a way this Mac's engine has no refusal for (no_space)"
     }
 
@@ -42,7 +43,7 @@ import VHVaultKeys
         }
         // What runs and what doesn't is part of the answer: a new case that is skipped must be looked at.
         #expect(passed + skipped.values.reduce(0, +) == cases.count)
-        #expect(skipped == [.seeing: 1, .number: 2, .unsupported: 1, .injected: 2], "\(skipped)")
+        #expect(skipped == [.seeing: 1, .number: 2, .unsupported: 1, .links: 1, .injected: 2], "\(skipped)")
         print("fs_flow.json: \(passed) passed, \(skipped.values.reduce(0, +)) skipped (\(skipped.map { "\($0.value) \($0.key)" }))")
     }
 
@@ -55,7 +56,8 @@ import VHVaultKeys
         if case .integer(let n)? = c["arguments"]?["vault"], vaultsOf(c).contains(where: { $0["number"] == .integer(n) }) {
             return .number
         }
-        if vaultsOf(c).contains(where: { $0["state"] == "unsupported" }) { return .unsupported }
+        if vaultsOf(c).contains(where: { $0["open"] == "unsupported" }) { return .unsupported }
+        if c["links"] == "copied" { return .links }
         if let inject = c["inject"], ConformanceEngine.failure(inject["refusal"]?.stringValue ?? "") == nil { return .injected }
         return nil
     }
@@ -74,7 +76,7 @@ import VHVaultKeys
                 source.vaults.append(HeldVault(uid: uid, name: made.name, inFinder: false))
             }
             try grants.setRole(.basic("full"), for: .codex, on: uid)
-            if v["state"] == "unavailable" { continue }
+            if v["open"] == "unavailable" { continue }
             if first == nil {
                 // The case's tree, in its first vault: folders and files in the engine, links laid over its answers.
                 var links: [VaultEntry] = []

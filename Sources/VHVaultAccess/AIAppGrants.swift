@@ -21,6 +21,21 @@ public final class AIAppGrants: Sendable {
     struct Loaded: Sendable {
         var state: AccessStore.State
         var bytes: Data?
+        let roles = DecidingRoles()
+    }
+
+    /// The grants' roles as decisions read them, each made once from the book they came with (a search asks about every
+    /// entry it passes). A changed book comes with none, so no decision is ever made on an old one.
+    final class DecidingRoles: Sendable {
+        struct Key: Hashable { var client: String, vault: String }
+        private let made = Mutex<[Key: Result<RbacRole, Refusal>]>([:])
+
+        func role(_ key: Key, _ make: () -> Result<RbacRole, Refusal>) -> Result<RbacRole, Refusal> {
+            if let known = made.withLock({ $0[key] }) { return known }
+            let role = make()
+            made.withLock { $0[key] = role }
+            return role
+        }
     }
 
     public init(store: AccessStore, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -211,13 +226,13 @@ public final class AIAppGrants: Sendable {
     public func decide(_ client: AgentClient, _ action: VaultAction, in vault: String, path: String, exists: Bool,
                        isDirectory: Bool?) -> AccessDecision {
         let app = client.displayName
-        let state = self.state
+        let (state, roles) = current.withLock { ($0.state, $0.roles) }
         guard let book = state.book else { return .refused(state.problem ?? "AI app access can't be read.") }
         guard let grant = book.grant(client, vault) else { return .refused("\(app) has no access to this vault.") }
         guard grant.enabled else { return .refused("\(app)'s access to this vault is turned off.") }
         let rbacRole: RbacRole
         do {
-            rbacRole = try roleForDecision(grant, in: book)
+            rbacRole = try role(grant, in: book, roles).get()
         } catch {
             return .refused(error.reason)
         }
@@ -228,7 +243,10 @@ public final class AIAppGrants: Sendable {
         } catch {
             return .refused("\(app)'s request couldn't be checked (\(error.name)), so it was refused.")
         }
-        let roleName = role(grant.role)?.name ?? "its role"
+        let roleName = switch grant.role {
+        case .basic(let name): AccessWords.roleLabel(name)
+        case .custom(let id): book.role(id)?.name ?? "its role"
+        }
         if decision.allowed {
             if let glob = decision.matchedOverride {
                 return .allowed("Allowed by the folder rule for \(glob).", override: glob)
@@ -249,8 +267,9 @@ public final class AIAppGrants: Sendable {
     /// everything there is decided by its kind alone (vl-rbac's `vl_rbac_overrides_may_affect_listing` on the role
     /// ``decide(_:_:in:path:exists:isDirectory:)`` decides on). True whenever that can't be told.
     public func rulesMayReach(_ client: AgentClient, in vault: String, path: String) -> Bool {
+        let (state, roles) = current.withLock { ($0.state, $0.roles) }
         guard let book = state.book, let grant = book.grant(client, vault), grant.enabled,
-              let role = try? roleForDecision(grant, in: book)
+              let role = try? role(grant, in: book, roles).get()
         else { return true }
         return (try? role.overridesMayAffect(path)) ?? true
     }
@@ -274,6 +293,13 @@ public final class AIAppGrants: Sendable {
     }
 
     struct Refusal: Error { var reason: String }
+
+    /// ``roleForDecision(_:in:)``, made once per loaded book (`roles` is the one `book` came with).
+    private func role(_ grant: AccessGrant, in book: AccessBook, _ roles: DecidingRoles) -> Result<RbacRole, Refusal> {
+        roles.role(DecidingRoles.Key(client: grant.client, vault: grant.vault)) {
+            do throws(Refusal) { return .success(try roleForDecision(grant, in: book)) } catch { return .failure(error) }
+        }
+    }
 
     /// The grant's role from the offered permissions alone, with the grant's overrides.
     func roleForDecision(_ grant: AccessGrant, in book: AccessBook) throws(Refusal) -> RbacRole {

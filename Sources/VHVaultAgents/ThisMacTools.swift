@@ -111,13 +111,12 @@ public final class ThisMacTools: Sendable {
             return Called(result: result)
         case .request(let p): prepared = p
         }
-        var vaults: [(vault: HeldVault, engine: AgentVaultEngine)] = []
-        for vault in await grantedVaults(client) { vaults.append((vault, await source.engine(for: vault.uid))) }
         // The flow on one of the bridge's threads, its host made and gone there.
-        let grants = grants, trees = trees, isPaused = isPaused, list = vaults
+        let vaults = await grantedVaults(client)
+        let grants = grants, source = source, trees = trees, isPaused = isPaused
         let ran = await bridge.run(key: client.rawValue) { blocking in
-            let host = FileHost(client: client, grants: grants, vaults: list, trees: trees, isPaused: isPaused,
-                                blocking: blocking)
+            let host = FileHost(client: client, grants: grants, vaults: vaults, source: source, trees: trees,
+                                isPaused: isPaused, blocking: blocking)
             let result = host.run(prepared)
             return (result, host.fault == .paused)
         }

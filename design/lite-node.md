@@ -354,7 +354,8 @@ result shapes, and the file tools are shared code that servers will offer too.
   `denied` before `exists`. Copy, move, rename and delete of a folder are refused when anything below would be refused
   for that action, or is hidden, in the words a refusal of the folder itself has. Creating where a hidden entry has
   the name is refused as "may not add" (the one thing a refusal can't hide is that something stopped it). A vault
-  without an engine now is `unavailable`.
+  without an engine now is `unavailable`, and only the vault a call names is opened: a call never opens the
+  others an app may use.
 - **The app enforces, the bridge carries.** `vaulthalla-mcp` links none of `VHVaultEngine`, `VHVault`,
   `VHVaultAccess` (the boundary test holds it). It reaches the app over a Unix socket in the App Group container
   (`ai/v.sock`, the folder 0700, the socket 0600; `VHAgentWire`, shared), one request per connection, after checking

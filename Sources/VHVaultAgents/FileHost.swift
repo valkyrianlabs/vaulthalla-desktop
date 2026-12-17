@@ -11,17 +11,19 @@ import VLMcp
 /// the flow is the library's, and this answers its questions from this Mac's own vaults. Made and used on one of the
 /// ``BlockingBridge``'s threads for one run, and gone after it.
 ///
-/// - **Vaults**: the held vaults the app has an enabled grant on, each unavailable when it has no engine now.
+/// - **Vaults**: the held vaults the app has an enabled grant on, by name. Only the one the call names is opened: its
+///   engine asked for and its tree read.
 /// - **Seeing and permissions**: ``VaultView`` (vl-rbac's tree rules) over the vault's tree as the engine held it when
 ///   the first question named the vault, and ``AIAppGrants`` at the moment each question is asked.
 /// - **Changes** carry what they were decided on (an entry still at its path, a name still free and, for a folder, the
 ///   change log's position), and the engine refuses them (`changed`) when the tree moved since.
-/// - **Faults** (the app locked meanwhile, the caller gone, an engine that didn't answer in time, a tree that couldn't be
-///   read) end the call as failed; the log holds only which.
+/// - **A vault that can't be read now** ends the call with the engine's refusal (busy, unavailable). **Faults** (the app
+///   locked meanwhile, the caller gone, an engine that didn't answer in time) end it as failed; the log holds only which.
 final class FileHost {
     let client: AgentClient
     let grants: AIAppGrants
-    let vaults: [(vault: HeldVault, engine: AgentVaultEngine)]
+    let vaults: [HeldVault]
+    let source: any AgentVaultSource
     let trees: TreeCache
     let isPaused: @Sendable () -> Bool
     let blocking: BlockingRun
@@ -38,15 +40,20 @@ final class FileHost {
         var view: VaultView
     }
 
-    enum Fault: Error {
-        case paused, stopped, unreadable
+    enum Fault: Error, Equatable {
+        case paused, stopped
+        /// The call's answer: why the question can't be answered.
+        case refused(vl_mcp_refusal)
+        /// Something that should be there can't be read.
+        static var unreadable: Fault { .refused(FileHost.failed) }
     }
 
-    init(client: AgentClient, grants: AIAppGrants, vaults: [(vault: HeldVault, engine: AgentVaultEngine)],
+    init(client: AgentClient, grants: AIAppGrants, vaults: [HeldVault], source: any AgentVaultSource,
          trees: TreeCache, isPaused: @escaping @Sendable () -> Bool, blocking: BlockingRun) {
         self.client = client
         self.grants = grants
         self.vaults = vaults
+        self.source = source
         self.trees = trees
         self.isPaused = isPaused
         self.blocking = blocking
@@ -57,6 +64,7 @@ final class FileHost {
         var host = vl_mcp_host()
         host.context = Unmanaged.passUnretained(self).toOpaque()
         host.vaults = { c, out, n in answering(c) { h throws(FileHost.Fault) in try h.vaults(out!, n!) } }
+        host.open = { c, v in answering(c) { h throws(FileHost.Fault) in _ = try h.open(v!) } }
         host.visible = { c, v, p, found, out in answering(c) { h throws(FileHost.Fault) in try h.visible(v!, p, found!, out!) } }
         host.children = { c, v, f, out, n in answering(c) { h throws(FileHost.Fault) in try h.children(v!, f!, out!, n!) } }
         host.has_any_child = { c, v, f, out in answering(c) { h throws(FileHost.Fault) in try h.hasAnyChild(v!, f!, out!) } }
@@ -74,7 +82,7 @@ final class FileHost {
     }
 
     /// One callback: nothing once the app is locked or the run stopped; the previous answer's memory released first.
-    /// 0 when it answered, 1 for a fault.
+    /// 0 when it answered, else the refusal that ends the call, or -1 for a fault.
     fileprivate func answer(_ body: (FileHost) throws(Fault) -> Void) -> Int32 {
         answers.reset()
         do throws(Fault) {
@@ -85,7 +93,7 @@ final class FileHost {
             return 0
         } catch {
             if fault == nil { fault = error }
-            return 1
+            return if case .refused(let refusal) = error { Int32(refusal) } else { -1 }
         }
     }
 
@@ -93,27 +101,28 @@ final class FileHost {
 
     private func vaults(_ out: UnsafeMutablePointer<UnsafePointer<vl_mcp_vault>?>,
                         _ n: UnsafeMutablePointer<Int>) throws(Fault) {
-        let list = vaults.map { held, engine in
+        let list = vaults.map { held in
             var v = vl_mcp_vault()
             v.uid = answers.text(held.uid)
             v.name = answers.text(held.name)
-            if case .unavailable = engine { v.state = vl_mcp_vault_state(VL_MCP_VAULT_UNAVAILABLE) }
             return v
         }
         out.pointee = answers.array(list)
         n.pointee = list.count
     }
 
-    /// The vault a question names, its engine and its tree, read on the first question that names it.
+    /// The vault the call names, its engine and its tree: opened by the flow's first question about it, kept for the rest.
     private func open(_ vault: UnsafePointer<vl_mcp_vault>) throws(Fault) -> Opened {
         let uid = vault.pointee.uid.string
         if let known = opened[uid] { return known }
-        guard case .ready(let engine)? = vaults.first(where: { $0.vault.uid == uid })?.engine else { throw .unreadable }
-        let trees = trees
+        let source = source, trees = trees
+        guard let found = blocking.wait({ await source.engine(for: uid) }) else { throw .stopped }
+        guard case .ready(let engine) = found else { throw .refused(Self.unavailable) }
         guard let read = blocking.wait({ await trees.current(uid, engine) }) else { throw .stopped }
         guard case .success(let cached) = read else {
             if case .failure(let failure) = read {
                 Self.log.error("a vault's tree couldn't be read: \(failure.kind, privacy: .public)")
+                throw .refused(Self.refusal(failure))
             }
             throw .unreadable
         }
@@ -460,7 +469,7 @@ final class FileHost {
     static func refusal(_ failure: EngineOpFailure) -> vl_mcp_refusal {
         switch failure {
         case .changed: return changed
-        case .unavailable: return vl_mcp_refusal(VL_MCP_REFUSAL_UNAVAILABLE)
+        case .unavailable: return unavailable
         case .engine(let status, let name):
             switch status {
             case VaultStatus.nameExists: return exists
@@ -478,6 +487,7 @@ final class FileHost {
     }
 
     static let changed = vl_mcp_refusal(VL_MCP_REFUSAL_CHANGED)
+    static let unavailable = vl_mcp_refusal(VL_MCP_REFUSAL_UNAVAILABLE)
     static let notFound = vl_mcp_refusal(VL_MCP_REFUSAL_NOT_FOUND)
     static let exists = vl_mcp_refusal(VL_MCP_REFUSAL_EXISTS)
     static let denied = vl_mcp_refusal(VL_MCP_REFUSAL_DENIED)

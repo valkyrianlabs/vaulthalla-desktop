@@ -28,6 +28,12 @@ final class GateEngine: VaultEngineAccess, @unchecked Sendable {
     }
 }
 
+/// An engine that refuses everything.
+struct RefusingEngine: VaultEngineAccess {
+    let failure: EngineOpFailure
+    func perform(_ request: EngineRequest) async throws(EngineOpFailure) -> EngineAnswer { throw failure }
+}
+
 /// Worth: catches a file tool call on this Mac's vaults that goes on after its caller is gone or the app is locked,
 /// keeps a thread forever on an engine that never answers, or answers one AI app's calls with another's while several
 /// run at once; and a host that touches a call's memory after the call ended (run these under the thread sanitizer).
@@ -87,6 +93,31 @@ final class GateEngine: VaultEngineAccess, @unchecked Sendable {
         // Its one thread is free again, though the engine still hasn't answered.
         #expect(await tools.bridge.run(key: AgentClient.codex.rawValue) { _ in 1 } == 1)
         held.gate.open()
+    }
+
+    @Test func onlyTheVaultTheCallNamesIsOpened() async throws {
+        let (tools, source, v, _) = try setUp()
+        let other = try TestVault(name: "Other")
+        source.add(other)
+        try tools.grants.setRole(.basic("manager"), for: .codex, on: other.uid)
+        _ = await tools.call("vaults_accessible_list", [:], client: .codex)
+        let none = await tools.call("fs_list", ["vault": "Nope", "path": "/"], client: .codex)
+        #expect(none.outcome?.refusal == "vault_not_found")
+        #expect(source.lock.withLock { source.asked }.isEmpty)
+        let read = await tools.call("fs_read", ["vault": "Notes", "path": "/docs/a.txt"], client: .codex)
+        #expect(read.outcome?.refusal == "done")
+        #expect(source.lock.withLock { source.asked } == [v.uid])
+    }
+
+    @Test func aVaultThatCantBeReadNowSaysSo() async throws {
+        let (tools, source, v, _) = try setUp()
+        for (failure, refusal) in [(EngineOpFailure.engine(status: VaultStatus.busy, name: "busy"), "busy"),
+                                   (.unavailable("not now"), "unavailable")] {
+            source.lock.withLock { source.engines[v.uid] = RefusingEngine(failure: failure) }
+            let called = await tools.call("fs_list", ["vault": "Notes", "path": "/"], client: .codex)
+            #expect(called.outcome?.refusal == refusal)
+            #expect(called.outcome?.at == "path")
+        }
     }
 
     @Test func severalAppsAndSeveralCallsOfOneAppAtOnce() async throws {
