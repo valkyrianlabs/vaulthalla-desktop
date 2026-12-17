@@ -14,14 +14,15 @@ enum AIAppBridge: Hashable, Sendable {
 
 /// What AI apps may do in the vaults this Mac holds, for the This Mac pages (design/lite-node.md, "Access: one owner"):
 /// ``AIAppGrants`` (VHVaultAccess) and what the pages show of it. Behind ``DesktopVaultsFeature`` with the rest of This
-/// Mac. Nothing here asks the bridge anything: until the bridge serves this Mac's vaults (step 7, part B), the grants are
-/// kept and shown only.
+/// Mac. The bridge never reads them: the app decides every AI-app request with them (``AIAppsService``).
 @MainActor
 @Observable
 final class AIAppsAccessModel {
     @ObservationIgnored let grants: AIAppGrants
     /// How the app learns whether each AI app has the bridge added (Settings' check, composed by the app).
     @ObservationIgnored var checkBridges: (@MainActor () async -> [AgentClient: AIAppBridge])?
+    /// Told after every change: the app tells AI apps' bridges to list their tools again.
+    @ObservationIgnored var onChange: (@MainActor () -> Void)?
 
     private(set) var state: AccessStore.State
     private(set) var roles: [AccessRoleInfo] = []
@@ -62,6 +63,11 @@ final class AIAppsAccessModel {
     }
 
     func grant(_ client: AgentClient, _ uid: String) -> AccessGrant? { state.book?.grant(client, uid) }
+
+    /// How many of `held` (the vaults this Mac holds) an app has access to now (its grants that are on).
+    func vaultCount(_ client: AgentClient, held: Set<String>) -> Int {
+        (state.book?.grants ?? []).filter { $0.client == client.rawValue && $0.enabled && held.contains($0.vault) }.count
+    }
 
     func role(_ ref: AccessRoleRef) -> AccessRoleInfo? { roles.first { $0.ref == ref } }
 
@@ -147,5 +153,6 @@ final class AIAppsAccessModel {
     private func sync() {
         state = grants.state
         roles = grants.roles()
+        onChange?()
     }
 }

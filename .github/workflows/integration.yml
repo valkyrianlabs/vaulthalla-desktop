@@ -13,6 +13,7 @@ on:
       - tools/keykit/**
       - tools/vaultfmt/**
       - tools/rbac/**
+      - tools/mcp/**
       - Package.swift
       - Package.resolved
       - .github/actions/frameworks/**

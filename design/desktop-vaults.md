@@ -432,9 +432,10 @@ shows the vault the extension runs it (one engine per vault), and the button say
    the kept preview).
 7. Previews of files this Mac never had in hand: the "kept with the vault" option ("Thumbnails"), which needs a format
    revision.
-8. AI apps' permissions on a vault: decided; roles, grants and their page built, the bridge serving them not yet
-   ([`lite-node.md`](lite-node.md), "Access: one owner", step 7). Other
-   users are out by decision: a vault here belongs to one macOS user, and a shared space is a server's vault.
+8. AI apps' permissions on a vault: built behind the feature switch. To an AI app this Mac is one more node, with the
+   role the owner gave it on each vault ([`lite-node.md`](lite-node.md), "This Mac is a node to AI apps"); a vault
+   Finder shows is served through the extension's File Provider service. Other users are out by decision: a vault
+   here belongs to one macOS user, and a shared space is a server's vault.
 
 ### Unproven without a signed build
 
@@ -447,6 +448,9 @@ shows the vault the extension runs it (one engine per vault), and the button say
 - The move from the app-only group on a Mac that ran the earlier build.
 - Browse…: its table, info sidebar, kept previews and search have only been compiled and unit tested, never seen
   running.
+- The extension's engine service for AI apps (`VaultEngineService`): vended for a `desktop-<uid>` domain, reached by
+  the app through `NSFileProviderManager`, each side's code signing requirement honored, Finder refreshed after a
+  change made through it.
 
 ## Decisions (each with its undo)
 

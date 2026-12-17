@@ -6,10 +6,10 @@ import VHVaultAccess
 // Vaulthalla; the owner's custom roles; each grant's folder rules. The role editor and the folder rules are the shared
 // ones the Servers space uses (Features/RoleEditing).
 
-/// What the page says until the bridge serves this Mac's vaults (step 7, part B): nothing here is in use yet.
+/// What the page says about how AI apps reach this Mac's vaults, and the two limits of what a grant does.
 enum AIAppsWording {
-    static let notInUseTitle = "Not in use yet"
-    static let notInUse = "AI apps can't reach the vaults on this Mac yet. What you choose here is saved on this Mac and applies once they can."
+    static let howTitle = "How AI apps reach this vault"
+    static let how = "An AI app with access sees This Mac as one of its Vaulthalla nodes and works here with the role you give it. Vaulthalla must be open; while it is locked with AI apps paused, they can do nothing here."
     static let finderLimit = "A vault shown in Finder is files on this Mac: an app that macOS lets into that folder can read them without asking Vaulthalla."
     static let bridgeLimit = "Vaulthalla knows which AI app it serves from how that app started Vaulthalla's bridge, so another program you run could start it under another app's name. These choices limit what AI apps can do through Vaulthalla; they don't put a wall around programs running as you."
 }
@@ -39,9 +39,9 @@ struct VaultAIAppsSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             SheetTitle(title: "AI Apps in \u{201C}\(vaultName)\u{201D}", systemImage: "sparkles",
                        subtitle: "What each AI app may do in this vault through Vaulthalla. You always have full access.")
-            Callout(tone: .info, systemImage: "clock") {
-                Text(AIAppsWording.notInUseTitle).fontWeight(.semibold)
-                Text(AIAppsWording.notInUse).foregroundStyle(.fgMuted)
+            Callout(tone: .info, systemImage: "sparkles") {
+                Text(AIAppsWording.howTitle).fontWeight(.semibold)
+                Text(AIAppsWording.how).foregroundStyle(.fgMuted)
             }
             if let refusal = access.problem {
                 Callout(tone: .danger, systemImage: "exclamationmark.triangle") {

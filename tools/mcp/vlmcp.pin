@@ -1,0 +1,16 @@
+# The vl-mcp source VLMcp.xcframework is built from (tools/mcp/build-vlmcp.sh). Shell syntax, sourced.
+#
+# VLMCP_SOURCE is one of
+#   file:<path in this repository>#sha256=<hex digest>      a source tarball committed here, checked before it is unpacked
+#   git+<repository URL or local path>#<full commit>       a revision, cloned and checked out
+#
+# The tarball is committed (as tools/rbac/vendor holds vl-rbac's), so no build, CI included, needs a token for the
+# vl-mcp repository. This one is
+# `git archive --format=tar.gz --prefix=vl-mcp-0.1.0/ 46439919ffbbc9573d2de8658003b712dedf8fd3`
+# of valkyrianlabs/vl-mcp main (0.1.0: the C API, vl_mcp.h, and scripts/build-xcframework.sh; untagged; the archive is
+# reproducible from it).
+#
+# vl-mcp carries its own dependency (the committed nlohmann/json 3.12.0, checked by meson) and its xcframework script
+# prelinks it into one object that exports only vl_mcp_*: VLMcp shares no symbol with the other frameworks.
+VLMCP_VERSION=0.1.0
+VLMCP_SOURCE=file:tools/mcp/vendor/vl-mcp-0.1.0-4643991.tar.gz#sha256=3c4674cd4d89670ff7249327baf8281e47704d738a5601b2c8914f4e3b8ee3a6

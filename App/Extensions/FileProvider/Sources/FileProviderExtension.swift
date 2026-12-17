@@ -36,6 +36,9 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
     /// nil when the domain isn't a vault domain this build can serve (no App Group, a foreign identifier).
     private let replica: (any FinderReplica)?
     private let unavailable: FinderError?
+    /// A Desktop-held vault's engine service for the app's AI-app tools (``VaultEngineServiceSource``); nil otherwise.
+    private var engineService: VaultEngineServiceSource?
+    private var engineHost: ExtensionEngineHost?
 
     required init(domain: NSFileProviderDomain) {
         self.domain = domain
@@ -62,6 +65,7 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
             replica = EngineReplica(host: host, numbersURL: registry.numbersURL(uid),
                                     makesThumbnails: { registry.makesThumbnails(uid) })
             unavailable = nil
+            engineHost = host
         } else {
             replica = nil
             unavailable = .notAuthenticated(context.registry == nil
@@ -69,6 +73,10 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension, 
                 : "\(identifier) isn't a Vaulthalla vault domain.")
         }
         super.init()
+        if let engineHost {
+            // A change made for an AI app through the app: Finder enumerates the working set's changes.
+            engineService = VaultEngineServiceSource(host: engineHost) { [weak self] in self?.signalWorkingSet() }
+        }
         let context = context
         ExtensionContext.log.notice(
             "started for domain \(identifier, privacy: .private) in \(context.registryDescription, privacy: .private)")
@@ -405,5 +413,19 @@ enum ContainingApp {
         guard NSWorkspace.shared.open(link) else {
             throw .cannotSynchronize("macOS didn't open Vaulthalla. Open it from Applications and try again.")
         }
+    }
+}
+
+// MARK: - Services
+
+extension FileProviderExtension: NSFileProviderServicing {
+    /// A Desktop-held vault's domain vends its engine service (the app's AI-app tools while Finder shows the vault); a
+    /// server vault's domain vends nothing.
+    func supportedServiceSources(for itemIdentifier: NSFileProviderItemIdentifier,
+                                 completionHandler: @escaping ([any NSFileProviderServiceSource]?, (any Error)?) -> Void)
+        -> Progress
+    {
+        completionHandler(engineService.map { [$0] } ?? [], nil)
+        return Progress()
     }
 }

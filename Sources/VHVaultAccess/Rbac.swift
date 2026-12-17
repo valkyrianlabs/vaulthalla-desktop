@@ -34,7 +34,7 @@ public enum Rbac {
     /// Whether `glob` matches the vault-absolute `path` (the library's matcher).
     public static func glob(_ glob: String, matches path: String) throws(RbacError) -> Bool {
         var out = false
-        let status = glob.composed.withText { g, gn in path.composed.withText { p, pn in vl_rbac_glob_matches(g, gn, p, pn, &out) } }
+        let status = glob.withText { g, gn in path.withText { p, pn in vl_rbac_glob_matches(g, gn, p, pn, &out) } }
         try check(status)
         return out
     }
@@ -174,7 +174,7 @@ final class RbacRole: @unchecked Sendable {
         var err: UnsafeMutablePointer<CChar>?
         let effect = vl_rbac_override_effect(allow ? VL_RBAC_OVERRIDE_ALLOW : VL_RBAC_OVERRIDE_DENY)
         let status = qualified.withText { p, n in
-            glob.composed.withText { g, gn in vl_rbac_role_set_override(handle, p, n, g, gn, effect, enabled, &err) }
+            glob.withText { g, gn in vl_rbac_role_set_override(handle, p, n, g, gn, effect, enabled, &err) }
         }
         let message = take(err)
         guard status == Int32(VL_RBAC_OK) else { throw RbacError(status: status, message: message) }
@@ -185,7 +185,7 @@ final class RbacRole: @unchecked Sendable {
         guard let raw = action.raw else { throw RbacError(status: Int32(VL_RBAC_ERR_NOT_FOUND), message: action.rawValue) }
         var roles = vl_rbac_vault_roles(own: handle, groups: nil, n_groups: 0, global: nil)
         var out = vl_rbac_decision()
-        try check(path.composed.withText { p, n in vl_rbac_decide(&roles, raw, p, n, exists, isDirectory, &out) })
+        try check(path.withText { p, n in vl_rbac_decide(&roles, raw, p, n, exists, isDirectory, &out) })
         var matched: String?
         if out.override_effect != vl_rbac_override_effect(VL_RBAC_OVERRIDE_NONE) {
             matched = withUnsafeBytes(of: &out.matched_override) { raw in
@@ -241,11 +241,6 @@ func jsonOutput(_ fill: (UnsafeMutablePointer<CChar>?, UnsafeMutablePointer<Int>
 }
 
 extension String {
-    /// Unicode's composed form (NFC). The library matches bytes, and one name can be stored composed ("é") or decomposed
-    /// ("e" and an accent) on a Mac, so every path and rule goes to it in one form: a deny rule typed one way would
-    /// otherwise not apply to a folder named the other way.
-    var composed: String { precomposedStringWithCanonicalMapping }
-
     /// The UTF-8 bytes as pointer and length, no terminating NUL read.
     func withText<R>(_ body: (UnsafePointer<CChar>?, Int) -> R) -> R {
         var copy = self

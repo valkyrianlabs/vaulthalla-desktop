@@ -145,6 +145,10 @@ jobs:
       # (tools/rbac/vlrbac.pin); committed, so no token is needed. It carries its own fmt and nlohmann/json headers.
       - name: VLRbac
         run: tools/rbac/build-vlrbac.sh
+      # VLMcp.xcframework (the file tools' definitions, argument checks and result shapes for AI apps, shared with
+      # vaulthalla-server) from the pinned vl-mcp source (tools/mcp/vlmcp.pin); committed, so no token is needed.
+      - name: VLMcp
+        run: tools/mcp/build-vlmcp.sh
       - name: Build, sign and notarize
         run: tools/release/build.sh --out "$RUNNER_TEMP/release"
 

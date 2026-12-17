@@ -24,6 +24,8 @@ typealias IdentityLock = AppLock<LAContext>
 /// whenever the unlocked app locks.
 final class IdentityGates {
     let lock: IdentityLock
+    /// Whether AI apps are paused now, for this Mac's own AI-app tools (any thread).
+    let agentPause: AgentPauseFlag
 
     private let authenticator: LocalAuthenticator
     private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
@@ -37,8 +39,12 @@ final class IdentityGates {
         lock = IdentityLock(defaults: defaults,
                             authenticate: authenticate ?? { [authenticator] reason in await authenticator.authenticate(reason) })
         lock.cancelAuthentication = { [authenticator] in authenticator.cancel() }
-        if let shareURL {
-            lock.onAgentPauseChange = { pause in Self.publish(pause, to: shareURL) }
+        let agentPause = AgentPauseFlag()
+        self.agentPause = agentPause
+        lock.onAgentPauseChange = { pause in
+            // The app's own AI-app tools (this Mac's vaults) read it in process; the bridge reads the file.
+            agentPause.set(pause == .paused)
+            if let shareURL { Self.publish(pause, to: shareURL) }
         }
         lock.activate()
 

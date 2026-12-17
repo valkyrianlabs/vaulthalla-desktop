@@ -45,6 +45,8 @@ final class AppModel {
     /// What AI apps may do in those vaults (design/lite-node.md, "Access: one owner"): their grants, in the app-only
     /// keychain group. With ``thisMacVaults`` only, behind the same switch.
     @ObservationIgnored private(set) var thisMacAIApps: AIAppsAccessModel?
+    /// AI apps' tools on this Mac's vaults (the socket the bridge reaches them by), behind the same switch.
+    @ObservationIgnored private(set) var thisMacAIService: AIAppsService?
     /// This Mac's approval keys on every node (``ApprovalKeys``): one for the account, whether or not Vaulthalla Cloud
     /// shows. Present whenever the app has keys (as sessions are); nil only in previews.
     @ObservationIgnored private(set) var approvals: ApprovalKeys?
@@ -230,6 +232,13 @@ final class AppModel {
                 vaults.aiApps = aiApps
                 thisMacAIApps = aiApps
                 thisMacVaults = vaults
+                // This Mac as a node to AI apps: the app decides and acts, the bridge only carries.
+                let service = AIAppsService(grants: aiApps.grants, vaults: vaults, paused: gates.agentPause)
+                aiApps.onChange = { [weak service] in service?.changed() }
+                vaults.onVaultsChange = { [weak service] in service?.changed() }
+                gates.agentPause.onChange { [weak service] in Task { @MainActor in service?.changed() } }
+                thisMacAIService = service
+                service.start()
                 Task { await vaults.start() }
             }
             if cloud.isVisible {

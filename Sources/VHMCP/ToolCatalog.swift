@@ -24,6 +24,21 @@ import VHCore
 /// Nor any tool about lockboxes (`lockbox_*`), reading included: a lockbox carries credentials an outside person
 /// sealed for its opener, and agents never touch it (the server's design/core/lockbox.md, security property 7; the
 /// node excludes the whole `lockbox.*` family from MCP too).
+/// What a tool can run on: a paired node, or this Mac (``ThisMac``). The catalog needs only who it is and its name.
+struct ToolTarget: Equatable, Sendable {
+    var id: NodeID
+    var displayName: String
+
+    init(id: NodeID, displayName: String) {
+        self.id = id
+        self.displayName = displayName
+    }
+
+    init(_ node: Node) {
+        self.init(id: node.id, displayName: node.displayName)
+    }
+}
+
 struct ToolCatalog: Equatable, Sendable {
     struct Entry: Equatable, Sendable {
         /// The name the client calls.
@@ -53,11 +68,11 @@ struct ToolCatalog: Equatable, Sendable {
 
     init() {}
 
-    /// `nodes`: each reachable node with the tools it listed, in the operator's order.
-    init(nodes: [(node: Node, tools: [JSONValue])]) {
+    /// `nodes`: each reachable target (the paired nodes in the operator's order, then this Mac) with the tools it listed.
+    init(nodes: [(node: ToolTarget, tools: [JSONValue])]) {
         struct Variant {
             var definition: JSONValue
-            var nodes: [Node]
+            var nodes: [ToolTarget]
             var firstPosition: Int
         }
         var order: [String] = []
@@ -241,7 +256,7 @@ struct ToolCatalog: Equatable, Sendable {
     // MARK: - Shaping
 
     /// The definition with `node` added (required, first) and the notes about where the tool is offered.
-    private static func expose(_ tool: JSONValue, as name: String, nodes: [Node], otherVariants: [String],
+    private static func expose(_ tool: JSONValue, as name: String, nodes: [ToolTarget], otherVariants: [String],
                                primary: String?) -> JSONValue
     {
         guard case .object(var object) = tool else { return tool }

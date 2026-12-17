@@ -1,4 +1,5 @@
 import Foundation
+public import VHCore
 
 /// A NeedsConfirmation refusal a command declares (contract `confirmations`): the daemon answered ERROR with
 /// `data.code` == `code` (`WsError.needsConfirmation(code:message:)`) because a person must accept something first.
