@@ -298,7 +298,8 @@ import VHCore
         #expect(result["isError"] == true)
         #expect(try v.vault.list(v.root).map(\.name).sorted() == ["docs", "readme.md", "work"])
         // Its files are in the trash, not purged: someone may have put something in it meanwhile.
-        #expect(try v.vault.trash().map(\.name) == ["a.txt"])
+        let trashed = try v.vault.trash().map(\.name)
+        #expect(trashed == ["a.txt"] || trashed == ["b.txt"])  // whichever was copied first
     }
 
     @Test func movingNeverMakesAnythingReadable() async throws {
