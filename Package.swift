@@ -255,6 +255,7 @@ let package = Package(
             name: "VHVaultAgentsTests",
             dependencies: ["VHVaultAgents", "VHAgentWire", "VHVaultAccess", "VHVaultEngine", "VHVault", "VHVaultKeys", "VHCore",
                            "VHRecovery"],
+            exclude: ["Fixtures"],  // read from the source tree
             swiftSettings: strict
         ),
         // Opt-in: runs only with VH_LIVE_NODE set, against a live daemon (design/interop-testing.md).
