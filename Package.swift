@@ -153,12 +153,13 @@ let package = Package(
         // its messages and frames, the socket in the App Group container, and each side's check of the other's code
         // signature. Shared: the bridge (node space) and the app's service for this Mac's vaults both link it.
         .target(name: "VHAgentWire", dependencies: ["VHCore"], swiftSettings: strict),
-        // AI apps' tools on this Mac's own vaults, in the app (part B): every request decided by AIAppGrants on the
-        // resolved target right before acting, then done by the vault's engine (the app's, or the File Provider
-        // extension's while Finder shows the vault). This Mac's space: no node module, no process.
+        // AI apps' tools on this Mac's own vaults, in the app (part B): vl-mcp's flow (VLMcp) on a host of this Mac's,
+        // every permission answer AIAppGrants' through vl-rbac's tree rules (VLRbac), every change done by the vault's
+        // engine (the app's, or the File Provider extension's while Finder shows the vault). This Mac's space: no node
+        // module, no process.
         .target(
             name: "VHVaultAgents",
-            dependencies: ["VHCore", "VHAgentWire", "VHVaultAccess", "VHVaultEngine", "VHVault", "VLMcp"],
+            dependencies: ["VHCore", "VHAgentWire", "VHVaultAccess", "VHVaultEngine", "VHVault", "VLMcp", "VLRbac"],
             swiftSettings: strict
         ),
         // The identity gates on this Mac (Settings ▸ Security): the app lock's state machine, the sensitive views and the
