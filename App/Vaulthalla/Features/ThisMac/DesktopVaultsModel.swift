@@ -38,6 +38,8 @@ final class DesktopVaultsModel {
     @ObservationIgnored var kitKeeper: (any RecoveryKitKeeper)?
     /// AI apps' grants on these vaults: a vault this Mac stops holding loses them (the app sets it).
     @ObservationIgnored var aiApps: AIAppsAccessModel?
+    /// Told when the vaults held here, or which Finder shows, may have changed (AI apps' tools list them).
+    @ObservationIgnored var onVaultsChange: (() -> Void)?
     @ObservationIgnored private var observed: Set<String> = []
     @ObservationIgnored private var started = false
     /// Finder's domains were read (``inFinder``): until then no vault is opened, so none starts an engine here that the
@@ -113,6 +115,7 @@ final class DesktopVaultsModel {
         await observeSessions()
         readiness = await vaults.readiness()
         adoptable = (try? await vaults.adoptable()) ?? []
+        onVaultsChange?()
     }
 
     private func observeSessions() async {
@@ -336,6 +339,7 @@ final class DesktopVaultsModel {
         } catch {
             problem = "Finder refused (\(error.localizedDescription))."
         }
+        onVaultsChange?()
     }
 
     // MARK: a vault in the person's own bucket, with a recovery kit

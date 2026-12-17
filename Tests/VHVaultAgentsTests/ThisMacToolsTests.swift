@@ -337,7 +337,7 @@ final class RacingEngine: VaultEngineAccess, @unchecked Sendable {
     }
 
     func perform(_ request: EngineRequest) async throws(EngineOpFailure) -> EngineAnswer {
-        if request.changes, !fired.withLock({ let was = $0; $0 = true; return was }) { before() }
+        if request.isChange, !fired.withLock({ let was = $0; $0 = true; return was }) { before() }
         return try await inner.perform(request)
     }
 }
@@ -353,5 +353,50 @@ struct FixedEngine: VaultEngineAccess {
         case .snapshot: .entries(root: root, entries: entries, generation: 1, revision: 1)
         default: throw .unavailable("read-only test tree")
         }
+    }
+}
+
+/// What the app's Finder path does, without XPC: each request encoded as it crosses, served by the code the File
+/// Provider extension runs on its own engine, the answer decoded.
+struct ExtensionLikeEngine: VaultEngineAccess {
+    let vault: Vault
+
+    func perform(_ request: EngineRequest) async throws(EngineOpFailure) -> EngineAnswer {
+        let (data, _) = await VaultEngineService.serve(VaultEngineService.encode(request), on: vault)
+        return try VaultEngineService.decode(data).get()
+    }
+}
+
+/// Worth: catches the requests and answers that cross to the File Provider extension (a Finder-shown vault) losing or
+/// changing anything on the way, or the extension's side acting without the checks the app's side has.
+@Suite struct FinderShownVaultTests {
+    @Test func aFinderShownVaultWorksThroughTheExtensionsService() async throws {
+        let h = try Harness()
+        let v = try TestVault(name: "Shown")
+        try v.add(["docs/a.txt": "alpha", "work/private/secret.txt": "s"])
+        h.source.lock.withLock {
+            h.source.kept.append(v)
+            h.source.vaults = [HeldVault(uid: v.uid, name: v.name, inFinder: true)]
+            h.source.engines[v.uid] = ExtensionLikeEngine(vault: v.vault)
+        }
+        try h.grants.setRole(.basic("manager"), for: .codex, on: v.uid)
+        #expect(try await h.body("vaults_accessible_list", [:])["vaults"]?.arrayValue?.first?["in_finder"] == true)
+        let read = try await h.body("fs_read", ["vault": "Shown", "path": "/docs/a.txt"])
+        #expect(read["data"] == "alpha")
+        _ = try await h.body("fs_write", ["vault": "Shown", "path": "/docs/a.txt", "data": "ALPHA",
+                                          "replace_version": read["version"]!])
+        _ = try await h.body("fs_rename", ["vault": "Shown", "path": "/docs/a.txt", "to": "/a.txt"])
+        #expect(try await h.body("fs_read", ["vault": "Shown", "path": "/a.txt"])["data"] == "ALPHA")
+        // The extension's side re-checks too: a place that moved is refused there.
+        let stale: Result<EngineAnswer, EngineOpFailure> = await ExtensionLikeEngine(vault: v.vault).result(
+            .trash(uid: "nope", expect: [EnginePlace(uid: "nope", path: "/x")]))
+        #expect(stale == .failure(.changed))
+        #expect(VaultEngineService.decode(Data("junk".utf8)) == .failure(.unavailable("Finder's side of this vault answered something Vaulthalla can't read.")))
+    }
+}
+
+extension VaultEngineAccess {
+    func result(_ request: EngineRequest) async -> Result<EngineAnswer, EngineOpFailure> {
+        do throws(EngineOpFailure) { return .success(try await perform(request)) } catch { return .failure(error) }
     }
 }

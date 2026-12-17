@@ -57,20 +57,9 @@ public struct LocalEngineAccess: VaultEngineAccess {
             throw EngineOpFailure(error)
         }
         let result = try outcome.get()
-        if request.changes {
+        if request.isChange {
             if case .entry(_, let conflict) = result { await changed(conflict) } else { await changed(false) }
         }
         return result
     }
 }
-
-extension EngineRequest {
-    /// Whether it changes the vault (a publish follows).
-    public var changes: Bool {
-        switch self {
-        case .position, .snapshot, .read: false
-        case .write, .mkdir, .rename, .move, .copyFile, .trash: true
-        }
-    }
-}
-
