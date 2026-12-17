@@ -927,6 +927,11 @@ There is no device-scoped permission system.
     and a call naming it is refused. Each listed node says which identity is in use (`identity`: `own` or `mac`).
   - **Manual setup** (a disclosure in Settings → Agents): the same commands with `--client`, and the Codex TOML stanza
     with `args` and `tool_timeout_sec = 600`.
+  - **This Mac as a node.** Where the person gave an app access to vaults this Mac holds, `nodes_list` lists This Mac
+    (id `this-mac`) and its tools (`vaults_accessible_list` and the `fs_*` file tools) join the catalog as a node's do.
+    The bridge carries them to the running app over a Unix socket in the App Group container (`VHAgentWire`; each side
+    checks the other's code signature by its audit token) and holds no vault key, engine or grant; the app decides
+    every request with the grants (design/lite-node.md, "This Mac is a node to AI apps").
   - Desktop's own future agent uses the same library (`VHMCP`) in process.
 - **Agent skills.** `vh skill install --agent <claude|codex> [--scope user|project]` runs on the client side and
   needs no daemon.

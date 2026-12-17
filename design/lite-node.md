@@ -216,9 +216,11 @@ the fleet monitor doesn't fetch.
 6. *(Done, but for a local directory.)* **A backing and a custodian chosen at creation**: the person's own bucket with a
    per-vault recovery kit, or managed storage with the account recovery key ("Creating a vault without Vaulthalla
    Cloud", below). A local directory waits for the store variant's rule on folders outside the container.
-7. **AI apps' permissions** ("Access: one owner", below). *Part A done:* vl-rbac linked as `VLRbac` (`tools/rbac/`),
-   roles and grants (`VHVaultAccess`), the shared role editor and the grants' page. *Part B left:* the app's local
-   service and the bridge's tools for this Mac's vaults.
+7. *(Done, behind the feature switch.)* **AI apps' permissions** ("Access: one owner", below). *Part A:* vl-rbac linked
+   as `VLRbac` (`tools/rbac/`), roles and grants (`VHVaultAccess`), the shared role editor and the grants' page. *Part
+   B:* This Mac as a node to AI apps: the app's local service, the wire and the bridge ("This Mac is a node to AI
+   apps", below). Left: the file tools' definitions and shapes move to the shared library vl-mcp, which servers will
+   offer too; nothing of it is seen on hardware yet.
 8. **Previews and search** through the shared preview contract (the remaining gaps of desktop#153).
 9. **An opaque backing on a paired server** (desktop#152): the transport protocol in the local space, its node-space
    implementation over the paired session, and the server's agreement by the handshake.
@@ -226,7 +228,7 @@ the fleet monitor doesn't fetch.
 11. **Store readiness on the node side**: `LocalPairing` and `LocalNodeAutopair` out of `VHNodes` (as `cloud-storage.md`
     plans), so a sandboxed target can link the Servers space too.
 
-### Access: one owner (decided 2026-12-17; part A built, part B not)
+### Access: one owner (decided 2026-12-17; built)
 
 The owner's words: "keep it restrictive as its pure userland"; a vault here is "strictly that users userland space. If
 they want to have elaborate user accounts and such, that is what server is for."
@@ -246,7 +248,7 @@ they want to have elaborate user accounts and such, that is what server is for."
   recovery material, storage settings, grants, or a vault's creation and removal.
 - **The tools follow the role**: list, search, describe and read; and with the permission, write, create folders, rename,
   move, copy and delete. A delete goes to the vault's trash, never further, and asks for the same confirmation a
-  server's destructive tools ask for.
+  server's destructive tools ask for. To the AI app, this Mac is one more node ("This Mac is a node to AI apps").
 - **The app enforces.** One process holds a vault's engine (the app, or the File Provider extension while the vault is
   in Finder), so `vaulthalla-mcp` asks the app over a local socket and holds no key, engine or grant. The app accepts
   only a peer running as this user and signed as Vaulthalla's own bridge. With the app closed, or locked with AI apps
@@ -258,8 +260,7 @@ they want to have elaborate user accounts and such, that is what server is for."
   app macOS lets into that folder reads them without asking Vaulthalla. A grant limits what an AI app can do through
   Vaulthalla; it isn't a sandbox around programs running as the owner. The grants' page says so.
 
-**Built (step 7, part A).** Behind `DesktopVaultsFeature`, and used by nothing yet: the bridge doesn't serve this Mac's
-vaults until part B.
+**Built (step 7, part A).** Behind `DesktopVaultsFeature`; part B (below) serves it to AI apps.
 
 - **vl-rbac** is linked as `VLRbac.xcframework`, built by the library's own Apple build from a pinned, committed
   source (`tools/rbac/`), exporting only `vl_rbac_*`.
@@ -285,8 +286,71 @@ vaults until part B.
   override editor) and what the grant lets it do in plain words. **AI App Roles…** manages custom roles in the shared
   role editor (`Features/RoleEditing`, which the Servers space's vault roles and overrides use unchanged); saving an edit
   says how many grants it changes, and deleting a role in use asks where its grants go (another role, chosen by the
-  owner, or no access). Until part B the page says AI apps can't reach this Mac's vaults yet, and it carries the two
+  owner, or no access). The page says how an app reaches the vault (This Mac as one of its nodes, Vaulthalla open and
+  not paused), and it carries the two
   limits above. Stopping holding a vault, or discarding an unfinished one, removes its grants.
+
+### This Mac is a node to AI apps (decided 2026-12-17; built, step 7 part B)
+
+The owner's words: "The AI apps should function just like the nodes MCP does. Needs full rbac so certain vaults and
+paths can be restricted for agents", and, for servers, "Yes, servers too. If it can be shared code lib like the rest of
+the shared code that would be cool." So to an AI app this Mac is one more node, with a node's tool names, fields and
+result shapes, and the file tools are shared code that servers will offer too.
+
+- **One story.** `nodes_list` lists This Mac (id `this-mac`, reserved: registry ids are `local-<uuid>` and a daemon's
+  id is a UUID; name "This Mac"; `kind: "this_mac"`; no host, port or pairing) when the feature is on and the app has an
+  enabled grant on a vault held here, and says whether it is reachable (Vaulthalla open and not paused). It is a value of
+  the `node` argument like any node, through the bridge's catalog, resolution and failure paths (`ToolCatalog` takes a
+  `ToolTarget`, never a fake `Node`; This Mac is never in the registry, so the Servers space never sees it). A paired
+  node also named "This Mac" makes the name ambiguous and stays reachable by its id.
+- **The tools**, with the server's names and meaning (`core/usage/src/contract/operations.cpp`; an MCP tool is the
+  operation id with `_`): `vaults_accessible_list`, defined exactly as a node defines it (pinned by a fixture from the
+  server's catalog), so the bridge lists it once for nodes and This Mac; its rows keep the server's `AccessibleVault`
+  field types for the fields that exist here (`name`, `vault_uid`, `browse`, `manage`, `via`, `is_active`) and add
+  `role` and `in_finder`. And the file tools: `fs_list {vault, path, limit?, cursor?, search?}` (a file's path shows
+  that entry; `search` finds names below path, case and accents ignored), `fs_read {vault, path, offset?, length?,
+  encoding?}` (at most 1 MiB a call; text, else base64), `fs_write {vault, path, data, encoding?, replace_version?}`
+  (at most 4 MiB; replacing needs the version last read, no human confirmation, as `vh fs put --overwrite`),
+  `fs_mkdir {vault, path}`, `fs_rename {vault, path, to}` (also moves, as `vh fs mv`: Rename within a folder, Move plus
+  creating there into another; never replaces), `fs_copy {vault, path, to}` (Copy on every source, Read on source
+  files, creating at each destination, all checked first) and `fs_delete {vault, path, recursive?, confirm}`
+  (destructive: the node's `needs_confirmation` until `confirm: {"destructive": true}`; to the vault's trash). Entries
+  carry name, path, kind (file, folder, link), size, modified and version. Refusals are codes: not_found, denied,
+  exists, changed, not_empty, read_only, busy, unsupported, too_large. Nodes offer no typed `fs_*` tool yet (those
+  operations have no CLI binding); the definitions, argument checks and result shapes sit behind one seam
+  (`FileToolsContract`, `Sources/VHVaultAgents`) that the C++ library vl-mcp replaces before this ships, for servers and
+  this Mac alike. `vh_help`, `vh_read` and `vh_run` aren't offered here (no `vh` command line), and say which tools to
+  use instead.
+- **RBAC is the whole limit**: per app, per vault, a role plus folder rules, all 16 offered permissions, decided by
+  `AIAppGrants` on the resolved target right before acting. A tool is listed only when some grant allows it somewhere.
+  No enabled grant on a vault: that vault doesn't exist for the app, in lists, errors and counts. An entry the app may
+  not look up, or one inside a folder it may not, answers `not_found` with exactly the bytes of a missing path, and
+  listings, searches and counts leave it out. Refusals name the action, never another path, a folder rule or a role.
+  Copy, move, rename and delete of a folder are refused when anything below would be refused for that action, or is
+  hidden, in the words a refusal of the folder itself has. Creating where a hidden entry has the name is refused as
+  "may not add" (the one thing a refusal can't hide is that something stopped it).
+- **The app enforces, the bridge carries.** `vaulthalla-mcp` links none of `VHVaultEngine`, `VHVault`,
+  `VHVaultAccess` (the boundary test holds it). It reaches the app over a Unix socket in the App Group container
+  (`ai/v.sock`, the folder 0700, the socket 0600; `VHAgentWire`, shared), one request per connection, after checking
+  the app's code signature by its audit token; the app accepts only Vaulthalla's bridge the same way (same user, same
+  team, identifier `sh.vaulthalla.app.mcp`). A build without a team refuses every peer in release and accepts same-user
+  peers in DEBUG. Frames are bounded (8 MiB), and so are connections (8 at once, more are told busy), reading, writing
+  and the time a request may take. With the app closed the tools say Vaulthalla must be open (This Mac stays listed,
+  not reachable, from the app's hint file `ai/clients.json`, which grants nothing); the app is never launched. While it
+  is locked with AI apps paused, the bridge refuses first and the app refuses too. Grant, lock and vault changes post
+  a Darwin notification, and bridges send `tools/list_changed`.
+- **Vaults shown in Finder.** The File Provider extension holds the engine then, so the app sends it the requests it
+  decided, through a File Provider service the extension vends (`VaultEngineService`, NSXPC, each side checking the
+  other's signature). The extension runs them with the same `EngineOps` the app runs on its own engine, re-checking
+  what the decision assumed (an entry still at its path, a name still free), and tells Finder what changed. Nothing
+  reads a vault's files through their paths on this Mac, so no link is followed and nothing outside the vault is
+  reached. Unproven until a signed build runs it (below).
+- **Settings ▸ Agents** shows This Mac beside the nodes for each app, with what it has there ("2 vaults") and the way to
+  This Mac ▸ Vaults; there is no second switch: access comes from the grants alone.
+
+Not proven without a signed build and a person at a Mac: the code signature checks on both sides of the socket, the
+File Provider service (vended, reached, its requirement honored, Finder refreshed after a change), and the whole path
+from an AI app in a signed release.
 
 ### Creating a vault without Vaulthalla Cloud (decided 2026-12-15, built)
 
