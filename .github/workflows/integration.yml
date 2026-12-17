@@ -12,6 +12,7 @@ on:
       - Helpers/**
       - tools/keykit/**
       - tools/vaultfmt/**
+      - tools/rbac/**
       - Package.swift
       - Package.resolved
       - .github/actions/frameworks/**

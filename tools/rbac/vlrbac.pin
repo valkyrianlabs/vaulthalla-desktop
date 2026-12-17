@@ -1,0 +1,17 @@
+# The vl-rbac source VLRbac.xcframework is built from (tools/rbac/build-vlrbac.sh). Shell syntax, sourced.
+#
+# VLRBAC_SOURCE is one of
+#   file:<path in this repository>#sha256=<hex digest>      a source tarball committed here, checked before it is unpacked
+#   git+<repository URL or local path>#<full commit>       a revision, cloned and checked out
+#
+# The tarball is committed (as tools/keykit/vendor and tools/vaultfmt/vendor hold theirs), so no build, CI included,
+# needs a token for the vl-rbac repository. This one is
+# `git archive --format=tar.gz --prefix=vl-rbac-0.1.0/ 76ba65a30b0eab5dcfe4e1413d3374523c72e7b9`
+# of vl-rbac branch feat/apple-build (0.1.0: the C API, vl_rbac.h, and scripts/build-xcframework.sh; its pull request
+# lands as a merge commit, so the commit itself reaches main; untagged; the archive is reproducible from it).
+#
+# vl-rbac carries its own dependencies (the committed fmt 12.2.1 and nlohmann/json 3.12.0 headers, used header-only)
+# and its xcframework script prelinks them into one object that exports only vl_rbac_*: VLRbac shares no symbol with
+# VLKeykit or VLVaultfmt, and needs no OpenSSL.
+VLRBAC_VERSION=0.1.0
+VLRBAC_SOURCE=file:tools/rbac/vendor/vl-rbac-0.1.0-76ba65a3.tar.gz#sha256=823c755c1a76ba3eea9d5f1f0c8b8a54346103a5a185982ccd69c73c10f051a0

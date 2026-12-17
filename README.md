@@ -60,11 +60,14 @@ CI checks reproducibility of the archive and checks the built app for dynamic Op
 tarball is committed under `tools/keykit/vendor/`, so no access to the private `valkyrianlabs/vl-keykit` repository is needed. The vault format
 and the engine for Desktop-held vaults come the same way from vl-vaultfmt as `VLVaultfmt.xcframework`
 (`tools/vaultfmt/`, built into `build/vlvaultfmt/` against VLKeykit's vl-keykit source; its tarball is under
-`tools/vaultfmt/vendor/`).
+`tools/vaultfmt/vendor/`). The vault permission rules that decide what AI apps may do in this Mac's vaults come from
+vl-rbac as `VLRbac.xcframework` (`tools/rbac/`, built into `build/vlrbac/` by the library's own Apple build from its
+committed sources; its tarball is under `tools/rbac/vendor/`).
 
 ```sh
 tools/keykit/build-vlkeykit.sh                              # once, and after the pin changes
 tools/vaultfmt/build-vlvaultfmt.sh                          # VLVaultfmt.xcframework (after VLKeykit); same tools
+tools/rbac/build-vlrbac.sh                                  # VLRbac.xcframework; meson, ninja, pkg-config
 swift test                                                  # VaulthallaKit
 VH_LIVE_NODE=<host>:36982 swift test --filter Live         # against a live daemon (design/interop-testing.md)
 open App/Vaulthalla.xcodeproj                               # or:
