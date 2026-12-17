@@ -95,6 +95,11 @@ public enum FileRefusal: String, Sendable, Hashable, CaseIterable {
     case noSpace = "no_space"
     case intoItself = "into_itself"
     case unavailable
+    /// No such vault, or one the caller has no grant on: the same either way.
+    case vaultNotFound = "vault_not_found"
+    case vaultAmbiguous = "vault_ambiguous"
+    case isLink = "is_link"
+    case badCursor = "bad_cursor"
     /// Something may have changed: the host logs why, the app is told only that it failed.
     case failed
 }
@@ -282,6 +287,10 @@ public struct VLMcpFileTools: FileToolsContract {
         case .noSpace: Int(VL_MCP_REFUSAL_NO_SPACE)
         case .intoItself: Int(VL_MCP_REFUSAL_INTO_ITSELF)
         case .unavailable: Int(VL_MCP_REFUSAL_UNAVAILABLE)
+        case .vaultNotFound: Int(VL_MCP_REFUSAL_VAULT_NOT_FOUND)
+        case .vaultAmbiguous: Int(VL_MCP_REFUSAL_VAULT_AMBIGUOUS)
+        case .isLink: Int(VL_MCP_REFUSAL_IS_LINK)
+        case .badCursor: Int(VL_MCP_REFUSAL_BAD_CURSOR)
         case .failed: Int(VL_MCP_REFUSAL_FAILED)
         }
         return vl_mcp_refusal(value)

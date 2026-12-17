@@ -19,15 +19,25 @@ public enum EngineRequest: Sendable, Hashable, Codable {
     case write(parent: String?, name: String?, replacing: String?, expectedGeneration: String?, data: Data,
                expect: [EnginePlace], free: [EngineName])
     case mkdir(parent: String, name: String, expect: [EnginePlace], free: [EngineName])
-    case rename(uid: String, name: String, expect: [EnginePlace], free: [EngineName])
-    case move(uid: String, parent: String, name: String?, expect: [EnginePlace], free: [EngineName])
+    /// `since` (here, in ``move`` and in ``trash``): for a folder, the change log's position the decision was made at.
+    /// The decision covered everything below the folder, so any change since refuses it.
+    case rename(uid: String, name: String, expect: [EnginePlace], free: [EngineName], since: EnginePosition?)
+    case move(uid: String, parent: String, name: String?, expect: [EnginePlace], free: [EngineName], since: EnginePosition?)
     /// A file's current content into a new file `name` in `parent`, streamed through the sealer.
     case copyFile(uid: String, parent: String, name: String, expect: [EnginePlace], free: [EngineName])
     /// Into the vault's trash (never further).
-    case trash(uid: String, expect: [EnginePlace])
-    /// Removes, with everything below it and without a trace, an entry this request's caller has just made (a copy that
-    /// couldn't be finished): never anything that was there before.
-    case discard(uid: String, expect: [EnginePlace])
+    case trash(uid: String, expect: [EnginePlace], since: EnginePosition?)
+}
+
+/// Where a vault's change log stands.
+public struct EnginePosition: Sendable, Hashable, Codable {
+    public var generation: UInt64
+    public var revision: UInt64
+
+    public init(generation: UInt64, revision: UInt64) {
+        self.generation = generation
+        self.revision = revision
+    }
 }
 
 /// An entry the request assumes is still where the app decided on it.
@@ -116,12 +126,12 @@ public enum EngineOps {
             case let .mkdir(parent, name, expect, free):
                 try check(expect, free, on: vault)
                 return .entry(try vault.mkdir(parent: parent, name: name), conflict: false)
-            case let .rename(uid, name, expect, free):
-                try check(expect, free, on: vault)
+            case let .rename(uid, name, expect, free, since):
+                try check(expect, free, since, on: vault)
                 try vault.rename(uid, to: name)
                 return .done
-            case let .move(uid, parent, name, expect, free):
-                try check(expect, free, on: vault)
+            case let .move(uid, parent, name, expect, free, since):
+                try check(expect, free, since, on: vault)
                 try vault.move(uid, into: parent, name: name)
                 return .done
             case let .copyFile(uid, parent, name, expect, free):
@@ -139,13 +149,9 @@ public enum EngineOps {
                 if let failure { throw failure }
                 let (entry, _) = try w.finish()
                 return .entry(entry, conflict: false)
-            case let .trash(uid, expect):
-                try check(expect, [], on: vault)
+            case let .trash(uid, expect, since):
+                try check(expect, [], since, on: vault)
                 try vault.trashEntry(uid)
-                return .done
-            case let .discard(uid, expect):
-                try check(expect, [], on: vault)
-                try vault.purge(uid)
                 return .done
             }
         } catch let error as EngineOpFailure {
@@ -157,8 +163,13 @@ public enum EngineOps {
         }
     }
 
-    /// Every place still holds and every name is still free; otherwise ``EngineOpFailure/changed``.
-    static func check(_ places: [EnginePlace], _ free: [EngineName], on vault: Vault) throws {
+    /// Every place still holds, every name is still free and, with `since`, nothing in the vault changed since then;
+    /// otherwise ``EngineOpFailure/changed``.
+    static func check(_ places: [EnginePlace], _ free: [EngineName], _ since: EnginePosition? = nil, on vault: Vault) throws {
+        if let since {
+            let now = try vault.status()
+            guard now.generation == since.generation, now.revision == since.revision else { throw EngineOpFailure.changed }
+        }
         for place in places {
             guard try path(of: place.uid, in: vault) == place.path else { throw EngineOpFailure.changed }
         }

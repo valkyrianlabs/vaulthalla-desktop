@@ -24,7 +24,10 @@ public enum ThisMacCatalog {
     /// meets its requirement.
     public static func offeredNames(_ permissions: Set<String>, anyGrant: Bool) -> Set<String> {
         guard anyGrant else { return [] }
-        return Set([vaultsListName] + requires.filter { !$0.value.isDisjoint(with: permissions) }.map(\.key))
+        var names = Set([vaultsListName] + requires.filter { !$0.value.isDisjoint(with: permissions) }.map(\.key))
+        // A copy also creates: an app that may create nothing anywhere isn't offered it.
+        if permissions.isDisjoint(with: ["vault.fs.files.upload", "vault.fs.directories.touch"]) { names.remove("fs_copy") }
+        return names
     }
 
     /// Their definitions: `vaults_accessible_list` first, then the file tools in the library's order.

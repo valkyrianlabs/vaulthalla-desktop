@@ -274,8 +274,8 @@ they want to have elaborate user accounts and such, that is what server is for."
   × vault → role, path overrides (checked by the library's tokenizer when added) and on/off; giving access starts at
   Reader. `AIAppGrants.decide` is the part B question ("may this app do this here?"), allowed or refused with the reason
   in words, and `visible` leaves out entries an app may not see (the library's Lookup per entry). Every decision is
-  `vl_rbac_decide` with only `own` set. Paths and rules go to the library in Unicode's composed form: it matches bytes,
-  and a Mac stores one name either way.
+  `vl_rbac_decide` with only `own` set. The library matches a name in either Unicode spelling, as
+  a Mac stores it either way.
 - **The store** is one item (`sh.vaulthalla.app.ai-access`) in the app-only keychain group (the file keychain in a build
   without the entitlement), a versioned document (`vh.ai-access`, version 1). A newer version, damage (not the format, or
   ambiguous: two grants for one app on one vault) or a keychain that doesn't answer refuses every request, says so on the
@@ -316,13 +316,15 @@ result shapes, and the file tools are shared code that servers will offer too.
   `changed`), `fs_mkdir {vault, path}`, `fs_rename {vault, path, to}` (also moves, as `vh fs mv`: Rename within a
   folder, Move plus creating there into another; never replaces), `fs_copy {vault, path, to}` (Copy on every source,
   Read on source files, creating at each destination, all decided first; the engine has no copy, so each file is read
-  and written again, and a copy that fails halfway is removed again, so nothing is left behind) and
+  and written again, and a copy that fails halfway goes to the vault's trash) and
   `fs_delete {vault, path, recursive?, confirm}` (destructive: the node's `needs_confirmation` until
   `confirm: {"destructive": true}`; to the vault's trash). `vault` is a name or the `vault_uid` that
   `vaults_accessible_list` gives (an integer id names nothing here). Entries carry name, path, kind (file, folder,
   link), size, modified and version. A refusal is a code and which of the request's paths it is about (not_found,
   denied, exists, changed, not_empty, read_only, busy, unsupported, too_large, is_folder, not_folder, no_space,
-  into_itself, unavailable, failed); the library words it, naming only the request's own paths. The app runs the
+  into_itself, unavailable, vault_not_found, vault_ambiguous, is_link, bad_cursor, failed); the library words it, naming
+  only the request's own paths. A move, rename or copy that would make anything readable that wasn't (listing, preview,
+  read) is refused, and one of a whole folder is done only if nothing in the vault changed since it was decided. The app runs the
   library's prepare and finish on every call: the bridge carries calls as they came and validates nothing, and one
   wire request kind (`tools/call`) carries them. `vh_help`, `vh_read` and `vh_run` aren't offered here (no `vh`
   command line), and say which tools to use instead.

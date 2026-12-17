@@ -28,8 +28,7 @@ public final class ThisMacTools: Sendable {
     private static let log = Logger(subsystem: "sh.vaulthalla.app", category: "ai-tools")
 
     struct CachedTree {
-        var generation: UInt64
-        var revision: UInt64
+        var position: EnginePosition
         var tree: DesktopVaultTree
     }
 
@@ -143,19 +142,20 @@ public final class ThisMacTools: Sendable {
         let reference = request.vault
         var held = vaults.filter { $0.uid == reference }
         if held.isEmpty { held = vaults.filter { $0.name.compare(reference, options: .caseInsensitive) == .orderedSame } }
-        // No such vault, or none the app has: nothing is at its paths. Two with one name: the app uses vault_uid.
-        guard held.count == 1, let vault = held.first else { return .refused(.notFound, .path) }
+        // No such vault, or none the app has: the same answer.
+        guard let vault = held.first else { return .refused(.vaultNotFound, .path) }
+        guard held.count == 1 else { return .refused(.vaultAmbiguous, .path) }
         let engine: any VaultEngineAccess
         switch await source.engine(for: vault.uid) {
         case .ready(let access): engine = access
         case .unavailable: return .refused(.busy, .path)
         }
-        let tree: DesktopVaultTree
+        let read: CachedTree
         switch await currentTree(vault.uid, engine) {
-        case .success(let t): tree = t
+        case .success(let t): read = t
         case .failure(let failure): return Self.outcome(failure, at: .path)
         }
-        let view = VaultView(client: client, vault: vault.uid, grants: grants, tree: tree)
+        let view = VaultView(client: client, vault: vault.uid, grants: grants, tree: read.tree, position: read.position)
         switch request {
         case let .list(_, path, limit, cursor, search):
             return list(view, path: path, limit: limit, cursor: cursor, search: search)
@@ -167,7 +167,7 @@ public final class ThisMacTools: Sendable {
             case .throughFile: return .refused(.notFolder, .pathFolder)
             }
             if item.isDirectory { return .refused(.isFolder, .path) }
-            if item.kind == .symlink { return .refused(.unsupported, .path) }
+            if item.kind == .symlink { return .refused(.isLink, .path) }
             guard view.allowed(.download, view.path(item), exists: true, isDirectory: false) else { return .refused(.denied, .path) }
             let size = item.size ?? 0
             guard offset < size else { return .bytes(Data(), size: size, version: item.generation ?? "") }
@@ -215,7 +215,7 @@ public final class ThisMacTools: Sendable {
                     return .refused(.denied, .path)
                 }
             }
-            return await perform(engine, .trash(uid: item.uid, expect: [place(view, item)]), at: .path) { _ in
+            return await perform(engine, .trash(uid: item.uid, expect: [place(view, item)], since: view.since(item)), at: .path) { _ in
                 .done(nil, trashed: true)
             }
         }
@@ -233,7 +233,7 @@ public final class ThisMacTools: Sendable {
         }
         guard view.allowed(.list, view.path(item), exists: true, isDirectory: true) else { return .refused(.denied, .path) }
         // The cursor is this host's own: the offset of the next page, in decimal.
-        guard let start = cursor.isEmpty ? 0 : Int(cursor), start >= 0 else { return .refused(.changed, .path) }
+        guard let start = cursor.isEmpty ? 0 : Int(cursor), start >= 0 else { return .refused(.badCursor, .path) }
         var shown: [DesktopVaultTree.Item]
         if !search.isEmpty {
             var found: [DesktopVaultTree.Item] = []
@@ -266,7 +266,7 @@ public final class ThisMacTools: Sendable {
         if let replaceVersion {
             guard case .entry(let item) = located else { return .refused(.notFound, .path) }
             if item.isDirectory { return .refused(.isFolder, .path) }
-            guard item.kind == .file else { return .refused(.unsupported, .path) }
+            guard item.kind == .file else { return .refused(.isLink, .path) }
             guard view.allowed(.overwrite, view.path(item), exists: true, isDirectory: false) else { return .refused(.denied, .path) }
             // The engine keeps both sides of a write that meets another edit: compare first, so a stale version is
             // refused here and only a race in the last moment leaves a conflict copy, never a lost file.
@@ -330,7 +330,8 @@ public final class ThisMacTools: Sendable {
     }
 
     /// A move or rename (`vh fs mv`): within one folder Rename, into another Move plus what creating each carried entry
-    /// at its new path needs; both ends decided for the entry and everything below it.
+    /// at its new path needs; both ends decided for the entry and everything below it. Nothing may become readable by it
+    /// (``VaultView/opensReading(_:from:to:)``).
     func rename(_ view: VaultView, _ engine: any VaultEngineAccess, path: String, to: String) async -> FileToolOutcome {
         let item: DesktopVaultTree.Item, folder: DesktopVaultTree.Item, name: String
         switch ends(view, path: path, to: to) {
@@ -342,7 +343,7 @@ public final class ThisMacTools: Sendable {
         let sameFolder = folder.uid == item.parent
         for x in [item] + view.descendants(item) {
             let old = view.path(x), new = dest + old.dropFirst(from.count)
-            guard view.sees(x) else { return .refused(.denied, .path) }
+            guard view.sees(x), !view.opensReading(x, from: old, to: new) else { return .refused(.denied, .path) }
             if sameFolder {
                 guard view.allowed(.rename, old, exists: true, isDirectory: x.isDirectory) else { return .refused(.denied, .path) }
                 guard view.allowed(.rename, new, exists: true, isDirectory: x.isDirectory) else { return .refused(.denied, .to) }
@@ -355,9 +356,9 @@ public final class ThisMacTools: Sendable {
         }
         let free = [EngineName(parent: folder.uid, name: name)]
         let request: EngineRequest = sameFolder
-            ? .rename(uid: item.uid, name: name, expect: [place(view, item)], free: free)
+            ? .rename(uid: item.uid, name: name, expect: [place(view, item)], free: free, since: view.since(item))
             : .move(uid: item.uid, parent: folder.uid, name: VaultView.same(name, item.name) ? nil : name,
-                    expect: [place(view, item), place(view, folder)], free: free)
+                    expect: [place(view, item), place(view, folder)], free: free, since: view.since(item))
         return await perform(engine, request, at: .path) { _ in
             var moved = view.entry(item)
             moved.name = name
@@ -368,7 +369,7 @@ public final class ThisMacTools: Sendable {
 
     /// Copy on every source, Read on source files, creating at each destination: all decided before anything is
     /// written. The engine has no copy of its own, so each file is read and written again, folder by folder; if one
-    /// step fails, what this call made is removed again, so nothing is left behind.
+    /// step fails, the unfinished copy is deleted as any folder is, its files to the vault's trash (someone may have put one there).
     func copy(_ view: VaultView, _ engine: any VaultEngineAccess, path: String, to: String) async -> FileToolOutcome {
         let item: DesktopVaultTree.Item, folder: DesktopVaultTree.Item, name: String
         switch ends(view, path: path, to: to) {
@@ -381,13 +382,14 @@ public final class ThisMacTools: Sendable {
         for x in all {
             let old = view.path(x), new = dest + old.dropFirst(from.count)
             guard view.sees(x), view.allowed(.copy, old, exists: true, isDirectory: x.isDirectory),
-                  x.isDirectory || view.allowed(.download, old, exists: true, isDirectory: false)
+                  x.isDirectory || view.allowed(.download, old, exists: true, isDirectory: false),
+                  !view.opensReading(x, from: old, to: new)
             else { return .refused(.denied, .path) }
             guard view.allowed(x.isDirectory ? .touch : .upload, new, exists: false, isDirectory: x.isDirectory) else {
                 return .refused(.denied, .to)
             }
         }
-        if all.contains(where: { $0.kind == .symlink }) { return .refused(.unsupported, .path) }
+        if all.contains(where: { $0.kind == .symlink }) { return .refused(.isLink, .path) }
         var made: [String: String] = [item.parent ?? "": folder.uid]
         var top: EnginePlace?
         for x in all {
@@ -406,9 +408,9 @@ public final class ThisMacTools: Sendable {
                 }
             } catch {
                 guard let top else { return Self.outcome(error, at: .path) }
-                // Take back what this call made; if even that fails, say only that it failed (the host logs why).
+                // Take the unfinished copy away; if even that fails, say only that it failed (the host logs why).
                 do throws(EngineOpFailure) {
-                    _ = try await engine.perform(.discard(uid: top.uid, expect: [top]))
+                    _ = try await engine.perform(.trash(uid: top.uid, expect: [top], since: nil))
                     return Self.outcome(error, at: .path)
                 } catch {
                     Self.log.error("fs_copy: a partial copy couldn't be removed")
@@ -436,20 +438,20 @@ public final class ThisMacTools: Sendable {
     }
 
     /// The tree as the engine holds it now: read again only when the change log moved.
-    func currentTree(_ uid: String, _ engine: any VaultEngineAccess) async -> Result<DesktopVaultTree, EngineOpFailure> {
+    func currentTree(_ uid: String, _ engine: any VaultEngineAccess) async -> Result<CachedTree, EngineOpFailure> {
         do throws(EngineOpFailure) {
             guard case .position(let generation, let revision) = try await engine.perform(.position) else {
                 return .failure(.unavailable("This vault can't be read now."))
             }
-            if let cached = trees.withLock({ $0[uid] }), cached.generation == generation, cached.revision == revision {
-                return .success(cached.tree)
-            }
+            let position = EnginePosition(generation: generation, revision: revision)
+            if let cached = trees.withLock({ $0[uid] }), cached.position == position { return .success(cached) }
             guard case .entries(let root, let entries, let g, let r) = try await engine.perform(.snapshot) else {
                 return .failure(.unavailable("This vault can't be read now."))
             }
-            let tree = DesktopVaultTree(rootUID: root, entries: entries)
-            trees.withLock { $0[uid] = CachedTree(generation: g, revision: r, tree: tree) }
-            return .success(tree)
+            let read = CachedTree(position: EnginePosition(generation: g, revision: r),
+                                  tree: DesktopVaultTree(rootUID: root, entries: entries))
+            trees.withLock { $0[uid] = read }
+            return .success(read)
         } catch {
             return .failure(error)
         }

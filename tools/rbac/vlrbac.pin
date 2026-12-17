@@ -6,12 +6,12 @@
 #
 # The tarball is committed (as tools/keykit/vendor and tools/vaultfmt/vendor hold theirs), so no build, CI included,
 # needs a token for the vl-rbac repository. This one is
-# `git archive --format=tar.gz --prefix=vl-rbac-0.1.0/ 82109b81afd2da7012bccd9e9f19119506486051`
-# of vl-rbac branch fix/xcframework-bash32 (0.1.0: the C API, vl_rbac.h, and scripts/build-xcframework.sh; its pull request
-# lands as a merge commit, so the commit itself reaches main; untagged; the archive is reproducible from it).
+# `git archive --format=tar.gz --prefix=vl-rbac-0.1.0/ 32d0ef0bad316e93368c339ab1c71cb1b80774c0`
+# of valkyrianlabs/vl-rbac main (0.1.0: the C API, vl_rbac.h, and scripts/build-xcframework.sh; path rules match names
+# in either Unicode spelling; untagged; the archive is reproducible from it).
 #
 # vl-rbac carries its own dependencies (the committed fmt 12.2.1 and nlohmann/json 3.12.0 headers, used header-only)
 # and its xcframework script prelinks them into one object that exports only vl_rbac_*: VLRbac shares no symbol with
 # VLKeykit or VLVaultfmt, and needs no OpenSSL.
 VLRBAC_VERSION=0.1.0
-VLRBAC_SOURCE=file:tools/rbac/vendor/vl-rbac-0.1.0-82109b81.tar.gz#sha256=b4ebeeba1db5cd4baa2c873459bfcc3391e30a97454b0de7a3fbcdcd20d51a26
+VLRBAC_SOURCE=file:tools/rbac/vendor/vl-rbac-0.1.0-32d0ef0b.tar.gz#sha256=3634c4345539b942892d22a99038293b6a88b577ef9e9a74a2192ec731fa5ba1

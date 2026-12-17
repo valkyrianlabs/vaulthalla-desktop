@@ -41,7 +41,7 @@ import VHCore
 
     @Test(arguments: [
         ("guest", ["vaults_accessible_list", "fs_list"]),
-        ("reader", ["vaults_accessible_list", "fs_list", "fs_read", "fs_copy"]),
+        ("reader", ["vaults_accessible_list", "fs_list", "fs_read"]),
         ("contributor", ["vaults_accessible_list", "fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_copy"]),
         ("editor", ["vaults_accessible_list", "fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_copy", "fs_rename"]),
         ("manager", ["vaults_accessible_list", "fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_copy", "fs_rename", "fs_delete"]),
@@ -82,9 +82,9 @@ import VHCore
             let result = try await h.call(tool, args)
             #expect(result["isError"] == true, "\(tool) must be refused to a reader")
         }
-        // Reader holds Copy but not Write: a copy needs creating at the destination too.
+        // Reader holds Copy but can create nothing, so it isn't offered the copy tool; calling it anyway does nothing.
         let copy = try await h.call("fs_copy", ["vault": "Notes", "path": "/readme.md", "to": "/r.md"])
-        #expect(copy.refusalCode == "denied")
+        #expect(copy["isError"] == true)
         #expect(v.changes.withLock { $0 } == 0)
     }
 
@@ -199,17 +199,18 @@ import VHCore
         #expect(vaults.first?["vault_uid"] == .string(notes.uid))
         #expect(vaults.first?["browse"] == true)
 
-        // By uid, by name, or a vault that doesn't exist: the same answer, byte for byte.
+        // By uid, by name, or a vault that doesn't exist: the same answer, byte for byte but for the name asked for.
         let byName = try await h.call("fs_read", ["vault": "Finance", "path": "/q3.txt"])
-        let none = try await h.call("fs_read", ["vault": "Nonexistent", "path": "/q3.txt"])
-        #expect(Harness.bytes(byName) == Harness.bytes(none))
-        #expect(none.refusalCode == "not_found")
+        let none = try await h.call("fs_read", ["vault": "Nowhere", "path": "/q3.txt"])
+        #expect(String(decoding: Harness.bytes(byName), as: UTF8.self).replacingOccurrences(of: "Finance", with: "Nowhere")
+            == String(decoding: Harness.bytes(none), as: UTF8.self))
+        #expect(none.refusalCode == "vault_not_found")
         let byUID = try await h.call("fs_read", ["vault": .string(finance.uid), "path": "/q3.txt"])
         h.source.lock.withLock { h.source.vaults.removeAll { $0.uid == finance.uid } }
         #expect(Harness.bytes(byUID) == Harness.bytes(try await h.call("fs_read", ["vault": .string(finance.uid), "path": "/q3.txt"])))
         // Writing there does nothing either.
         h.source.add(finance)
-        #expect(try await h.call("fs_write", ["vault": .string(finance.uid), "path": "/x.txt", "data": "x"]).refusalCode == "not_found")
+        #expect(try await h.call("fs_write", ["vault": .string(finance.uid), "path": "/x.txt", "data": "x"]).refusalCode == "vault_not_found")
         #expect(try finance.vault.list(finance.root).map(\.name) == ["q3.txt"])
     }
 
@@ -296,6 +297,33 @@ import VHCore
         let result = try await h.call("fs_copy", ["vault": "Notes", "path": "/docs", "to": "/docs-copy"])
         #expect(result["isError"] == true)
         #expect(try v.vault.list(v.root).map(\.name).sorted() == ["docs", "readme.md", "work"])
+        // Its files are in the trash, not purged: someone may have put something in it meanwhile.
+        #expect(try v.vault.trash().map(\.name) == ["a.txt"])
+    }
+
+    @Test func movingNeverMakesAnythingReadable() async throws {
+        let (h, v) = try setUp(role: "manager")
+        // The app sees /work/private and may move what is in it, but may not read it there.
+        try h.grants.setOverrides([PathOverride(permission: "vault.fs.files.download", glob: "/work/private/**", effect: .deny)],
+                                  for: .codex, on: v.uid)
+        #expect(try await h.body("fs_list", ["vault": "Notes", "path": "/work/private"]).names.contains("secret.txt"))
+        for (path, to) in [("/work/private/secret.txt", "/docs/s.txt"), ("/work/private", "/open"), ("/work", "/job")] {
+            let result = try await h.call("fs_rename", ["vault": "Notes", "path": .string(path), "to": .string(to)])
+            #expect(result.refusalCode == "denied", "\(path)")
+            #expect(!result.text.contains("secret") || path.contains("secret"))
+        }
+        // Where the rule still covers it, and where nothing was closed, moving works.
+        _ = try await h.body("fs_rename", ["vault": "Notes", "path": "/work/private/secret.txt", "to": "/work/private/s.txt"])
+        _ = try await h.body("fs_rename", ["vault": "Notes", "path": "/docs", "to": "/papers"])
+    }
+
+    @Test func aFolderThatGainedSomethingMeanwhileIsLeftAlone() async throws {
+        let (h, v) = try setUp(role: "manager")
+        let racing = RacingEngine(inner: v.access) { try? v.add(["docs/new.txt": "just added"]) }
+        h.source.lock.withLock { h.source.engines[v.uid] = racing }
+        let result = try await h.call("fs_delete", ["vault": "Notes", "path": "/docs", "recursive": true,
+                                                    "confirm": ["destructive": true]])
+        #expect(result.refusalCode == "changed")
         #expect(try v.vault.trash().isEmpty)
     }
 
@@ -312,7 +340,8 @@ import VHCore
         try h.grants.setRole(.basic("manager"), for: .codex, on: "v1")
         let list = try await h.body("fs_list", ["vault": "Links", "path": "/"])
         #expect(list["entries"]?.arrayValue?.first?["kind"] == "link")
-        #expect(try await h.call("fs_read", ["vault": "Links", "path": "/out"]).refusalCode == "unsupported")
+        #expect(try await h.call("fs_read", ["vault": "Links", "path": "/out"]).refusalCode == "is_link")
+        #expect(try await h.call("fs_list", ["vault": "Links", "path": "/", "cursor": "x"]).refusalCode == "bad_cursor")
         #expect(try await h.call("fs_list", ["vault": "Links", "path": "/out/passwd"]).refusalCode == "not_folder")
     }
 
@@ -427,7 +456,7 @@ struct ExtensionLikeEngine: VaultEngineAccess {
         #expect(try await h.body("fs_read", ["vault": "Shown", "path": "/a.txt"])["data"] == "ALPHA")
         // The extension's side re-checks too: a place that moved is refused there.
         let stale: Result<EngineAnswer, EngineOpFailure> = await ExtensionLikeEngine(vault: v.vault).result(
-            .trash(uid: "nope", expect: [EnginePlace(uid: "nope", path: "/x")]))
+            .trash(uid: "nope", expect: [EnginePlace(uid: "nope", path: "/x")], since: nil))
         #expect(stale == .failure(.changed))
         #expect(VaultEngineService.decode(Data("junk".utf8)) == .failure(.unavailable("Finder's side of this vault answered something Vaulthalla can't read.")))
     }

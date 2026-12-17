@@ -2,6 +2,7 @@ import Foundation
 import VHCore
 import VHVault
 import VHVaultAccess
+import VHVaultEngine
 
 /// One vault's tree as one AI app may see it, for one request: every answer here goes through ``AIAppGrants/decide``.
 ///
@@ -13,9 +14,12 @@ final class VaultView {
     let vault: String
     let grants: AIAppGrants
     let tree: DesktopVaultTree
+    /// Where the change log stood when `tree` was read.
+    let position: EnginePosition
     private var seenCache: [String: Bool] = [:]
 
-    init(client: AgentClient, vault: String, grants: AIAppGrants, tree: DesktopVaultTree) {
+    init(client: AgentClient, vault: String, grants: AIAppGrants, tree: DesktopVaultTree, position: EnginePosition) {
+        self.position = position
         self.client = client
         self.vault = vault
         self.grants = grants
@@ -41,6 +45,18 @@ final class VaultView {
         seenCache[item.uid] = answer
         return answer
     }
+
+    /// Whether `item` (at `old`) would be more readable at `new`: listing a folder, reading or previewing a file. A move,
+    /// rename or copy that would is refused, so a folder rule can't be shed by carrying what it covers elsewhere.
+    func opensReading(_ item: DesktopVaultTree.Item, from old: String, to new: String) -> Bool {
+        let reading: [VaultAction] = item.isDirectory ? [.list] : [.download, .preview]
+        return reading.contains {
+            allowed($0, new, exists: true, isDirectory: item.isDirectory) && !allowed($0, old, exists: true, isDirectory: item.isDirectory)
+        }
+    }
+
+    /// What a change of `item` as a whole was decided on: a folder's decision covered everything below it.
+    func since(_ item: DesktopVaultTree.Item) -> EnginePosition? { item.isDirectory ? position : nil }
 
     /// A vault path's components; nil for one that can't name anything ("." or "..", an empty name in the middle is
     /// skipped as "//" is).
