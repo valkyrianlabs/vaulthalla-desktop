@@ -34,6 +34,8 @@ let package = Package(
         .library(name: "VHVaultEngine", targets: ["VHVaultEngine"]),
         .library(name: "VHVault", targets: ["VHVault"]),
         .library(name: "VHVaultAccess", targets: ["VHVaultAccess"]),
+        .library(name: "VHAgentWire", targets: ["VHAgentWire"]),
+        .library(name: "VHVaultAgents", targets: ["VHVaultAgents"]),
         .library(name: "VHAppLock", targets: ["VHAppLock"]),
         .library(name: "VHHome", targets: ["VHHome"]),
         .library(name: "VHPreview", targets: ["VHPreview"]),
@@ -94,7 +96,7 @@ let package = Package(
         // The MCP bridge (design/architecture.md §5): the library, and the stdio helper the app embeds in Contents/Helpers.
         .target(
             name: "VHMCP",
-            dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity", "VHNodes"],
+            dependencies: ["VHCore", "VHContract", "VHTransport", "VHIdentity", "VHNodes", "VHAgentWire"],
             swiftSettings: strict
         ),
         // Adding the MCP bridge to AI apps (design/architecture.md §5, "Registration"): Claude Code and Codex through their
@@ -143,6 +145,18 @@ let package = Package(
         // presets and the owner's custom roles), grants (app x vault, path overrides), their store in the app-only
         // keychain group, and every decision through vl-rbac's evaluator. This Mac's space: no node module, no process.
         .target(name: "VHVaultAccess", dependencies: ["VHCore", "VHVaultKeys", "VLRbac"], swiftSettings: strict),
+        // The local wire between the MCP bridge and the running app (design/lite-node.md, "Access: one owner", part B):
+        // its messages and frames, the socket in the App Group container, and each side's check of the other's code
+        // signature. Shared: the bridge (node space) and the app's service for this Mac's vaults both link it.
+        .target(name: "VHAgentWire", dependencies: ["VHCore"], swiftSettings: strict),
+        // AI apps' tools on this Mac's own vaults, in the app (part B): every request decided by AIAppGrants on the
+        // resolved target right before acting, then done by the vault's engine (the app's, or the File Provider
+        // extension's while Finder shows the vault). This Mac's space: no node module, no process.
+        .target(
+            name: "VHVaultAgents",
+            dependencies: ["VHCore", "VHAgentWire", "VHVaultAccess", "VHVaultEngine", "VHVault"],
+            swiftSettings: strict
+        ),
         // The identity gates on this Mac (Settings ▸ Security): the app lock's state machine, the sensitive views and the
         // AI-app pause, without AppKit or LocalAuthentication (the app supplies the check, the event monitor and the
         // Mac's events). No dependencies.
@@ -204,7 +218,7 @@ let package = Package(
         ),
         .testTarget(
             name: "VHMCPTests",
-            dependencies: ["VHMCP", "VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity"],
+            dependencies: ["VHMCP", "VHNodes", "VHCore", "VHContract", "VHTransport", "VHIdentity", "VHAgentWire"],
             swiftSettings: strict
         ),
         .testTarget(name: "VHAppLockTests", dependencies: ["VHAppLock"], swiftSettings: strict),
@@ -232,6 +246,13 @@ let package = Package(
             swiftSettings: strict
         ),
         .testTarget(name: "VHVaultAccessTests", dependencies: ["VHVaultAccess", "VHCore", "VHVaultKeys"], swiftSettings: strict),
+        .testTarget(name: "VHAgentWireTests", dependencies: ["VHAgentWire", "VHCore"], swiftSettings: strict),
+        .testTarget(
+            name: "VHVaultAgentsTests",
+            dependencies: ["VHVaultAgents", "VHAgentWire", "VHVaultAccess", "VHVaultEngine", "VHVault", "VHVaultKeys", "VHCore",
+                           "VHRecovery"],
+            swiftSettings: strict
+        ),
         // Opt-in: runs only with VH_LIVE_NODE set, against a live daemon (design/interop-testing.md).
         .testTarget(
             name: "VHNodesLiveTests",

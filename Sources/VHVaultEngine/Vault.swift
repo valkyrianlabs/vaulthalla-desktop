@@ -6,7 +6,7 @@ import VLVaultfmt
 
 // MARK: - what the engine answers
 
-public enum EntryKind: Int32, Sendable, Hashable {
+public enum EntryKind: Int32, Sendable, Hashable, Codable {
     case directory = 0
     case file = 1
     case symlink = 2
@@ -14,7 +14,7 @@ public enum EntryKind: Int32, Sendable, Hashable {
 }
 
 /// A retained file version, newest first. Immutable stores use the generation id as its selector.
-public struct FileVersion: Sendable, Hashable {
+public struct FileVersion: Sendable, Hashable, Codable {
     public var versionID: String
     public var generation: String?
     public var keyVersion: UInt32
@@ -28,7 +28,7 @@ public struct FileVersion: Sendable, Hashable {
 
 /// An entry of the vault's working content (`vl_vaultfmt_entry`): what the last publish produced plus every local
 /// change since.
-public struct VaultEntry: Sendable, Hashable {
+public struct VaultEntry: Sendable, Hashable, Codable {
     /// 26 lower-case base32 characters: stays the same across rename and move.
     public var uid: String
     public var kind: EntryKind

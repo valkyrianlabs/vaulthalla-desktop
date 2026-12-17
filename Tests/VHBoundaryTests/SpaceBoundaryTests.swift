@@ -30,6 +30,11 @@ import Testing
         "VHVaultKeys": .thisMac, "VHVaultEngine": .thisMac, "VHVault": .thisMac,
         // AI apps' roles and grants on this Mac's vaults, decided by vl-rbac (design/lite-node.md, "Access: one owner").
         "VHVaultAccess": .thisMac,
+        // AI apps' tools on this Mac's vaults, served by the app (part B): decided by VHVaultAccess, run on the engine.
+        "VHVaultAgents": .thisMac,
+        // The local wire between the MCP bridge and the app: both spaces link it (the bridge in the node space, the
+        // app's service in this Mac's), so it is shared and stays clear of either.
+        "VHAgentWire": .shared,
         // Recovery formats, the account key's formats and the Vaulthalla Cloud client: a backing and recovery custody for
         // this Mac's vaults, and the account's view of servers. None of them reaches a node itself.
         "VHCore": .shared, "VHRecovery": .shared, "VHKeykit": .shared, "VHCloud": .shared,
@@ -184,6 +189,18 @@ import Testing
             let composed = deps.filter { Self.space($0) == .composition }
             #expect(composed.isEmpty, "\(name) links \(composed.sorted()): only the app composes both spaces")
         }
+    }
+
+    /// Worth: catches the MCP bridge starting to link this Mac's vault modules (the engine, the vaults, the grants):
+    /// it carries requests to the app, which alone holds keys, engines and grants and decides (design/lite-node.md).
+    @Test func theBridgeLinksNoVaultEngineOrGrants() throws {
+        let m = try Self.manifest()
+        for name in ["VHMCP"] {
+            let reached = Self.closure(name, m.deps).union(m.deps[name] ?? [])
+            let forbidden = reached.intersection(["VHVaultEngine", "VHVault", "VHVaultAccess", "VHVaultAgents", "VLRbac", "VLVaultfmt"])
+            #expect(forbidden.isEmpty, "\(name) links \(forbidden.sorted()): the bridge carries, the app enforces")
+        }
+        #expect(m.deps["VHMCP"]?.contains("VHAgentWire") == true)
     }
 
     // MARK: a later sandboxed target

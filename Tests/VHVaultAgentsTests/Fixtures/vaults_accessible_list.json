@@ -1,0 +1,10 @@
+{
+  "source": "vaulthalla-server 32777ba0 (main): core/usage/src/mcp/Catalog.cpp typedDefinition of the operation vaults.accessible.list (core/usage/src/contract/operations.cpp), its CLI leaf vh vault list; the synopsis line as a node's /mcp lists it",
+  "tool": {
+    "name": "vaults_accessible_list",
+    "title": "Every vault the actor reaches (owner, vault role, group role, admin policy, super admin) with browse and manage as the resolvers decide them.",
+    "description": "Every vault the actor reaches (owner, vault role, group role, admin policy, super admin) with browse and manage as the resolvers decide them.\nRuns: vh vault list [--local] [--s3] [--json] [--accessible] [--limit <limit>] [--page <page>] [--sort <field>] [--direction <asc|desc>] [--filter <text>]\nEffect: read.",
+    "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
+    "annotations": {"title": "vh vault list", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+  }
+}
