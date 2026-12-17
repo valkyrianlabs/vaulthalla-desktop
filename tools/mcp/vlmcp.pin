@@ -6,11 +6,11 @@
 #
 # The tarball is committed (as tools/rbac/vendor holds vl-rbac's), so no build, CI included, needs a token for the
 # vl-mcp repository. This one is
-# `git archive --format=tar.gz --prefix=vl-mcp-0.2.0/ bd50772e709119feeaa86cb7b6c5b40635bf09b3`
-# of valkyrianlabs/vl-mcp (0.2.0: the flow from a request to its outcome, vl_mcp_run and its host callbacks, and the
-# conformance table conformance/fs_flow.json; untagged; the archive is reproducible from it).
+# `git archive --format=tar.gz --prefix=vl-mcp-0.2.0/ f310dbbcac25b01491e389361a0615e2ae1654c7`
+# of valkyrianlabs/vl-mcp main (0.2.0, the merge of #2: the flow from a request to its outcome, vl_mcp_run and its
+# host callbacks, and the conformance table conformance/fs_flow.json; untagged; the archive is reproducible from it).
 #
 # vl-mcp carries its own dependency (the committed nlohmann/json 3.12.0, checked by meson) and its xcframework script
 # prelinks it into one object that exports only vl_mcp_*: VLMcp shares no symbol with the other frameworks.
 VLMCP_VERSION=0.2.0
-VLMCP_SOURCE=file:tools/mcp/vendor/vl-mcp-0.2.0-bd50772.tar.gz#sha256=07e5a26b49886ee835fb326944d70206428b4cd43b578a13e477d45c4a7bd906
+VLMCP_SOURCE=file:tools/mcp/vendor/vl-mcp-0.2.0-f310dbb.tar.gz#sha256=1ef463b13b82821f0ed351e27e42d1446e93a8a2ff11da5f7125c34a96a1e831
