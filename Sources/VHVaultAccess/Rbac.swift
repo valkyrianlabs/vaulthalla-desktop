@@ -195,6 +195,13 @@ final class RbacRole: @unchecked Sendable {
         return RbacDecision(allowed: out.allowed, reason: out.reason,
                             reasonName: String(cString: vl_rbac_reason_string(out.reason)), matchedOverride: matched)
     }
+
+    /// False only when no enabled override can match `path` or anything below it (`vl_rbac_overrides_may_affect_listing`).
+    func overridesMayAffect(_ path: String) throws(RbacError) -> Bool {
+        var out = true
+        try check(path.withText { p, n in vl_rbac_overrides_may_affect_listing(handle, p, n, &out) })
+        return out
+    }
 }
 
 /// The library's decision.

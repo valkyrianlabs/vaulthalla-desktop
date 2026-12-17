@@ -56,6 +56,22 @@ let vault = "vault-1"
         #expect(!grants.decide(.codex, .sharePublic, in: vault, path: "/docs/a.txt", exists: true, isDirectory: false).allowed)
     }
 
+    /// Worth: catches the hint vl-rbac's tree rules take to skip judging a whole folder entry by entry saying "no rule
+    /// reaches here" where a folder rule does, which would let that rule go unread.
+    @Test func rulesReachOnlyWhereAFolderRuleMayMatch() throws {
+        let grants = memoryGrants()
+        try grants.setRole(.basic("manager"), for: .codex, on: vault)
+        #expect(!grants.rulesMayReach(.codex, in: vault, path: "/"))
+        try grants.setOverrides([PathOverride(permission: "vault.fs.files.download", glob: "/work/private/**", effect: .deny)],
+                                for: .codex, on: vault)
+        #expect(grants.rulesMayReach(.codex, in: vault, path: "/"))
+        #expect(grants.rulesMayReach(.codex, in: vault, path: "/work"))
+        #expect(grants.rulesMayReach(.codex, in: vault, path: "/work/private/a"))
+        #expect(!grants.rulesMayReach(.codex, in: vault, path: "/docs"))
+        // No grant, or one turned off: nothing can be told, so every entry is judged on its own.
+        #expect(grants.rulesMayReach(.claudeCode, in: vault, path: "/docs"))
+    }
+
     /// Worth: giving access starts at Reader.
     @Test func accessStartsAtReader() throws {
         #expect(AccessRoleRef.default == .basic("reader"))

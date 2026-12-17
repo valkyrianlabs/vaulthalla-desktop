@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Builds VLMcp.xcframework (vl-mcp's C API, vl_mcp.h, as the Swift module VLMcp: the file tools AI apps get over MCP,
-# their definitions, argument checks and result shapes, shared with vaulthalla-server; design/lite-node.md, "This Mac is
+# their definitions, argument checks, flow and result shapes, shared with vaulthalla-server; design/lite-node.md, "This Mac is
 # a node to AI apps") from
 # the source pinned in tools/mcp/vlmcp.pin, into build/vlmcp/ (git-ignored), where Package.swift's binary target finds
-# it. The binary is never committed: like VLKeykit and VLVaultfmt, it is built from pinned source on every machine.
+# it, with the library's conformance table (build/vlmcp/conformance/fs_flow.json, which the tests run). The binary is
+# never committed: like VLKeykit and VLVaultfmt, it is built from pinned source on every machine.
 #
 #   tools/mcp/build-vlmcp.sh           build unless build/vlmcp already holds this pin's framework
 #   tools/mcp/build-vlmcp.sh --force   build again
@@ -33,13 +34,14 @@ done
 
 archs=arm64
 stamp="source=$VLMCP_SOURCE version=$VLMCP_VERSION archs=$archs"
-if [[ $force == 0 && -f "$out/STAMP" && "$(cat "$out/STAMP")" == "$stamp" && -d "$out/VLMcp.xcframework" ]]; then
+if [[ $force == 0 && -f "$out/STAMP" && "$(cat "$out/STAMP")" == "$stamp" && -d "$out/VLMcp.xcframework" \
+      && -f "$out/conformance/fs_flow.json" ]]; then
     echo "VLMcp.xcframework is current ($VLMCP_VERSION, $VLMCP_SOURCE)"
     exit 0
 fi
 
 src="$out/src"
-rm -rf "$src" "$out/work" "$out/VLMcp.xcframework" "$out/STAMP"
+rm -rf "$src" "$out/work" "$out/VLMcp.xcframework" "$out/conformance" "$out/STAMP"
 mkdir -p "$out"
 
 case "$VLMCP_SOURCE" in
@@ -89,6 +91,10 @@ if nm -gUj "$lib" | grep -v ':$' | grep -v '^$' | grep -vE '^_vl_mcp_'; then
     exit 1
 fi
 mv "$xcf" "$out/VLMcp.xcframework"
+# The library's conformance table, which VHVaultAgentsTests runs through ThisMacTools: the pinned source's, never a copy.
+[[ -f "$src/conformance/fs_flow.json" ]] || { echo "the pinned source has no conformance/fs_flow.json" >&2; exit 1; }
+mkdir -p "$out/conformance"
+cp "$src/conformance/fs_flow.json" "$out/conformance/fs_flow.json"
 rm -rf "$src" "$out/work"
 echo "$stamp" > "$out/STAMP"
 echo "built $out/VLMcp.xcframework (vl-mcp $VLMCP_VERSION)"
