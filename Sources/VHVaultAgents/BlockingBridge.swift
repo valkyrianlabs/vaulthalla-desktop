@@ -207,7 +207,7 @@ final class BlockingRun: @unchecked Sendable {
                 condition.broadcast()
             }
         }
-        let deadline = Date.now.addingTimeInterval(Double(limit.components.seconds) + Double(limit.components.attoseconds) / 1e18)
+        let deadline = Date.now.addingTimeInterval(limit / .seconds(1))
         while true {
             if let value = slot.value { return value }
             if reason != nil { return nil }
