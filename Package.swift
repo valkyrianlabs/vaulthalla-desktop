@@ -33,6 +33,7 @@ let package = Package(
         .library(name: "VHVaultKeys", targets: ["VHVaultKeys"]),
         .library(name: "VHVaultEngine", targets: ["VHVaultEngine"]),
         .library(name: "VHVault", targets: ["VHVault"]),
+        .library(name: "VHVaultAccess", targets: ["VHVaultAccess"]),
         .library(name: "VHAppLock", targets: ["VHAppLock"]),
         .library(name: "VHHome", targets: ["VHHome"]),
         .library(name: "VHPreview", targets: ["VHPreview"]),
@@ -134,6 +135,14 @@ let package = Package(
             dependencies: ["VHVaultEngine", "VHVaultKeys", "VHCore", "VHRecovery", "VHKeykit", "VHCloud", "VHPreview"],
             swiftSettings: strict
         ),
+        // vl-rbac's C API (static, built from the pinned source by tools/rbac/build-vlrbac.sh; never committed): the
+        // server's vault permission rules (roles, path overrides, globs, the filesystem decision). It carries its own
+        // copies of fmt and nlohmann/json, private to it: only vl_rbac_* is exported.
+        .binaryTarget(name: "VLRbac", path: "build/vlrbac/VLRbac.xcframework"),
+        // design/lite-node.md, "Access: one owner": what AI apps may do in the vaults this Mac holds. Roles (vl-rbac's
+        // presets and the owner's custom roles), grants (app x vault, path overrides), their store in the app-only
+        // keychain group, and every decision through vl-rbac's evaluator. This Mac's space: no node module, no process.
+        .target(name: "VHVaultAccess", dependencies: ["VHCore", "VHVaultKeys", "VLRbac"], swiftSettings: strict),
         // The identity gates on this Mac (Settings ▸ Security): the app lock's state machine, the sensitive views and the
         // AI-app pause, without AppKit or LocalAuthentication (the app supplies the check, the event monitor and the
         // Mac's events). No dependencies.
@@ -222,6 +231,7 @@ let package = Package(
             dependencies: ["VHVault", "VHVaultEngine", "VHVaultKeys", "VHCloud", "VHCore", "VHRecovery", "VHKeykit", "VHReplica", "VHPreview"],
             swiftSettings: strict
         ),
+        .testTarget(name: "VHVaultAccessTests", dependencies: ["VHVaultAccess", "VHCore", "VHVaultKeys"], swiftSettings: strict),
         // Opt-in: runs only with VH_LIVE_NODE set, against a live daemon (design/interop-testing.md).
         .testTarget(
             name: "VHNodesLiveTests",

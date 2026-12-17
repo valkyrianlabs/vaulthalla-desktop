@@ -28,6 +28,8 @@ import Testing
     /// Every library target in Package.swift, by space. A new target fails ``everyTargetHasASpace()`` until it is placed.
     static let spaces: [String: Space] = [
         "VHVaultKeys": .thisMac, "VHVaultEngine": .thisMac, "VHVault": .thisMac,
+        // AI apps' roles and grants on this Mac's vaults, decided by vl-rbac (design/lite-node.md, "Access: one owner").
+        "VHVaultAccess": .thisMac,
         // Recovery formats, the account key's formats and the Vaulthalla Cloud client: a backing and recovery custody for
         // this Mac's vaults, and the account's view of servers. None of them reaches a node itself.
         "VHCore": .shared, "VHRecovery": .shared, "VHKeykit": .shared, "VHCloud": .shared,
