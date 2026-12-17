@@ -11,6 +11,9 @@
 //                            Without it, every paired node is served (a registration made by hand).
 //                            Whatever the client, every tool is refused while app-lock.json beside the registry says
 //                            the app is locked with "Pause AI apps while Vaulthalla is locked" on.
+//                            With a client, This Mac is one more node when the person gave that app access to vaults
+//                            this Mac holds: the running app serves it over a Unix socket in the App Group container
+//                            (VHAgentWire), after each side checks the other's code signature.
 //
 // Environment:
 //   VAULTHALLA_MCP_TIMEOUT   seconds a tool call may take (default 600, 0 = no limit)
@@ -56,6 +59,9 @@ settings.client = client
 settings.accessURL = AgentAccess.fileURL(besideRegistry: registryURL)
 // "Pause AI apps while Vaulthalla is locked" (Settings ▸ Security): the app's lock state beside the registry.
 settings.lockURL = AppLockShare.fileURL(besideRegistry: registryURL)
+// This Mac as a node (its own vaults, served by the running app over the socket in the App Group container), for a
+// bridge that knows its client only, and only while the app's Desktop vaults switch is on.
+if client != nil { settings.thisMac = AppLink() }
 // A credential consumer (design/architecture.md §3): no lease, so the registry and the keys are read-only here.
 let registry = NodeStore(fileURL: registryURL)
 let writer = StandardIO.Writer()
