@@ -3,7 +3,7 @@ public import VHCore
 /// Which tools this Mac offers an AI app (design/lite-node.md, "This Mac is a node to AI apps"): `vaults_accessible_list`,
 /// defined exactly as a node defines it (vaulthalla-server `core/usage/src/mcp/Catalog.cpp`, `typedDefinition` of the
 /// operation `vaults.accessible.list`), so the bridge lists it once for the nodes and this Mac; and the file tools
-/// (``FileToolsContract``), each only when some grant of the app allows it somewhere.
+/// (vl-mcp's, through ``FileToolsContract``), each only when some grant of the app allows it somewhere.
 public enum ThisMacCatalog {
     public static let vaultsListName = "vaults_accessible_list"
 
@@ -19,15 +19,18 @@ public enum ThisMacCatalog {
         "fs_copy": ["vault.fs.files.copy", "vault.fs.directories.copy"],
     ]
 
-    /// The tools to list: nothing without an enabled grant; `vaults_accessible_list` with any; a file tool when
+    /// The tools to offer: nothing without an enabled grant; `vaults_accessible_list` with any; a file tool when
     /// `permissions` (every permission the app's enabled grants give anywhere, roles and allowing folder rules together)
     /// meets its requirement.
-    public static func offered(_ permissions: Set<String>, anyGrant: Bool, files: any FileToolsContract) -> [JSONValue] {
+    public static func offeredNames(_ permissions: Set<String>, anyGrant: Bool) -> Set<String> {
         guard anyGrant else { return [] }
-        return [vaultsList] + files.tools().filter { tool in
-            guard let name = tool["name"]?.stringValue, let needs = requires[name] else { return false }
-            return !needs.isDisjoint(with: permissions)
-        }
+        return Set([vaultsListName] + requires.filter { !$0.value.isDisjoint(with: permissions) }.map(\.key))
+    }
+
+    /// Their definitions: `vaults_accessible_list` first, then the file tools in the library's order.
+    public static func definitions(_ offered: Set<String>, files: any FileToolsContract) -> [JSONValue] {
+        guard offered.contains(vaultsListName) else { return [] }
+        return [vaultsList] + files.tools(offered: offered)
     }
 
     /// Exactly a node's definition (pinned by `ThisMacCatalogTests` against the server's catalog).

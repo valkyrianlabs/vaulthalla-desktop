@@ -134,10 +134,11 @@ final class Harness: @unchecked Sendable {
         try #require(try await answer(AgentRequest(client: app, method: .call, name: name, arguments: arguments)).result)
     }
 
-    /// A successful result's JSON body.
+    /// A successful result's JSON body (structuredContent; vaults_accessible_list's text, as a node's).
     func body(_ name: String, _ arguments: JSONValue, as app: AgentClient = .codex) async throws -> JSONValue {
         let result = try await call(name, arguments, as: app)
         #expect(result["isError"] == false, "\(name): \(result.text)")
+        if let structured = result["structuredContent"] { return structured }
         return try JSONDecoder().decode(JSONValue.self, from: Data(result.text.utf8))
     }
 
@@ -151,11 +152,7 @@ final class Harness: @unchecked Sendable {
 
 extension JSONValue {
     var text: String { self["content"]?.arrayValue?.first?["text"]?.stringValue ?? "" }
-    var refusalCode: String? {
-        guard self["isError"] == true else { return nil }
-        let t = text
-        guard let open = t.firstIndex(of: "("), let close = t.firstIndex(of: ")") else { return nil }
-        return String(t[t.index(after: open) ..< close])
-    }
+    /// vl-mcp's refusal code (`_meta["vaulthalla/fs_refused"].code`).
+    var refusalCode: String? { self["_meta"]?["vaulthalla/fs_refused"]?["code"]?.stringValue }
     var names: [String] { self["entries"]?.arrayValue?.compactMap { $0["name"]?.stringValue } ?? [] }
 }

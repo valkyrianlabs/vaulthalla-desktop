@@ -43,8 +43,8 @@ import VHCore
         ("guest", ["vaults_accessible_list", "fs_list"]),
         ("reader", ["vaults_accessible_list", "fs_list", "fs_read", "fs_copy"]),
         ("contributor", ["vaults_accessible_list", "fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_copy"]),
-        ("editor", ["vaults_accessible_list", "fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_rename", "fs_copy"]),
-        ("manager", ["vaults_accessible_list", "fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_rename", "fs_delete", "fs_copy"]),
+        ("editor", ["vaults_accessible_list", "fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_copy", "fs_rename"]),
+        ("manager", ["vaults_accessible_list", "fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_copy", "fs_rename", "fs_delete"]),
     ])
     func eachBasicRoleOffersItsTools(_ role: String, _ expected: [String]) async throws {
         let (h, _) = try setUp(role: role)
@@ -72,7 +72,7 @@ import VHCore
         #expect(list.names == ["a.txt", "b.txt"])
         let read = try await h.body("fs_read", ["vault": .string(v.uid), "path": "/docs/a.txt"])
         #expect(read["data"] == "alpha")
-        #expect(read["encoding"] == "text")
+        #expect(read["encoding"] == "utf-8")
         for (tool, args) in [
             ("fs_write", ["vault": "Notes", "path": "/new.txt", "data": "x"] as JSONValue),
             ("fs_mkdir", ["vault": "Notes", "path": "/new"]),
@@ -85,15 +85,16 @@ import VHCore
         // Reader holds Copy but not Write: a copy needs creating at the destination too.
         let copy = try await h.call("fs_copy", ["vault": "Notes", "path": "/readme.md", "to": "/r.md"])
         #expect(copy.refusalCode == "denied")
-        #expect(copy.text == "fs_copy refused (denied): Codex may not copy this there.")
         #expect(v.changes.withLock { $0 } == 0)
     }
 
     @Test func aContributorAddsAndReplacesOnlyWhatItRead() async throws {
         let (h, _) = try setUp(role: "contributor")
         let made = try await h.body("fs_write", ["vault": "Notes", "path": "/docs/c.txt", "data": "charlie"])
-        #expect(made["entry"]?["path"] == "/docs/c.txt")
-        #expect(try await h.body("fs_mkdir", ["vault": "Notes", "path": "/docs/sub"])["entry"]?["kind"] == "folder")
+        #expect(made["done"] == "created")
+        #expect(try await h.body("fs_mkdir", ["vault": "Notes", "path": "/docs/sub"])["done"] == "created")
+        // Missing folders aren't made.
+        #expect(try await h.call("fs_write", ["vault": "Notes", "path": "/no/such/c.txt", "data": "x"]).refusalCode == "not_found")
 
         // Writing where a file is: never blind.
         let blind = try await h.call("fs_write", ["vault": "Notes", "path": "/docs/a.txt", "data": "x"])
@@ -102,29 +103,32 @@ import VHCore
         let version = try #require(read["version"]?.stringValue)
         let replaced = try await h.body("fs_write", ["vault": "Notes", "path": "/docs/a.txt", "data": "ALPHA",
                                                      "replace_version": .string(version)])
-        #expect(replaced["entry"]?["version"] != .string(version))
+        #expect(replaced["done"] == "replaced")
+        #expect(replaced["version"] != .string(version))
         // The version read before is stale now.
         let stale = try await h.call("fs_write", ["vault": "Notes", "path": "/docs/a.txt", "data": "again",
                                                   "replace_version": .string(version)])
         #expect(stale.refusalCode == "changed")
         #expect(try await h.body("fs_read", ["vault": "Notes", "path": "/docs/a.txt"])["data"] == "ALPHA")
+        // A folder isn't a file.
+        #expect(try await h.call("fs_write", ["vault": "Notes", "path": "/docs", "data": "x"]).refusalCode == "is_folder")
         // A copy needs Copy, Read and creating there: a contributor has them.
         _ = try await h.body("fs_copy", ["vault": "Notes", "path": "/docs", "to": "/docs-copy"])
         #expect(try await h.body("fs_list", ["vault": "Notes", "path": "/docs-copy"]).names == ["a.txt", "b.txt", "c.txt", "sub"])
-        // Renaming isn't a contributor's.
+        #expect(try await h.body("fs_read", ["vault": "Notes", "path": "/docs-copy/a.txt"])["data"] == "ALPHA")
         #expect(!(try await h.toolNames()).contains("fs_rename"))
     }
 
     @Test func anEditorRenamesAndMovesButDoesNotDelete() async throws {
         let (h, _) = try setUp(role: "editor")
-        _ = try await h.body("fs_rename", ["vault": "Notes", "path": "/readme.md", "to": "/README.md"])
-        _ = try await h.body("fs_rename", ["vault": "Notes", "path": "/README.md", "to": "/docs/README.md"])
+        #expect(try await h.body("fs_rename", ["vault": "Notes", "path": "/readme.md", "to": "/README.md"])["done"] == "renamed")
+        #expect(try await h.body("fs_rename", ["vault": "Notes", "path": "/README.md", "to": "/docs/README.md"])["done"] == "moved")
         #expect(try await h.body("fs_list", ["vault": "Notes", "path": "/docs"]).names == ["a.txt", "b.txt", "README.md"])
-        // Never replaces.
-        let onto = try await h.call("fs_rename", ["vault": "Notes", "path": "/docs/a.txt", "to": "/docs/b.txt"])
-        #expect(onto.refusalCode == "exists")
-        let into = try await h.call("fs_rename", ["vault": "Notes", "path": "/docs", "to": "/docs/inner"])
-        #expect(into.refusalCode == "unsupported")
+        // Never replaces; never into itself.
+        #expect(try await h.call("fs_rename", ["vault": "Notes", "path": "/docs/a.txt", "to": "/docs/b.txt"]).refusalCode == "exists")
+        // The library refuses a path into itself before the app runs anything.
+        #expect(try await h.call("fs_rename", ["vault": "Notes", "path": "/docs", "to": "/docs/inner"]).text.contains("into itself"))
+        #expect(try await h.call("fs_copy", ["vault": "Notes", "path": "/docs", "to": "/docs/inner"]).text.contains("into itself"))
         let delete = try await h.call("fs_delete", ["vault": "Notes", "path": "/docs/a.txt", "confirm": ["destructive": true]])
         #expect(delete["isError"] == true)
     }
@@ -138,7 +142,8 @@ import VHCore
         #expect(ask["structuredContent"]?["how_to_confirm"]?.stringValue?.contains("\"confirm\": {\"destructive\": true}") == true)
         #expect(try await h.body("fs_list", ["vault": "Notes", "path": "/docs"]).names == ["a.txt", "b.txt"])
 
-        _ = try await h.body("fs_delete", ["vault": "Notes", "path": "/docs/a.txt", "confirm": ["destructive": true]])
+        let done = try await h.body("fs_delete", ["vault": "Notes", "path": "/docs/a.txt", "confirm": ["destructive": true]])
+        #expect(done["trashed"] == true)
         #expect(try await h.body("fs_list", ["vault": "Notes", "path": "/docs"]).names == ["b.txt"])
         #expect(try v.vault.trash().contains { $0.name == "a.txt" })
 
@@ -157,24 +162,26 @@ import VHCore
         #expect(bin["data"] == .string(Data([0, 1, 2, 255, 254]).base64EncodedString()))
         let part = try await h.body("fs_read", ["vault": "Notes", "path": "/docs/b.txt", "offset": 1, "length": 3])
         #expect(part["data"] == "rav")
-        #expect(part["eof"] == false)
-        let tooLong = try await h.call("fs_read", ["vault": "Notes", "path": "/docs/b.txt", "length": 2_000_000])
-        #expect(tooLong["isError"] == true)
-        let unknown = try await h.call("fs_read", ["vault": "Notes", "path": "/docs/b.txt", "follow": true])
-        #expect(unknown.text == "unknown argument 'follow' for fs_read")
+        #expect(part["more"] == true)
+        #expect(try await h.call("fs_read", ["vault": "Notes", "path": "/docs/b.txt", "length": 2_000_000])["isError"] == true)
+        #expect(try await h.call("fs_read", ["vault": "Notes", "path": "/docs/b.txt", "follow": true])["isError"] == true)
+        #expect(try await h.call("fs_read", ["vault": "Notes", "path": "/docs"]).refusalCode == "is_folder")
+        #expect(try await h.call("fs_read", ["vault": "Notes", "path": "/docs/a.txt/x"]).refusalCode == "not_folder")
+        #expect(try await h.call("fs_read", ["vault": "Notes", "path": "/docs/../readme.md"])["isError"] == true)
     }
 
     @Test func listsPageSearchAndShowOneFile() async throws {
         let (h, _) = try setUp(role: "reader")
         let first = try await h.body("fs_list", ["vault": "Notes", "path": "/", "limit": 2])
         #expect(first.names == ["docs", "readme.md"])
-        #expect(first["total"] == 3)
-        let next = try await h.body("fs_list", ["vault": "Notes", "path": "/", "limit": 2, "cursor": first["cursor"]!])
+        #expect(first["more"] == true)
+        let next = try await h.body("fs_list", ["vault": "Notes", "path": "/", "limit": 2, "cursor": first["next_cursor"]!])
         #expect(next.names == ["work"])
-        #expect(next["cursor"] == nil)
+        #expect(next["more"] == false)
         let found = try await h.body("fs_list", ["vault": "Notes", "path": "/", "search": "TXT"])
-        #expect(found["total"] == 5)
+        #expect(found.names.count == 5)
         let one = try await h.body("fs_list", ["vault": "Notes", "path": "/docs/a.txt"])
+        #expect(one["kind"] == "file")
         #expect(one.names == ["a.txt"])
         #expect(one["entries"]?.arrayValue?.first?["version"]?.stringValue != nil)
     }
@@ -192,64 +199,69 @@ import VHCore
         #expect(vaults.first?["vault_uid"] == .string(notes.uid))
         #expect(vaults.first?["browse"] == true)
 
-        // By uid, by name, or a vault that doesn't exist: the same words, byte for byte.
-        let byUID = try await h.call("fs_read", ["vault": .string(finance.uid), "path": "/q3.txt"])
+        // By uid, by name, or a vault that doesn't exist: the same answer, byte for byte.
         let byName = try await h.call("fs_read", ["vault": "Finance", "path": "/q3.txt"])
         let none = try await h.call("fs_read", ["vault": "Nonexistent", "path": "/q3.txt"])
-        #expect(Harness.bytes(byUID) == Harness.bytes(none))
         #expect(Harness.bytes(byName) == Harness.bytes(none))
         #expect(none.refusalCode == "not_found")
+        let byUID = try await h.call("fs_read", ["vault": .string(finance.uid), "path": "/q3.txt"])
+        h.source.lock.withLock { h.source.vaults.removeAll { $0.uid == finance.uid } }
+        #expect(Harness.bytes(byUID) == Harness.bytes(try await h.call("fs_read", ["vault": .string(finance.uid), "path": "/q3.txt"])))
         // Writing there does nothing either.
-        let write = try await h.call("fs_write", ["vault": .string(finance.uid), "path": "/x.txt", "data": "x"])
-        #expect(write.refusalCode == "not_found")
+        h.source.add(finance)
+        #expect(try await h.call("fs_write", ["vault": .string(finance.uid), "path": "/x.txt", "data": "x"]).refusalCode == "not_found")
         #expect(try finance.vault.list(finance.root).map(\.name) == ["q3.txt"])
     }
 
     @Test func anAppKeptOutOfAFolderSeesNothingOfIt() async throws {
         let (h, v) = try setUp(role: "manager")
         try keepOut(h, v)
-        let missing = { (tool: String, args: JSONValue) async throws -> Data in Harness.bytes(try await h.call(tool, args)) }
 
-        // List: the folder isn't there, and nothing counts it.
-        let work = try await h.body("fs_list", ["vault": "Notes", "path": "/work"])
-        #expect(work.names == ["ok.txt"])
-        #expect(work["total"] == 1)
-        #expect(try await missing("fs_list", ["vault": "Notes", "path": "/work/private"])
-            == (try await missing("fs_list", ["vault": "Notes", "path": "/work/nothing"])))
-        let search = try await h.body("fs_list", ["vault": "Notes", "path": "/", "search": "secret"])
-        #expect(search["total"] == 0)
+        // List: the folder isn't there.
+        #expect(try await h.body("fs_list", ["vault": "Notes", "path": "/work"]).names == ["ok.txt"])
+        #expect(try await h.body("fs_list", ["vault": "Notes", "path": "/", "search": "secret"]).names.isEmpty)
 
-        // Read inside: as missing.
-        #expect(try await missing("fs_read", ["vault": "Notes", "path": "/work/private/secret.txt"])
-            == (try await missing("fs_read", ["vault": "Notes", "path": "/work/nothing/secret.txt"])))
-        // Write into: as missing.
-        #expect(try await missing("fs_write", ["vault": "Notes", "path": "/work/private/new.txt", "data": "x"])
-            == (try await missing("fs_write", ["vault": "Notes", "path": "/work/nothing/new.txt", "data": "x"])))
-        // Move in, move out, copy out: as missing.
-        #expect(try await missing("fs_rename", ["vault": "Notes", "path": "/docs/a.txt", "to": "/work/private/a.txt"])
-            == (try await missing("fs_rename", ["vault": "Notes", "path": "/docs/a.txt", "to": "/work/nothing/a.txt"])))
-        #expect(try await missing("fs_rename", ["vault": "Notes", "path": "/work/private/secret.txt", "to": "/docs/s.txt"])
-            == (try await missing("fs_rename", ["vault": "Notes", "path": "/work/nothing/secret.txt", "to": "/docs/s.txt"])))
-        #expect(try await missing("fs_copy", ["vault": "Notes", "path": "/work/private/secret.txt", "to": "/docs/s.txt"])
-            == (try await missing("fs_copy", ["vault": "Notes", "path": "/work/nothing/secret.txt", "to": "/docs/s.txt"])))
-        #expect(try await missing("fs_delete", ["vault": "Notes", "path": "/work/private", "recursive": true, "confirm": ["destructive": true]])
-            == (try await missing("fs_delete", ["vault": "Notes", "path": "/work/nothing", "recursive": true, "confirm": ["destructive": true]])))
+        // Every call that names something inside it, as it answers now and once the folder really is gone: the same
+        // bytes. List, read, write into, move in, move out, copy out, delete.
+        let calls: [(String, JSONValue)] = [
+            ("fs_list", ["vault": "Notes", "path": "/work/private"]),
+            ("fs_list", ["vault": "Notes", "path": "/work/private/sub"]),
+            ("fs_read", ["vault": "Notes", "path": "/work/private/secret.txt"]),
+            ("fs_write", ["vault": "Notes", "path": "/work/private/new.txt", "data": "x"]),
+            ("fs_mkdir", ["vault": "Notes", "path": "/work/private/new"]),
+            ("fs_rename", ["vault": "Notes", "path": "/docs/a.txt", "to": "/work/private/a.txt"]),
+            ("fs_rename", ["vault": "Notes", "path": "/work/private/secret.txt", "to": "/docs/s.txt"]),
+            ("fs_copy", ["vault": "Notes", "path": "/work/private/secret.txt", "to": "/docs/s.txt"]),
+            ("fs_copy", ["vault": "Notes", "path": "/docs/a.txt", "to": "/work/private/a.txt"]),
+            ("fs_delete", ["vault": "Notes", "path": "/work/private", "recursive": true, "confirm": ["destructive": true]]),
+        ]
+        var hidden: [Data] = []
+        for (tool, args) in calls { hidden.append(Harness.bytes(try await h.call(tool, args))) }
 
-        // Recursive operations above it: refused, in the words any refusal of that folder has, naming nothing inside.
-        let delete = try await h.call("fs_delete", ["vault": "Notes", "path": "/work", "recursive": true, "confirm": ["destructive": true]])
-        #expect(delete.text == "fs_delete refused (denied): Codex may not delete this.")
-        let move = try await h.call("fs_rename", ["vault": "Notes", "path": "/work", "to": "/docs/work"])
-        #expect(move.text == "fs_rename refused (denied): Codex may not move this there.")
-        let rename = try await h.call("fs_rename", ["vault": "Notes", "path": "/work", "to": "/job"])
-        #expect(rename.text == "fs_rename refused (denied): Codex may not rename this.")
-        let copy = try await h.call("fs_copy", ["vault": "Notes", "path": "/work", "to": "/work-copy"])
-        #expect(copy.text == "fs_copy refused (denied): Codex may not copy this there.")
-        for result in [delete, move, rename, copy] {
+        // Recursive operations above it: refused, naming nothing inside.
+        let above: [(String, JSONValue)] = [
+            ("fs_delete", ["vault": "Notes", "path": "/work", "recursive": true, "confirm": ["destructive": true]]),
+            ("fs_rename", ["vault": "Notes", "path": "/work", "to": "/docs/work"]),
+            ("fs_rename", ["vault": "Notes", "path": "/work", "to": "/job"]),
+            ("fs_copy", ["vault": "Notes", "path": "/work", "to": "/work-copy"]),
+        ]
+        for (tool, args) in above {
+            let result = try await h.call(tool, args)
+            #expect(result.refusalCode == "denied", "\(tool)")
             #expect(!result.text.contains("private") && !result.text.contains("secret") && !result.text.contains("**"))
         }
-
-        // Nothing inside changed, and what the app may still do outside it works.
         #expect(try v.vault.list(v.root).count == 3)
+        #expect(try v.vault.trash().isEmpty)
+
+        // Now really gone: the same answers, byte for byte.
+        let work = try #require(try v.vault.list(v.root).first { $0.name == "work" })
+        let secretFolder = try #require(try v.vault.list(work.uid).first { $0.name == "private" })
+        try v.vault.purge(secretFolder.uid)
+        for (i, (tool, args)) in calls.enumerated() {
+            #expect(hidden[i] == Harness.bytes(try await h.call(tool, args)), "\(tool) \(args)")
+        }
+
+        // What the app may do outside it works.
         _ = try await h.body("fs_write", ["vault": "Notes", "path": "/work/new.txt", "data": "fine"])
         _ = try await h.body("fs_rename", ["vault": "Notes", "path": "/work/ok.txt", "to": "/docs/ok.txt"])
     }
@@ -260,11 +272,9 @@ import VHCore
         let (h, v) = try setUp(role: "manager")
         #expect(try await h.toolNames().contains("fs_write"))
         try h.grants.setRole(.basic("reader"), for: .codex, on: v.uid)
-        let write = try await h.call("fs_write", ["vault": "Notes", "path": "/later.txt", "data": "x"])
-        #expect(write["isError"] == true)
+        #expect(try await h.call("fs_write", ["vault": "Notes", "path": "/later.txt", "data": "x"])["isError"] == true)
         try h.grants.setRole(nil, for: .codex, on: v.uid)
-        let read = try await h.call("fs_read", ["vault": "Notes", "path": "/readme.md"])
-        #expect(read["isError"] == true)
+        #expect(try await h.call("fs_read", ["vault": "Notes", "path": "/readme.md"])["isError"] == true)
         #expect(v.changes.withLock { $0 } == 0)
     }
 
@@ -276,6 +286,17 @@ import VHCore
         let result = try await h.call("fs_delete", ["vault": "Notes", "path": "/readme.md", "confirm": ["destructive": true]])
         #expect(result.refusalCode == "changed")
         #expect(try v.vault.list(v.root).contains { $0.name == "moved.md" && !$0.trashed })
+    }
+
+    @Test func aCopyThatFailsHalfwayLeavesNothingBehind() async throws {
+        let (h, v) = try setUp(role: "manager")
+        // The engine refuses the second file of the copy.
+        let failing = FailingEngine(inner: v.access, failOn: 2)
+        h.source.lock.withLock { h.source.engines[v.uid] = failing }
+        let result = try await h.call("fs_copy", ["vault": "Notes", "path": "/docs", "to": "/docs-copy"])
+        #expect(result["isError"] == true)
+        #expect(try v.vault.list(v.root).map(\.name).sorted() == ["docs", "readme.md", "work"])
+        #expect(try v.vault.trash().isEmpty)
     }
 
     @Test func linksAreShownAndNeverFollowed() async throws {
@@ -291,10 +312,8 @@ import VHCore
         try h.grants.setRole(.basic("manager"), for: .codex, on: "v1")
         let list = try await h.body("fs_list", ["vault": "Links", "path": "/"])
         #expect(list["entries"]?.arrayValue?.first?["kind"] == "link")
-        #expect(list["entries"]?.arrayValue?.first?["target"] == "/etc")
         #expect(try await h.call("fs_read", ["vault": "Links", "path": "/out"]).refusalCode == "unsupported")
-        #expect(try await h.call("fs_list", ["vault": "Links", "path": "/out/passwd"]).refusalCode == "not_found")
-        #expect(try await h.call("fs_read", ["vault": "Links", "path": "/../etc/passwd"]).refusalCode == "not_found")
+        #expect(try await h.call("fs_list", ["vault": "Links", "path": "/out/passwd"]).refusalCode == "not_folder")
     }
 
     // MARK: the lock, the client, the wire
@@ -313,15 +332,34 @@ import VHCore
 
     @Test func oversizeWritesAndConcurrentRequests() async throws {
         let (h, _) = try setUp(role: "manager")
-        let big = Data(count: SwiftFileTools.writeCap + 1).base64EncodedString()
+        let big = Data(count: (1 << 20) + 1).base64EncodedString()
         let tooBig = try await h.call("fs_write", ["vault": "Notes", "path": "/big.bin", "data": .string(big), "encoding": "base64"])
-        #expect(tooBig.refusalCode == "too_large")
+        #expect(tooBig["isError"] == true)
         try await withThrowingTaskGroup(of: JSONValue.self) { group in
             for _ in 0 ..< 6 {
                 group.addTask { try await h.call("fs_read", ["vault": "Notes", "path": "/docs/a.txt"]) }
             }
             for try await result in group { #expect(result["isError"] == false) }
         }
+    }
+}
+
+/// Refuses the `failOn`-th change it is asked to make; passes everything else on.
+final class FailingEngine: VaultEngineAccess, @unchecked Sendable {
+    let inner: any VaultEngineAccess
+    let failOn: Int
+    private let count = Mutex(0)
+
+    init(inner: any VaultEngineAccess, failOn: Int) {
+        self.inner = inner
+        self.failOn = failOn
+    }
+
+    func perform(_ request: EngineRequest) async throws(EngineOpFailure) -> EngineAnswer {
+        if case .copyFile = request, count.withLock({ $0 += 1; return $0 }) == failOn {
+            throw .engine(status: VaultStatus.storeFailed, name: "store_failed")
+        }
+        return try await inner.perform(request)
     }
 }
 

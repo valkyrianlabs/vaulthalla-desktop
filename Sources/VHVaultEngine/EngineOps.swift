@@ -25,6 +25,9 @@ public enum EngineRequest: Sendable, Hashable, Codable {
     case copyFile(uid: String, parent: String, name: String, expect: [EnginePlace], free: [EngineName])
     /// Into the vault's trash (never further).
     case trash(uid: String, expect: [EnginePlace])
+    /// Removes, with everything below it and without a trace, an entry this request's caller has just made (a copy that
+    /// couldn't be finished): never anything that was there before.
+    case discard(uid: String, expect: [EnginePlace])
 }
 
 /// An entry the request assumes is still where the app decided on it.
@@ -139,6 +142,10 @@ public enum EngineOps {
             case let .trash(uid, expect):
                 try check(expect, [], on: vault)
                 try vault.trashEntry(uid)
+                return .done
+            case let .discard(uid, expect):
+                try check(expect, [], on: vault)
+                try vault.purge(uid)
                 return .done
             }
         } catch let error as EngineOpFailure {

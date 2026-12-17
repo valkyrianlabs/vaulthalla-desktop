@@ -145,6 +145,10 @@ let package = Package(
         // presets and the owner's custom roles), grants (app x vault, path overrides), their store in the app-only
         // keychain group, and every decision through vl-rbac's evaluator. This Mac's space: no node module, no process.
         .target(name: "VHVaultAccess", dependencies: ["VHCore", "VHVaultKeys", "VLRbac"], swiftSettings: strict),
+        // vl-mcp's C API (static, built from the pinned source by tools/mcp/build-vlmcp.sh; never committed): the file
+        // tools AI apps get (fs_list ... fs_delete), their definitions, argument checks and result shapes, the same as
+        // vaulthalla-server's. It carries its own nlohmann/json, private to it: only vl_mcp_* is exported.
+        .binaryTarget(name: "VLMcp", path: "build/vlmcp/VLMcp.xcframework"),
         // The local wire between the MCP bridge and the running app (design/lite-node.md, "Access: one owner", part B):
         // its messages and frames, the socket in the App Group container, and each side's check of the other's code
         // signature. Shared: the bridge (node space) and the app's service for this Mac's vaults both link it.
@@ -154,7 +158,7 @@ let package = Package(
         // extension's while Finder shows the vault). This Mac's space: no node module, no process.
         .target(
             name: "VHVaultAgents",
-            dependencies: ["VHCore", "VHAgentWire", "VHVaultAccess", "VHVaultEngine", "VHVault"],
+            dependencies: ["VHCore", "VHAgentWire", "VHVaultAccess", "VHVaultEngine", "VHVault", "VLMcp"],
             swiftSettings: strict
         ),
         // The identity gates on this Mac (Settings ▸ Security): the app lock's state machine, the sensitive views and the

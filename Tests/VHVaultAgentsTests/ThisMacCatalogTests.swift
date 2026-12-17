@@ -49,14 +49,21 @@ import VHCore
         #expect(row["via"] == ["vault_role"])
     }
 
-    @Test func theFileToolsAreTheContractsAndOfferedByPermission() {
-        let files = SwiftFileTools()
-        #expect(files.tools().compactMap { $0["name"]?.stringValue }
-            == ["fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_rename", "fs_delete", "fs_copy"])
-        let delete = files.tools().first { $0["name"] == "fs_delete" }
+    @Test func theFileToolsAreTheLibrarysAndOfferedByPermission() {
+        let files = VLMcpFileTools()
+        #expect(files.tools(offered: Set(VLMcpFileTools.names)).compactMap { $0["name"]?.stringValue }
+            == ["fs_list", "fs_read", "fs_write", "fs_mkdir", "fs_copy", "fs_rename", "fs_delete"])
+        let delete = files.tools(offered: ["fs_delete"]).first
         #expect(delete?["annotations"]?["destructiveHint"] == true)
-        #expect(delete?["inputSchema"]?["properties"]?["confirm"]?["properties"]?["destructive"]?["const"] == true)
-        #expect(ThisMacCatalog.offered([], anyGrant: false, files: files).isEmpty)
-        #expect(ThisMacCatalog.offered([], anyGrant: true, files: files).compactMap { $0["name"]?.stringValue } == ["vaults_accessible_list"])
+        #expect(files.tools(offered: []).isEmpty)
+        #expect(ThisMacCatalog.offeredNames(["vault.fs.directories.list"], anyGrant: false).isEmpty)
+        #expect(ThisMacCatalog.offeredNames([], anyGrant: true) == ["vaults_accessible_list"])
+        #expect(ThisMacCatalog.definitions(["vaults_accessible_list"], files: files).count == 1)
+        // A tool not offered is refused by the library, whatever the arguments.
+        if case .finished(let result) = files.prepare("fs_write", ["vault": "v", "path": "/a", "data": "x"], offered: ["fs_list"]) {
+            #expect(result["isError"] == true)
+        } else {
+            Issue.record("an unoffered tool became a request")
+        }
     }
 }

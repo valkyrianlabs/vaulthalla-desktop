@@ -83,7 +83,7 @@ extension EngineRequest {
     public var isChange: Bool {
         switch self {
         case .position, .snapshot, .read: false
-        case .write, .mkdir, .rename, .move, .copyFile, .trash: true
+        case .write, .mkdir, .rename, .move, .copyFile, .trash, .discard: true
         }
     }
 }

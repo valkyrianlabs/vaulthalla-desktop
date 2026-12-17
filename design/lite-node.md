@@ -219,8 +219,8 @@ the fleet monitor doesn't fetch.
 7. *(Done, behind the feature switch.)* **AI apps' permissions** ("Access: one owner", below). *Part A:* vl-rbac linked
    as `VLRbac` (`tools/rbac/`), roles and grants (`VHVaultAccess`), the shared role editor and the grants' page. *Part
    B:* This Mac as a node to AI apps: the app's local service, the wire and the bridge ("This Mac is a node to AI
-   apps", below). Left: the file tools' definitions and shapes move to the shared library vl-mcp, which servers will
-   offer too; nothing of it is seen on hardware yet.
+   apps", below), its file tools from the shared library vl-mcp (`tools/mcp/`), which servers will offer too. Nothing of
+   it is seen on hardware yet.
 8. **Previews and search** through the shared preview contract (the remaining gaps of desktop#153).
 9. **An opaque backing on a paired server** (desktop#152): the transport protocol in the local space, its node-space
    implementation over the paired session, and the server's agreement by the handshake.
@@ -307,20 +307,25 @@ result shapes, and the file tools are shared code that servers will offer too.
   operation id with `_`): `vaults_accessible_list`, defined exactly as a node defines it (pinned by a fixture from the
   server's catalog), so the bridge lists it once for nodes and This Mac; its rows keep the server's `AccessibleVault`
   field types for the fields that exist here (`name`, `vault_uid`, `browse`, `manage`, `via`, `is_active`) and add
-  `role` and `in_finder`. And the file tools: `fs_list {vault, path, limit?, cursor?, search?}` (a file's path shows
-  that entry; `search` finds names below path, case and accents ignored), `fs_read {vault, path, offset?, length?,
-  encoding?}` (at most 1 MiB a call; text, else base64), `fs_write {vault, path, data, encoding?, replace_version?}`
-  (at most 4 MiB; replacing needs the version last read, no human confirmation, as `vh fs put --overwrite`),
-  `fs_mkdir {vault, path}`, `fs_rename {vault, path, to}` (also moves, as `vh fs mv`: Rename within a folder, Move plus
-  creating there into another; never replaces), `fs_copy {vault, path, to}` (Copy on every source, Read on source
-  files, creating at each destination, all checked first) and `fs_delete {vault, path, recursive?, confirm}`
-  (destructive: the node's `needs_confirmation` until `confirm: {"destructive": true}`; to the vault's trash). Entries
-  carry name, path, kind (file, folder, link), size, modified and version. Refusals are codes: not_found, denied,
-  exists, changed, not_empty, read_only, busy, unsupported, too_large. Nodes offer no typed `fs_*` tool yet (those
-  operations have no CLI binding); the definitions, argument checks and result shapes sit behind one seam
-  (`FileToolsContract`, `Sources/VHVaultAgents`) that the C++ library vl-mcp replaces before this ships, for servers and
-  this Mac alike. `vh_help`, `vh_read` and `vh_run` aren't offered here (no `vh` command line), and say which tools to
-  use instead.
+  `role` and `in_finder`. And the file tools, vl-mcp's (`tools/mcp/`, `VLMcp.xcframework`, the library
+  vaulthalla-server shares): `fs_list {vault, path, limit?, cursor?, search?}` (a file's path shows that entry;
+  `search` finds names below path, ASCII letters in either case), `fs_read {vault, path, offset?, length?, encoding?}`
+  and `fs_write {vault, path, data, encoding?, replace_version?}` (at most 256 KiB a call; a write never creates
+  missing folders; replacing needs the version last read and no human confirmation, as `vh fs put --overwrite`; the
+  engine keeps both sides of a write that meets another edit, so the version is compared first and a stale one is
+  `changed`), `fs_mkdir {vault, path}`, `fs_rename {vault, path, to}` (also moves, as `vh fs mv`: Rename within a
+  folder, Move plus creating there into another; never replaces), `fs_copy {vault, path, to}` (Copy on every source,
+  Read on source files, creating at each destination, all decided first; the engine has no copy, so each file is read
+  and written again, and a copy that fails halfway is removed again, so nothing is left behind) and
+  `fs_delete {vault, path, recursive?, confirm}` (destructive: the node's `needs_confirmation` until
+  `confirm: {"destructive": true}`; to the vault's trash). `vault` is a name or the `vault_uid` that
+  `vaults_accessible_list` gives (an integer id names nothing here). Entries carry name, path, kind (file, folder,
+  link), size, modified and version. A refusal is a code and which of the request's paths it is about (not_found,
+  denied, exists, changed, not_empty, read_only, busy, unsupported, too_large, is_folder, not_folder, no_space,
+  into_itself, unavailable, failed); the library words it, naming only the request's own paths. The app runs the
+  library's prepare and finish on every call: the bridge carries calls as they came and validates nothing, and one
+  wire request kind (`tools/call`) carries them. `vh_help`, `vh_read` and `vh_run` aren't offered here (no `vh`
+  command line), and say which tools to use instead.
 - **RBAC is the whole limit**: per app, per vault, a role plus folder rules, all 16 offered permissions, decided by
   `AIAppGrants` on the resolved target right before acting. A tool is listed only when some grant allows it somewhere.
   No enabled grant on a vault: that vault doesn't exist for the app, in lists, errors and counts. An entry the app may

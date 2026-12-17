@@ -1,6 +1,6 @@
-name: VLKeykit, VLVaultfmt and VLRbac
+name: VLKeykit, VLVaultfmt, VLRbac and VLMcp
 description: >
-  The three binary targets Package.swift points at (build/vlkeykit, build/vlvaultfmt, build/vlrbac), built from their pinned, committed
+  The four binary targets Package.swift points at (build/vlkeykit, build/vlvaultfmt, build/vlrbac, build/vlmcp), built from their pinned, committed
   sources. Each is a static library with its dependencies linked in, so a cached copy needs none of the build tools:
   on a cache hit the build scripts find their STAMP, say "is current" and Homebrew isn't touched.
 
@@ -22,7 +22,8 @@ runs:
           build/vlkeykit
           build/vlvaultfmt
           build/vlrbac
-        key: frameworks-${{ runner.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ hashFiles('tools/keykit/**', 'tools/vaultfmt/**', 'tools/rbac/**') }}
+          build/vlmcp
+        key: frameworks-${{ runner.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ hashFiles('tools/keykit/**', 'tools/vaultfmt/**', 'tools/rbac/**', 'tools/mcp/**') }}
     - name: Build tools
       if: steps.cache.outputs.cache-hit != 'true' || inputs.check-openssl == 'true'
       shell: bash
@@ -46,3 +47,8 @@ runs:
     - name: VLRbac
       shell: bash
       run: tools/rbac/build-vlrbac.sh
+    # VLMcp (the file tools' definitions and shapes for AI apps) needs none of the others: its own committed
+    # nlohmann/json.
+    - name: VLMcp
+      shell: bash
+      run: tools/mcp/build-vlmcp.sh
