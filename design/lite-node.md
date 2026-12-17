@@ -215,8 +215,8 @@ the fleet monitor doesn't fetch.
 6. *(Done, but for a local directory.)* **A backing and a custodian chosen at creation**: the person's own bucket with a
    per-vault recovery kit, or managed storage with the account recovery key ("Creating a vault without Vaulthalla
    Cloud", below). A local directory waits for the store variant's rule on folders outside the container.
-7. **AI apps' permissions** ("Access: one owner", below). Link vl-rbac as a binary target; the grants, the app's local
-   service and the bridge's tools for this Mac's vaults; the grants' page on a vault.
+7. **AI apps' permissions** ("Access: one owner", below). Link vl-rbac as a binary target; roles and grants, the app's
+   local service and the bridge's tools for this Mac's vaults; the shared role editor and the grants' page.
 8. **Previews and search** through the shared preview contract (the remaining gaps of desktop#153).
 9. **An opaque backing on a paired server** (desktop#152): the transport protocol in the local space, its node-space
    implementation over the paired session, and the server's agreement by the handshake.
@@ -234,9 +234,17 @@ they want to have elaborate user accounts and such, that is what server is for."
 - **AI apps** (`AgentClient`) are the only other permission holders. Each has at most one vault role per vault, in
   vl-rbac's role format, judged by vl-rbac's evaluator (`vl_rbac_decide` with only `own` set). No role, an unreadable
   one or any failure: refused. A new vault, and a newly added app, start with nothing.
-- **First version: reading only.** A grant is "Can read", for the whole vault or for chosen folders (path overrides).
-  The tools list, search by name, describe and read files. An app never gets keys, recovery material, storage or sync
-  settings, sharing, grants, or a vault's lifecycle, whatever its role says. Writing is a later decision of the owner.
+- **Roles, as elsewhere.** Giving an app access to a vault starts it at Reader, the default; the owner changes it there,
+  to a basic role (vl-rbac's presets: Reader, Contributor, Editor...) or to a custom one. A custom role starts from any
+  role and is edited permission by permission, is saved once and can be used for any app and vault. A grant may carry
+  path overrides (allow or deny, by folder or glob), as a vault assignment on a server does. The editor is the one the
+  Servers space uses for vault roles, moved to shared code, not a second one.
+- **Only permissions that do something here are offered.** File and folder permissions are. Role management, sync and
+  sharing permissions are not: an app never gives access, and this Mac's vaults have no shares. No role reaches keys,
+  recovery material, storage settings, grants, or a vault's creation and removal.
+- **The tools follow the role**: list, search, describe and read; and with the permission, write, create folders, rename,
+  move, copy and delete. A delete goes to the vault's trash, never further, and asks for the same confirmation a
+  server's destructive tools ask for.
 - **The app enforces.** One process holds a vault's engine (the app, or the File Provider extension while the vault is
   in Finder), so `vaulthalla-mcp` asks the app over a local socket and holds no key, engine or grant. The app accepts
   only a peer running as this user and signed as Vaulthalla's own bridge. With the app closed, or locked with AI apps
