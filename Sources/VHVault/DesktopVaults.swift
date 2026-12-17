@@ -1,19 +1,13 @@
 public import Foundation
 public import VHCloud
-import VHCore
+public import VHCore
 public import VHRecovery
 import OSLog
 
 // MARK: - the switch
 
-/// Desktop-held vaults are unfinished: nothing here has run in a signed app, so the whole feature (the This Mac section
-/// and its vaults, starting each vault's backing link and engine, the Finder domains) stays behind this one switch, off
-/// unless `defaults write sh.vaulthalla.app cloud.desktopVaults.enabled -bool YES`.
-public enum DesktopVaultsFeature {
-    public static let defaultsKey = "cloud.desktopVaults.enabled"
-
-    public static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: defaultsKey) }
-}
+/// The switch lives in VHCore (``VHCore/DesktopVaultsFeature``): the MCP bridge reads it too, without this module.
+public typealias DesktopVaultsFeature = VHCore.DesktopVaultsFeature
 
 // MARK: - readiness and errors
 
