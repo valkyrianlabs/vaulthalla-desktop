@@ -273,7 +273,8 @@ vaults until part B.
   × vault → role, path overrides (checked by the library's tokenizer when added) and on/off; giving access starts at
   Reader. `AIAppGrants.decide` is the part B question ("may this app do this here?"), allowed or refused with the reason
   in words, and `visible` leaves out entries an app may not see (the library's Lookup per entry). Every decision is
-  `vl_rbac_decide` with only `own` set.
+  `vl_rbac_decide` with only `own` set. Paths and rules go to the library in Unicode's composed form: it matches bytes,
+  and a Mac stores one name either way.
 - **The store** is one item (`sh.vaulthalla.app.ai-access`) in the app-only keychain group (the file keychain in a build
   without the entitlement), a versioned document (`vh.ai-access`, version 1). A newer version, damage (not the format, or
   ambiguous: two grants for one app on one vault) or a keychain that doesn't answer refuses every request, says so on the

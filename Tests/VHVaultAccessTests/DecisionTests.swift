@@ -159,4 +159,18 @@ let vault = "vault-1"
         }
         #expect(grants.grant(.codex, vault)?.overrides == [])
     }
+
+    /// Worth: a Mac stores "Café" composed or decomposed, and the library matches bytes: a deny rule applies whichever
+    /// way the rule and the folder are spelled.
+    @Test(arguments: [("/Caf\u{E9}", "/Cafe\u{301}"), ("/Cafe\u{301}", "/Caf\u{E9}"), ("/Caf\u{E9}", "/Caf\u{E9}")])
+    func aDenyRuleAppliesToEitherSpellingOfAName(_ rule: String, _ folder: String) throws {
+        let grants = memoryGrants()
+        try grants.setRole(.default, for: .codex, on: vault)
+        try grants.setOverrides([PathOverride(permission: "vault.fs.files.download", glob: rule + "/**", effect: .deny)],
+                                for: .codex, on: vault)
+        let inside = grants.decide(.codex, .download, in: vault, path: folder + "/a.txt", exists: true, isDirectory: false)
+        #expect(!inside.allowed, "\(inside.reason)")
+        #expect(grants.decide(.codex, .download, in: vault, path: "/Cafe/a.txt", exists: true, isDirectory: false).allowed)
+        #expect(try Rbac.glob(rule + "/*", matches: folder + "/a.txt"))
+    }
 }

@@ -170,7 +170,7 @@ struct VaultAIAppsSheet: View {
     @ViewBuilder private func bridgePill(_ client: AgentClient) -> some View {
         switch access.bridges[client] ?? .unknown {
         case .added: Pill(text: "Bridge added", accent: true, help: "Vaulthalla's bridge is added to \(client.displayName).")
-        case .notAdded: Pill(text: "Bridge not added", help: "Add it in Settings \u{25B8} AI Apps. Until then \(client.displayName) can't use Vaulthalla at all.")
+        case .notAdded: Pill(text: "Bridge not added", help: "Add it in Settings \u{25B8} Agents. Until then \(client.displayName) can't use Vaulthalla at all.")
         case .unknown: Pill(text: access.checkingBridges ? "Checking\u{2026}" : "Bridge not checked")
         }
     }

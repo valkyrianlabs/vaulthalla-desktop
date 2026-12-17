@@ -3,7 +3,7 @@ import Observation
 import VHCore
 import VHVaultAccess
 
-/// Whether an AI app has Vaulthalla's bridge added, as Settings ▸ AI Apps found it. The app fills it in (this space
+/// Whether an AI app has Vaulthalla's bridge added, as Settings ▸ Agents found it. The app fills it in (this space
 /// can't ask the AI apps' tools itself: that spawns processes).
 enum AIAppBridge: Hashable, Sendable {
     case added
