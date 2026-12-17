@@ -308,8 +308,10 @@ result shapes, and the file tools are shared code that servers will offer too.
   server's catalog), so the bridge lists it once for nodes and This Mac; its rows keep the server's `AccessibleVault`
   field types for the fields that exist here (`name`, `vault_uid`, `browse`, `manage`, `via`, `is_active`) and add
   `role` and `in_finder`. And the file tools, vl-mcp's (`tools/mcp/`, `VLMcp.xcframework`, the library
-  vaulthalla-server shares): `fs_list {vault, path, limit?, cursor?, search?}` (a file's path shows that entry;
-  `search` finds names below path, ASCII letters in either case), `fs_read {vault, path, offset?, length?, encoding?}`
+  vaulthalla-server shares): `fs_list {vault, path, limit?, cursor?, search?}` (a file's path shows that entry, which
+  needs Read on it; a folder's entries come folders first, then by name as bytes; `search` finds names below path,
+  ASCII letters in either case, ordered by name, then path; pages carry the key of the last entry shown as their
+  cursor), `fs_read {vault, path, offset?, length?, encoding?}`
   and `fs_write {vault, path, data, encoding?, replace_version?}` (at most 256 KiB a call; a write never creates
   missing folders; replacing needs the version last read and no human confirmation, as `vh fs put --overwrite`; the
   engine keeps both sides of a write that meets another edit, so the version is compared first and a stale one is
@@ -318,24 +320,41 @@ result shapes, and the file tools are shared code that servers will offer too.
   Read on source files, creating at each destination, all decided first; the engine has no copy, so each file is read
   and written again, and a copy that fails halfway goes to the vault's trash) and
   `fs_delete {vault, path, recursive?, confirm}` (destructive: the node's `needs_confirmation` until
-  `confirm: {"destructive": true}`; to the vault's trash). `vault` is a name or the `vault_uid` that
-  `vaults_accessible_list` gives (an integer id names nothing here). Entries carry name, path, kind (file, folder,
+  `confirm: {"destructive": true}`; to the vault's trash). `vault` is the `vault_uid` that `vaults_accessible_list`
+  gives, or a name, ASCII letters in either case (this Mac's vaults have no number: an integer is read as a name).
+  Entries carry name, path, kind (file, folder,
   link), size, modified and version. A refusal is a code and which of the request's paths it is about (not_found,
   denied, exists, changed, not_empty, read_only, busy, unsupported, too_large, is_folder, not_folder, no_space,
   into_itself, unavailable, vault_not_found, vault_ambiguous, is_link, bad_cursor, failed); the library words it, naming
-  only the request's own paths. A move, rename or copy that would make anything readable that wasn't (listing, preview,
-  read) is refused, and one of a whole folder is done only if nothing in the vault changed since it was decided. The app runs the
-  library's prepare and finish on every call: the bridge carries calls as they came and validates nothing, and one
-  wire request kind (`tools/call`) carries them. `vh_help`, `vh_read` and `vh_run` aren't offered here (no `vh`
-  command line), and say which tools to use instead.
+  only the request's own paths. A move, rename or copy that would make anything readable that wasn't (a folder's List,
+  Read or Lookup; a file's Preview, Read or Lookup) is refused, and one of a whole folder is done only if nothing in the
+  vault changed since it was decided. `vh_help`, `vh_read` and `vh_run` aren't offered here (no `vh` command line), and
+  say which tools to use instead.
+- **One flow, the library's.** The app runs vl-mcp's prepare and its flow (`vl_mcp_run`) on every call: the bridge
+  carries calls as they came and validates nothing, and one wire request kind (`tools/call`) carries them. Which vault
+  was named, which refusal comes first and what it is about, hidden equals missing, taken names, the not-empty rule,
+  the version compare, listing order, cursors and search are vl-mcp's, the same as vaulthalla-server's (its
+  conformance table runs through the app's own entry point in `VHVaultAgentsTests`). Storage and every permission
+  answer are the app's (`FileHost`): what the app sees, whether it may be told a path holds nothing, and what a
+  delete, rename, move or copy of a folder carries are vl-rbac's tree rules over the vault's tree, read once per call,
+  with a judge whose every answer is `AIAppGrants`'. A Linux app answers the same questions over its own storage.
+- **The engine is async, the flow isn't.** Each call's flow runs on a thread of the app's own (at most 4 at once, 2 per
+  AI app; more wait their turn without holding a thread), never the main thread or Swift's pool, and blocks there on
+  each engine operation. A caller that goes away (the bridge's 120-second limit, the connection closed) gets its
+  answer at once: a waiting call never runs, a running one stops at its next question. An engine that doesn't answer
+  in 120 seconds fails the call and frees its thread; the operation is left to finish, and holds nothing of the call's.
+  A copy runs as one engine task, so a copy stopped halfway still sends what it made to the vault's trash.
 - **RBAC is the whole limit**: per app, per vault, a role plus folder rules, all 16 offered permissions, decided by
   `AIAppGrants` on the resolved target right before acting. A tool is listed only when some grant allows it somewhere.
   No enabled grant on a vault: that vault doesn't exist for the app, in lists, errors and counts. An entry the app may
-  not look up, or one inside a folder it may not, answers `not_found` with exactly the bytes of a missing path, and
-  listings, searches and counts leave it out. Refusals name the action, never another path, a folder rule or a role.
-  Copy, move, rename and delete of a folder are refused when anything below would be refused for that action, or is
-  hidden, in the words a refusal of the folder itself has. Creating where a hidden entry has the name is refused as
-  "may not add" (the one thing a refusal can't hide is that something stopped it).
+  not look up, or one inside a folder it may not, answers exactly as a missing path does, byte for byte: `not_found`
+  where the app may list the nearest folder above that it sees, `denied` elsewhere (so a path through a file is
+  `denied`: a file can't be listed). Listings, searches and counts leave it out. Refusals name the action, never
+  another path, a folder rule or a role. Permissions come first: creating, copying or renaming onto a taken name is
+  `denied` before `exists`. Copy, move, rename and delete of a folder are refused when anything below would be refused
+  for that action, or is hidden, in the words a refusal of the folder itself has. Creating where a hidden entry has
+  the name is refused as "may not add" (the one thing a refusal can't hide is that something stopped it). A vault
+  without an engine now is `unavailable`.
 - **The app enforces, the bridge carries.** `vaulthalla-mcp` links none of `VHVaultEngine`, `VHVault`,
   `VHVaultAccess` (the boundary test holds it). It reaches the app over a Unix socket in the App Group container
   (`ai/v.sock`, the folder 0700, the socket 0600; `VHAgentWire`, shared), one request per connection, after checking
