@@ -37,6 +37,7 @@
 		7AC0000000000000000000A1 /* VHAppLock in Frameworks */ = {isa = PBXBuildFile; productRef = 7AC0000000000000000000C1 /* VHAppLock */; };
 		7AD0000000000000000000A1 /* VHHome in Frameworks */ = {isa = PBXBuildFile; productRef = 7AD0000000000000000000C1 /* VHHome */; };
 		7AE0000000000000000000A1 /* VHPreview in Frameworks */ = {isa = PBXBuildFile; productRef = 7AE0000000000000000000C1 /* VHPreview */; };
+		7AF0000000000000000000A1 /* VHVaultAccess in Frameworks */ = {isa = PBXBuildFile; productRef = 7AF0000000000000000000C1 /* VHVaultAccess */; };
 		7AE0000000000000000000A2 /* VHReplica in Frameworks */ = {isa = PBXBuildFile; productRef = 7AE0000000000000000000C2 /* VHReplica */; };
 		7AE0000000000000000000A3 /* VHReplica in Frameworks */ = {isa = PBXBuildFile; productRef = 7AE0000000000000000000C3 /* VHReplica */; };
 		7A30000000000000000000A3 /* vaulthalla-1password in Embed 1Password Helper */ = {isa = PBXBuildFile; fileRef = 7A3000000000000000000010 /* vaulthalla-1password */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
@@ -165,6 +166,7 @@
 				7AE0000000000000000000A2 /* VHReplica in Frameworks */,
 				7A40000000000000000000A6 /* VHFinder in Frameworks */,
 				7A80000000000000000000A1 /* VHVault in Frameworks */,
+				7AF0000000000000000000A1 /* VHVaultAccess in Frameworks */,
 				7A90000000000000000000A1 /* VHAgents in Frameworks */,
 				7A50000000000000000000A1 /* Sparkle in Frameworks */,
 			);
@@ -283,6 +285,7 @@
 				7AE0000000000000000000C2 /* VHReplica */,
 				7A40000000000000000000C5 /* VHFinder */,
 				7A80000000000000000000C1 /* VHVault */,
+				7AF0000000000000000000C1 /* VHVaultAccess */,
 				7A90000000000000000000C1 /* VHAgents */,
 				7A50000000000000000000C1 /* Sparkle */,
 			);
@@ -811,6 +814,10 @@
 		7AE0000000000000000000C1 /* VHPreview */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = VHPreview;
+		};
+		7AF0000000000000000000C1 /* VHVaultAccess */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VHVaultAccess;
 		};
 		7AE0000000000000000000C2 /* VHReplica */ = {
 			isa = XCSwiftPackageProductDependency;

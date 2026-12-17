@@ -11,6 +11,7 @@ import VHIdentity
 import VHNodes
 import VHTransport
 import VHVault
+import VHVaultAccess
 
 /// App-wide state for the shell: the node registry, what's selected, and each node's connection status.
 @Observable
@@ -41,6 +42,9 @@ final class AppModel {
     /// so the This Mac section shows whenever ``DesktopVaultsFeature`` is on (off by default: nil). Their backing and
     /// recovery custody are composed in from Vaulthalla Cloud (managed storage, the account recovery key).
     @ObservationIgnored private(set) var thisMacVaults: DesktopVaultsModel?
+    /// What AI apps may do in those vaults (design/lite-node.md, "Access: one owner"): their grants, in the app-only
+    /// keychain group. With ``thisMacVaults`` only, behind the same switch.
+    @ObservationIgnored private(set) var thisMacAIApps: AIAppsAccessModel?
     /// This Mac's approval keys on every node (``ApprovalKeys``): one for the account, whether or not Vaulthalla Cloud
     /// shows. Present whenever the app has keys (as sessions are); nil only in previews.
     @ObservationIgnored private(set) var approvals: ApprovalKeys?
@@ -221,6 +225,10 @@ final class AppModel {
                 let vaults = DesktopVaultsModel(managed: services.map { ($0.backing, $0.custody) },
                                                 vaultItems: .app(lease: store.lease))
                 vaults.kitKeeper = recoveryKeys.kitKeeper
+                let aiApps = AIAppsAccessModel(grants: AIAppGrants(store: .standard()))
+                aiApps.checkBridges = { await AgentAppsModel.bridgeStates() }
+                vaults.aiApps = aiApps
+                thisMacAIApps = aiApps
                 thisMacVaults = vaults
                 Task { await vaults.start() }
             }

@@ -49,6 +49,25 @@ enum AgentBridge {
 
 /// Each AI app's state, and adding or removing the bridge, through VHAgents. Every check runs off the main actor in
 /// the library (external processes with deadlines); this only holds what the view shows.
+/// Whether each AI app has the bridge added, for This Mac's AI app pages (which can't ask the apps' tools themselves).
+extension AgentAppsModel {
+    static func bridgeStates() async -> [AgentClient: AIAppBridge] {
+        let apps = AgentAppsModel()
+        await apps.refreshAll(bridge: AgentBridge.helperURL)
+        var out: [AgentClient: AIAppBridge] = [:]
+        for client in AgentClient.allCases {
+            let status = apps.statuses[client]
+            out[client] = switch status?.registration {
+            case .current?, .handMade?: .added
+            case .notAdded?: .notAdded
+            case nil: status == .notInstalled ? .notAdded : .unknown
+            default: .unknown
+            }
+        }
+        return out
+    }
+}
+
 @MainActor @Observable final class AgentAppsModel {
     private(set) var statuses: [AgentClient: AgentAppStatus] = [:]
     private(set) var working: Set<AgentClient> = []
