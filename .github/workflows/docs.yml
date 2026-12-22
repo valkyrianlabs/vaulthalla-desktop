@@ -2,7 +2,8 @@ name: Docs
 # Publishes the public docs/ tree to vaulthalla.io/docs/desktop (the docs set `desktop`) on every release tag, and by
 # hand from Actions without rebuilding the DMG. Separate from release.yml, so a docs failure never fails a release;
 # "Re-run failed jobs" retries it. GitHub OIDC (audience = the set slug) authenticates the push; the site trusts this
-# repository for that set. --strict makes the site render every page with payload-markdown and reject the sync, before
+# repository for that set. It runs on the Valkyrian Labs VPS build pool in the CI container (ci/run-ci, whose image has
+# pmdocs), never on a GitHub-hosted runner. --strict makes the site render every page with payload-markdown and reject the sync, before
 # anything is written, on any warning or error (renderer diagnostics, broken links or anchors).
 on:
   push:
@@ -21,20 +22,16 @@ jobs:
   publish:
     name: Publish docs
     environment: Production
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, vps-ci]
     timeout-minutes: 20
     env:
       DOCS_SYNC_ENDPOINT: ${{ vars.DOCS_SYNC_ENDPOINT || 'https://vaulthalla.io/api/documentation/sync' }}
       PMDOCS_SKILL_CHECK: '0'
     defaults:
       run:
-        shell: bash -euo pipefail {0}
+        shell: bash ./ci/run-ci bash -euo pipefail {0}
     steps:
       - uses: actions/checkout@v5
-      - name: Install pmdocs
-        uses: ./.github/actions/setup_valkyrianlabs_tools
-        with:
-          packages: pmdocs
       - name: Validate and push docs
         run: |
           pmdocs validate --source desktop
