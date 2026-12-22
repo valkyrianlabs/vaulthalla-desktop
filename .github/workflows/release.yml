@@ -28,6 +28,12 @@ name: Release
 # SHA256SUMS.minisig, made by vl-release (pinned below; release.toml holds only what `vlr checksums`, `vlr sign` and
 # `vlr verify-signature` need). Without it the sign job is skipped and the releases are published as before.
 #
+# Runners: none of GitHub's. The DMG builds in one of the Mac Studio's Tart VMs (the org variable CI_MACOS_RUNNER: a
+# fresh VM per job, deleted after it, so the signing identity, the notary credentials and the Sparkle key live only in
+# that job's VM). The other jobs run on the Valkyrian Labs VPS build pool (label vps-ci), their steps in the disposable
+# CI container (ci/run-ci, rootless Podman, ci/Containerfile: git, gh, vl-release's Python). The container is gone
+# after each step; the runner's host is not, and it also runs the other CI jobs of the organization's repositories.
+#
 #   dmg ─────┬──▶ sign (tags, [signing] only) ──▶ publish (tags; verifies the signature before anything is published)
 #   config ──┴────────────────────────────────────┘
 on:
@@ -60,7 +66,8 @@ jobs:
     name: Signed and notarized DMG
     # Secrets never reach pull requests from forks.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: xcode-27
+    # GitHub's hosted macOS image only if the variable is ever removed.
+    runs-on: ${{ fromJSON(vars.CI_MACOS_RUNNER || '"xcode-27"') }}
     timeout-minutes: 60
     defaults:
       run:
@@ -183,15 +190,16 @@ jobs:
           rm -f "$RUNNER_TEMP/sparkle.key"
 
   # Whether release.toml has [signing]; fails on a release.toml vl-release can't read.
+  # A fork's pull request never reaches our runners: it gets a GitHub-hosted one, and runs the step on it.
   config:
     name: Release configuration
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'ubuntu-24.04' || fromJSON('["self-hosted","Linux","X64","vps-ci"]') }}
     timeout-minutes: 10
     outputs:
       signing: ${{ steps.state.outputs.signing }}
     defaults:
       run:
-        shell: bash -euo pipefail {0}
+        shell: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'bash -euo pipefail {0}' || 'bash ./ci/run-ci bash -euo pipefail {0}' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -211,20 +219,20 @@ jobs:
             'import json, sys; print("true" if "signing" in json.load(sys.stdin)["channels"] else "false")')
           echo "signing=$signing" | tee -a "$GITHUB_OUTPUT"
 
-  # The only job that can read the release-signing key (secrets of the environment `release`), and it runs nothing but
-  # vl-release on the DMG job's assets. Skipped until release.toml has [signing].
+  # The only job that can read the release-signing key (secrets of the environment `release`), in one step, and it runs
+  # nothing but vl-release on the DMG job's assets, in the CI container. Skipped until release.toml has [signing].
   sign:
     name: Sign SHA256SUMS
     needs: [dmg, config]
     if: startsWith(github.ref, 'refs/tags/') && needs.config.outputs.signing == 'true'
     environment: release
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, vps-ci]
+    defaults:
+      run:
+        shell: bash ./ci/run-ci bash -euo pipefail {0}
     timeout-minutes: 10
     permissions:
       contents: read
-    defaults:
-      run:
-        shell: bash -euo pipefail {0}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -237,9 +245,7 @@ jobs:
           ref: ${{ env.VL_RELEASE_SHA }}
           path: .vl-release
           persist-credentials: false
-      # For the system Python, which runs vlr below.
-      - name: Python cryptography
-        run: sudo apt-get update -q && sudo apt-get install -y -q python3-cryptography
+      # vlr runs on the system Python with its python3-cryptography, both in the CI image.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: vaulthalla-desktop-dmg
@@ -275,15 +281,17 @@ jobs:
       && needs.dmg.result == 'success' && needs.config.result == 'success'
       && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
     environment: Production
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, vps-ci]
+    defaults:
+      run:
+        shell: bash ./ci/run-ci bash -euo pipefail {0}
     permissions:
       contents: write
     env:
       SIGNING: ${{ needs.config.outputs.signing }}
     steps:
-      # Before the downloads: a checkout empties the workspace.
+      # Before the downloads: a checkout empties the workspace. Always: the steps run through ci/run-ci.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        if: env.SIGNING == 'true'
         with:
           ref: ${{ github.ref }}
           fetch-depth: 0
@@ -318,9 +326,7 @@ jobs:
           path: release
       - name: Verify the signed checksums
         if: env.SIGNING == 'true'
-        run: |
-          sudo apt-get update -q && sudo apt-get install -y -q python3-cryptography
-          /usr/bin/python3 .vl-release/bin/vlr verify-signature
+        run: /usr/bin/python3 .vl-release/bin/vlr verify-signature
 
       # First, so the appcast's enclosure (and the cask) never point at a DMG that isn't published yet. The releases
       # repository has no code: the tag is made on its main. Never a prerelease: releases/latest, the app's update

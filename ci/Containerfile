@@ -1,5 +1,6 @@
 # The environment of Vaulthalla Desktop's Linux CI jobs: the ones that need no Mac (which jobs a pull request runs,
-# the docs check, the OpenSSL release watch). Built and run by ci/run-ci (rootless Podman, the script every Valkyrian
+# the docs check and publication, the OpenSSL release watch, and a release's configuration, signed checksums and
+# publication). Built and run by ci/run-ci (rootless Podman, the script every Valkyrian
 # Labs repository shares); nothing here touches the host, and CI steps may sudo freely inside the container. The app,
 # its packages and their tests build on the Mac runners, never here.
 FROM docker.io/library/ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55
@@ -30,7 +31,9 @@ RUN printf '%s\n' '#!/bin/sh' \
       'done' > /usr/local/bin/ci-retry \
  && chmod 0755 /usr/local/bin/ci-retry
 
-# git for the diff that decides which jobs run, gh for the OpenSSL release watch, pmdocs for the docs check.
+# git for the diff that decides which jobs run, gh for the OpenSSL release watch and the releases, pmdocs for the
+# docs, and the system Python with its cryptography for vl-release (the release workflow runs it from a checkout
+# pinned by commit: `vlr status`, `checksums`, `sign`, `verify-signature`).
 RUN ci-retry apt-get update \
  && ci-retry apt-get install -y --no-install-recommends ca-certificates curl \
  && install -d -m 0755 /etc/apt/keyrings \
@@ -40,11 +43,12 @@ RUN ci-retry apt-get update \
  && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/valkyrianlabs.gpg] https://apt.valkyrianlabs.com stable main" > /etc/apt/sources.list.d/valkyrianlabs.list \
  && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
  && ci-retry apt-get update \
- && ci-retry apt-get install -y --no-install-recommends sudo git gh pmdocs \
+ && ci-retry apt-get install -y --no-install-recommends sudo git gh pmdocs python3 python3-cryptography \
  && echo 'ALL ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/ci \
  && chmod 0440 /etc/sudoers.d/ci \
  && rm -rf /var/lib/apt/lists/* \
- && echo "tools: ${VALKYRIANLABS_TOOLS}" && pmdocs --version && gh --version | head -1 && git --version
+ && echo "tools: ${VALKYRIANLABS_TOOLS}" && pmdocs --version && gh --version | head -1 && git --version \
+ && /usr/bin/python3 -c 'import cryptography, tomllib; print("cryptography", cryptography.__version__)'
 
 RUN install -d -m 1777 /home/ci
 
