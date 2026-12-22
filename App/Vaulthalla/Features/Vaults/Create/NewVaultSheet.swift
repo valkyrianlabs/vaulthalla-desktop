@@ -198,7 +198,7 @@ struct NewVaultSheet: View {
             case .loaded(let value, _):
                 if value.keys.isEmpty {
                     HStack {
-                        Label("An S3 vault needs a provider credential (endpoint and access key) first.",
+                        Label("An S3 vault needs a provider credential first.",
                               systemImage: "key.2.on.ring")
                             .foregroundStyle(.fgMuted)
                         Spacer()

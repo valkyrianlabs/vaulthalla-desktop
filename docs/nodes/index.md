@@ -30,7 +30,7 @@ supports it, and an action only when your account may use it: the server decides
 | [Files](#files) | Browse, preview, upload and download vault files. | |
 | [Vaults](#vaults) | The node's vaults; create new ones. | |
 | [Mirrored Vaults](/mirrors) | Vaults copied to or from a linked server. | Super admins; Vaulthalla 1.27 or later. |
-| [Credentials](#credentials) | Access keys for upstream S3 and R2 providers. | Can ask for Touch ID. |
+| [Credentials](#credentials) | How the node signs in to upstream S3 and R2 providers. | Can ask for Touch ID. |
 | [Shares](#shares) | Share links. | |
 | [Lockboxes](/lockboxes) | One-time links that ask someone for a secret only this Mac can open. | Vaulthalla 1.30 or later. |
 | [Access](#access) | Users, groups and roles. | Can ask for Touch ID. |
@@ -235,9 +235,19 @@ limits stay in the web console. Server side: [File Recovery](https://vaulthalla.
 
 ## Credentials
 
-Access keys for upstream S3 and R2 providers, which S3 vaults use to reach their bucket. **Add Credential…**,
-**Edit…** and **Delete…**. The server never sends a secret back once it is saved. Server side:
+How the node signs in to upstream S3 and R2 providers, which S3 vaults use to reach their bucket. **Add
+Credential…**, **Edit…** and **Delete…**. The server never sends a secret back once it is saved. Server side:
 [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
+
+An AWS credential signs in with **IAM Roles Anywhere** by default: the server uses a certificate and temporary
+credentials, and no access key is created or stored. Enter a name and the bucket, turn on **Create this bucket in AWS**
+if you need a new one, and choose **Set Up in AWS**. Your browser opens the AWS console with everything filled in.
+Create the stack there, copy **SetupCode** from its **Outputs** tab and paste it into the sheet. **Use the AWS CLI
+instead** has the same setup as commands.
+
+To convert an AWS access key, open it with **Edit…**, choose IAM Roles Anywhere and do the same. Its vaults keep using
+it, and the server deletes the stored secret. A server whose version doesn't have this offers access keys only. Server
+side: [AWS With IAM Roles Anywhere](https://vaulthalla.io/docs/server/vaults/aws-roles-anywhere).
 
 ## Shares
 
