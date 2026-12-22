@@ -4,9 +4,9 @@ import VHContract
 import VHCore
 import VHNodes
 
-/// Upstream provider credentials (`storage.apiKey.*`): access keys for S3-compatible storage (AWS, Cloudflare R2, …)
-/// that S3 vaults use to reach their bucket. Not the keys clients use with Vaulthalla's own S3 gateway. The daemon
-/// never sends a secret back.
+/// Upstream provider credentials (`storage.apiKey.*`): how the node signs in to S3-compatible storage (AWS, Cloudflare
+/// R2, …), with an access key or AWS IAM Roles Anywhere, so S3 vaults reach their bucket. Not the keys clients use with
+/// Vaulthalla's own S3 gateway. The daemon never sends a secret back.
 struct CredentialsView: View {
     var node: Node
 
@@ -64,7 +64,7 @@ private struct CredentialsScreen: View {
                 if value.keys.isEmpty {
                     Panel {
                         EmptyState("No provider credentials yet", systemImage: "key.2.on.ring",
-                                   message: "Add an access key for your S3 or R2 account, then create an S3 vault that uses it.") {
+                                   message: "Connect your AWS, R2 or other S3 account, then create an S3 vault that uses it.") {
                             Button("Add Credential…") { sheet = .create }
                                 .buttonStyle(.borderedProminent)
                         }
@@ -153,10 +153,16 @@ private struct CredentialsScreen: View {
             }
             .width(min: 60, ideal: 90)
 
-            TableColumn("Access key") { row in
-                Text(row.maskedAccessKey)
-                    .font(.callout.monospaced())
-                    .foregroundStyle(.fgSubtle)
+            TableColumn("Sign-in") { row in
+                if row.key.signIn == .rolesAnywhere {
+                    Text("Roles Anywhere")
+                        .foregroundStyle(.fgSubtle)
+                        .help("Signs in to AWS with IAM Roles Anywhere: \(row.key.rolesAnywhere?.roleArn ?? "")")
+                } else {
+                    Text(row.maskedAccessKey)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.fgSubtle)
+                }
             }
             .width(min: 90, ideal: 110)
 
@@ -185,9 +191,10 @@ private struct CredentialsScreen: View {
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
                 Button("Edit…") { sheet = .edit(row.key) }
-                Button("Copy Access Key ID") {
+                let role = row.key.signIn == .rolesAnywhere ? row.key.rolesAnywhere?.roleArn : nil
+                Button(role == nil ? "Copy Access Key ID" : "Copy Role ARN") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(row.key.accessKey, forType: .string)
+                    NSPasteboard.general.setString(role ?? row.key.accessKey, forType: .string)
                 }
                 Divider()
                 Button("Delete…", role: .destructive) { deleting = row }

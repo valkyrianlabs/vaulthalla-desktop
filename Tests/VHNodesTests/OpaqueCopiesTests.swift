@@ -95,6 +95,7 @@ import VHTransport
             {"links": [{"id": 4, "link_uid": "u", "side": "host", "peer_id": 2,
              "peer": {"id": 2, "node_id": "n", "name": "vps", "revoked": false}, "vault_uid": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
              "vault_id": null, "display_name": "Finance", "size_bytes": 4096, "retention": 5, "retention_override": false,
+             "retain": null,
              "owner_node_id": "n", "owner_key_fingerprint": "ab", "state": "parked", "told": false, "reason": null,
              "detail": null, "attempts": 0, "last_error": null, "created_at": 1, "updated_at": 1, "expires_at": 9,
              "linked_at": null, "finished_at": null, "remove_copy": null, "copy": null, "purge_copy": null,

@@ -5,7 +5,8 @@ import VHNodes
 
 /// Adds a provider credential (`storage.apiKey.add`) or edits one in place (`storage.apiKey.update`, sending only
 /// what changed). The secret is typed once into a secure field, sent, and cleared from the form right after; it is
-/// never shown, logged or read back. Editing with an empty secret keeps the stored one.
+/// never shown, logged or read back. Editing with an empty secret keeps the stored one. An AWS credential can sign in
+/// with IAM Roles Anywhere instead, which has no secret (``AwsSetupFields``). The rules are ``CredentialDraft``'s.
 struct CredentialSheet: View {
     enum Mode: Identifiable {
         case create
@@ -23,11 +24,8 @@ struct CredentialSheet: View {
 
     private typealias Provider = Ws.Storage.ApiKey.Add.Payload.Provider
 
-    @State private var name: String
-    @State private var provider: String
-    @State private var endpoint: String
-    @State private var region: String
-    @State private var accessKey: String
+    private let queries: NodeQueries
+    @State private var draft: CredentialDraft
     @State private var secret = ""
     @State private var add: NodeMutation<Ws.Storage.ApiKey.Add>
     @State private var update: NodeMutation<Ws.Storage.ApiKey.Update>
@@ -35,40 +33,18 @@ struct CredentialSheet: View {
 
     init(mode: Mode, queries: NodeQueries) {
         self.mode = mode
+        self.queries = queries
         let key: WsModel.APIKey? = if case .edit(let key) = mode { key } else { nil }
-        _name = State(initialValue: key?.name ?? "")
-        _provider = State(initialValue: key?.provider ?? "")
-        _endpoint = State(initialValue: key?.endpoint ?? "")
-        _region = State(initialValue: key?.region ?? "")
-        _accessKey = State(initialValue: key?.accessKey ?? "")
+        _draft = State(initialValue: CredentialDraft(editing: key, rolesAnywhereAvailable: Self.hasSetup(queries)))
         _add = State(initialValue: NodeMutation(Ws.Storage.ApiKey.Add.self, on: queries, invalidating: ["storage.apiKey"]))
         _update = State(initialValue: NodeMutation(Ws.Storage.ApiKey.Update.self, on: queries,
                                                    invalidating: ["storage.apiKey", "storage.vault"]))
     }
 
-    private var original: WsModel.APIKey? {
-        if case .edit(let key) = mode { return key }
-        return nil
-    }
+    /// Only a node that says it has `aws.setup` takes Roles Anywhere; any other keeps the access key form.
+    private static func hasSetup(_ queries: NodeQueries) -> Bool { queries.supports(command: .awsSetup) == .yes }
 
-    private var trimmed: (name: String, endpoint: String, region: String, access: String) {
-        (name.trimmingCharacters(in: .whitespacesAndNewlines), endpoint.trimmingCharacters(in: .whitespacesAndNewlines),
-         region.trimmingCharacters(in: .whitespacesAndNewlines), accessKey.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-
-    private var endpointValid: Bool { trimmed.endpoint.wholeMatch(of: /(?i)https?:\/\/\S+/) != nil }
-
-    private var valid: Bool {
-        !trimmed.name.isEmpty && !provider.isEmpty && endpointValid && !trimmed.access.isEmpty
-            && (original != nil || !secret.isEmpty)
-    }
-
-    private var changed: Bool {
-        guard let original else { return true }
-        let t = trimmed
-        return t.name != original.name || provider != original.provider || t.endpoint != original.endpoint
-            || t.region != original.region || t.access != original.accessKey || !secret.isEmpty
-    }
+    private var original: WsModel.APIKey? { draft.original }
 
     private var running: Bool { add.isRunning || update.isRunning }
 
@@ -76,41 +52,44 @@ struct CredentialSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             Form {
                 Section {
-                    TextField("Name", text: $name)
-                    Picker("Provider", selection: $provider) {
-                        if provider.isEmpty { Text("Choose…").tag("") }
+                    TextField("Name", text: $draft.name)
+                    Picker("Provider", selection: $draft.provider) {
+                        if draft.provider.isEmpty { Text("Choose…").tag("") }
                         ForEach(providers, id: \.self) { Text($0).tag($0) }
                     }
-                    TextField("Endpoint URL", text: $endpoint, prompt: Text(hint.endpoint))
+                    TextField("Endpoint URL", text: $draft.endpoint, prompt: Text(hint.endpoint))
                         .autocorrectionDisabled()
-                    TextField("Region", text: $region, prompt: Text(hint.region))
+                    TextField("Region", text: $draft.region, prompt: Text(hint.region))
                         .autocorrectionDisabled()
                 } header: {
                     Text(original.map { "Edit “\($0.name)”" } ?? "Add a provider credential")
                 } footer: {
-                    if !trimmed.endpoint.isEmpty, !endpointValid {
+                    if !draft.endpoint.allSatisfy(\.isWhitespace), !draft.endpointValid {
                         Text("Use the provider's full S3 API URL, such as https://s3.us-east-1.amazonaws.com.")
                             .foregroundStyle(StatusTone.danger.color)
                     } else {
-                        Text(original == nil
-                             ? "The node checks the key against the provider before saving it. An empty region means “auto” (Cloudflare R2)."
-                             : "Changes apply in place: vaults that use this credential keep working with the new values.")
+                        Text(footer)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
 
-                Section {
-                    TextField("Access key ID", text: $accessKey)
-                        .autocorrectionDisabled()
-                    SecureField(original == nil ? "Secret access key" : "New secret access key", text: $secret,
-                                prompt: Text(original == nil ? "Required" : "Unchanged"))
-                } header: {
-                    Text("Access key")
-                } footer: {
-                    Text(original == nil
-                         ? "The secret is sent to the node once and never shown again."
-                         : "Leave the secret empty to keep the stored one. Type a new one only to rotate it.")
-                        .foregroundStyle(.fgSubtle)
+                if draft.offersSignIn { signIn }
+                if draft.usesRolesAnywhere {
+                    AwsSetupFields(draft: $draft, queries: queries)
+                } else {
+                    Section {
+                        TextField("Access key ID", text: $draft.accessKey)
+                            .autocorrectionDisabled()
+                        SecureField(draft.needsSecret ? "Secret access key" : "New secret access key", text: $secret,
+                                    prompt: Text(draft.needsSecret ? "Required" : "Unchanged"))
+                    } header: {
+                        Text("Access key")
+                    } footer: {
+                        Text(draft.needsSecret
+                             ? "The secret is sent to the node once and never shown again."
+                             : "Leave the secret empty to keep the stored one. Type a new one only to rotate it.")
+                            .foregroundStyle(.fgSubtle)
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -133,26 +112,61 @@ struct CredentialSheet: View {
                 Button(original == nil ? "Add Credential" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
-                    .disabled(!valid || !changed || running)
+                    .disabled(!draft.isValid(hasSecret: !secret.isEmpty) || !draft.isChanged(hasSecret: !secret.isEmpty)
+                              || running)
             }
             .padding(20)
         }
         .frame(width: 500)
+        // The AWS setup is longer than the screen allows for: the form scrolls inside a sheet of a fixed range.
+        .frame(minHeight: draft.rolesAnywhereAvailable ? 480 : nil, idealHeight: draft.rolesAnywhereAvailable ? 680 : nil)
+        .onChange(of: Self.hasSetup(queries)) { _, has in
+            // Kept once known: a connection that drops while the person is in AWS changes nothing here.
+            if has { draft.rolesAnywhereAvailable = true }
+        }
         .serverConfirmation(add, title: "Add the credential?", confirmLabel: "Add")
         .serverConfirmation(update, title: "Save the credential?", confirmLabel: "Save")
         .interactiveDismissDisabled(running)
         .onDisappear { secret = "" }
     }
 
+    private var signIn: some View {
+        Section {
+            Picker("How to sign in to AWS", selection: $draft.signIn) {
+                ForEach(AwsSignIn.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        } header: {
+            Text("Sign in to AWS")
+        } footer: {
+            if draft.usesRolesAnywhere {
+                Text(AwsSignInCopy.explanation).foregroundStyle(.fgSubtle)
+            } else {
+                Text(AwsSignInCopy.accessKeyWarning).foregroundStyle(StatusTone.warn.color)
+            }
+        }
+    }
+
+    private var footer: String {
+        let endpoint = "Leave the endpoint empty for the S3 endpoint of the region."
+        return switch (original == nil, draft.usesRolesAnywhere) {
+        case (true, true): "The region is the bucket’s; leave it empty for us-east-1. \(endpoint)"
+        case (true, false): "The node checks the key against the provider before saving it. An empty region means “auto” (Cloudflare R2)."
+        case (false, true): "Changes apply in place: vaults that use this credential keep working with the new values. \(endpoint)"
+        case (false, false): "Changes apply in place: vaults that use this credential keep working with the new values."
+        }
+    }
+
     /// The providers the daemon accepts, plus the current one when a newer daemon sent another.
     private var providers: [String] {
         let known = Provider.allCases.map(\.rawValue)
-        return known.contains(provider) || provider.isEmpty ? known : known + [provider]
+        return known.contains(draft.provider) || draft.provider.isEmpty ? known : known + [draft.provider]
     }
 
     /// Placeholders only, never saved.
     private var hint: (endpoint: String, region: String) {
-        switch provider {
+        switch draft.provider {
         case Provider.aws.rawValue: ("https://s3.us-east-1.amazonaws.com", "us-east-1")
         case Provider.cloudflareR2.rawValue: ("https://<account-id>.r2.cloudflarestorage.com", "auto")
         case Provider.wasabi.rawValue: ("https://s3.us-east-1.wasabisys.com", "us-east-1")
@@ -164,27 +178,13 @@ struct CredentialSheet: View {
     }
 
     private func save() async {
-        let t = trimmed
         // The secret leaves the form with this request; nothing keeps it afterwards.
         let typedSecret = secret
         secret = ""
-        if let original {
-            var payload = Ws.Storage.ApiKey.Update.Payload(id: original.apiKeyID)
-            if t.name != original.name { payload.name = .value(t.name) }
-            if provider != original.provider, let chosen = Ws.Storage.ApiKey.Update.Payload.Provider(rawValue: provider) {
-                payload.provider = .value(chosen)
-            }
-            if t.endpoint != original.endpoint { payload.endpoint = .value(t.endpoint) }
-            if t.region != original.region { payload.region = .value(t.region) }
-            if t.access != original.accessKey { payload.accessKey = .value(t.access) }
-            if !typedSecret.isEmpty { payload.secretAccessKey = .value(typedSecret) }
+        if let payload = draft.update(secret: typedSecret) {
             add.reset()
             if await update.run(payload) != nil { dismiss() }
-        } else {
-            guard let chosen = Provider(rawValue: provider) else { return }
-            let payload = Ws.Storage.ApiKey.Add.Payload(
-                name: t.name, provider: chosen, accessKey: t.access, secretAccessKey: typedSecret, endpoint: t.endpoint,
-                region: t.region.isEmpty ? nil : t.region)
+        } else if let payload = draft.add(secret: typedSecret) {
             update.reset()
             if await add.run(payload) != nil { dismiss() }
         }
