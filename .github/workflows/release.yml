@@ -34,6 +34,12 @@ name: Release
 # CI container (ci/run-ci, rootless Podman, ci/Containerfile: git, gh, vl-release's Python). The container is gone
 # after each step; the runner's host is not, and it also runs the other CI jobs of the organization's repositories.
 #
+# Files pass from job to job as an Actions cache entry that only this run reads (key release-<what>-<run id>-<attempt>,
+# saved in the scope of the run's own ref), not as a workflow artifact: GitHub refuses artifact uploads while the
+# organization's account is locked for billing ("Artifact storage quota has been hit"), and a release must not depend
+# on that. A job that finds no entry fails. On a pull request the `handoff` job checks that the DMG job's files arrive
+# intact on the Linux runner.
+#
 #   dmg ─────┬──▶ sign (tags, [signing] only) ──▶ publish (tags; verifies the signature before anything is published)
 #   config ──┴────────────────────────────────────┘
 on:
@@ -53,7 +59,7 @@ permissions:
 env:
   # vl-release v0.8.0 (valkyrianlabs/vl-release), checked out by full commit SHA.
   VL_RELEASE_SHA: d0cff148c21df3733263f1be3e655cc79b08905c
-  # What goes on the GitHub releases, from the dmg job's artifact (which also carries the cask): SHA256SUMS covers
+  # What goes on the GitHub releases, from the dmg job's files (which also carry the cask): SHA256SUMS covers
   # exactly these files, and `vlr verify-signature` refuses any other file in release/.
   RELEASE_ASSETS: '*.dmg *.dmg.sha256 appcast.xml'
 
@@ -172,16 +178,18 @@ jobs:
           brew style --cask vh-ci/local/vaulthalla-desktop
           brew audit --cask --strict vh-ci/local/vaulthalla-desktop
 
-      - uses: actions/upload-artifact@v4
+      # For the next jobs (see "Files pass from job to job" above): the same path, relative to the work tree, in every
+      # job, as the entry is found by its key and its paths.
+      - name: The release files
+        run: |
+          mkdir dmg
+          cp "$RUNNER_TEMP"/release/*.dmg "$RUNNER_TEMP"/release/*.dmg.sha256 "$RUNNER_TEMP/release/appcast.xml" \
+            "$RUNNER_TEMP/release/vaulthalla-desktop.rb" dmg/
+          ls -l dmg
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          name: vaulthalla-desktop-dmg
-          path: |
-            ${{ runner.temp }}/release/*.dmg
-            ${{ runner.temp }}/release/*.dmg.sha256
-            ${{ runner.temp }}/release/appcast.xml
-            ${{ runner.temp }}/release/vaulthalla-desktop.rb
-          if-no-files-found: error
-          retention-days: 14
+          path: dmg
+          key: release-dmg-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Remove the signing keychain and the Sparkle key
         if: always()
@@ -190,6 +198,35 @@ jobs:
           rm -f "$RUNNER_TEMP/sparkle.key"
 
   # Whether release.toml has [signing]; fails on a release.toml vl-release can't read.
+  # Pull requests only (a fork's has no dmg job, so none of this): the DMG job's files reach a Linux runner intact, as
+  # the sign and publish jobs of a release need them to.
+  handoff:
+    name: Release files reach the Linux runner
+    needs: dmg
+    if: github.event_name == 'pull_request'
+    runs-on: [self-hosted, Linux, X64, vps-ci]
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash ./ci/run-ci bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: dmg
+          key: release-dmg-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: release-dmg-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - name: The DMG matches its checksum
+        run: |
+          ls -l dmg
+          mkdir release
+          # shellcheck disable=SC2086  # RELEASE_ASSETS is a list of globs
+          (cd dmg && cp $RELEASE_ASSETS ../release/)
+          (cd release && sha256sum -c ./*.dmg.sha256)
+
   # A fork's pull request never reaches our runners: it gets a GitHub-hosted one, and runs the step on it.
   config:
     name: Release configuration
@@ -246,15 +283,17 @@ jobs:
           path: .vl-release
           persist-credentials: false
       # vlr runs on the system Python with its python3-cryptography, both in the CI image.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          name: vaulthalla-desktop-dmg
-          path: ${{ runner.temp }}/dmg
+          path: dmg
+          key: release-dmg-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: release-dmg-${{ github.run_id }}-
+          fail-on-cache-miss: true
       - name: Release assets
         run: |
           mkdir release
           # shellcheck disable=SC2086  # RELEASE_ASSETS is a list of globs
-          (cd "$RUNNER_TEMP/dmg" && cp $RELEASE_ASSETS "$GITHUB_WORKSPACE/release/")
+          (cd dmg && cp $RELEASE_ASSETS ../release/)
           /usr/bin/python3 .vl-release/bin/vlr checksums
       # Signs only if SHA256SUMS matches the assets, and writes SHA256SUMS.minisig only after it verifies with a key
       # pinned in release.toml. The key reaches this step alone.
@@ -263,14 +302,14 @@ jobs:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
           RELEASE_SIGNING_KEY_PASSWORD: ${{ secrets.RELEASE_SIGNING_KEY_PASSWORD }}
         run: /usr/bin/python3 .vl-release/bin/vlr sign
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - name: The signed checksums, for the publish job
+        run: |
+          mkdir signature
+          cp release/SHA256SUMS release/SHA256SUMS.minisig signature/
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          name: vaulthalla-desktop-signature
-          path: |
-            release/SHA256SUMS
-            release/SHA256SUMS.minisig
-          if-no-files-found: error
-          retention-days: 14
+          path: signature
+          key: release-signature-${{ github.run_id }}-${{ github.run_attempt }}
 
   publish:
     name: GitHub releases
@@ -303,10 +342,12 @@ jobs:
           ref: ${{ env.VL_RELEASE_SHA }}
           path: .vl-release
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          name: vaulthalla-desktop-dmg
           path: dmg
+          key: release-dmg-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: release-dmg-${{ github.run_id }}-
+          fail-on-cache-miss: true
       - name: Release assets
         run: |
           mkdir release
@@ -319,14 +360,18 @@ jobs:
 
       # With [signing], nothing is published unless SHA256SUMS lists exactly the assets in release/ and
       # SHA256SUMS.minisig verifies with a key pinned in release.toml, for this project and tag.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: env.SIGNING == 'true'
         with:
-          name: vaulthalla-desktop-signature
-          path: release
+          path: signature
+          key: release-signature-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: release-signature-${{ github.run_id }}-
+          fail-on-cache-miss: true
       - name: Verify the signed checksums
         if: env.SIGNING == 'true'
-        run: /usr/bin/python3 .vl-release/bin/vlr verify-signature
+        run: |
+          cp signature/SHA256SUMS signature/SHA256SUMS.minisig release/
+          /usr/bin/python3 .vl-release/bin/vlr verify-signature
 
       # First, so the appcast's enclosure (and the cask) never point at a DMG that isn't published yet. The releases
       # repository has no code: the tag is made on its main. Never a prerelease: releases/latest, the app's update
