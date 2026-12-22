@@ -3,7 +3,7 @@ public import VHCore
 /// Which tools this Mac offers an AI app (design/lite-node.md, "This Mac is a node to AI apps"): `vaults_accessible_list`,
 /// defined exactly as a node defines it (vaulthalla-server `core/usage/src/mcp/Catalog.cpp`, `typedDefinition` of the
 /// operation `vaults.accessible.list`), so the bridge lists it once for the nodes and this Mac; and the file tools
-/// (vl-mcp's, through ``FileToolsContract``), each only when some grant of the app allows it somewhere.
+/// (vl-mcp's, ``VLMcpFileTools``), each only when some grant of the app allows it somewhere.
 public enum ThisMacCatalog {
     public static let vaultsListName = "vaults_accessible_list"
 
@@ -31,9 +31,9 @@ public enum ThisMacCatalog {
     }
 
     /// Their definitions: `vaults_accessible_list` first, then the file tools in the library's order.
-    public static func definitions(_ offered: Set<String>, files: any FileToolsContract) -> [JSONValue] {
+    public static func definitions(_ offered: Set<String>) -> [JSONValue] {
         guard offered.contains(vaultsListName) else { return [] }
-        return [vaultsList] + files.tools(offered: offered)
+        return [vaultsList] + VLMcpFileTools.tools(offered: offered)
     }
 
     /// Exactly a node's definition (pinned by `ThisMacCatalogTests` against the server's catalog).
