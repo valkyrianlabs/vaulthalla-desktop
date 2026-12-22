@@ -17,7 +17,7 @@ final class MemoryNode: Sendable {
     let port: UInt16
     let handler: HTTPTestServer.Handler
     /// Every request fails with this before an answer (a refused TLS handshake, say), after being recorded.
-    let failure: URLError.Code?
+    let failure: URLError?
     private let state = Mutex(State())
 
     private struct State {
@@ -28,13 +28,13 @@ final class MemoryNode: Sendable {
     private static let nodes = Mutex<[UInt16: MemoryNode]>([:])
     private static let ports = Mutex<UInt16>(20_000)
 
-    private init(port: UInt16, failure: URLError.Code?, handler: @escaping HTTPTestServer.Handler) {
+    private init(port: UInt16, failure: URLError?, handler: @escaping HTTPTestServer.Handler) {
         self.port = port
         self.failure = failure
         self.handler = handler
     }
 
-    static func start(failing failure: URLError.Code? = nil,
+    static func start(failing failure: URLError? = nil,
                       _ handler: @escaping HTTPTestServer.Handler = { _ in .init(status: 200) }) -> MemoryNode {
         let port = ports.withLock { next in
             defer { next = next == 60_000 ? 20_000 : next + 1 }
@@ -123,7 +123,7 @@ final class MemoryNodeProtocol: URLProtocol, @unchecked Sendable {
                                           headers: headers, body: Self.body(of: request))
         node.record(received)
         if let failure = node.failure {
-            client?.urlProtocol(self, didFailWithError: URLError(failure))
+            client?.urlProtocol(self, didFailWithError: failure)
             return
         }
         let response = node.handler(received)

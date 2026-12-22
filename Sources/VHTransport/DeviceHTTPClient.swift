@@ -55,9 +55,13 @@ public enum HandshakeFailure: String, Hashable, Sendable {
         }
     }
 
-    /// The URLSession errors that mean a failed handshake rather than a lost connection.
-    static func of(_ code: URLError.Code) -> HandshakeFailure? {
-        switch code {
+    /// The URLSession errors that mean a failed handshake rather than a lost connection. A connection that closes
+    /// before the handshake ends (the node restarting, the route dropping) is a lost connection, though URLSession
+    /// reports it as `secureConnectionFailed` too: only its stream error tells them apart.
+    static func of(_ error: URLError) -> HandshakeFailure? {
+        switch error.code {
+        case .secureConnectionFailed where closedDuringHandshake(error):
+            nil
         case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
              .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .appTransportSecurityRequiresSecureConnection:
             .serverNotVerified
@@ -66,6 +70,14 @@ public enum HandshakeFailure: String, Hashable, Sendable {
         default:
             nil
         }
+    }
+
+    /// The other side closed or reset the connection, with no TLS alert.
+    private static func closedDuringHandshake(_ error: URLError) -> Bool {
+        let key = "_kCFStreamErrorCodeKey"
+        let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        guard let code = (error.userInfo[key] ?? underlying?.userInfo[key]) as? NSNumber else { return false }
+        return [errSSLClosedGraceful, errSSLClosedAbort, errSSLClosedNoNotify].contains(code.int32Value)
     }
 }
 
@@ -266,7 +278,7 @@ final class TrustDelegate: NSObject, URLSessionDelegate, Sendable {
         case .timedOut: return .timeout
         case .cancelled: return .cancelled
         default:
-            if let failure = HandshakeFailure.of(error.code) {
+            if let failure = HandshakeFailure.of(error) {
                 log.error("TLS handshake failed: \(error.code.rawValue, privacy: .public)")
                 return .handshake(failure)
             }
