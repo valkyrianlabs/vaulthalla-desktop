@@ -6,6 +6,11 @@ name: CI
 # Built for wall time. The package tests and the app build are two jobs that run side by side, one per Mac Studio
 # runner slot (Tart VMs, the org variable CI_MACOS_RUNNER; a fresh VM per job, so every build is cold). Each compiles
 # the package once: SwiftPM for the tests, Xcode for the app. `build` is the one required check and reports both.
+#
+# No job needs a GitHub-hosted runner. The jobs that need no Mac run on the Valkyrian Labs VPS build pool (label
+# vps-ci, shared with every other repository: keep them to seconds), their steps in the disposable CI container
+# (ci/run-ci, rootless Podman, ci/Containerfile). A fork's pull request never reaches our runners: it gets
+# GitHub-hosted ones, and runs these steps on the runner itself.
 on:
   pull_request:
   workflow_dispatch:
@@ -20,7 +25,10 @@ concurrency:
 jobs:
   changes:
     name: Decide which jobs run
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || fromJSON('["self-hosted","Linux","X64","vps-ci"]') }}
+    defaults:
+      run:
+        shell: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'bash -euo pipefail {0}' || 'bash ./ci/run-ci bash -euo pipefail {0}' }}
     timeout-minutes: 5
     outputs:
       code: ${{ steps.diff.outputs.code }}
@@ -134,7 +142,8 @@ jobs:
     name: build
     needs: [changes, tests, app]
     if: always()
-    runs-on: ubuntu-latest
+    # No checkout and nothing of the repository runs: it compares the results above, in the runner's own shell.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || fromJSON('["self-hosted","Linux","X64","vps-ci"]') }}
     timeout-minutes: 5
     steps:
       - env:
@@ -148,15 +157,20 @@ jobs:
             case "$result" in success|skipped) ;; *) exit 1 ;; esac
           done
 
-  # The public docs/ tree, synced to vaulthalla.io/docs/desktop by the docs workflow (docs.yml). GitHub-hosted
-  # and a few seconds of work, so it runs on every pull request, whatever changed.
+  # The public docs/ tree, synced to vaulthalla.io/docs/desktop by the docs workflow (docs.yml). A few seconds of
+  # work, so it runs on every pull request, whatever changed.
   docs-validate:
     name: Documentation validation
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || fromJSON('["self-hosted","Linux","X64","vps-ci"]') }}
+    defaults:
+      run:
+        shell: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'bash -euo pipefail {0}' || 'bash ./ci/run-ci bash -euo pipefail {0}' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      # The CI container has pmdocs. A composite action's steps would run on the runner itself, outside it.
       - name: Install pmdocs
+        if: runner.environment == 'github-hosted'
         uses: ./.github/actions/setup_valkyrianlabs_tools
         with:
           packages: pmdocs
