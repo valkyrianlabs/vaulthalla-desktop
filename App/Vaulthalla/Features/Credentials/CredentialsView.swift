@@ -5,8 +5,8 @@ import VHCore
 import VHNodes
 
 /// Upstream provider credentials (`storage.apiKey.*`): how the node signs in to S3-compatible storage (AWS, Cloudflare
-/// R2, …), with an access key or AWS IAM Roles Anywhere, so S3 vaults reach their bucket. Not the keys clients use with Vaulthalla's own S3 gateway. The daemon
-/// never sends a secret back.
+/// R2, …), with an access key or AWS IAM Roles Anywhere, so S3 vaults reach their bucket. Not the keys clients use with
+/// Vaulthalla's own S3 gateway. The daemon never sends a secret back.
 struct CredentialsView: View {
     var node: Node
 
