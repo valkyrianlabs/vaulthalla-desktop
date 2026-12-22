@@ -257,13 +257,14 @@ jobs:
           echo "signing=$signing" | tee -a "$GITHUB_OUTPUT"
 
   # The only job that can read the release-signing key (secrets of the environment `release`), in one step, and it runs
-  # nothing but vl-release on the DMG job's assets, in the CI container. Skipped until release.toml has [signing].
+  # nothing but vl-release on the DMG job's assets, in the CI container on the home server's runners (their own label: the
+  # failover variable CI_HEAVY_LABEL never moves signing to the VPS). Skipped until release.toml has [signing].
   sign:
     name: Sign SHA256SUMS
     needs: [dmg, config]
     if: startsWith(github.ref, 'refs/tags/') && needs.config.outputs.signing == 'true'
     environment: release
-    runs-on: [self-hosted, Linux, X64, vps-ci]
+    runs-on: [self-hosted, Linux, X64, ci-heavy]
     defaults:
       run:
         shell: bash ./ci/run-ci bash -euo pipefail {0}
