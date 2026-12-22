@@ -57,7 +57,8 @@ import VHCore
     /// (requests and streaming) accept only the pinned key or the announced next one, by IP and by host name, and
     /// send nothing to another; the identity is presented on every new connection; the node's 403, which URLSession
     /// hides behind a client-certificate error, is a typed refusal after which the client still works; and a refused
-    /// handshake (a TLS 1.2-only server) is reported as a handshake failure.
+    /// handshake (a TLS 1.2-only server) is reported as a handshake failure, but a connection closed during the
+    /// handshake as a lost one, which rests on a stream error code only the system can supply.
     @Test(.enabled(if: Integration.enabled, "set VH_INTEGRATION_TESTS=1"), .timeLimit(.minutes(1)))
     func theLanesTrustOnlyThePinAndPresentThisMac() async throws {
         let blob = Data((0..<64).map { UInt8($0) })
@@ -131,6 +132,21 @@ import VHCore
             _ = try await http.download(vaultID: 1, path: "/a")
         }
         #expect(old.requests.isEmpty)
+
+        // A node that goes away before the handshake ends (it is restarting) is a lost connection.
+        let closing = try ClosingListener()
+        defer { closing.stop() }
+        let lost = try DeviceHTTPClient(configuration: Self.configuration(host: "127.0.0.1", port: closing.port, pin: Self.pin))
+        defer { lost.invalidate() }
+        do {
+            _ = try await lost.download(vaultID: 1, path: "/a")
+            Issue.record("the request should have failed")
+        } catch {
+            guard case .transport = error else {
+                Issue.record("expected a lost connection, got \(error)")
+                return
+            }
+        }
     }
 
     // MARK: A failed handshake
@@ -160,12 +176,51 @@ import VHCore
         #expect(TransferError.handshake(.clientRefused).message.contains("refused this Mac"))
     }
 
+    /// A connection closed during the handshake, as URLSession reports it.
+    private static func closed(_ code: OSStatus) -> URLError {
+        URLError(.secureConnectionFailed, userInfo: ["_kCFStreamErrorCodeKey": NSNumber(value: code)])
+    }
+
+    /// Worth: catches an upload that gives up, and forgets what the node already holds, because the node restarted or
+    /// the route dropped while a connection was being set up.
+    @Test func aConnectionClosedDuringTheHandshakeIsALostConnection() async throws {
+        let delegate = TrustDelegate(identity: IdentityBox(try WsClientTLSTests.identity(WsClientTLSTests.clientP12)),
+                                     pins: [Self.pin])
+        for code in [errSSLClosedGraceful, errSSLClosedAbort, errSSLClosedNoNotify] {
+            guard case .transport = delegate.classify(Self.closed(code)) else {
+                Issue.record("\(code) should be a lost connection")
+                continue
+            }
+        }
+        #expect(delegate.classify(Self.closed(errSSLPeerHandshakeFail)) == .handshake(.serverNotVerified))
+
+        let server = MemoryNode.start(failing: Self.closed(errSSLClosedNoNotify))
+        defer { server.stop() }
+        let source = try Self.file()
+        defer { try? FileManager.default.removeItem(at: source) }
+        let transfers = try server.transfers()
+        defer { transfers.invalidate() }
+        var policy = ResumableUploader.Policy()
+        policy.sessionRetries = 2
+        policy.backoff = .zero
+        let uploader = ResumableUploader(transfers: transfers, monitor: TransferMonitor(node: "trust-test"), policy: policy)
+        let record = ResumableUploader.plan([.init(source: source, relativePath: "a.bin", size: 4096)], vaultID: 1,
+                                            into: "/")
+        do {
+            _ = try await uploader.upload(record)
+            Issue.record("the upload should have failed")
+        } catch {
+            #expect(ResumableUploader.resumable(error))
+        }
+        #expect(server.requests.count == 3)
+    }
+
     /// The reported bug's second half: the uploader used to wait for another route, back off and retry five times.
     ///
     /// Worth: catches the uploader retrying, rerouting or reporting a wait after a refused handshake (the node, in
     /// memory, refuses every handshake as URLSession reports it).
     @Test func theUploaderGivesUpAtOnceOnAFailedHandshake() async throws {
-        let server = MemoryNode.start(failing: .secureConnectionFailed)
+        let server = MemoryNode.start(failing: URLError(.secureConnectionFailed))
         defer { server.stop() }
         let source = try Self.file()
         defer { try? FileManager.default.removeItem(at: source) }
@@ -230,4 +285,41 @@ private final class Reports: Sendable {
     private let reports = Mutex<[VaultLanes.UploadProgress]>([])
     func add(_ report: VaultLanes.UploadProgress) { reports.withLock { $0.append(report) } }
     var all: [VaultLanes.UploadProgress] { reports.withLock { $0 } }
+}
+
+/// Accepts connections and closes them at once: a node going away while a client connects.
+private final class ClosingListener: Sendable {
+    let port: UInt16
+    private let descriptor: Int32
+
+    init() throws {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let ready = withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(descriptor, $0, length) == 0 && listen(descriptor, 8) == 0 && getsockname(descriptor, $0, &length) == 0
+            }
+        }
+        guard ready else {
+            close(descriptor)
+            throw POSIXError(.EADDRNOTAVAIL)
+        }
+        self.descriptor = descriptor
+        port = UInt16(bigEndian: address.sin_port)
+        Thread.detachNewThread {
+            while true {
+                let client = accept(descriptor, nil, nil)
+                guard client >= 0 else { return }
+                close(client)
+            }
+        }
+    }
+
+    func stop() {
+        shutdown(descriptor, SHUT_RDWR)
+        close(descriptor)
+    }
 }
