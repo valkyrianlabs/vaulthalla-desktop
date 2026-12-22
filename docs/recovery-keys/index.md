@@ -88,28 +88,6 @@ never backed up, for example) is a separate older backup: the inspector says so,
 mirror backs up normally. Desktop never archives or deletes an item. If the two hold different keys for the same
 version, nothing is changed, that mirror isn't backed up, and the inspector asks you to check both items.
 
-### This Mac's own vaults
-
-With vaults kept by this Mac turned on, Recovery Keys also lists them under **This Mac**, each with how it can be
-recovered without this Mac: covered by your account recovery key, by another recipient, or not yet. The list is this
-Mac's own, so it shows without Vaulthalla Cloud too; whether your recovery key covers a vault shows once this Mac is
-linked ("Not checked" until then). Their keys are made and kept on this Mac and recovered through your account
-recovery key (**Vaulthalla Cloud › Recovery Key**), not 1Password; **This Mac's Vaults** and **Recovery Key…** open
-where you manage them (**Recovery Key…** while the Vaulthalla Cloud section shows).
-
-A vault you make in **This Mac › Vaults › New Vault…** in your own bucket needs no Vaulthalla Cloud account. It gets a
-**recovery kit** of its own: a small document holding a recovery code for that vault alone. With the kit and the bucket,
-**This Mac › Vaults › Recover a Vault…** brings the vault back on any Mac, even if the Mac that made it is gone; anyone
-with both can read the vault, so keep the kit to yourself. If 1Password is set up here (Settings › 1Password), Desktop
-offers to save the kit there, as its own item **Vaulthalla recovery kit · *vault*** in your Vaulthalla vault; otherwise,
-or if you'd rather, you save it as a file. A kit file isn't encrypted: keep it like a password. If you save it on this
-Mac's own disk, Desktop says that copy is lost with this Mac unless the folder is synced or backed up elsewhere, and asks
-you to confirm before it goes on. Either way Desktop reads the kit back from where you saved it and checks it opens the
-vault before the vault is made. Desktop keeps no copy: if this Mac and the kit are both lost, nobody can open the vault.
-The kit item is separate from key backups: backing up keys never reads or changes it. Under **This Mac** such a vault
-shows **Recovery kit**, saved in 1Password or by you, once its key is in your bucket; until its creation has finished
-there it shows **Not covered yet**.
-
 ## Backup status
 
 | Status | Meaning |

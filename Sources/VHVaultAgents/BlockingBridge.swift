@@ -128,8 +128,9 @@ final class BlockingBridge: Sendable {
             switch phase {
             case .waiting, .queued: job.delivery.abandon()
             case .running:
-                job.run.stop(.cancelled)
+                // The caller first: a body woken by the stop could otherwise deliver its value before the nil.
                 job.delivery.abandon()
+                job.run.stop(.cancelled)
             case .finished, .cancelled: break
             }
         }

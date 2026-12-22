@@ -1,10 +1,10 @@
 {
-  "server_version": "1.39.0",
-  "server_commit": "f4ba341a",
-  "server_branch": "feat/aws-one-click",
+  "server_version": "1.40.0",
+  "server_ref": "v1.40.0",
+  "server_commit": "30833887",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
   "ws_hash": "cebe6570cba354e502d7342ad433d475341c51660dd96881afbd674f11bcb5d0",
   "models_hash": "3452e742c2aaabf946cb953a2dca571bfb13587d7e49411f1eb3267170a2a3e4",
-  "note": "IAM Roles Anywhere sign-in for AWS credentials (roles_anywhere on storage.apiKey.add and .update, auth on APIKey) and aws.setup with its console link (unreleased)"
+  "note": "The released server 1.40.0. Vendored with: git -C <server repo> show v1.40.0:web/src/util/generated/wsContract.json"
 }
