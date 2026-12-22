@@ -117,7 +117,9 @@ struct CredentialSheet: View {
             }
             .padding(20)
         }
-        .frame(width: 500)
+        // Wide enough for the "Sign in to AWS" picker: segments are all as wide as the longest title and never shrink, so
+        // it needs 497 points plus the form's 60 of insets. A narrower sheet gets a form wider than itself.
+        .frame(width: 580)
         // The AWS setup is longer than the screen allows for: the form scrolls inside a sheet of a fixed range.
         .frame(minHeight: draft.rolesAnywhereAvailable ? 480 : nil, idealHeight: draft.rolesAnywhereAvailable ? 680 : nil)
         .onChange(of: Self.hasSetup(queries)) { _, has in
