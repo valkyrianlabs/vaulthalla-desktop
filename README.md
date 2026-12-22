@@ -46,6 +46,7 @@ vault's row into Finder).
 | `tools/interop/` | `vh-instance.sh`: a private daemon test instance for the opt-in live suite `Tests/VHNodesLiveTests` ([`design/interop-testing.md`](design/interop-testing.md)) |
 | `tools/keychain-proof/` | `run.sh <TEAM_ID>`: a team-signed proof that device identities work in the data protection keychain (Secure Enclave create, find, rotate, delete), which unsigned `swift test` and CI can't reach |
 | `docs/` | the public documentation set (Payload Markdown, `docs/stack.toml`), validated in CI and synced to vaulthalla.io/docs/desktop by `pmdocs` on each release; everything in it is published |
+| `ci/` | `run-ci` and `Containerfile`: the container the CI jobs that need no Mac run in, on the Valkyrian Labs runners (`run-ci` is the script every Valkyrian Labs repository shares, kept identical to vaulthalla-server's) |
 | `design/` | engineering documents: architecture, pairing protocol, Mac experience, interop testing, cloud and Desktop-held vault designs |
 
 ## Build

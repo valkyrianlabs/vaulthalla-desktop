@@ -1,0 +1,51 @@
+# The environment of Vaulthalla Desktop's Linux CI jobs: the ones that need no Mac (which jobs a pull request runs,
+# the docs check, the OpenSSL release watch). Built and run by ci/run-ci (rootless Podman, the script every Valkyrian
+# Labs repository shares); nothing here touches the host, and CI steps may sudo freely inside the container. The app,
+# its packages and their tests build on the Mac runners, never here.
+FROM docker.io/library/ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55
+
+# Set by ci/run-ci: the newest version of each ValkyrianLabs tool (vl-release, pmdocs) that this file installs, from
+# the APT index. Part of the image tag, so a release of one rebuilds the image.
+ARG VALKYRIANLABS_TOOLS=""
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    HOME=/home/ci \
+    CI=true
+
+# Package archives sometimes fail requests: retry downloads, and stop on an incomplete package index.
+RUN printf '%s\n' 'Acquire::Retries "8";' 'APT::Update::Error-Mode "any";' > /etc/apt/apt.conf.d/80-ci-retries
+
+# apt retries timeouts and refused connections, but gives a file one request only on an HTTP 503. Network steps
+# without retries of their own run under ci-retry: up to 10 attempts, 5 s, 10 s, 15 s ... apart.
+RUN printf '%s\n' '#!/bin/sh' \
+      '# ci-retry COMMAND [ARGS...]: run COMMAND; if it fails, try again, 10 attempts in all, 5 s, 10 s ... apart.' \
+      'attempt=1' \
+      'while :; do' \
+      '  "$@" && exit 0' \
+      '  status=$?' \
+      '  [ "$attempt" -lt 10 ] || exit "$status"' \
+      '  echo "ci-retry: attempt $attempt of 10 failed (status $status), retrying in $((attempt * 5)) s: $*" >&2' \
+      '  sleep "$((attempt * 5))"' \
+      '  attempt=$((attempt + 1))' \
+      'done' > /usr/local/bin/ci-retry \
+ && chmod 0755 /usr/local/bin/ci-retry
+
+# git for the diff that decides which jobs run, gh for the OpenSSL release watch, pmdocs for the docs check.
+RUN ci-retry apt-get update \
+ && ci-retry apt-get install -y --no-install-recommends ca-certificates curl \
+ && install -d -m 0755 /etc/apt/keyrings \
+ && curl -fsSL --retry 8 --retry-all-errors --retry-delay 2 https://apt.valkyrianlabs.com/pubkey.gpg -o /etc/apt/keyrings/valkyrianlabs.gpg \
+ && curl -fsSL --retry 8 --retry-all-errors --retry-delay 2 https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli.gpg \
+ && chmod 0644 /etc/apt/keyrings/*.gpg \
+ && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/valkyrianlabs.gpg] https://apt.valkyrianlabs.com stable main" > /etc/apt/sources.list.d/valkyrianlabs.list \
+ && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
+ && ci-retry apt-get update \
+ && ci-retry apt-get install -y --no-install-recommends sudo git gh pmdocs \
+ && echo 'ALL ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/ci \
+ && chmod 0440 /etc/sudoers.d/ci \
+ && rm -rf /var/lib/apt/lists/* \
+ && echo "tools: ${VALKYRIANLABS_TOOLS}" && pmdocs --version && gh --version | head -1 && git --version
+
+RUN install -d -m 1777 /home/ci
+
+WORKDIR /workspace

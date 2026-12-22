@@ -9,8 +9,12 @@ permissions:
   contents: read
 
 jobs:
+  # On the Valkyrian Labs VPS build pool, in the CI container (ci/run-ci): never a GitHub-hosted runner.
   discover:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, vps-ci]
+    defaults:
+      run:
+        shell: bash ./ci/run-ci bash -euo pipefail {0}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -18,7 +22,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
           source tools/keykit/openssl.pin
           latest=$(gh release list --repo openssl/openssl --limit 100 --exclude-drafts --exclude-pre-releases \
               --json tagName --jq '.[].tagName' |
