@@ -698,6 +698,23 @@ docs/                   this plan, the pairing protocol, release notes
     console's words; a step-up reads as every mirror action's ("This Mac can't give that approval."): no approval
     flow of Desktop's own. Recovering from a copy and claiming a kept one stay on the server's command line. The AI
     bridge refuses `mirror.opaque.*` with the rest of `mirror.*`. Preview data: `OpaqueCopiesPreviewData`.
+- **A vault's several buckets** (`vault.remote.list|add|set|remove`, the server's design/storage/several-buckets.md; the
+  release after 1.40.0). Shown only where `meta.hello` lists `vault.remote.list` (`NodeQueries.showsBuckets`); any other
+  node, and one that hasn't said, keeps the one-bucket Storage tab unchanged.
+  - **Rules** (`Sources/VHNodes/Buckets/`, pure, `VaultBucketsTests`; the console's `bucketRules.ts` is the reference):
+    `VaultBuckets` (state, share held, last sync, access, read order, tiers, naming a vault's buckets), `BucketAdding`
+    (the form, the estimate and its total or "unknown"), `BucketRemoval` (the report's problems, a running or stopped
+    removal), `BucketRefusal` (words for every refusal code; a test reads the vendored contract, so a new code without
+    words fails it). A figure the server doesn't give stays unknown.
+  - **Approvals** (`BucketCommands`): only these send `start`, `confirm` or `vault.remote.abort`. The `keys` step-up is
+    answered by `DeviceApproval.send`, and only for the target of this command and this vault. Estimates and reports go
+    through `NodeQueries` and ask for nothing. What starts is exactly what was estimated or reported.
+  - **Views** (`App/Vaulthalla/Features/Vaults/Buckets/`): `VaultBucketsTab` in Vault Settings (the list every 30 s, every
+    5 s while a bucket fills or goes; the status every 3 s while a removal runs), its Add, Settings, Remove and Keep
+    sheets, and `VaultBucketsSummary` in the inspector. A stopped removal is resumed through the Remove sheet, with its
+    report and the vault's name typed again.
+  - **Preview data** (`VaultBucketsPreviewData`): `-VHDebugBuckets one|filling|limited|removing|stopped` and
+    `-VHDebugBucketSheet add|settings|remove|keep`.
 - **Signing and the shared container** (desktop#4; evidence from the desktop#2 spike). The File Provider extension
   is sandboxed and must read the same registry and device keys as the app, so signed builds share an App Group and a
   keychain access group.

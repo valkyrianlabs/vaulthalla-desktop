@@ -216,7 +216,7 @@ and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 | Tab | Settings |
 | --- | --- |
 | **General** | Name, description, quota, slug, FUSE folder name, and whether the vault is active. |
-| **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. |
+| **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. On servers newer than 1.40.0 this tab also shows the vault's bucket, and with several it is called **Buckets** (see [A vault in several buckets](#a-vault-in-several-buckets)). |
 | **Sync** (S3) | Scheduled sync, strategy, conflict policy, interval, remote index age and request guardrails. |
 | **Recovery** | The mode, **Keep replaced versions for** under provider versioning, **Cancel unfinished uploads after**, the snapshot quota, local versioning and the versioning cost alert. |
 
@@ -232,6 +232,43 @@ a shorter retention asks you to confirm in the server's words. A failed or cance
 form and the saved settings as they were. A setting the vault's type, your role or the node's Vaulthalla version
 doesn't allow says why. Pointing a vault at another bucket or credential, transferring ownership and custom request
 limits stay in the web console. Server side: [File Recovery](https://vaulthalla.io/docs/server/vaults/recovery).
+
+### A vault in several buckets
+
+A server newer than 1.40.0 can keep a full copy of a vault in up to four buckets, for example Backblaze B2 beside AWS.
+Every bucket gets every file, encrypted. If one is lost, the vault goes on with the others. The vault must be encrypted
+with opaque object names. On older servers Desktop shows the one bucket as before.
+
+**Vault Settings › Buckets** shows each bucket: how many of the vault's files it holds, its last sync, its access, the
+storage tier of new files, and when files are read from it. A bucket that is behind says what its files wait for.
+
+| Button | What it does |
+| --- | --- |
+| **Add a Bucket…** | Choose a provider credential and an empty bucket. **Check and Estimate** lists the bucket and shows what is uploaded, what has to be downloaded first and what that costs once, at list prices. Nothing is sent until you choose **Add Bucket**. The short name you give it can't be changed later. |
+| **Sync Now** | Syncs this bucket only. |
+| **Pause…**, **Resume** | A paused bucket gets no request at all. Uploads and deletes wait until you resume. |
+| **Settings…** | The storage tier of new files, and whether this bucket is read first, last or by price. |
+| **Remove…** | Shows the server's report: what only this bucket has and what is in the way. You can have such files downloaded to the server first. Then type the vault's name. The bucket and everything in it stay as they are, and the provider keeps billing it until you empty it there. |
+
+While a bucket is being removed, the tab shows how far it is. **Keep the Bucket…** ends it. If it stops, **Resume…**
+opens the report again with what you chose before.
+
+**Add Bucket**, **Remove Bucket** and **Keep the Bucket** ask for [your approval on this Mac](/devices#approvals-which-prompt-appears-when).
+Your account needs to be allowed to edit the vault and to rotate encryption keys.
+
+Some things stay on the server's command line, and Desktop shows the command: changing a bucket's access
+(`vh vault remote access`) and restoring archived files (`vh fs restore`). Moving a vault off its last bucket is done in
+the web console or with `vh vault remote detach`.
+
+With several buckets, provider versioning, its cost alert and **Cancel unfinished uploads after** aren't offered, and a
+**Mirror** vault must use **Keep local**. Deleting the vault leaves all of its buckets as they are. Server side:
+[S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
+
+:::callout[Backblaze B2 keeps deleted files]{variant="warning"}
+Backblaze only hides deleted files and keeps billing them. After you add a Backblaze bucket, open its lifecycle settings in
+the Backblaze console and add a rule: prefix `o/`, delete 1 day after hiding. Never use a rule for the whole bucket or
+for `.vaulthalla/`.
+:::
 
 ## Credentials
 
