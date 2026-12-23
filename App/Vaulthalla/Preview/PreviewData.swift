@@ -17,14 +17,18 @@ nonisolated final class PreviewTransport: NodeTransport {
 
     let scenario: Scenario
     /// The vault list; feature answers may read and change it.
-    let vaults = Mutex(PreviewData.vaults)
+    let vaults: Mutex<[WsModel.Vault]>
+    /// How vault 3's buckets stand (`VaultBucketsPreviewData`).
+    let buckets: VaultBucketsPreviewData.Scene
 
     /// Feature folders' own canned answers (`PreviewFeature`), asked in order for commands answered nowhere here. All
     /// Nodes first: with `-VHDebugLinkBoth` it answers Studio's vault roles, which Access refuses for that account.
-    static let features: [any PreviewFeature.Type] = [AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, LockboxesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, OpaqueCopiesPreviewData.self, KeyBackupPreviewData.self]
+    static let features: [any PreviewFeature.Type] = [AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, LockboxesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, OpaqueCopiesPreviewData.self, KeyBackupPreviewData.self, VaultBucketsPreviewData.self]
 
-    init(_ scenario: Scenario) {
+    init(_ scenario: Scenario, buckets: VaultBucketsPreviewData.Scene = .chosen) {
         self.scenario = scenario
+        self.buckets = buckets
+        vaults = Mutex(VaultBucketsPreviewData.applied(buckets, to: PreviewData.vaults))
     }
 
     func send<R: WsRequest>(_ request: R.Type, payload: R.Payload) async throws(WsError) -> R.Response {
@@ -250,7 +254,8 @@ nonisolated enum PreviewData {
         let s3 = vault.type == WsModel.Vault.TypeValue.s3
         let exported = vault.id != 3
         return WsModel.VaultRemovalPlan(
-            vaultID: vault.id, name: vault.name, type: vault.type, provider: s3 ? "aws-s3" : nil, bucket: vault.bucket,
+            vaultID: vault.id, name: vault.name, type: vault.type, provider: s3 ? "aws-s3" : nil,
+            bucket: s3 ? vault.bucketNames.joined(separator: ", ") : nil,
             encryptedUpstream: vault.encryptUpstream ?? false, keyVersion: vault.id == 3 ? 2 : 1, keyExported: exported,
             keyExportedAt: exported ? "2026-09-02T17:12:00Z" : nil, retentionWindow: "30d",
             retentionWindowSeconds: 2_592_000, keyRetentionWindow: "90d", keyRetentionWindowSeconds: 7_776_000,

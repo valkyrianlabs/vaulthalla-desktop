@@ -29,7 +29,7 @@ private struct VaultsScreen: View {
     @State private var sortOrder = [KeyPathComparator(\VaultRow.sortName)]
     @State private var filter = ""
     @State private var showsInspector = true
-    @State private var configuring: VaultRow?
+    @State private var configuring: Configuring?
     @State private var deleting: VaultRow?
     @State private var creating = false
     @State private var showsIdentityChecks = false
@@ -126,8 +126,8 @@ private struct VaultsScreen: View {
             selection = $0.id
             if firstVault { showsInspector = true }
         }
-        .sheet(item: $configuring) { row in
-            VaultSettingsSheet(vault: row.vault, node: node, queries: queries)
+        .sheet(item: $configuring) { opened in
+            VaultSettingsSheet(vault: opened.row.vault, node: node, queries: queries, tab: opened.tab)
         }
         .sheet(item: $deleting) { row in
             DeleteVaultSheet(vault: row.vault, node: node, queries: queries) {
@@ -138,6 +138,13 @@ private struct VaultsScreen: View {
         #if DEBUG
         .task { await selectDebugVault() }
         #endif
+    }
+
+    /// The vault whose settings are open, and on which tab they opened.
+    private struct Configuring: Identifiable {
+        var row: VaultRow
+        var tab = VaultSettingsSheet.Tab.general
+        var id: Int64 { row.id }
     }
 
     // MARK: Table
@@ -171,10 +178,11 @@ private struct VaultsScreen: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.storageLabel)
                         .foregroundStyle(.fgMuted)
-                    if let bucket = row.vault.bucket, row.isS3 {
-                        Text(bucket)
+                    if row.isS3, let buckets = row.vault.bucketsText {
+                        Text(buckets)
                             .font(.caption.monospaced())
                             .foregroundStyle(.fgSubtle)
+                            .help(buckets)
                     }
                 }
                 .lineLimit(1)
@@ -229,7 +237,7 @@ private struct VaultsScreen: View {
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
-                Button("Vault Settings…") { configuring = row }
+                Button("Vault Settings…") { configuring = Configuring(row: row) }
                 if let target = VaultFinderTarget(node: node, vaultID: row.id, name: row.vault.name,
                                                   canAdd: queries.isConnected && finderEligible.contains(row.id)) {
                     Divider()
@@ -259,7 +267,9 @@ private struct VaultsScreen: View {
         if let selection, let row = rows.first(where: { $0.id == selection }) {
             VaultInspector(row: row, node: node, queries: queries,
                            canShowInFinder: queries.isConnected && finderEligible.contains(row.id),
-                           onSettings: { configuring = row }, onDelete: { deleting = row })
+                           onSettings: { configuring = Configuring(row: row) },
+                           onBuckets: { configuring = Configuring(row: row, tab: .storage) },
+                           onDelete: { deleting = row })
                 .id(row.id)
         } else {
             EmptyState("No vault selected", systemImage: "sidebar.trailing",
@@ -283,17 +293,20 @@ private struct VaultsScreen: View {
     }
 
     #if DEBUG
-    /// `-VHDebugVault <id>` selects a vault; `-VHDebugDeleteVault YES` then opens its delete sheet (DebugSnapshot).
+    /// `-VHDebugVault <id>` selects a vault; `-VHDebugDeleteVault YES` then opens its delete sheet, `-VHDebugBuckets
+    /// <scene>` its settings on the buckets (DebugSnapshot).
     private func selectDebugVault() async {
         if UserDefaults.standard.string(forKey: "VHDebugIdentity") == "node" { showsIdentityChecks = true }
         let id = Int64(UserDefaults.standard.integer(forKey: "VHDebugVault"))
         guard id > 0 else { return }
         selection = id
-        guard UserDefaults.standard.bool(forKey: "VHDebugDeleteVault") else { return }
+        let deletes = UserDefaults.standard.bool(forKey: "VHDebugDeleteVault")
+        guard deletes || UserDefaults.standard.string(forKey: "VHDebugBuckets") != nil else { return }
         let list = queries.query(Ws.Storage.Vault.List.self)
         while list.value == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         if let vault = list.value?.vaults.first(where: { $0.id == id }) {
-            deleting = VaultRow(vault: vault, backend: nil, owner: nil)
+            let row = VaultRow(vault: vault, backend: nil, owner: nil)
+            if deletes { deleting = row } else { configuring = Configuring(row: row, tab: .storage) }
         }
     }
     #endif
@@ -313,7 +326,7 @@ nonisolated struct VaultRow: Identifiable {
 
     var storageLabel: String {
         switch vault.type {
-        case WsModel.Vault.TypeValue.s3: "S3"
+        case WsModel.Vault.TypeValue.s3: vault.hasSeveralBuckets ? "S3 · \(vault.bucketNames.count) buckets" : "S3"
         case WsModel.Vault.TypeValue.local: "Local"
         default: Format.words(vault.type)
         }
@@ -341,7 +354,7 @@ nonisolated struct VaultRow: Identifiable {
     }
 
     var searchText: String {
-        [vault.name, vault.description, vault.slug, vault.bucket ?? "", storageLabel, ownerName, owner?.homeNodeName ?? "",
+        [vault.name, vault.description, vault.slug, vault.bucketsText ?? "", storageLabel, ownerName, owner?.homeNodeName ?? "",
          vault.identityCheck?.required == true ? "protected identity check" : ""]
             .joined(separator: " ").lowercased()
     }
