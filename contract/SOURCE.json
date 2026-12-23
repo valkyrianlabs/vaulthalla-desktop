@@ -1,10 +1,10 @@
 {
   "server_version": "1.40.0",
-  "server_ref": "v1.40.0",
-  "server_commit": "30833887",
+  "server_commit": "2dae9f8b",
+  "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "cebe6570cba354e502d7342ad433d475341c51660dd96881afbd674f11bcb5d0",
-  "models_hash": "3452e742c2aaabf946cb953a2dca571bfb13587d7e49411f1eb3267170a2a3e4",
-  "note": "The released server 1.40.0. Vendored with: git -C <server repo> show v1.40.0:web/src/util/generated/wsContract.json"
+  "ws_hash": "e494081671dc753b08aeb6098af5bfad86fc7169db302737794d081783f9e67e",
+  "models_hash": "b291d19c7634bb560718d63e9da5934828dc91e0e16d7ab03567fe30ae7f3341",
+  "note": "A vault's several buckets: vault.remote.list, add, set and remove, remotes on Vault, remote_id on storage.vault.sync, and what stays on the server's disk (unreleased server main after 1.40.0, merged through PR 622)"
 }
