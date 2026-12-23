@@ -147,7 +147,7 @@ public struct BucketEstimate: Hashable, Sendable {
         if e.sourceUnavailable > 0 { warnings.append(.sourceUnavailable(files: e.sourceUnavailable)) }
         if e.missing > 0 { warnings.append(.nothingToCopy(files: e.missing)) }
         if BucketTier.isArchive(answer.storageTier),
-           let hint = BucketTier.hint(answer.storageTier, provider: WsModel.APIKey.Provider.aws) {
+           let hint = BucketTier.hint(answer.storageTier, provider: answer.provider) {
             warnings.append(.archiveTier(hint: hint))
         }
         // Backblaze keeps deleted files, hidden and billed, until a lifecycle rule removes them. The server sets none.

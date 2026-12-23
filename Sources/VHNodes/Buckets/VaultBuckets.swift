@@ -22,6 +22,12 @@ public enum BucketText {
     public static let maxBuckets = 4
 }
 
+extension NodeQueries {
+    /// Whether the node shows and changes a vault's buckets one by one. Any other node (and one that hasn't said what
+    /// it has) keeps the one-bucket settings.
+    public var showsBuckets: Bool { supports(command: .vaultRemoteList) == .yes }
+}
+
 // MARK: - State
 
 public enum BucketState: Hashable, Sendable {
@@ -348,7 +354,8 @@ public struct BucketTier: Identifiable, Hashable, Sendable {
     /// Nil: the provider has no tiers to choose from.
     public static func choices(provider: String?) -> [BucketTier]? {
         switch provider {
-        case WsModel.APIKey.Provider.aws:
+        // Its name on a credential, and in an estimate.
+        case WsModel.APIKey.Provider.aws, "AWS S3":
             [BucketTier(id: "", title: "Provider default"),
              BucketTier(id: "standard", title: "Standard"),
              BucketTier(id: "standard_ia", title: "Standard-IA", hint: "\(fee) Minimum storage duration 30 days."),

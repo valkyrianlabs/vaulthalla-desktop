@@ -61,6 +61,29 @@ import VHCore
         try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
     }
 
+    // MARK: Older servers
+
+    /// Worth: a server without the bucket commands keeps today's screens: 1.40.0 has some `vault.remote.*` commands but
+    /// not these, and a server that says nothing is never taken to have them.
+    @MainActor @Test func onlyAServerWithTheCommandsShowsBuckets() {
+        func shows(_ commands: Set<String>?) -> Bool {
+            let queries = NodeQueries(transport: ScriptedNode())
+            if let commands {
+                queries.protocolChanged(NodeProtocol(
+                    state: .negotiated, version: 1, serverName: "vaulthalla", serverVersion: "1.40.0", serverRange: 1...1,
+                    capabilities: [], commands: commands,
+                    contract: .init(contractVersion: 3, contractHash: "", wsHash: "", modelsHash: "")))
+            } else {
+                queries.protocolChanged(.legacy)
+            }
+            return queries.showsBuckets
+        }
+        let released: Set = ["vault.remote.attach", "vault.remote.detach", "vault.remote.status", "vault.remote.abort"]
+        #expect(!shows(released) && !shows(nil))
+        #expect(shows(released.union(["vault.remote.list"])))
+        #expect(!NodeQueries(transport: ScriptedNode()).showsBuckets)
+    }
+
     // MARK: What a bucket holds
 
     /// Worth: "100%" is a promise that the copy is complete, so neither rounding nor files without a size may reach
@@ -372,19 +395,19 @@ import VHCore
               items: .init(filesPending: 0, filesSent: 0, filesFailed: 0, envelopes: 0, metadataObjects: 0, orphans: 0))
     }
 
-    /// Worth: a stopped removal is resumed with exactly what the person chose then, never with other choices, and
+    /// Worth: a stopped removal is taken up again from exactly what the person chose then, and
     /// only a removal that stopped can be resumed or, before the switch, given up.
     @Test func aRemovalIsResumedWithTheSameChoices() throws {
         let stopped = try #require(BucketOperation(Self.status("failed")))
         #expect(stopped.isStopped && stopped.canAbort && stopped.badge == "Removing a bucket, stopped")
-        #expect(try Self.json(try #require(stopped.resumePayload(vaultID: 7, vaultName: "Photos")))
-            == ["vault_id": 7, "remote_id": 2, "confirm": "Photos", "fetch_first": true, "archived_ok": false])
+        let resumed = try #require(stopped.resumable)
+        #expect(resumed.remoteID == 2 && resumed.choices == BucketRemovalChoices(fetchFirst: true, archivedOk: false))
 
         let running = try #require(BucketOperation(Self.status("hydrating")))
-        #expect(running.canAbort && running.resumePayload(vaultID: 7, vaultName: "Photos") == nil)
+        #expect(running.canAbort && running.resumable == nil)
         #expect(BucketOperation(Self.status("cutover"))?.canAbort == false)
         #expect(BucketOperation(Self.status("verifying", abortAt: 5))?.canAbort == false)
-        #expect(BucketOperation(Self.status("failed", removal: false))?.resumePayload(vaultID: 7, vaultName: "P") == nil)
+        #expect(BucketOperation(Self.status("failed", removal: false))?.resumable == nil)
         #expect(BucketOperation(Self.status("done")) == nil && BucketOperation(nil) == nil)
 
         #expect(BucketRemovalOutcome(Self.status("done"))?.removed == true)

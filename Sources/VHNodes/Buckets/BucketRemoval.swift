@@ -29,7 +29,7 @@ public enum BucketRemovalText {
 
     public static let sheet = "The vault stops using this bucket and keeps its other ones. The bucket and everything in it stay as they are."
 
-    public static let billing = "The provider keeps billing the bucket until you empty it there. Only an empty bucket can be added to the vault again."
+    public static let billing = "The provider keeps billing the bucket until you empty it there. Only an empty bucket can be added to the vault again. Removing it asks for your approval on this Mac."
 }
 
 /// Something in the way of removing a bucket, and what the person can do about it.
@@ -266,12 +266,10 @@ public struct BucketOperation: Hashable, Sendable {
         }
     }
 
-    /// Resuming a stopped removal sends it again with the vault's name and the same choices.
-    public func resumePayload(vaultID: Int64, vaultName: String) -> Ws.Vault.Remote.Remove.Payload? {
+    /// A stopped removal can be taken up again, starting from what was chosen then.
+    public var resumable: (remoteID: Int64, choices: BucketRemovalChoices)? {
         guard isStopped, !isAbortRequested, case .removal(let remoteID, let choices) = kind else { return nil }
-        var payload = choices.reportPayload(vaultID: vaultID, bucketID: remoteID)
-        payload.confirm = .value(vaultName)
-        return payload
+        return (remoteID, choices)
     }
 }
 
