@@ -43,8 +43,8 @@ final class TransferCenter {
         var title: String
         /// Where it goes or comes from ("to Photos").
         var target: String
-        /// Why a running upload is paused before trying again (a dropped connection, a busy node), so the panel never
-        /// shows it idle without a reason. nil while it moves.
+        /// Why a running transfer isn't moving: an upload before it tries again (a dropped connection, a busy node), a
+        /// download while the server gets the file from a bucket. nil while it moves.
         var waiting: String?
         var status: Status = .queued
         var bytesDone: Int64 = 0
@@ -56,7 +56,7 @@ final class TransferCenter {
         /// Where a finished download is, for "Show in Finder".
         var destination: URL?
 
-        /// The row's detail line: the target, and while the upload waits to try again, why.
+        /// The row's detail line: the target, and while the transfer waits, why.
         var detail: String {
             guard status == .running, let waiting else { return target }
             return "\(target) · \(waiting)"
@@ -84,8 +84,12 @@ final class TransferCenter {
     /// Called after an upload changed folders of a vault, so their listings refresh.
     @ObservationIgnored var onFoldersChanged: (Int64, Set<String>) -> Void = { _, _ in }
 
+    /// Called after a download made the server get a file from a bucket, so its listing refreshes.
+    @ObservationIgnored var onServerHasFile: (Int64) -> Void = { _ in }
+
     private enum Job {
-        case download(vaultID: Int64, path: String, isDirectory: Bool, to: URL)
+        /// `fromBucket`: the bytes the server has to get from a bucket before it can send the file; nil when it has it.
+        case download(vaultID: Int64, path: String, isDirectory: Bool, to: URL, fromBucket: Int64?)
         /// `upload`: the id the upload's progress is persisted under (resumable nodes).
         case upload(files: [VaultLanes.UploadFile], vaultID: Int64, into: String, upload: UUID)
     }
@@ -123,7 +127,8 @@ final class TransferCenter {
     func download(_ item: FileItem, vaultID: Int64, into folder: URL) {
         let name = Self.downloadName(for: item)
         let destination = Self.freeURL(in: folder, name: name)
-        enqueue(.download(vaultID: vaultID, path: item.path.rawValue, isDirectory: item.isDirectory, to: destination),
+        enqueue(.download(vaultID: vaultID, path: item.path.rawValue, isDirectory: item.isDirectory, to: destination,
+                          fromBucket: BucketFetch.bytes(of: item)),
                 kind: .download, title: name, detail: "to \(folder.lastPathComponent)", total: item.size)
     }
 
@@ -132,7 +137,7 @@ final class TransferCenter {
     @discardableResult
     func download(_ item: FileItem, vaultID: Int64, to destination: URL) async -> Bool {
         let id = enqueue(.download(vaultID: vaultID, path: item.path.rawValue, isDirectory: item.isDirectory,
-                                   to: destination),
+                                   to: destination, fromBucket: BucketFetch.bytes(of: item)),
                          kind: .download, title: destination.lastPathComponent,
                          detail: "to \(destination.deletingLastPathComponent().lastPathComponent)", total: item.size)
         if items.first(where: { $0.id == id })?.status.isActive == true {
@@ -183,7 +188,7 @@ final class TransferCenter {
     private func enqueue(_ job: Job, kind: Kind, title: String, detail: String, total: Int64?) -> UUID {
         var item = Item(kind: kind, title: title, target: detail)
         item.bytesTotal = total
-        if case .download(_, _, _, let destination) = job { item.destination = destination }
+        if case .download(_, _, _, let destination, _) = job { item.destination = destination }
         items.insert(item, at: 0)
         jobs[item.id] = job
         trim()
@@ -283,7 +288,10 @@ final class TransferCenter {
         tasks[id] = Task { [weak self] in
             let outcome: Result<Set<String>, TransferError>
             switch job {
-            case .download(let vaultID, let path, let isDirectory, let destination):
+            case .download(let vaultID, let path, let isDirectory, let destination, let fromBucket):
+                if let fromBucket {
+                    self?.update(id) { $0.waiting = BucketFetch.transferNote(fromBucket) }
+                }
                 do throws(TransferError) {
                     let length = try await lanes.download(
                         vaultID: vaultID, path: path, isDirectory: isDirectory, to: destination
@@ -292,6 +300,7 @@ final class TransferCenter {
                         Task { @MainActor in
                             self?.update(id) {
                                 $0.bytesDone = done
+                                if done > 0 { $0.waiting = nil }
                                 if let total { $0.bytesTotal = total }
                             }
                         }
@@ -301,6 +310,7 @@ final class TransferCenter {
                         $0.bytesTotal = length
                         $0.filesDone = 1
                     }
+                    if fromBucket != nil { self?.onServerHasFile(vaultID) }
                     outcome = .success([])
                 } catch {
                     outcome = .failure(error)

@@ -63,16 +63,19 @@ import VHCore
         (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))) ?? .null
     }
 
+    private static func node(having commands: Set<String>) -> NodeProtocol {
+        .init(state: .negotiated, version: 1, serverName: "vaulthalla", serverVersion: "1.40.0", serverRange: 1...1,
+              capabilities: [], commands: commands,
+              contract: .init(contractVersion: 3, contractHash: "", wsHash: "", modelsHash: ""))
+    }
+
     // MARK: What is offered
 
     /// Worth: a server without the background jobs, or one that says nothing, shows nothing of this.
     @MainActor @Test func onlyAServerWithTheJobsManagesItsSpace() {
         func manages(_ commands: Set<String>) -> Bool {
             let queries = NodeQueries(transport: ScriptedNode())
-            queries.protocolChanged(NodeProtocol(
-                state: .negotiated, version: 1, serverName: "vaulthalla", serverVersion: "1.40.0", serverRange: 1...1,
-                capabilities: [], commands: commands,
-                contract: .init(contractVersion: 3, contractHash: "", wsHash: "", modelsHash: "")))
+            queries.protocolChanged(Self.node(having: commands))
             return queries.managesServerSpace
         }
         #expect(!manages(["fs.dir.list", "fs.free", "fs.keep.set"]))
@@ -241,6 +244,47 @@ import VHCore
                                        .init(path: "/b", error: "Denied.")], action: .free, of: 2)
         #expect(freed.lines == ["Nothing was freed.", "It ended early: full. 1 file was not looked at."])
         #expect(freed.stays.count == 1 && freed.problems == ["/b: Denied."])
+    }
+
+    /// Worth: the report is asked for item by item and never with `apply`, so looking changes nothing; a refusal ends it.
+    @MainActor @Test func theReportNeverStartsAnything() async throws {
+        let node = ScriptedNode()
+        let queries = NodeQueries(transport: node, clock: ManualClock())
+        node.answer("fs.free") { _ in .ok(Self.json(Ws.Fs.Free.Response(report: Self.free(goes: Self.count(1, 5)), job: nil))) }
+        node.answer("fs.keep.set") { payload in
+            payload["path"] == "/no" ? .refuse("Not here.", code: "denied")
+                : .ok(Self.json(Ws.Fs.Keep.Set.Response(report: Self.keep(toFetch: Self.count(1, 5), free: 4), job: nil)))
+        }
+        guard case .free(let free) = try await ServerSpacePlan.load(.free, vaultID: 7, paths: ["/a", "/b"], on: queries)
+        else { return #expect(Bool(false)) }
+        #expect(free.goes == .init(files: 2, bytes: 10) && !free.archivedOk)
+        #expect(node.payloads(of: "fs.free") == [["vault_id": 7, "path": "/a"], ["vault_id": 7, "path": "/b"]])
+
+        let keep = try await ServerSpacePlan.load(.keep, vaultID: 7, paths: ["/a"], on: queries)
+        #expect(keep.takesAJob && !keep.canStart)
+        #expect(node.payloads(of: "fs.keep.set") == [["vault_id": 7, "path": "/a"]])
+        await #expect(throws: WsError.self) {
+            try await ServerSpacePlan.load(.keep, vaultID: 7, paths: ["/no", "/a"], on: queries)
+        }
+        #expect(node.count(of: "fs.keep.set") == 2)
+    }
+
+    /// Worth: a download is asked about for what the buckets have to send, in folders too, and a folder the server says
+    /// nothing about doesn't stand in the way.
+    @MainActor @Test func aDownloadCountsWhatTheServerHasToGet() async {
+        let node = ScriptedNode()
+        let queries = NodeQueries(transport: node, clock: ManualClock())
+        queries.protocolChanged(Self.node(having: ["fs.local.job.get", "fs.keep.show"]))
+        node.answer("fs.keep.show") { payload in
+            payload["path"] == "/f/closed" ? .refuse("No.", code: "denied") : .ok(Self.json(Ws.Fs.Keep.Show.Response(view: .init(
+                path: "/tapes", folder: true, kept: false, from: nil, below: [], files: Self.count(5, 500), onDisk: Self.count(2, 100),
+                remotes: [], everythingStays: nil))))
+        }
+        let items = [Self.item("away", size: 30, onDisk: false, kept: false), Self.item("here", size: 40, onDisk: true, kept: false),
+                     Self.item("tapes", dir: true, kept: false), Self.item("closed", dir: true, kept: false),
+                     Self.item("local", dir: true)]
+        #expect(await BucketFetch.needed(for: items, vaultID: 7, on: queries) == .init(files: 4, bytes: 430))
+        #expect(node.count(of: "fs.keep.show") == 2)
     }
 
     // MARK: The run

@@ -101,6 +101,7 @@ struct FileInfoSidebar: View {
     var width: CGFloat
     var info: FileInfoModel
     var thumbnails: ThumbnailStore
+    var queries: NodeQueries
 
     var body: some View {
         ScrollView {
@@ -109,6 +110,10 @@ struct FileInfoSidebar: View {
                 header
                 if !facts.isEmpty {
                     ShareInspectorSection("Information") { FileInfoFactList(facts: facts) }
+                }
+                // The listing says it of every file of a vault with buckets, on a server that knows.
+                if case .item(let item) = subject, item.entry.onDisk != nil {
+                    FileWhereaboutsSection(item: item, vaultID: vaultID, queries: queries)
                 }
                 if case .item(let item) = subject, let kind = FileInfoFacts.details(item) {
                     detailsSection(item, kind)
@@ -275,6 +280,53 @@ struct FileInfoSidebar: View {
         switch kind {
         case .photo: "Photo"
         case .media: item.plan?.renderer == WsModel.PreviewPlan.Renderer.audio ? "Audio" : "Video"
+        }
+    }
+}
+
+/// Whether the server's disk has the file, and what each bucket has of it: the server's records, no bucket is asked.
+private struct FileWhereaboutsSection: View {
+    var item: FileItem
+    var vaultID: Int64
+    var queries: NodeQueries
+
+    var body: some View {
+        let query = queries.query(Ws.Fs.Metadata.self, .init(vaultID: vaultID, path: item.path.rawValue))
+        ShareInspectorSection("Where it is") {
+            if let places = query.value.flatMap({ FileWhereabouts($0.entry) })?.places {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 7) {
+                    ForEach(places) { place in
+                        GridRow {
+                            Text(place.name)
+                                .foregroundStyle(.fgSubtle)
+                                .lineLimit(2)
+                                .gridColumnAlignment(.trailing)
+                            Text(place.text)
+                                .foregroundStyle(place.tone.color)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .font(.callout)
+            } else if let error = query.error {
+                Text(error.message).font(.caption).foregroundStyle(.fgSubtle)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        // The file, or whether it is there, changed.
+        .task(id: "\(item.contentSignature)\(item.isInBucketsOnly)\(item.entry.kept == true)") { await query.refresh() }
+        .observing(query)
+    }
+}
+
+extension FileWhereabouts.Tone {
+    var color: Color {
+        switch self {
+        case .good, .plain, .info: .fg
+        case .warning: StatusTone.warn.color
+        case .bad: StatusTone.danger.color
         }
     }
 }

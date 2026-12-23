@@ -39,6 +39,7 @@ public enum ServerSpaceAction: String, CaseIterable, Identifiable, Hashable, Sen
     /// The most items one run takes, one after the other. More are better chosen as their folder.
     public static let mostItems = 100
     public static let tooMany = "Choose at most \(mostItems) items at a time, or the folder they are in."
+    static let nothingChosen = "Choose a file or folder first."
 
     /// What `items` offer. The server says `kept` of every item of a vault that can keep and free files, so an item
     /// without it (another vault, an older server, a link) offers nothing.
