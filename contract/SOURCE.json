@@ -1,10 +1,10 @@
 {
   "server_version": "1.40.0",
-  "server_commit": "2a4afa9a",
-  "server_branch": "feat/console-keep-on-disk",
+  "server_commit": "8ab5c9d6",
+  "server_branch": "feat/kit-bucket-checkpoints",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "a27bd990dbc5dd543fd589828dc1e1aa5c4fa875ec5c84fae53b18c7a050ce46",
-  "models_hash": "894ba6f5d0e996e20a382dc500416e980ae8f757b38c3f250908ab2769f3df4b",
-  "note": "Keeping and freeing an S3 vault's files on the server's disk as background jobs: fs.local.status, fs.local.job.get and stop, apply on fs.keep.set and fs.free, on_disk and kept on entries, remotes on fs.metadata (unreleased, server branch feat/console-keep-on-disk, not merged)"
+  "ws_hash": "985f25dce1909e6bdfe2ec2c5405c639d82e68211de0e2dff8e560bf24fdc5a1",
+  "models_hash": "05fe15a2c824fbf75f330dcf64af837bb1ab5c4351ac59c2a7501ab03b4f357a",
+  "note": "Keeping and freeing an S3 vault's files on the server's disk as background jobs, and a recovery checkpoint for each bucket (checkpoints on vault.keys.status) (unreleased, after 1.40.0)"
 }

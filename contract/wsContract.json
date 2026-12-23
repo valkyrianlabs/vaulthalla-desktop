@@ -23541,6 +23541,61 @@
       "name": "VaultKeyAttestationKey"
     },
     {
+      "description": "The manifest v2 chain position of one of the vault's buckets, and which bucket that is: an entry of a recovery kit's bucket_checkpoints (spec 03 §5.3), which takes every member but remote.",
+      "fields": [
+        {
+          "description": "The bucket's name in the vault (vault.remote.list).",
+          "name": "remote",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The bucket's name at its provider.",
+          "name": "bucket",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The host of the S3 endpoint it is reached at (lower case, a port only when it isn't the scheme's own): two providers may each have a bucket of that name.",
+          "name": "endpoint",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 1,
+          "name": "epoch",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "64 lowercase hex digits: SHA-256 of the root object.",
+          "name": "root_sha256",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "When this server recorded it (ISO 8601).",
+          "name": "at",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "VaultKeyBucketCheckpoint"
+    },
+    {
       "description": "The vault's manifest v2 chain position (opaque_v1 vaults): a recovery kit's checkpoint bounds rollback (spec 03 §4.5).",
       "fields": [
         {
@@ -24634,13 +24689,23 @@
           ]
         },
         {
-          "description": "The last manifest root this node recorded (opaque_v1 vaults), else null.",
+          "description": "The last manifest root this node recorded in the vault's bucket (opaque_v1 vaults), else null. Null too for a vault with several buckets, each of which has a position of its own: bucket_checkpoints.",
           "model": "VaultKeyCheckpoint",
           "name": "checkpoint",
           "required": false,
           "types": [
             "object",
             "null"
+          ]
+        },
+        {
+          "description": "The last manifest root this node recorded in each of the vault's buckets, in the order they were added; a bucket without a manifest yet is left out. Absent from servers before several buckets.",
+          "items": "object",
+          "model": "VaultKeyBucketCheckpoint",
+          "name": "bucket_checkpoints",
+          "required": false,
+          "types": [
+            "array"
           ]
         },
         {
@@ -25873,7 +25938,7 @@
           ]
         },
         {
-          "description": "\"freshness unverified: no checkpoint supplied\" without a kit checkpoint.",
+          "description": "What the bucket was compared with, for a person: \"freshness unverified: no checkpoint supplied\" without a kit checkpoint; unverified too when the kit has checkpoints of the vault's other buckets only, or one that doesn't say which bucket it is of and can't be found in this bucket's history.",
           "name": "freshness_report",
           "required": true,
           "types": [
@@ -30591,7 +30656,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "894ba6f5d0e996e20a382dc500416e980ae8f757b38c3f250908ab2769f3df4b",
+  "models_hash": "05fe15a2c824fbf75f330dcf64af837bb1ab5c4351ac59c2a7501ab03b4f357a",
   "protocol": {
     "min": 1,
     "version": 1
@@ -96656,7 +96721,7 @@
           ]
         },
         {
-          "description": "Restore a root older than the kit's checkpoint.",
+          "description": "Restore a root older than the kit's checkpoint; or, with a checkpoint that doesn't say which bucket it is of, one that contradicts it (fork).",
           "name": "accept_rollback",
           "required": false,
           "types": [
@@ -96877,7 +96942,7 @@
           ]
         },
         {
-          "description": "\"freshness unverified: no checkpoint supplied\" without a kit checkpoint.",
+          "description": "What the bucket was compared with, for a person: \"freshness unverified: no checkpoint supplied\" without a kit checkpoint; unverified too when the kit has checkpoints of the vault's other buckets only, or one that doesn't say which bucket it is of and can't be found in this bucket's history.",
           "name": "freshness_report",
           "required": true,
           "types": [
@@ -100308,5 +100373,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "a27bd990dbc5dd543fd589828dc1e1aa5c4fa875ec5c84fae53b18c7a050ce46"
+  "ws_hash": "985f25dce1909e6bdfe2ec2c5405c639d82e68211de0e2dff8e560bf24fdc5a1"
 }
