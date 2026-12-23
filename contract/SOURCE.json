@@ -1,10 +1,10 @@
 {
   "server_version": "1.40.0",
-  "server_commit": "2dae9f8b",
-  "server_branch": "main",
+  "server_commit": "2a4afa9a",
+  "server_branch": "feat/console-keep-on-disk",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "e494081671dc753b08aeb6098af5bfad86fc7169db302737794d081783f9e67e",
-  "models_hash": "b291d19c7634bb560718d63e9da5934828dc91e0e16d7ab03567fe30ae7f3341",
-  "note": "A vault's several buckets: vault.remote.list, add, set and remove, remotes on Vault, remote_id on storage.vault.sync, and what stays on the server's disk (unreleased server main after 1.40.0, merged through PR 622)"
+  "ws_hash": "a27bd990dbc5dd543fd589828dc1e1aa5c4fa875ec5c84fae53b18c7a050ce46",
+  "models_hash": "894ba6f5d0e996e20a382dc500416e980ae8f757b38c3f250908ab2769f3df4b",
+  "note": "Keeping and freeing an S3 vault's files on the server's disk as background jobs: fs.local.status, fs.local.job.get and stop, apply on fs.keep.set and fs.free, on_disk and kept on entries, remotes on fs.metadata (unreleased, server branch feat/console-keep-on-disk, not merged)"
 }
