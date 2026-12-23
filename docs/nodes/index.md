@@ -200,7 +200,7 @@ transfers, and resumes where it stopped once the drive is back. **Recovery Histo
 
 ### Files on the server's disk
 
-A server newer than 1.40.0 can leave files of an S3 vault in the vault's buckets and off its own disk. This is about the
+A server on 1.41.0 or later can leave files of an S3 vault in the vault's buckets and off its own disk. This is about the
 **server's** disk. Finder's **Keep Downloaded** is about this Mac's, and neither changes the other.
 
 Files marks a file that is only in the buckets with a cloud, and what the server always keeps with a disk. **Info** says
@@ -249,8 +249,8 @@ and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 | Tab | Settings |
 | --- | --- |
 | **General** | Name, description, quota, slug, FUSE folder name, and whether the vault is active. |
-| **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. On servers newer than 1.40.0 this tab also shows the vault's bucket, and with several it is called **Buckets** (see [A vault in several buckets](#a-vault-in-several-buckets)). |
-| **Server Space** (S3) | On servers newer than 1.40.0: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. See [Files on the server's disk](#files-on-the-servers-disk). |
+| **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. On servers from 1.41.0 on this tab also shows the vault's bucket, and with several it is called **Buckets** (see [A vault in several buckets](#a-vault-in-several-buckets)). |
+| **Server Space** (S3) | On servers from 1.41.0 on: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. See [Files on the server's disk](#files-on-the-servers-disk). |
 | **Sync** (S3) | Scheduled sync, strategy, conflict policy, interval, remote index age and request guardrails. |
 | **Recovery** | The mode, **Keep replaced versions for** under provider versioning, **Cancel unfinished uploads after**, the snapshot quota, local versioning and the versioning cost alert. |
 
@@ -269,7 +269,7 @@ limits stay in the web console. Server side: [File Recovery](https://vaulthalla.
 
 ### A vault in several buckets
 
-A server newer than 1.40.0 can keep a full copy of a vault in up to four buckets, for example Backblaze B2 beside AWS.
+A server on 1.41.0 or later can keep a full copy of a vault in up to four buckets, for example Backblaze B2 beside AWS.
 Every bucket gets every file, encrypted. If one is lost, the vault goes on with the others. The vault must be encrypted
 with opaque object names. On older servers Desktop shows the one bucket as before.
 
