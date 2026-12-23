@@ -15,6 +15,10 @@ import VHTransport
 /// - anything else, and every final failure, shows a card with the file's icon and the reason: never an endless
 ///   spinner.
 ///
+/// A file that is only in the vault's buckets is downloaded by the server first, all of it. Space on that one file asks
+/// for it: at once up to ``BucketFetch/askAbove``, after a question above. Moving on to such a file with the preview
+/// open, or selecting it among others, only says where it is.
+///
 /// Copies and renders go into a private temporary folder (0700, one per app run), deleted when the browser closes and
 /// when the app quits.
 final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
@@ -26,6 +30,14 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
     private var downloads: [String: Task<Void, Never>] = [:]
     /// Originals downloaded this run, by content signature: Quick Look reuses them (and decodes RAW from them).
     private var originals: [String: URL] = [:]
+    /// Files that are only in the buckets, by content signature: the ones the person opened, and the ones the server
+    /// has got since.
+    private var requested: Set<String> = []
+    private var arrived: Set<String> = []
+    /// Files whose preview is only the card saying where they are: made anew when the selection or the request changes.
+    private var cards: Set<String> = []
+    /// The server got a file from a bucket, so the vault's listings changed.
+    var onServerHasFile: (Int64) -> Void = { _ in }
     private var player: MediaPreviewPanel?
     private var playback: MediaPlayback?
     private var posterTask: Task<Void, Never>?
@@ -55,7 +67,44 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         }
         self.vaultID = vaultID
         items = selected.filter { !$0.isDirectory }
+        dropCards()
+        if items.count == 1, isAway(items[0]), !request(items[0]) { return }
         present()
+    }
+
+    /// Whether the server would have to get the file from a bucket to show more than a card.
+    private func isAway(_ item: FileItem) -> Bool {
+        guard item.isInBucketsOnly, !arrived.contains(item.contentSignature) else { return false }
+        return switch route(for: item) {
+        case .local, .unavailable: false
+        case .download, .render, .stream: true
+        }
+    }
+
+    /// The person opened a file that is only in the buckets: false when they decided against it.
+    private func request(_ item: FileItem) -> Bool {
+        let bytes = item.size ?? 0
+        if BucketFetch.asks(bytes) {
+            let alert = NSAlert()
+            alert.messageText = BucketFetch.notThereTitle
+            alert.informativeText = BucketFetch.openQuestion(bytes)
+            alert.addButton(withTitle: BucketFetch.openAction)
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        }
+        requested.insert(item.contentSignature)
+        dropCards()
+        return true
+    }
+
+    private func dropCards() {
+        for key in cards { previews[key] = nil }
+        cards.removeAll()
+    }
+
+    private func hasArrived(_ item: FileItem, vaultID: Int64) {
+        requested.remove(item.contentSignature)
+        if arrived.insert(item.contentSignature).inserted { onServerHasFile(vaultID) }
     }
 
     /// The selection changed: the preview (if open) follows it, switching between the player and Quick Look when the
@@ -65,6 +114,7 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         let files = selected.filter { !$0.isDirectory }
         guard files.map(\.contentSignature) != items.map(\.contentSignature) else { return }
         items = files
+        dropCards()
         guard isVisible else { return }
         present()
     }
@@ -111,20 +161,28 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
 
     /// A streaming playback of `item` for another view (the gallery's stage); nil when it doesn't stream.
     func playback(for item: FileItem, vaultID: Int64, convertsOnStart: Bool = true) -> MediaPlayback? {
-        MediaPlayback(item: item, vaultID: vaultID, lanes: lanes, convertsOnStart: convertsOnStart)
+        let made = MediaPlayback(item: item, vaultID: vaultID, lanes: lanes, convertsOnStart: convertsOnStart)
+        made?.onServerHasFile = { [weak self] in self?.hasArrived(item, vaultID: vaultID) }
+        return made
     }
 
     private func showPlayer(_ item: FileItem) {
         guard let vaultID else { return }
         if playback?.item.contentSignature != item.contentSignature {
             stopPlayback()
-            guard let made = MediaPlayback(item: item, vaultID: vaultID, lanes: lanes) else { return }
+            guard let made = MediaPlayback(item: item, vaultID: vaultID, lanes: lanes,
+                                           getsOnStart: requested.contains(item.contentSignature)) else { return }
+            made.onServerHasFile = { [weak self] in
+                self?.hasArrived(item, vaultID: vaultID)
+                if item.hasThumbnail { self?.loadPoster(for: item, vaultID: vaultID) }
+            }
             playback = made
         }
         guard let playback else { return }
         let panel = player ?? makePlayer()
         panel.show(playback, poster: nil, over: (keyTarget as? NSView)?.window)
-        if item.hasThumbnail { loadPoster(for: item, vaultID: vaultID) }
+        // The poster is a new render: of a file the server doesn't have, it would get the whole file for it.
+        if item.hasThumbnail, playback.isOnServer { loadPoster(for: item, vaultID: vaultID) }
     }
 
     private func makePlayer() -> MediaPreviewPanel {
@@ -178,9 +236,23 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         let made = PreviewItem(title: item.name)
         previews[key] = made
         guard let vaultID else { return made }
+        if isAway(item) {
+            if requested.contains(key), items.count == 1 {
+                startGetting(item, into: made, vaultID: vaultID)
+            } else {
+                showCard(item, items.count > 1 ? BucketFetch.selectOnlyThis : BucketFetch.previewNote(item.size ?? 0), in: made)
+                cards.insert(key)
+            }
+            return made
+        }
+        fill(made, with: item, vaultID: vaultID)
+        return made
+    }
+
+    private func fill(_ made: PreviewItem, with item: FileItem, vaultID: Int64) {
         switch route(for: item) {
         case .local:
-            made.url = originals[key]
+            made.url = originals[item.contentSignature]
         case .download:
             startDownload(item, into: made, vaultID: vaultID)
         case .render(let size):
@@ -195,7 +267,37 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         case .unavailable(let reason):
             showCard(item, reason, in: made)
         }
-        return made
+    }
+
+    /// Waits until the server has the file, saying so, then goes on as for any other.
+    private func startGetting(_ item: FileItem, into made: PreviewItem, vaultID: Int64) {
+        let key = item.contentSignature
+        showCard(item, BucketFetch.waiting(item.size ?? 0), in: made)
+        let lanes = lanes
+        downloads[key] = Task { [weak self] in
+            var failure: TransferError?
+            do throws(TransferError) {
+                try await lanes.waitUntilOnServer(vaultID: vaultID, path: item.path.rawValue)
+            } catch {
+                failure = error
+            }
+            guard let self else { return }
+            downloads[key] = nil
+            switch failure {
+            case .cancelled:
+                previews[key] = nil
+                return
+            // The account may look but not download: the server's preview answers for itself.
+            case nil, .forbidden:
+                hasArrived(item, vaultID: vaultID)
+                fill(made, with: item, vaultID: vaultID)
+            case let error?:
+                requested.remove(key)
+                showCard(item, error.message, in: made)
+                previews[key] = nil
+            }
+            Self.refreshPanel()
+        }
     }
 
     private func startDownload(_ item: FileItem, into made: PreviewItem, vaultID: Int64) {
@@ -315,6 +417,9 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
         let urls = previews.values.compactMap(\.url) + Array(originals.values)
         previews.removeAll()
         originals.removeAll()
+        requested.removeAll()
+        arrived.removeAll()
+        cards.removeAll()
         items.removeAll()
         for url in Set(urls) { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
     }

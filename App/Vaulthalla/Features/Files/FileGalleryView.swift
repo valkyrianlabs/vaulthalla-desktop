@@ -599,7 +599,7 @@ final class GalleryView: NSView {
         picture.image = image
         picture.imageScaling = isPicture ? .scaleProportionallyUpOrDown : .scaleProportionallyDown
         picture.layer?.cornerRadius = isPicture ? 4 : 0
-        picture.setAccessibilityLabel(item?.name)
+        picture.setAccessibilityLabel(item?.accessibilityName)
         if updateName { nameField.stringValue = item?.name ?? "" }
         nameField.toolTip = item?.name
         detailField.stringValue = item.map(Self.detail) ?? ""
@@ -609,6 +609,7 @@ final class GalleryView: NSView {
         var parts = [item.kind]
         if let size = item.size { parts.append(Format.bytes(size)) }
         if item.modified != nil { parts.append(BrowserFormat.modified(item)) }
+        if let mark = item.serverMark { parts.append(mark.label) }
         return parts.joined(separator: " · ")
     }
 
@@ -843,6 +844,7 @@ final class FilmstripItem: NSCollectionViewItem {
     static let identifier = NSUserInterfaceItemIdentifier("FilmstripItem")
 
     private let picture = NSImageView()
+    private let mark = ServerMarkView(size: 12)
     var onDoubleClick: () -> Void = {}
 
     override func loadView() {
@@ -855,7 +857,10 @@ final class FilmstripItem: NSCollectionViewItem {
         picture.layer?.masksToBounds = true
         picture.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(picture)
+        view.addSubview(mark)
         NSLayoutConstraint.activate([
+            mark.topAnchor.constraint(equalTo: view.topAnchor, constant: 1),
+            mark.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -1),
             picture.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             picture.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
             picture.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
@@ -867,8 +872,9 @@ final class FilmstripItem: NSCollectionViewItem {
         picture.image = thumbnail ?? FileIcons.icon(for: item)
         picture.imageScaling = thumbnail == nil ? .scaleProportionallyUpOrDown : .scaleProportionallyDown
         view.alphaValue = item.entry.isHidden || item.name.hasPrefix(".") ? 0.6 : 1
-        view.toolTip = item.name
-        view.setAccessibilityLabel(item.name)
+        mark.show(item.serverMark)
+        view.toolTip = item.accessibilityName
+        view.setAccessibilityLabel(item.accessibilityName)
         updateHighlight()
     }
 

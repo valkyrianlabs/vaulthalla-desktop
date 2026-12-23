@@ -20,6 +20,8 @@ final class FileInfoModel {
         /// The node can't describe it (no helper for a camera RAW, say), or this account may not ask (the media probe
         /// needs download permission).
         case unavailable
+        /// The server reads them from the file, which is only in the vault's buckets.
+        case notOnServer
     }
 
     private(set) var details: [String: Details] = [:]
@@ -36,7 +38,8 @@ final class FileInfoModel {
     }
 
     static func key(_ item: FileItem, vaultID: Int64) -> String {
-        "\(vaultID)\u{1F}\(item.contentSignature)"
+        // Asked again once the server has the file.
+        "\(vaultID)\u{1F}\(item.contentSignature)\(item.isInBucketsOnly ? "\u{1F}absent" : "")"
     }
 
     func details(for item: FileItem, vaultID: Int64) -> Details? {
@@ -44,11 +47,12 @@ final class FileInfoModel {
     }
 
     /// Asks the node for the file's `kind` of details while the calling task runs (the sidebar's, so it ends when the
-    /// selection moves on or the sidebar closes). A file the node is still reading is asked again with backoff.
+    /// selection moves on or the sidebar closes). A file the node is still reading is asked again with backoff. One
+    /// that is only in the buckets is asked about once: the server gives what it knows already and downloads nothing.
     func loadDetails(_ item: FileItem, _ kind: FileDetails, vaultID: Int64) async {
         let key = Self.key(item, vaultID: vaultID)
         switch details[key] {
-        case .loaded, .unavailable: return
+        case .loaded, .unavailable, .notOnServer: return
         default: break
         }
         details[key] = .loading
@@ -59,7 +63,10 @@ final class FileInfoModel {
                     details[key] = kind.facts(from: data).map(Details.loaded) ?? .unavailable
                     return
                 case .unavailable:
-                    details[key] = .unavailable
+                    details[key] = item.isInBucketsOnly ? .notOnServer : .unavailable
+                    return
+                case .pending where item.isInBucketsOnly:
+                    details[key] = .notOnServer
                     return
                 case .pending(let retryAfter):
                     details[key] = .pending
@@ -251,6 +258,13 @@ struct FileInfoSidebar: View {
                      : kind == .photo ? "Loading photo details…" : "Loading media details…")
                     .font(.caption)
                     .foregroundStyle(.fgSubtle)
+            }
+        case .notOnServer:
+            ShareInspectorSection(sectionTitle(item, kind)) {
+                Text(BucketFetch.noDetails)
+                    .font(.caption)
+                    .foregroundStyle(.fgSubtle)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         case .unavailable:
             EmptyView()

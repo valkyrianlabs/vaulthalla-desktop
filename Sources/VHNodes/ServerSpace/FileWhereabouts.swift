@@ -1,5 +1,6 @@
 import Foundation
 public import VHContract
+public import VHTransport
 
 /// Where a file of an S3 vault is: on the server, and what each bucket has of it (`fs.metadata`, from what the server
 /// recorded; no bucket is asked).
@@ -68,6 +69,19 @@ public enum BucketFetch {
     }
 
     public static let notThereTitle = "This file isn't on the server"
+    public static let openAction = "Get It and Open"
+    public static let playAction = "Get It and Play"
+
+    /// In place of a preview, while moving from file to file: nothing is downloaded for looking around.
+    public static func previewNote(_ bytes: Int64) -> String {
+        "It is in the vault's buckets only (\(BucketText.size(bytes))). Close this preview and open it with Space to have the server download it."
+    }
+
+    /// The same among several selected files.
+    public static let selectOnlyThis = "This file is in the vault's buckets only. Select it alone and press Space to have the server download it."
+
+    /// In place of a photo's or video's details, which the server reads from the file.
+    public static let noDetails = "The server reads these from the file, which is in the buckets only."
 
     public static func openQuestion(_ bytes: Int64) -> String {
         "It is in the vault's buckets only. To open it, the server downloads the whole file first (\(BucketText.size(bytes))). That can take a while, and the provider may charge for it."
@@ -80,5 +94,36 @@ public enum BucketFetch {
     public static func downloadQuestion(_ count: ServerSpaceCount) -> String {
         let one = count.files == 1
         return "\(one ? "It is" : "They are") in the vault's buckets only. The server downloads \(BucketText.size(count.bytes)) from there before it can send \(one ? "it" : "them") to this Mac. That can take a while, and the provider may charge for it."
+    }
+}
+
+/// What to do with the server's answer about a file's thumbnail (`/preview/batch`). A thumbnail the server has ready is
+/// free. Any other picture of a file that is only in the buckets would make it download the file first, and looking at
+/// a folder must never do that.
+public enum ThumbnailStep: Hashable, Sendable {
+    case fetch(size: Int)
+    /// The server is rendering it.
+    case askAgain
+    /// None. `isFinal`: until the file changes.
+    case none(isFinal: Bool)
+
+    public init(_ answer: VaultLanes.ThumbnailAnswer?, asked size: Int, inBucketsOnly: Bool) {
+        let status = answer?.status ?? .error
+        guard inBucketsOnly else {
+            switch status {
+            // `error`: the batch couldn't say; the image request answers for itself.
+            case .ready, .error: self = .fetch(size: size)
+            case .queued: self = .askAgain
+            case .missing, .unsupported, .failed: self = .none(isFinal: true)
+            }
+            return
+        }
+        switch status {
+        // Only the size the server says it has.
+        case .ready: self = answer?.size.map { .fetch(size: $0) } ?? .none(isFinal: false)
+        case .queued: self = .askAgain
+        case .error: self = .none(isFinal: false)
+        case .missing, .unsupported, .failed: self = .none(isFinal: true)
+        }
     }
 }

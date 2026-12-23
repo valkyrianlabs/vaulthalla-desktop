@@ -109,6 +109,22 @@ import VHCore
         #expect(!BucketFetch.asks(100 << 20) && BucketFetch.asks((100 << 20) + 1))
     }
 
+    /// Worth: scrolling past a file that is only in a bucket must not make the server download it. The gallery asked for
+    /// its 2048 px picture whenever the 512 px one was ready, and for any picture when the server couldn't say.
+    @Test func lookingAtAFolderNeverFetchesAFile() {
+        typealias Answer = VaultLanes.ThumbnailAnswer
+        func step(_ answer: Answer?, _ inBucketsOnly: Bool) -> ThumbnailStep {
+            ThumbnailStep(answer, asked: 2048, inBucketsOnly: inBucketsOnly)
+        }
+        #expect(step(Answer(.ready, size: 512), false) == .fetch(size: 2048) && step(nil, false) == .fetch(size: 2048))
+        #expect(step(Answer(.ready, size: 512), true) == .fetch(size: 512))
+        for unsure in [nil, Answer(.error, size: 512), Answer(.ready)] { #expect(step(unsure, true) == .none(isFinal: false)) }
+        for inBucketsOnly in [true, false] {
+            #expect(step(Answer(.queued, size: 512), inBucketsOnly) == .askAgain)
+            #expect(step(Answer(.missing, size: 512), inBucketsOnly) == .none(isFinal: true))
+        }
+    }
+
     // MARK: Words
 
     private static func contract() throws -> [String: Any] {

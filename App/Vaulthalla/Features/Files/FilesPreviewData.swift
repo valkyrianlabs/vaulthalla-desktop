@@ -228,9 +228,9 @@ nonisolated final class FilesPreviewTransport: NodeTransport {
 /// PREVIEW DATA lanes: drawn thumbnails, a placeholder file for downloads, uploads that only report progress.
 nonisolated struct PreviewFileLanes: FileLaneService {
     func thumbnailStatus(vaultID: Int64, items: [VaultLanes.ThumbnailItem], size: Int)
-        async throws(TransferError) -> [String: VaultLanes.ThumbnailStatus]
+        async throws(TransferError) -> [String: VaultLanes.ThumbnailAnswer]
     {
-        Dictionary(uniqueKeysWithValues: items.map { ($0.key, .ready) })
+        Dictionary(uniqueKeysWithValues: items.map { ($0.key, .init(.ready, size: size)) })
     }
 
     func thumbnail(vaultID: Int64, path: String, size: Int) async throws(TransferError) -> Data {

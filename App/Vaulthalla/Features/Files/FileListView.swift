@@ -190,6 +190,7 @@ struct FileListView: NSViewRepresentable {
                     continue
                 }
                 cell.imageView?.image = fileImage(for: item)
+                cell.mark?.show(item.serverMark)
             }
         }
 
@@ -432,6 +433,9 @@ extension BrowserTableView: NSSpringLoadingDestination {
 
 /// A list cell: an icon and the name, or one secondary text.
 final class FileCellView: NSTableCellView {
+    /// The name column's: where the server has the file.
+    private(set) var mark: ServerMarkView?
+
     init(column: FileListView.Coordinator.Column, identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
         self.identifier = identifier
@@ -451,6 +455,9 @@ final class FileCellView: NSTableCellView {
             icon.imageScaling = .scaleProportionallyUpOrDown
             addSubview(icon)
             imageView = icon
+            let mark = ServerMarkView()
+            addSubview(mark)
+            self.mark = mark
             text.textColor = .labelColor
             NSLayoutConstraint.activate([
                 icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
@@ -458,7 +465,9 @@ final class FileCellView: NSTableCellView {
                 icon.widthAnchor.constraint(equalToConstant: 18),
                 icon.heightAnchor.constraint(equalToConstant: 18),
                 text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-                text.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+                text.trailingAnchor.constraint(equalTo: mark.leadingAnchor),
+                mark.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+                mark.centerYAnchor.constraint(equalTo: centerYAnchor),
                 text.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
         default:
