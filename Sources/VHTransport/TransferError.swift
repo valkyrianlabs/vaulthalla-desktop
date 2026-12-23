@@ -51,6 +51,8 @@ public enum TransferError: Error, Hashable, Sendable {
     case sourceChanged(String)
     /// The original volume has been ejected. Its outstanding ranges can resume when it returns.
     case sourceVolumeUnavailable(UploadSourceVolume)
+    /// The file is only in the vault's buckets, and the server won't or can't get it from there.
+    case bucketFetch(BucketFetchRefusal)
 
     /// The device listener's HTTP lanes, each announced by a capability.
     public enum Lane: String, Hashable, Sendable, CaseIterable {
@@ -106,6 +108,7 @@ public enum TransferError: Error, Hashable, Sendable {
         case .uploadExpired: "The upload expired on the server before it finished. Upload it again."
         case .sourceChanged(let name): "\(name) changed on this Mac while it was uploading."
         case .sourceVolumeUnavailable: "Reconnect the original external drive to resume."
+        case .bucketFetch(let refusal): refusal.message
         }
     }
 
@@ -178,6 +181,7 @@ public enum TransferError: Error, Hashable, Sendable {
 
     /// Maps a non-2xx answer. `body` is the node's text (`makeErrorResponse` writes the reason as the body).
     static func answer(status: Int, body: Data, isDirectory: Bool = false) -> TransferError {
+        if let refusal = BucketFetchRefusal(code: Self.code(body), isDirectory: isDirectory) { return .bucketFetch(refusal) }
         let text = Self.text(body)
         let lower = text.lowercased()
         if lower.contains("already exists") { return .alreadyExists }
@@ -196,6 +200,12 @@ public enum TransferError: Error, Hashable, Sendable {
             }
             return .status(status, text)
         }
+    }
+
+    /// The `code` of the `{error, code}` body of `/download` and `/preview`.
+    static func code(_ body: Data) -> String? {
+        guard !body.isEmpty, body.count < 2048 else { return nil }
+        return (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["code"] as? String
     }
 
     /// The node's error text when it's short enough to be a sentence: plain text, or a JSON `error`/`message`.

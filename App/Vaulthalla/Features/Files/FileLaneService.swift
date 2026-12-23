@@ -8,7 +8,7 @@ import VHTransport
 /// session (``NodeFileLanes``); DEBUG previews use canned images (`PreviewFileLanes`).
 nonisolated protocol FileLaneService: Sendable {
     func thumbnailStatus(vaultID: Int64, items: [VaultLanes.ThumbnailItem], size: Int)
-        async throws(TransferError) -> [String: VaultLanes.ThumbnailStatus]
+        async throws(TransferError) -> [String: VaultLanes.ThumbnailAnswer]
     func thumbnail(vaultID: Int64, path: String, size: Int) async throws(TransferError) -> Data
     /// A byte range of a file's original or of a derived artifact (streaming playback; nothing goes to disk).
     func mediaRange(vaultID: Int64, path: String, source: VaultLanes.MediaSource, range: ClosedRange<Int64>)
@@ -26,6 +26,8 @@ nonisolated protocol FileLaneService: Sendable {
     func upload(_ files: [VaultLanes.UploadFile], vaultID: Int64, into directory: String, id: UUID,
                 control: UploadControl, progress: @escaping @Sendable (VaultLanes.UploadProgress) -> Void)
         async throws(TransferError) -> Set<String>
+    /// Has the server get a file that is only in the vault's buckets, and returns once it has it.
+    func waitUntilOnServer(vaultID: Int64, path: String) async throws(TransferError)
     /// Uploads an earlier run persisted and didn't finish.
     func pendingUploads() async -> [ResumableUploadRecord]
     /// Gives up an upload kept for resuming: its session on the node and its persisted record.
@@ -43,6 +45,7 @@ extension FileLaneService {
         async throws(TransferError) -> VaultLanes.DerivedState { throw .laneUnavailable(.preview) }
     func mediaProbe(vaultID: Int64, path: String, kind: String)
         async throws(TransferError) -> VaultLanes.MediaProbe { .unavailable }
+    func waitUntilOnServer(vaultID: Int64, path: String) async throws(TransferError) {}
     func pendingUploads() async -> [ResumableUploadRecord] { [] }
     func discardUpload(_ id: UUID) async {}
     nonisolated var transferMonitor: TransferMonitor? { nil }
@@ -96,7 +99,8 @@ actor NodeFileLanes: FileLaneService {
         // Gated on what the node announced; unknown (a legacy node) keeps the older lanes.
         let features = VaultLanes.Features(
             resumableUploads: await session.supports(capability: .resumableUpload) == .yes,
-            transferLanes: await session.supports(capability: .transferLane) == .yes)
+            transferLanes: await session.supports(capability: .transferLane) == .yes,
+            bucketFetch: await session.supports(command: .fsLocalJobGet) == .yes)
         // The selected route's class (the host heuristic only without a route for this endpoint).
         transferMonitor?.setEndpointClass(TransferEndpointClass(endpoint: configuration.endpoint,
                                                                 route: await session.route))
@@ -176,7 +180,7 @@ actor NodeFileLanes: FileLaneService {
     }
 
     func thumbnailStatus(vaultID: Int64, items: [VaultLanes.ThumbnailItem], size: Int)
-        async throws(TransferError) -> [String: VaultLanes.ThumbnailStatus]
+        async throws(TransferError) -> [String: VaultLanes.ThumbnailAnswer]
     {
         try await on(.preview, vaultID: vaultID, retryOnNewRoute: false) { lanes throws(TransferError) in
             try await lanes.thumbnailStatus(vaultID: vaultID, items: items, size: size)
@@ -216,6 +220,12 @@ actor NodeFileLanes: FileLaneService {
         try await on(.download, vaultID: vaultID) { lanes throws(TransferError) in
             try await lanes.download(vaultID: vaultID, path: path, isDirectory: isDirectory, to: destination,
                                      progress: progress)
+        }
+    }
+
+    func waitUntilOnServer(vaultID: Int64, path: String) async throws(TransferError) {
+        try await on(.download, vaultID: vaultID) { lanes throws(TransferError) in
+            _ = try await lanes.waitUntilOnServer(vaultID: vaultID, path: path)
         }
     }
 

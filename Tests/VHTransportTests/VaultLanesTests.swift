@@ -251,7 +251,7 @@ import VHCore
         let statuses = try await lanes.thumbnailStatus(vaultID: 4, items: [
             .init(key: "a", path: "/a.jpg"), .init(key: "b", path: "/b.png"), .init(key: "c", path: "/c.pdf"),
         ], size: 256)
-        #expect(statuses == ["a": .ready, "b": .queued, "c": .error])
+        #expect(statuses == ["a": .init(.ready, size: 256), "b": .init(.queued, size: 256), "c": .init(.error, size: 256)])
         let sent = try #require(JSONSerialization.jsonObject(with: server.requests[0].body) as? [String: Any])
         #expect(sent["size"] as? Int == 256)
         #expect(sent["vault_id"] as? Int == 4)

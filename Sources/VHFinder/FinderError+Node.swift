@@ -66,6 +66,8 @@ extension FinderError {
         case .cancelled: self = .cancelled
         case .disk(let detail): self = .transient(detail)
         case .unexpectedAnswer(let detail): self = .transient(detail)
+        // Only in the vault's buckets, and the server says why it won't get it: a retry would only hide the reason.
+        case .bucketFetch: self = .cannotSynchronize(error.message)
         case .laneUnavailable, .protocolUnsupported, .fileTooLarge: self = .cannotSynchronize(error.message)
         // A precondition that reaches here wasn't the replica's own check (which reads it as a conflict).
         case .preconditionFailed: self = .filenameCollision

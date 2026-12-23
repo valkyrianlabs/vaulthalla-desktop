@@ -70,10 +70,10 @@ struct LiveFinderUploadTests {
             let first = try await lanes.thumbnailStatus(
                 vaultID: device.vault, items: made.map { .init(key: "e\($0.entryID)", path: $0.path) }, size: 256)
             print("[live] thumbnail status 4 s after upload: "
-                  + made.map { "\($0.name)=\(first["e\($0.entryID)"].map(\.rawValue) ?? "none")" }
+                  + made.map { "\($0.name)=\(first["e\($0.entryID)"].map(\.status.rawValue) ?? "none")" }
                     .joined(separator: ", "))
             for item in made {
-                #expect(first["e\(item.entryID)"] == .ready,
+                #expect(first["e\(item.entryID)"] == .init(.ready, size: 256),
                         "\(item.name): \(String(describing: first["e\(item.entryID)"])) 4 s after its upload")
             }
 
@@ -120,7 +120,7 @@ struct LiveFinderUploadTests {
                                                       parent: .entry(folder.entryID), kind: .file), contents: movie)
             try await Task.sleep(for: .seconds(4))
             let key = VaultLanes.ThumbnailItem(key: "v", path: made.path)
-            let status = try await lanes.thumbnailStatus(vaultID: device.vault, items: [key], size: 256)["v"]
+            let status = try await lanes.thumbnailStatus(vaultID: device.vault, items: [key], size: 256)["v"]?.status
             print("[live] video poster status 4 s after upload: \(status.map(\.rawValue) ?? "none")")
             if status == .unsupported {
                 print("[live] the node has no media helper: poster not checked")

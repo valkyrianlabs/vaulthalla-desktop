@@ -23,8 +23,10 @@ extension VaultLanes {
         ]))
         // Only a strong validator can guard a range (the node compares strong ETags only, and so does RFC 9110).
         let validator = contentVersion.flatMap { $0.hasPrefix("\"") ? $0 : nil }
-        return try await transfers.fetchRange(request, range: range, ifRange: validator, into: file,
-                                              acceptWhole: acceptWhole || validator == nil, progress: progress)
+        return try await onceOnServer(vaultID: vaultID, path: path) { () async throws(TransferError) in
+            try await transfers.fetchRange(request, range: range, ifRange: validator, into: file,
+                                           acceptWhole: acceptWhole || validator == nil, progress: progress)
+        }
     }
 
     // MARK: - Conditional writes
