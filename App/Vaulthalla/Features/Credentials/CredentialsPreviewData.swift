@@ -18,6 +18,8 @@ nonisolated enum CredentialsPreviewData: PreviewFeature {
                 trustAnchorArn: "arn:aws:rolesanywhere:us-west-2:123456789012:trust-anchor/11111111-2222-3333-4444-555555555555",
                 profileArn: "arn:aws:rolesanywhere:us-west-2:123456789012:profile/11111111-2222-3333-4444-555555555555",
                 roleArn: "arn:aws:iam::123456789012:role/vaulthalla-preview", certificateSource: "managed")),
+        key(4, "Backblaze (preview)", "Backblaze B2", endpoint: "https://s3.eu-central-003.backblazeb2.com",
+            region: "eu-central-003", access: "003preview0000000004", admin: false),
     ])
 
     static func answer(_ command: WsCommand, _ payload: some Sendable, from transport: PreviewTransport)

@@ -12,6 +12,8 @@ struct RecoverySettingsForm: View {
     @Binding var state: FormState<WsModel.RecoveryStatus, VaultRecoveryDraft>
     var vaultName: String
     var isS3: Bool
+    /// The vault is in several buckets, where the provider can't keep its earlier versions.
+    var several = false
     var canConfigureUpstream: Bool
     var queries: NodeQueries
     var update: NodeMutation<Ws.Vault.Recovery.Update>
@@ -31,6 +33,9 @@ struct RecoverySettingsForm: View {
 
     /// Whether provider versioning can be chosen or its retention changed here.
     private var providerAvailability: SettingAvailability {
+        if several {
+            return .unavailable("Works with one bucket only, and this vault has several. Use local snapshots.")
+        }
         let provider = saved.provider
         if !provider.supported {
             return .unavailable(provider.unsupportedReason.isEmpty
@@ -59,10 +64,10 @@ struct RecoverySettingsForm: View {
                 }
             }
             modeSection
-            providerSection
+            if !several { providerSection }
             snapshotSection
             localVersioningSection
-            if isS3 { alertSection }
+            if isS3, !several { alertSection }
         }
         .sheet(item: Binding(get: { disclosing.map(DisclosureRequest.init) }, set: { disclosing = $0?.retention })) { request in
             RecoveryDisclosureSheet(vaultID: saved.vaultID, vaultName: vaultName, retention: request.retention,

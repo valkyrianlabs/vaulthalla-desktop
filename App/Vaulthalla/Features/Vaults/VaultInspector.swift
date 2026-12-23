@@ -12,6 +12,8 @@ struct VaultInspector: View {
     var queries: NodeQueries
     var canShowInFinder: Bool
     var onSettings: () -> Void
+    /// Opens the vault's settings on its buckets.
+    var onBuckets: () -> Void
     var onDelete: () -> Void
 
     private static let termWidth: CGFloat = 128
@@ -22,6 +24,7 @@ struct VaultInspector: View {
         let stats = queries.query(Ws.Stats.Vault.self, .init(vaultID: vault.id))
         let recovery = queries.query(Ws.Vault.Recovery.Status.self, .init(vaultID: vault.id))
         let plan = queries.query(Ws.Storage.Vault.Remove.Plan.self, .init(id: vault.id))
+        let shown = detail.value?.vault ?? vault
 
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -32,7 +35,7 @@ struct VaultInspector: View {
                 }
 
                 InspectorSection("Details") {
-                    DefinitionList(items: details(detail.value?.vault ?? vault), monospacedValues: ["Slug", "Bucket", "Mount"],
+                    DefinitionList(items: details(shown), monospacedValues: ["Slug", "Bucket", "Buckets", "Mount"],
                                    termWidth: Self.termWidth) { term in
                         if term == "Owner", let owner = row.owner {
                             AccountHomePill(home: owner.home, nodeName: node.displayName)
@@ -43,6 +46,12 @@ struct VaultInspector: View {
                 InspectorSection("Usage") {
                     InlineQuery(query: stats, subject: "this vault's usage") { response in
                         usage(response.stats, quota: vault.quota)
+                    }
+                }
+
+                if row.isS3, queries.showsBuckets, shown.hasSeveralBuckets {
+                    InspectorSection("Buckets") {
+                        VaultBucketsSummary(vaultID: vault.id, queries: queries, onOpen: onBuckets)
                     }
                 }
 
@@ -125,7 +134,8 @@ struct VaultInspector: View {
             ("FUSE writes", vault.allowFsWrite ? "Allowed" : "Read-only"),
         ]
         if row.isS3 {
-            items.append(("Bucket", vault.bucket ?? "not available"))
+            items.append(vault.hasSeveralBuckets
+                ? ("Buckets", vault.bucketNames.joined(separator: "\n")) : ("Bucket", vault.bucket ?? "not available"))
             items.append(("Encrypted upstream", vault.encryptUpstream.map { $0 ? "Yes" : "No" } ?? "not available"))
         }
         items.append(("Quota", vault.quota > 0 ? Format.bytes(vault.quota) : "Unlimited"))

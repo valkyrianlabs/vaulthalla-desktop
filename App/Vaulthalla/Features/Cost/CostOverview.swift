@@ -313,13 +313,15 @@ private struct OverrideRequests: View {
 
 // MARK: - Provider versioning
 
-/// One button per S3 vault; each opens that vault's provider versioning estimate (`recovery.costs`), the panel the
+/// One button per S3 vault in one bucket (provider versioning works with no more); each opens that vault's provider versioning estimate (`recovery.costs`), the panel the
 /// web console links to from here.
 private struct ProviderVersioningLinks: View {
     var queries: NodeQueries
     var lookup: VaultLookup
 
     @State private var shown: Int64?
+
+    private var vaults: [WsModel.Vault] { lookup.s3.filter { !$0.hasSeveralBuckets } }
 
     var body: some View {
         if !lookup.isKnown {
@@ -328,9 +330,13 @@ private struct ProviderVersioningLinks: View {
             Text("No S3 vaults. Provider versioning applies to vaults backed by a bucket.")
                 .font(.callout)
                 .foregroundStyle(.fgSubtle)
+        } else if vaults.isEmpty {
+            Text("Provider versioning works with one bucket only, and every S3 vault here is in several.")
+                .font(.callout)
+                .foregroundStyle(.fgSubtle)
         } else {
             FlowLayout(spacing: 8) {
-                ForEach(lookup.s3, id: \.id) { vault in
+                ForEach(vaults, id: \.id) { vault in
                     Button {
                         shown = vault.id
                     } label: {

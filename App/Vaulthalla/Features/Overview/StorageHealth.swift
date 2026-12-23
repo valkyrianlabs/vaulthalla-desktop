@@ -93,7 +93,7 @@ private struct StorageBody: View {
         if let free = vault.freeSpaceBytes {
             lines.append("free \(Format.bytes(free))" + (vault.minFreeSpaceOk == false ? ", below the minimum" : ""))
         }
-        if let bucket = vault.bucket { lines.append("bucket \(bucket)") }
+        if let bucket = vault.bucket { lines.append("\(bucket.contains(",") ? "buckets" : "bucket") \(bucket)") }
         if let total = vault.providerOpsTotal {
             lines.append("provider: \(Format.count(total)) ops, \(Format.count(vault.providerErrorsTotal ?? 0)) errors")
         }
@@ -142,6 +142,7 @@ private struct StorageBody: View {
         DataColumn("bucket", "Bucket", width: .flexible(min: 120, weight: 1.2), hideBelow: 900,
                    sortKey: { .text($0.bucket) }) { vault in
             Text(vault.bucket ?? "—").font(.caption).fontDesign(.monospaced).foregroundStyle(.fgMuted)
+                .help(vault.bucket ?? "")
         },
         DataColumn("provider", "Provider errors", width: .flexible(min: 100), alignment: .trailing, hideBelow: 1040,
                    sortKey: { .number($0.providerErrorsTotal.map(Double.init)) }) { vault in

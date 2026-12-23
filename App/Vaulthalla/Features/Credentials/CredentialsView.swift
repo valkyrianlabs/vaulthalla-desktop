@@ -211,7 +211,7 @@ private struct CredentialsScreen: View {
         let all = vaults.value?.vaults ?? []
         let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
         return (list.value?.keys ?? [])
-            .map { key in CredentialRow(key: key, usedBy: all.filter { $0.apiKeyID == key.apiKeyID }) }
+            .map { key in CredentialRow(key: key, usedBy: all.filter { $0.bucketCredentialIDs.contains(key.apiKeyID) }) }
             .filter { needle.isEmpty || $0.searchText.contains(needle) }
             .sorted(using: sortOrder)
     }
@@ -229,7 +229,7 @@ private struct CredentialsScreen: View {
         selection = id
         if parts[0] == "edit" { sheet = .edit(key) }
         if parts[0] == "delete" {
-            deleting = CredentialRow(key: key, usedBy: vaults.value?.vaults.filter { $0.apiKeyID == id } ?? [])
+            deleting = CredentialRow(key: key, usedBy: vaults.value?.vaults.filter { $0.bucketCredentialIDs.contains(id) } ?? [])
         }
     }
     #endif
