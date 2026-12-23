@@ -56,10 +56,14 @@ extension VaultLanes {
                 state = try await presence(vaultID: vaultID, path: path)
                 lost = 0
             } catch {
-                // No answer says nothing about the server's download.
+                // No answer says nothing about the server's download. A server that stays silent is out of reach as well.
                 switch error {
-                case .timeout: break
-                case .connection where lost < Self.mostLost: lost += 1
+                case .timeout, .connection:
+                    guard lost < Self.mostLost else {
+                        if case .timeout = error { throw .connection("no answer") }
+                        throw error
+                    }
+                    lost += 1
                 default: throw error
                 }
                 state = .arriving
@@ -71,7 +75,7 @@ extension VaultLanes {
     static let askAgainAfter: Duration = .seconds(3)
     /// Downloads started before giving up: one that ends without the file failed.
     static let mostStarts = 4
-    /// Connection failures in a row.
+    /// Connection failures and unanswered questions in a row. A HEAD is answered at once, so silence isn't the download.
     static let mostLost = 5
 
     /// Asks for one byte, which starts the server's download. True once the server sent it, false when it didn't in

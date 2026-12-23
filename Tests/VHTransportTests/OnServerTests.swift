@@ -95,16 +95,16 @@ import VHCore
     }
 
     /// Worth: a server out of reach while it downloads is asked again, but not without end, so the caller can move to
-    /// another route.
-    @Test func aLostConnectionIsAskedAgainAFewTimes() async throws {
+    /// another route (which it does only for `.connection`). Silence is what a dropped route looks like.
+    @Test(arguments: [false, true]) func aServerOutOfReachIsAskedAgainAFewTimes(silent: Bool) async throws {
         let heads = Mutex(0)
         let node = MemoryNode.start { request in
             let count = heads.withLock { $0 += 1; return $0 }
-            return count == 1 ? .init(status: 200, headers: ["X-Vaulthalla-On-Server": "arriving"])
-                : .init(status: 0, dropInsteadOfAnswering: true)
+            if count == 1 { return .init(status: 200, headers: ["X-Vaulthalla-On-Server": "arriving"]) }
+            return silent ? .init(status: 0, delay: .seconds(60)) : .init(status: 0, dropInsteadOfAnswering: true)
         }
         defer { node.stop() }
-        var lanes = VaultLanes(transfers: try node.transfers())
+        var lanes = VaultLanes(transfers: try node.transfers(timeout: silent ? .milliseconds(30) : .seconds(30)))
         lanes.sleep = { _ in }
         defer { lanes.invalidate() }
         do {
