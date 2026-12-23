@@ -4,7 +4,8 @@ import VHCore
 import VHNodes
 
 /// Deleting a vault the way the web console's DeleteVaultDialog does (#162): the server's plan says what happens
-/// and for how long; S3 upstream data is kept unless the person chooses otherwise; "Delete now" needs the vault's
+/// and for how long; S3 upstream data is kept unless the person chooses otherwise (with several buckets it always is:
+/// the server empties only a vault's one bucket); "Delete now" needs the vault's
 /// name typed. The daemon's own confirmations (`vault_upstream_key_loss`, `vault_delete_now`) come back through
 /// the data layer: the typed name accepts `vault_delete_now`, and key loss is asked in the daemon's words.
 /// A vault this server mirrors to a linked server also asks what happens to the copy there (`mirror_copy`: leave or
@@ -69,7 +70,13 @@ struct DeleteVaultSheet: View {
                 }
             }
 
-            MutationError(error: remove.error)
+            if remove.error?.code == "several_remotes_unsupported" {
+                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Text("This vault is in several buckets now. Nothing was deleted. Check again what happens to them.")
+                }
+            } else {
+                MutationError(error: remove.error)
+            }
 
             buttons
         }
@@ -95,7 +102,21 @@ struct DeleteVaultSheet: View {
                 .foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if plan.type == WsModel.VaultRemovalPlan.TypeValue.s3 {
+            if plan.bucketNames.count > 1 {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("The data in its \(plan.bucketNames.count) buckets stays as it is:")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.fg)
+                    Text(plan.bucketNames.joined(separator: "\n"))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.fgMuted)
+                        .textSelection(.enabled)
+                    Text("To delete the data in one of them with the vault, first remove the other buckets from the vault, under Settings › Buckets.")
+                        .font(.caption)
+                        .foregroundStyle(.fgSubtle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else if plan.type == WsModel.VaultRemovalPlan.TypeValue.s3 {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("It's backed by S3. What about the data in \(Self.where(plan))?")
                         .font(.callout.weight(.medium))
@@ -111,9 +132,9 @@ struct DeleteVaultSheet: View {
 
             mirrorSection
 
-            if Self.keyAtRisk(plan, deleteUpstream: deleteUpstream) {
+            if Self.keyAtRisk(plan, deleteUpstream: deletesUpstream(plan)) {
                 Callout(tone: .danger, systemImage: "exclamationmark.triangle") {
-                    Text("The data in \(plan.bucket ?? "the bucket") can't be decrypted without this vault's key")
+                    Text("The data in \(plan.bucketNames.count > 1 ? "these buckets" : plan.bucket ?? "the bucket") can't be decrypted without this vault's key")
                         .fontWeight(.semibold)
                     Text("The key has never been exported. Export it from a terminal on the node first; it stays exportable for \(plan.keyRetentionWindow) after the deletion, then it is destroyed.")
                         .foregroundStyle(.fgMuted)
@@ -188,7 +209,7 @@ struct DeleteVaultSheet: View {
 
     private func now(_ plan: WsModel.VaultRemovalPlan) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Its data is removed within moments\(deleteUpstream ? ", including the objects in the bucket," : "") and it can't be restored. Its encryption key is still kept for \(plan.keyRetentionWindow).")
+            Text("Its data is removed within moments\(deletesUpstream(plan) ? ", including the objects in the bucket," : "") and it can't be restored. Its encryption key is still kept for \(plan.keyRetentionWindow).")
                 .font(.callout)
                 .foregroundStyle(StatusTone.danger.color)
                 .fixedSize(horizontal: false, vertical: true)
@@ -232,7 +253,7 @@ struct DeleteVaultSheet: View {
         guard let plan = plan.value?.plan else { return }
         let payload = Ws.Storage.Vault.Remove.Payload(
             id: vault.id, now: now ? true : nil,
-            deleteUpstream: plan.type == WsModel.VaultRemovalPlan.TypeValue.s3 ? .value(deleteUpstream) : nil,
+            deleteUpstream: plan.type == WsModel.VaultRemovalPlan.TypeValue.s3 ? .value(deletesUpstream(plan)) : nil,
             mirrorCopy: mirrorDeletion == .choose ? mirrorCopy.map { .value($0) } : nil)
         // The typed name is the person's acceptance of deleting now; anything else the daemon asks is put to them.
         let accepted: Set<String> = now ? ["vault_delete_now"] : []
@@ -245,9 +266,16 @@ struct DeleteVaultSheet: View {
                 mirrorChoiceRequired = true
                 Task { await mirror?.refresh() }
             }
+            if remove.error?.code == "several_remotes_unsupported" {
+                // It got another bucket since the plan was read: the sheet then says what happens to them.
+                Task { await self.plan.refresh() }
+            }
             if now, remove.confirmation == nil { step = .choose }
         }
     }
+
+    /// Only the vault's one bucket can be emptied with it: with several there is no choice.
+    private func deletesUpstream(_ plan: WsModel.VaultRemovalPlan) -> Bool { deleteUpstream && plan.bucketNames.count <= 1 }
 
     private static func keyAtRisk(_ plan: WsModel.VaultRemovalPlan, deleteUpstream: Bool) -> Bool {
         plan.type == WsModel.VaultRemovalPlan.TypeValue.s3 && plan.encryptedUpstream && !deleteUpstream
