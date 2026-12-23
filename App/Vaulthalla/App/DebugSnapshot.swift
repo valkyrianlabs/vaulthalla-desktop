@@ -17,6 +17,9 @@ import VHCore
 /// `-VHDebugNewVault local|s3|adopt` opens the New Vault sheet;
 /// `-VHDebugBuckets one|filling|limited|removing|stopped` sets how vault 3's buckets stand and, with `-VHDebugVault 3`,
 /// opens its settings on them; `-VHDebugBucketSheet add|settings|remove|keep` then opens that sheet;
+/// `-VHDebugServerSpace unmet|unlimited|cannot|busy` sets what of vault 3 is on the server's disk and, with
+/// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
+/// `-VHDebugServerSpaceSheet keep|stopKeeping|free` opens that sheet for the item;
 /// `-VHDebugRecoveryKeys sync|restore|restore-result|restore-salvage|settings` opens a Recovery Keys sheet;
 /// with `1:mirroredVaults`, `-VHDebugMirror <vault id>` opens a mirror's detail and `-VHDebugMirrorsEmpty YES` empties
 /// the list; `-VHDebugMirrorAction switch|takeover|resync|reconnect|detach|copy|versions|cancel` then opens that action's
