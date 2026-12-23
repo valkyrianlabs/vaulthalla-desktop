@@ -11,7 +11,9 @@ final class MediaStageView: NSView {
     private let poster = NSImageView()
     private let message = NSTextField(wrappingLabelWithString: "")
     private let spinner = NSProgressIndicator()
-    private let convert = NSButton(title: "Convert for Playback", target: nil, action: nil)
+    private static let convertTitle = "Convert for Playback"
+    /// Converts, or has the server get the file: whichever ``MediaPlayback/State`` waits for.
+    private let convert = NSButton(title: MediaStageView.convertTitle, target: nil, action: nil)
     private(set) var playback: MediaPlayback?
     private var posterImage: NSImage?
     private var icon: NSImage?
@@ -81,7 +83,7 @@ final class MediaStageView: NSView {
     }
 
     @objc private func convertTapped() {
-        playback?.convert()
+        if case .needsFile = playback?.state { playback?.getFromBucket() } else { playback?.convert() }
     }
 
     private func render() {
@@ -115,6 +117,16 @@ final class MediaStageView: NSView {
             message.isHidden = false
             message.stringValue = "This Mac can't play this video's format. The node can convert it for playback."
             spinner.stopAnimation(nil)
+            convert.title = Self.convertTitle
+            convert.isHidden = false
+        case .needsFile(let words):
+            playerView.isHidden = true
+            poster.isHidden = false
+            poster.image = posterImage ?? icon
+            message.isHidden = false
+            message.stringValue = "\(BucketFetch.notThereTitle). \(words)"
+            spinner.stopAnimation(nil)
+            convert.title = BucketFetch.playAction
             convert.isHidden = false
         case .failed(let reason):
             playerView.isHidden = true

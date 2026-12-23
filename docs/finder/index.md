@@ -16,6 +16,11 @@ Desktop can show any vault you may browse in Finder, through Apple's File Provid
 on the server and download when you open them. Every listing, download and change is checked by the server under
 your own Vaulthalla account, whatever the vault's backing: a local disk, or an S3 bucket with smart cache.
 
+A server newer than 1.40.0 may have a file only in the vault's buckets. Opening it in Finder then takes longer, because the
+server downloads the whole file from a bucket first, and the provider may charge for that. Finder can't show which files
+those are, and it doesn't ask: **Keep Downloaded** on a folder gets every one of them. Desktop's
+[Files](/nodes#files-on-the-servers-disk) marks them.
+
 :::toc[On this page]{depth="2" theme="compact"}
 :::
 

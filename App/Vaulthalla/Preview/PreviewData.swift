@@ -23,7 +23,7 @@ nonisolated final class PreviewTransport: NodeTransport {
 
     /// Feature folders' own canned answers (`PreviewFeature`), asked in order for commands answered nowhere here. All
     /// Nodes first: with `-VHDebugLinkBoth` it answers Studio's vault roles, which Access refuses for that account.
-    static let features: [any PreviewFeature.Type] = [AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, LockboxesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, OpaqueCopiesPreviewData.self, KeyBackupPreviewData.self, VaultBucketsPreviewData.self]
+    static let features: [any PreviewFeature.Type] = [AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, LockboxesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, OpaqueCopiesPreviewData.self, KeyBackupPreviewData.self, VaultBucketsPreviewData.self, ServerSpacePreviewData.self]
 
     init(_ scenario: Scenario, buckets: VaultBucketsPreviewData.Scene = .chosen) {
         self.scenario = scenario
@@ -81,6 +81,10 @@ nonisolated final class PreviewTransport: NodeTransport {
             var vault = try find(patch.id)
             if let name = patch.name?.wrapped { vault.name = name }
             if let description = patch.description?.wrapped { vault.description = description }
+            if let limit = patch.localLimitBytes {
+                vault.localLimitBytes = limit
+                ServerSpacePreviewData.setLimit(limit.wrapped)
+            }
             vaults.withLock { list in list = list.map { $0.id == vault.id ? vault : $0 } }
             return Ws.Storage.Vault.Update.Response(vault: vault)
         case .vaultIdentityStatus:

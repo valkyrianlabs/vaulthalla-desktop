@@ -38,6 +38,9 @@ nonisolated struct AccessActor: Hashable, Sendable {
 
     func has(_ qualified: String) -> Bool { granted.contains(qualified) }
     func hasAny(_ qualified: [String]) -> Bool { qualified.contains(where: granted.contains) }
+
+    /// May change some vaults; which ones the node decides.
+    var canEditVaults: Bool { hasAny(["admin.vaults.self.edit", "admin.vaults.user.edit", "admin.vaults.admin.edit"]) }
 }
 
 /// What the client can know about an account before deciding which of its controls are live.

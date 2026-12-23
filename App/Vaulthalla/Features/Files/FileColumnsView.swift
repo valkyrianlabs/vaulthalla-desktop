@@ -840,6 +840,7 @@ extension ColumnTableView: NSSpringLoadingDestination {
 final class ColumnCellView: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("column")
     private let chevron = NSImageView()
+    private let mark = ServerMarkView()
 
     init() {
         super.init(frame: .zero)
@@ -855,7 +856,7 @@ final class ColumnCellView: NSTableCellView {
         chevron.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
         chevron.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
         chevron.contentTintColor = .tertiaryLabelColor
-        for subview in [icon, text, chevron] {
+        for subview in [icon, text, mark, chevron] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
         }
@@ -869,7 +870,9 @@ final class ColumnCellView: NSTableCellView {
             icon.heightAnchor.constraint(equalToConstant: 18),
             text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
             text.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -4),
+            text.trailingAnchor.constraint(lessThanOrEqualTo: mark.leadingAnchor, constant: -2),
+            mark.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -2),
+            mark.centerYAnchor.constraint(equalTo: centerYAnchor),
             chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             chevron.centerYAnchor.constraint(equalTo: centerYAnchor),
             chevron.widthAnchor.constraint(equalToConstant: 8),
@@ -882,8 +885,9 @@ final class ColumnCellView: NSTableCellView {
         imageView?.image = image
         if updateName { textField?.stringValue = item.name }
         chevron.isHidden = !item.isDirectory
+        mark.show(item.serverMark)
         alphaValue = item.entry.isHidden || item.name.hasPrefix(".") ? 0.6 : 1
-        setAccessibilityLabel(item.name)
+        setAccessibilityLabel(item.accessibilityName)
     }
 }
 
@@ -943,8 +947,9 @@ final class ColumnPreviewView: NSView {
         var lines = [item.kind]
         if let size = item.size { lines.append(Format.bytes(size)) }
         if item.modified != nil { lines.append("Modified \(BrowserFormat.modified(item))") }
+        if let mark = item.serverMark { lines.append(mark.label) }
         details.stringValue = lines.joined(separator: "\n")
-        setAccessibilityLabel(item.name)
+        setAccessibilityLabel(item.accessibilityName)
     }
 
     override func mouseDown(with event: NSEvent) {

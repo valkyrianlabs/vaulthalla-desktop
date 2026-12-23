@@ -36,6 +36,8 @@ struct FilesView: View {
         if model.sessions == nil {
             if let existing = previewQueries[node.id] { return existing }
             let made = NodeQueries(transport: FilesPreviewTransport(vaults: PreviewData.vaults.filter(\.isActive)))
+            // "Home lab" knows every command, as in the other sections.
+            made.protocolChanged(PreviewSamples.negotiated)
             previewQueries[node.id] = made
             return made
         }
@@ -58,6 +60,10 @@ private struct FilesScreen: View {
     @State private var confirmingDelete: [FileItem] = []
     @State private var openingByID = false
     @State private var recoveryTarget: FileItem?
+    /// Keep on Server, Stop Keeping or Free Server Space, for the chosen items.
+    @State private var serverSpace: ServerSpaceRequest?
+    /// A download the server has to get from a bucket first, waiting for a yes.
+    @State private var askingDownload: PendingDownload?
     @State private var problem: String?
     /// What was just copied by Copy Download Link.
     @State private var copiedLink: String?
@@ -74,6 +80,11 @@ private struct FilesScreen: View {
     private struct Duplicate {
         var from: VaultPath
         var to: VaultPath
+    }
+
+    private struct PendingDownload {
+        var items: [FileItem]
+        var needed: ServerSpaceCount
     }
 
     private final class MeasuredWidth {
@@ -160,6 +171,21 @@ private struct FilesScreen: View {
                 RecoveryHistorySheet(item: item, vaultID: vaultID, node: node, queries: queries)
             }
         }
+        .sheet(item: $serverSpace) { request in
+            ServerSpaceSheet(request: request, queries: queries)
+                .environment(queries)
+        }
+        .confirmationDialog(askingDownload.map { BucketFetch.downloadTitle(files: $0.needed.files) } ?? "",
+                            isPresented: Binding(get: { askingDownload != nil }, set: { if !$0 { askingDownload = nil } }),
+                            titleVisibility: .visible, presenting: askingDownload) { asked in
+            // After the dialog is gone: the save panel is a window of its own.
+            Button("Download") { Task { download(asked.items) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { asked in
+            Text(BucketFetch.downloadQuestion(asked.needed))
+        }
+        // Whether this account may change what stays on the server.
+        .observing(session)
         .confirmationDialog(deleteTitle, isPresented: Binding(get: { !confirmingDelete.isEmpty },
                                                               set: { if !$0 { confirmingDelete = [] } }),
                             titleVisibility: .visible) {
@@ -186,11 +212,33 @@ private struct FilesScreen: View {
         .onAppear {
             let queries = queries
             workspace.transfers.onFoldersChanged = { _, _ in queries.invalidate(prefix: "fs.dir") }
+            // A file the server got from a bucket is there now: its marks and what the sidebar says of it.
+            workspace.transfers.onServerHasFile = { _ in queries.refreshServerSpace() }
+            workspace.quickLook.onServerHasFile = { _ in queries.refreshServerSpace() }
         }
         .onDisappear { workspace.quickLook.discardCopies() }
         #if DEBUG
         .task { await debugSetup() }
         #endif
+    }
+
+    // MARK: The server's disk
+
+    private var session: NodeQuery<Ws.Auth.IsAuthenticated> { queries.query(Ws.Auth.IsAuthenticated.self) }
+
+    /// What the items offer about the server's disk: nothing on an older server, in a vault that keeps everything
+    /// there, and to an account that may not change the vault. Until the account is known the server decides.
+    private func serverSpaceActions(_ items: [FileItem]) -> [ServerSpaceAction] {
+        guard queries.managesServerSpace,
+              session.value?.user.map(AccessActor.init)?.canEditVaults ?? true else { return [] }
+        return ServerSpaceAction.offered(for: items)
+    }
+
+    private func ask(_ action: ServerSpaceAction, _ items: [FileItem]) {
+        guard let vaultID = workspace.vaultID else { return }
+        let listing = queries.query(Ws.Fs.Dir.List.self, .init(vaultID: vaultID, path: workspace.path.rawValue))
+        serverSpace = .init(action: action, items: items, vaultID: vaultID,
+                            vaultName: listing.value?.vault ?? workspace.vaultName ?? "")
     }
 
     // MARK: Info sidebar
@@ -235,7 +283,7 @@ private struct FilesScreen: View {
                             folder: workspace.path, vaultID: vaultID,
                             vaultName: listing.value?.vault ?? workspace.vaultName ?? "Vault #\(vaultID)",
                             nodeName: node.displayName, width: width, info: workspace.info,
-                            thumbnails: workspace.thumbnails)
+                            thumbnails: workspace.thumbnails, queries: queries)
         }
     }
 
@@ -860,6 +908,20 @@ private struct FilesScreen: View {
         upload(panel.urls, into: workspace.path)
     }
 
+    /// Asks first when the server has to get a lot from a bucket before it can send it, then downloads.
+    private func startDownload(_ items: [FileItem]) {
+        guard let vaultID = workspace.vaultID, !items.isEmpty else { return }
+        Task {
+            let needed = await BucketFetch.needed(for: items, vaultID: vaultID, on: queries)
+            guard workspace.vaultID == vaultID else { return }
+            if BucketFetch.asks(needed.bytes) {
+                askingDownload = .init(items: items, needed: needed)
+            } else {
+                download(items)
+            }
+        }
+    }
+
     /// Downloads the selection: one item to a place chosen in a save panel, several into a chosen folder. Folders
     /// come as the node's ZIP.
     private func download(_ items: [FileItem]) {
@@ -915,7 +977,7 @@ private struct FilesScreen: View {
         } else {
             add("Quick Look \(items.count) Items", "eye") { workspace.quickLook.toggle(items, vaultID: vaultID) }
         }
-        add(items.count == 1 ? "Download…" : "Download \(items.count) Items…", "arrow.down.circle") { download(items) }
+        add(items.count == 1 ? "Download…" : "Download \(items.count) Items…", "arrow.down.circle") { startDownload(items) }
         menu.addItem(.separator())
         if let single {
             add("Rename", "pencil") { workspace.renameRequest = single.path }
@@ -925,6 +987,11 @@ private struct FilesScreen: View {
         }
         addDuplicate(to: menu, items: items, vaultID: vaultID)
         if let single { addDownloadLink(to: menu, item: single, vaultID: vaultID) }
+        let space = serverSpaceActions(items)
+        if !space.isEmpty {
+            menu.addItem(.separator())
+            for action in space { add("\(action.title)…", action.symbol) { ask(action, items) } }
+        }
         if let single {
             menu.addItem(.separator())
             add("Recovery History…", "clock.arrow.circlepath") { recoveryTarget = single }
@@ -1068,7 +1135,7 @@ private struct FilesScreen: View {
             Button("Upload", systemImage: "square.and.arrow.up") { chooseUpload() }
                 .disabled(workspace.vaultID == nil)
                 .help("Upload files or folders to this folder")
-            Button("Download", systemImage: "arrow.down.circle") { download(selectedItems) }
+            Button("Download", systemImage: "arrow.down.circle") { startDownload(selectedItems) }
                 .disabled(selectedItems.isEmpty)
                 .help("Download the selection (folders as ZIP)")
             TransfersButton(transfers: workspace.transfers)
@@ -1081,6 +1148,13 @@ private struct FilesScreen: View {
                     .disabled(workspace.path.isRoot)
                 Button("Recovery History…") { recoveryTarget = selectedItems.first }
                     .disabled(selectedItems.count != 1)
+                let space = serverSpaceActions(selectedItems)
+                if !space.isEmpty {
+                    Divider()
+                    ForEach(space) { action in
+                        Button("\(action.title)…", systemImage: action.symbol) { ask(action, selectedItems) }
+                    }
+                }
                 Divider()
                 Button("Open Vault by ID…") { openingByID = true }
             }
@@ -1176,6 +1250,10 @@ private struct FilesScreen: View {
             if let item = contents.items.first(where: { $0.name.hasPrefix(name) }) {
                 workspace.selection = [item.id]
                 if defaults.bool(forKey: "VHDebugRecovery") { recoveryTarget = item }
+                // `-VHDebugServerSpaceSheet keep|stopKeeping|free` (with `-VHDebugFilesVault 3`): that sheet for it.
+                if let action = defaults.string(forKey: "VHDebugServerSpaceSheet").flatMap(ServerSpaceAction.init) {
+                    ask(action, [item])
+                }
             }
         }
         if defaults.bool(forKey: "VHDebugTransfers"), let vaultID = workspace.vaultID {

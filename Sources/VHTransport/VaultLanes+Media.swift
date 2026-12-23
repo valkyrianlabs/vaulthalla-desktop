@@ -97,6 +97,8 @@ extension VaultLanes {
             case 202: self = .queued(retryAfter: seconds)
             case 503 where code == "converter_unavailable" || code == "unavailable":
                 self = .unavailable(helper: object?["helper"] as? String)
+            // Not busy: asking again won't get the file from its bucket.
+            case 503 where BucketFetchRefusal(code: code, isDirectory: false) != nil: return nil
             case 503, 429: self = .busy(retryAfter: seconds)
             case 422: self = .failed(reason: (object?["reason"] as? String).flatMap { $0.isEmpty ? nil : $0 })
             case 415: self = .unsupported

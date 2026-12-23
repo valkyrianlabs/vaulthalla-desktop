@@ -6,7 +6,9 @@ public import VHTransport
 /// asked the way Desktop's Files tab and the web console ask (App/Vaulthalla/Features/Files/ThumbnailStore.swift):
 /// readiness first through `/preview/batch` (at most ``Configuration/batchSize`` files a request), then the image from
 /// `/preview?size=`, through the same client (``VaultLanes/thumbnailStatus(vaultID:items:size:)``,
-/// ``VaultLanes/thumbnail(vaultID:path:size:)``). The original is never downloaded.
+/// ``VaultLanes/thumbnail(vaultID:path:size:)``). The original is never downloaded, by this Mac or by the server: an
+/// image is asked for only when the node has it `ready` (or says nothing), and at the size it has. Any other size is a new render, for
+/// which a server that keeps a file only in a bucket would first download all of it.
 ///
 /// - **Pending renders:** a file the node is still rendering (`queued`, or a 202 for the image) is asked again a few
 ///   times with backoff (``Configuration/pendingDelays``): the system caches what it gets until the file's content
@@ -52,7 +54,7 @@ public struct ThumbnailFetcher: Sendable {
     }
 
     public typealias StatusCall = @Sendable ([VaultLanes.ThumbnailItem], Int) async throws(FinderError)
-        -> [String: VaultLanes.ThumbnailStatus]
+        -> [String: VaultLanes.ThumbnailAnswer]
     public typealias ImageCall = @Sendable (String, Int) async throws(FinderError) -> Image
 
     public let configuration: Configuration
@@ -76,11 +78,11 @@ public struct ThumbnailFetcher: Sendable {
         var attempt = 0
         while !waiting.isEmpty, !Task.isCancelled {
             var pending: [File] = []
-            var ready: [File] = []
+            var ready: [(file: File, size: Int)] = []
             for start in stride(from: 0, to: waiting.count, by: max(1, configuration.batchSize)) {
                 if Task.isCancelled { return }
                 let batch = Array(waiting[start..<min(start + max(1, configuration.batchSize), waiting.count)])
-                let statuses: [String: VaultLanes.ThumbnailStatus]
+                let statuses: [String: VaultLanes.ThumbnailAnswer]
                 do throws(FinderError) {
                     statuses = try await status(batch.map { .init(key: $0.key, path: $0.path) }, size)
                 } catch {
@@ -89,15 +91,16 @@ public struct ThumbnailFetcher: Sendable {
                     continue
                 }
                 for file in batch {
-                    switch statuses[file.key] ?? .error {
-                    // `error`: the batch couldn't say; the image request answers for itself.
-                    case .ready, .error: ready.append(file)
+                    // No answer at all, as an older node might do: the image request answers for itself.
+                    let answer = statuses[file.key] ?? .init(.ready)
+                    switch answer.status {
+                    case .ready: ready.append((file, answer.size ?? size))
                     case .queued: pending.append(file)
-                    case .missing, .unsupported, .failed: each(file.key, nil)
+                    case .missing, .unsupported, .failed, .error: each(file.key, nil)
                     }
                 }
             }
-            pending += await images(ready, size: size, each: each)
+            pending += await images(ready, each: each)
             if Task.isCancelled { return }
             guard !pending.isEmpty else { return }
             guard attempt < configuration.pendingDelays.count else {
@@ -116,13 +119,13 @@ public struct ThumbnailFetcher: Sendable {
 
     /// Fetches the images of `files`, at most ``Configuration/maxConcurrentImages`` at once; returns the ones the node
     /// is still making.
-    private func images(_ files: [File], size: Int, each: @escaping @Sendable (String, Data?) -> Void) async -> [File] {
+    private func images(_ files: [(file: File, size: Int)], each: @escaping @Sendable (String, Data?) -> Void) async -> [File] {
         let image = image
         let limit = max(1, configuration.maxConcurrentImages)
         return await withTaskGroup(of: File?.self) { group in
             var pending: [File] = []
             var next = files.makeIterator()
-            func start(_ file: File) {
+            func start(_ file: File, size: Int) {
                 group.addTask {
                     if Task.isCancelled { return nil }
                     let answer: Image
@@ -145,11 +148,11 @@ public struct ThumbnailFetcher: Sendable {
             }
             for _ in 0..<limit {
                 guard let file = next.next() else { break }
-                start(file)
+                start(file.file, size: file.size)
             }
             while let done = await group.next() {
                 if let done { pending.append(done) }
-                if !Task.isCancelled, let file = next.next() { start(file) }
+                if !Task.isCancelled, let file = next.next() { start(file.file, size: file.size) }
             }
             return pending
         }

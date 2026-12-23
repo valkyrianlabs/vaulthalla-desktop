@@ -16,6 +16,9 @@ final class MediaPlayback {
         /// Only the node's transcode can play it, and nobody asked for it yet (the gallery: browsing past a video
         /// doesn't start a conversion on the node). ``convert()`` starts it.
         case needsConversion
+        /// The file is only in the vault's buckets, and nobody asked the server to get it yet: streaming its first
+        /// second makes the server download all of it. ``getFromBucket()`` starts that.
+        case needsFile(String)
         /// Final: the reason, shown with the poster or the file's icon.
         case failed(String)
     }
@@ -26,6 +29,8 @@ final class MediaPlayback {
         didSet { if state != oldValue { onChange(state) } }
     }
     var onChange: (State) -> Void = { _ in }
+    /// The server has the file now (it was only in a bucket before): listings and posters may be asked for again.
+    var onServerHasFile: () -> Void = {}
     /// Whether the transcode is what's playing (the stage says so).
     private(set) var playingTranscode = false
 
@@ -34,6 +39,8 @@ final class MediaPlayback {
     private let original: Bool
     private let transcode: String?
     private let convertsOnStart: Bool
+    private let getsOnStart: Bool
+    private(set) var isOnServer: Bool
     private var loader: MediaStreamLoader?
     private var preparing: Task<Void, Never>?
     private var playerObservation: NSKeyValueObservation?
@@ -51,8 +58,10 @@ final class MediaPlayback {
 
     /// A playback when `item` streams (``QuickLookRoute/stream(original:transcode:)``); nil otherwise.
     /// `convertsOnStart`: ask the node for its transcode as soon as one is needed (Space, an explicit request), or
-    /// wait for ``convert()`` (the gallery).
-    init?(item: FileItem, vaultID: Int64, lanes: any FileLaneService, convertsOnStart: Bool = true) {
+    /// wait for ``convert()`` (the gallery). `getsOnStart`: have the server get the file from a bucket at once when it
+    /// has to (the person opened it), or wait for ``getFromBucket()``.
+    init?(item: FileItem, vaultID: Int64, lanes: any FileLaneService, convertsOnStart: Bool = true,
+          getsOnStart: Bool = false) {
         guard case .stream(let original, let transcode) = QuickLookRoute.route(
             for: item, hasLocalCopy: false, canPlayOriginal: Self.canPlay(item)) else { return nil }
         self.item = item
@@ -61,6 +70,8 @@ final class MediaPlayback {
         self.original = original
         self.transcode = transcode
         self.convertsOnStart = convertsOnStart
+        self.getsOnStart = getsOnStart
+        isOnServer = !item.isInBucketsOnly
         player.allowsExternalPlayback = false
         player.preventsDisplaySleepDuringVideoPlayback = true
         playerObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
@@ -75,7 +86,33 @@ final class MediaPlayback {
 
     func start() {
         guard preparing == nil, player.currentItem == nil else { return }
+        guard isOnServer else {
+            if getsOnStart { getFromBucket() } else { state = .needsFile(BucketFetch.openQuestion(item.size ?? 0)) }
+            return
+        }
         if original { play(.original) } else { needTranscode() }
+    }
+
+    /// Has the server get the file from a bucket, then plays it (the stage's Get It and Play button).
+    func getFromBucket() {
+        guard !isOnServer, preparing == nil else { return }
+        state = .preparing(BucketFetch.waiting(item.size ?? 0))
+        let lanes = lanes, vaultID = vaultID, path = item.path.rawValue
+        preparing = Task { [weak self] in
+            do throws(TransferError) {
+                try await lanes.waitUntilOnServer(vaultID: vaultID, path: path)
+                guard let self, !Task.isCancelled else { return }
+                preparing = nil
+                isOnServer = true
+                onServerHasFile()
+                start()
+            } catch {
+                guard let self else { return }
+                preparing = nil
+                if case .cancelled = error { return }
+                state = .failed(error.message)
+            }
+        }
     }
 
     /// Asks the node for the playable version (the stage's Convert button).

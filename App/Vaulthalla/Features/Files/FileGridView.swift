@@ -445,6 +445,7 @@ final class FileGridItem: NSCollectionViewItem {
     private let picture = NSImageView()
     let nameField = NSTextField(wrappingLabelWithString: "")
     private let highlight = NSView()
+    private let mark = ServerMarkView()
     private var pictureWidth: NSLayoutConstraint?
     private var pictureHeight: NSLayoutConstraint?
     var onDoubleClick: () -> Void = {}
@@ -467,6 +468,7 @@ final class FileGridItem: NSCollectionViewItem {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
+        view.addSubview(mark)
         let width = picture.widthAnchor.constraint(equalToConstant: 100)
         let height = picture.heightAnchor.constraint(equalToConstant: 84)
         pictureWidth = width
@@ -480,6 +482,8 @@ final class FileGridItem: NSCollectionViewItem {
             picture.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             width,
             height,
+            mark.topAnchor.constraint(equalTo: view.topAnchor, constant: 5),
+            mark.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
             nameField.topAnchor.constraint(equalTo: picture.bottomAnchor, constant: 6),
             nameField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             nameField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
@@ -502,8 +506,9 @@ final class FileGridItem: NSCollectionViewItem {
         picture.imageScaling = thumbnail == nil ? .scaleProportionallyUpOrDown : .scaleProportionallyDown
         if updateName { nameField.stringValue = item.name }
         nameField.toolTip = item.name
+        mark.show(item.serverMark)
         view.alphaValue = item.entry.isHidden || item.name.hasPrefix(".") ? 0.6 : 1
-        view.setAccessibilityLabel(item.name)
+        view.setAccessibilityLabel(item.accessibilityName)
         updateHighlight()
     }
 

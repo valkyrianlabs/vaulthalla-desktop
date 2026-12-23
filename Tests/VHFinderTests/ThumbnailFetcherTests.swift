@@ -20,6 +20,8 @@ import VHTransport
         struct State {
             var statuses: [String: [VaultLanes.ThumbnailStatus]] = [:]
             var images: [String: [ThumbnailFetcher.Image]] = [:]
+            /// The size the node says it has ready.
+            var readySize: Int?
             var statusFails = false
             var batches: [Int] = []
             var imageAsks: [String] = []
@@ -57,18 +59,18 @@ import VHTransport
         }
 
         private func status(_ items: [VaultLanes.ThumbnailItem], _ size: Int) throws(FinderError)
-            -> [String: VaultLanes.ThumbnailStatus]
+            -> [String: VaultLanes.ThumbnailAnswer]
         {
             try state.withLock { (state: inout State) throws(FinderError) in
                 state.batches.append(items.count)
                 state.sizes.insert(size)
                 if state.statusFails { throw FinderError.serverUnreachable("down") }
-                var answer: [String: VaultLanes.ThumbnailStatus] = [:]
+                var answer: [String: VaultLanes.ThumbnailAnswer] = [:]
                 for item in items {
                     guard var queue = state.statuses[item.path], let first = queue.first else { continue }
                     if queue.count > 1 { queue.removeFirst() }
                     state.statuses[item.path] = queue
-                    answer[item.key] = first
+                    answer[item.key] = .init(first, size: state.readySize)
                 }
                 return answer
             }
@@ -152,6 +154,7 @@ import VHTransport
         let node = Node { state in
             state.statuses = ["/a.jpg": [.ready], "/b.mov": [.unsupported], "/c.raw": [.failed], "/d.png": [.missing],
                               "/e.pdf": [.error]]
+            state.readySize = 512
         }
         let answers = Answers()
         // "/f.jpg": no answer for it at all, as an older node might do: the image request decides.
@@ -160,12 +163,12 @@ import VHTransport
         #expect(answers.all.count == 6, "one answer per file: \(answers.all.map(\.0))")
         let got = answers.byKey
         #expect(got["k/a.jpg"] == Data("/a.jpg".utf8))
-        #expect(got["k/e.pdf"] == Data("/e.pdf".utf8))
         #expect(got["k/f.jpg"] == Data("/f.jpg".utf8))
-        for key in ["k/b.mov", "k/c.raw", "k/d.png"] { #expect(got[key] == .some(nil), "\(key)") }
-        #expect(Set(node.state.withLock { $0.imageAsks }) == ["/a.jpg", "/e.pdf", "/f.jpg"],
-                "only files whose render is (or may be) there are fetched")
-        #expect(node.state.withLock { $0.sizes } == [256])
+        for key in ["k/b.mov", "k/c.raw", "k/d.png", "k/e.pdf"] { #expect(got[key] == .some(nil), "\(key)") }
+        #expect(Set(node.state.withLock { $0.imageAsks }) == ["/a.jpg", "/f.jpg"],
+                "only files whose render is there are fetched: any other makes the server read the original")
+        // At the size the node has (it may keep others than the standard ones), never a new render.
+        #expect(node.state.withLock { $0.sizes } == [256, 512])
     }
 
     @Test func anUnreachableNodeOrAFailedImageIsNoThumbnail() async {

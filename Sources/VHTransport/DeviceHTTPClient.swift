@@ -104,6 +104,10 @@ public final class DeviceHTTPClient: Sendable {
 
         let identityBox: IdentityBox
 
+        var timeoutSeconds: Double {
+            Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
+        }
+
         public init(endpoint: NodeEndpoint, identity: SecIdentity, serverSPKIPin: Data, nextServerSPKIPin: Data? = nil,
                     timeout: Duration = .seconds(30)) {
             self.endpoint = endpoint
@@ -127,9 +131,6 @@ public final class DeviceHTTPClient: Sendable {
         let host = configuration.endpoint.host
         let authority = host.contains(":") ? "[\(host)]" : host
         guard let base = URL(string: "https://\(authority):\(configuration.endpoint.port)") else { throw .invalidURL }
-        let seconds = Double(configuration.timeout.components.seconds)
-            + Double(configuration.timeout.components.attoseconds) / 1e18
-
         let settings = URLSessionConfiguration.ephemeral
         settings.tlsMinimumSupportedProtocolVersion = .TLSv13
         settings.urlCache = nil
@@ -137,7 +138,7 @@ public final class DeviceHTTPClient: Sendable {
         settings.httpCookieStorage = nil
         settings.httpShouldSetCookies = false
         settings.urlCredentialStorage = nil
-        settings.timeoutIntervalForRequest = seconds
+        settings.timeoutIntervalForRequest = configuration.timeoutSeconds
         settings.waitsForConnectivity = false
         settings.httpAdditionalHeaders = ["User-Agent": "Vaulthalla Desktop"]
         if let protocolClasses { settings.protocolClasses = protocolClasses }

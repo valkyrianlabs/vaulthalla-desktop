@@ -6,7 +6,8 @@ import VHTransport
 
 /// Vault Settings (#131): the settings the node supports for one vault, from the vault's detail screen. General
 /// (name, description, quota, names, active), Storage and Sync for S3 vaults (on a node that knows a vault's buckets one
-/// by one, Storage is ``VaultBucketsTab``), and Recovery (mode, provider retention,
+/// by one, Storage is ``VaultBucketsTab``), Server Space where the node can free its disk of files
+/// (``ServerSpaceSettings``), and Recovery (mode, provider retention,
 /// unfinished-upload cleanup, snapshots, local versioning, the cost alert). Each tab saves on its own with the
 /// existing commands (`storage.vault.update`, `vault.recovery.update`) and sends only what changed. The node
 /// authorizes and validates every change as the paired account; its questions (encryption waiver, shorter retention,
@@ -14,13 +15,14 @@ import VHTransport
 /// A failed or declined save leaves the tab's form as the person left it and the saved values as they were.
 struct VaultSettingsSheet: View {
     enum Tab: String, CaseIterable, Identifiable {
-        case general, storage, sync, recovery
+        case general, storage, space, sync, recovery
         var id: Self { self }
 
         var title: String {
             switch self {
             case .general: "General"
             case .storage: "Storage"
+            case .space: "Server Space"
             case .sync: "Sync"
             case .recovery: "Recovery"
             }
@@ -36,11 +38,13 @@ struct VaultSettingsSheet: View {
     @State private var storage: FormState<WsModel.Vault, VaultStorageDraft>
     @State private var sync: FormState<WsModel.RemoteSyncPolicy, VaultSyncDraft>?
     @State private var recovery: FormState<WsModel.RecoveryStatus, VaultRecoveryDraft>?
+    @State private var spaceLimit = ServerSpaceLimitDraft(limit: nil)
     @State private var confirmsDiscard = false
 
     @State private var generalUpdate: NodeMutation<Ws.Storage.Vault.Update>
     @State private var storageUpdate: NodeMutation<Ws.Storage.Vault.Update>
     @State private var syncUpdate: NodeMutation<Ws.Storage.Vault.Update>
+    @State private var limitUpdate: NodeMutation<Ws.Storage.Vault.Update>
     @State private var recoveryUpdate: NodeMutation<Ws.Vault.Recovery.Update>
     @State private var suspend: NodeMutation<Ws.Vault.Recovery.Suspend>
 
@@ -48,6 +52,8 @@ struct VaultSettingsSheet: View {
     private let status: NodeQuery<Ws.Vault.Recovery.Status>
     private let session: NodeQuery<Ws.Auth.IsAuthenticated>
     private let credentials: NodeQuery<Ws.Storage.ApiKey.List>?
+    /// nil for a local vault and on a node that can't free its disk of files.
+    private let space: NodeQuery<Ws.Fs.Local.Status>?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -63,12 +69,16 @@ struct VaultSettingsSheet: View {
         status = queries.query(Ws.Vault.Recovery.Status.self, .init(vaultID: vault.id))
         session = queries.query(Ws.Auth.IsAuthenticated.self)
         credentials = vault.type == WsModel.Vault.TypeValue.s3 ? queries.query(Ws.Storage.ApiKey.List.self) : nil
+        space = vault.type == WsModel.Vault.TypeValue.s3 && queries.managesServerSpace
+            ? queries.query(Ws.Fs.Local.Status.self, .init(vaultID: vault.id)) : nil
         let vaultReads = ["storage.vault", "stats.system.storage", "stats.vault"]
         let recoveryReads = ["vault.recovery", "recovery"]
         _generalUpdate = State(initialValue: NodeMutation(Ws.Storage.Vault.Update.self, on: queries, invalidating: vaultReads))
         _storageUpdate = State(initialValue: NodeMutation(Ws.Storage.Vault.Update.self, on: queries, invalidating: vaultReads))
         _syncUpdate = State(initialValue: NodeMutation(Ws.Storage.Vault.Update.self, on: queries,
                                                        invalidating: vaultReads + ["stats.vault.sync"]))
+        _limitUpdate = State(initialValue: NodeMutation(Ws.Storage.Vault.Update.self, on: queries,
+                                                        invalidating: vaultReads + ["fs.local"]))
         _recoveryUpdate = State(initialValue: NodeMutation(Ws.Vault.Recovery.Update.self, on: queries,
                                                            invalidating: recoveryReads))
         _suspend = State(initialValue: NodeMutation(Ws.Vault.Recovery.Suspend.self, on: queries,
@@ -77,14 +87,16 @@ struct VaultSettingsSheet: View {
 
     private var current: WsModel.Vault { detail.value?.vault ?? vault }
     private var isS3: Bool { current.type == WsModel.Vault.TypeValue.s3 }
-    private var tabs: [Tab] { isS3 ? Tab.allCases : [.general, .recovery] }
+    private var tabs: [Tab] {
+        isS3 ? Tab.allCases.filter { $0 != .space || space != nil } : [.general, .recovery]
+    }
 
     /// The account this Mac acts for; nil until known (the node decides then).
     private var actor: AccessActor? { session.value?.user.map(AccessActor.init) }
 
     private var editAvailability: SettingAvailability {
         guard let actor else { return .available }
-        return actor.hasAny(["admin.vaults.self.edit", "admin.vaults.user.edit", "admin.vaults.admin.edit"])
+        return actor.canEditVaults
             ? .available : .unavailable("Your role can view these settings but not change them.")
     }
 
@@ -104,6 +116,7 @@ struct VaultSettingsSheet: View {
 
     private var isDirty: Bool {
         general.isDirty || storage.isDirty || sync?.isDirty == true || recovery?.isDirty == true
+            || spaceLimit.isChanged
     }
 
     var body: some View {
@@ -124,6 +137,8 @@ struct VaultSettingsSheet: View {
                     GeneralSettingsForm(state: $general, editable: editAvailability, update: generalUpdate)
                 case .storage:
                     storageTab
+                case .space:
+                    spaceTab
                 case .sync:
                     syncTab
                 case .recovery:
@@ -150,6 +165,11 @@ struct VaultSettingsSheet: View {
         .observing(status)
         .observing(session)
         .task { if let credentials { await credentials.observe(polling: nil) } }
+        // The figures move while a job runs, and with every sync.
+        .task { if let space { await space.observe(polling: .seconds(10)) } }
+        .onChange(of: space?.value?.status.limitBytes, initial: true) { _, limit in
+            if !spaceLimit.isChanged { spaceLimit = ServerSpaceLimitDraft(limit: limit) }
+        }
         .onChange(of: detail.value?.vault, initial: true) { _, newer in
             guard let newer else { return }
             general.offer(newer)
@@ -166,6 +186,7 @@ struct VaultSettingsSheet: View {
         }
         .serverConfirmation(generalUpdate, title: "Save the change?", confirmLabel: "Save")
         .serverConfirmation(storageUpdate, title: "Change how objects are stored?", confirmLabel: "Accept and Save")
+        .serverConfirmation(limitUpdate, title: "Change the limit?", confirmLabel: "Change")
         .serverConfirmation(syncUpdate, title: "Save the sync policy?", confirmLabel: "Save")
         .confirmationDialog("Discard unsaved changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
             Button("Discard Changes", role: .destructive) { dismiss() }
@@ -174,7 +195,7 @@ struct VaultSettingsSheet: View {
             Text("Saved settings stay as they are on \(node.displayName).")
         }
         .interactiveDismissDisabled(isDirty || generalUpdate.isRunning || storageUpdate.isRunning
-                                    || syncUpdate.isRunning || recoveryUpdate.isRunning)
+                                    || limitUpdate.isRunning || syncUpdate.isRunning || recoveryUpdate.isRunning)
     }
 
     private var header: some View {
@@ -212,6 +233,18 @@ struct VaultSettingsSheet: View {
             }
         } else {
             StorageSettingsForm(state: $storage, editable: editAvailability, update: storageUpdate, provider: provider)
+        }
+    }
+
+    @ViewBuilder
+    private var spaceTab: some View {
+        if let space {
+            if let status = space.value?.status {
+                ServerSpaceSettings(vault: current, queries: queries, status: status, editable: editAvailability,
+                                    draft: $spaceLimit, update: limitUpdate)
+            } else {
+                SettingsMessage(query: space, subject: "what this vault has on the server", empty: nil)
+            }
         }
     }
 

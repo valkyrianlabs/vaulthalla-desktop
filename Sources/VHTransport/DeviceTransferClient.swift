@@ -28,7 +28,7 @@ public final class DeviceTransferClient: Sendable {
         settings.httpShouldSetCookies = false
         settings.urlCredentialStorage = nil
         // Silence between two chunks, not the length of the transfer.
-        settings.timeoutIntervalForRequest = Double(configuration.timeout.components.seconds) * 2
+        settings.timeoutIntervalForRequest = configuration.timeoutSeconds * 2
         settings.timeoutIntervalForResource = 7 * 24 * 3600
         settings.waitsForConnectivity = false
         settings.httpMaximumConnectionsPerHost = 6

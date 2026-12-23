@@ -23,6 +23,7 @@ The app, the web console and these docs use the same words. Each links to the pa
 | Remote connections | The node setting that lets devices on other machines pair and connect. See [Remote connections](/devices#remote-connections). |
 | Scope | A ceiling on what a device may do: read only, read and change, or everything. Never more than its account. |
 | Approval key | A second Secure Enclave key, separate from the device key, that answers a node's request for a person's approval with Touch ID, Apple Watch or your Mac's password. See [Approvals](/devices#approvals-which-prompt-appears-when). |
+| Kept on the server | A file or folder of an S3 vault that always stays on the server's disk. Other files may be in the vault's buckets only. Not the same as Finder's **Keep Downloaded**, which is about this Mac. See [Files on the server's disk](/nodes#files-on-the-servers-disk). |
 | Finding | A warning or error a node reports about itself. It can be acknowledged or silenced. See [Health findings](/health). |
 | Acknowledged | A finding someone marked as seen. It stops badging and notifying until it clears or gets worse. |
 | Silenced | A kind of finding someone asked not to hear about, for a time or until turned back on. |

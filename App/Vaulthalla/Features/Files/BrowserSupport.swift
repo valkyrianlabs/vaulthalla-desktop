@@ -212,6 +212,34 @@ enum BrowserKeys {
 }
 
 /// Finder-style dates: "Today at 10:12", "Oct 3, 2026 at 09:00".
+/// The mark beside a name: the file is only in the vault's buckets, or kept on the server (``ServerMark``). Nothing for
+/// any other item, and no room taken for it.
+final class ServerMarkView: NSImageView {
+    private let size: CGFloat
+    private var width: NSLayoutConstraint?
+
+    init(size: CGFloat = 14) {
+        self.size = size
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        symbolConfiguration = .init(pointSize: size * 0.75, weight: .medium)
+        contentTintColor = .secondaryLabelColor
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        setContentHuggingPriority(.defaultLow, for: .horizontal)
+        width = widthAnchor.constraint(equalToConstant: 0)
+        width?.isActive = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func show(_ mark: ServerMark?) {
+        image = mark.flatMap { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: $0.label) }
+        toolTip = mark?.label
+        isHidden = mark == nil
+        width?.constant = mark == nil ? 0 : size + 2
+    }
+}
+
 enum BrowserFormat {
     static let date: DateFormatter = {
         let formatter = DateFormatter()

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import VHNodes
+import VHPreview
 import VHTransport
 
 /// Browser thumbnails, the way the web console fetches them (web/src/features/files/thumbnails.ts): only for files on
@@ -12,6 +13,9 @@ import VHTransport
 /// previews, video posters) says `thumbnail: true` and serves them like images; one without the media helper answers
 /// `unsupported`/`failed`, and the cell keeps its icon. No cell shows a spinner: until an image arrives it is the icon,
 /// and polling that gives up leaves it so (a later scroll asks again).
+///
+/// A file that is only in the vault's buckets gets the thumbnail the server has ready, and nothing else
+/// (``ThumbnailStep``): any other picture would make the server download the file.
 final class ThumbnailStore {
     /// Thumbnails kept in memory (the gallery's large renders keep far fewer).
     let capacity: Int
@@ -36,7 +40,14 @@ final class ThumbnailStore {
     }
 
     static func key(_ item: FileItem, vaultID: Int64, size: Int) -> String {
-        "\(vaultID)\u{1F}\(item.contentSignature)\u{1F}\(size)"
+        // A large picture of a file that isn't on the server is only its thumbnail: asked for again once it is there.
+        let stand = item.isInBucketsOnly && size > PreviewContract.thumbnailSizes[PreviewContract.thumbnailSizes.count - 1]
+        return "\(vaultID)\u{1F}\(item.contentSignature)\u{1F}\(size)\(stand ? "\u{1F}thumbnail" : "")"
+    }
+
+    /// "No thumbnail" for a file that isn't on the server says nothing about it once it is there.
+    private static func settledKey(_ key: String, _ item: FileItem) -> String {
+        item.isInBucketsOnly ? key + "\u{1F}absent" : key
     }
 
     /// The cached thumbnail, if any (marks it recently used).
@@ -61,7 +72,7 @@ final class ThumbnailStore {
         for item in items where item.hasThumbnail {
             let key = Self.key(item, vaultID: vaultID, size: size)
             visible.insert(key)
-            guard !settled.contains(key), !inflight.contains(key),
+            guard !settled.contains(Self.settledKey(key, item)), !inflight.contains(key),
                   image(for: item, vaultID: vaultID, size: size, reusingSize: reusingSize) == nil else { continue }
             wanted[key] = (item, vaultID, size)
         }
@@ -106,7 +117,7 @@ final class ThumbnailStore {
             return false
         }
         guard !entries.isEmpty else { return }
-        let statuses: [String: VaultLanes.ThumbnailStatus]
+        let statuses: [String: VaultLanes.ThumbnailAnswer]
         do {
             statuses = try await lanes.thumbnailStatus(
                 vaultID: vaultID, items: entries.map { .init(key: $0.key, path: $0.item.path.rawValue) }, size: size)
@@ -121,15 +132,14 @@ final class ThumbnailStore {
                 inflight.remove(entry.key)
                 continue
             }
-            switch statuses[entry.key] ?? .error {
-            case .ready, .error:
-                // `error`: the batch couldn't say; the image request answers for itself. URLSession keeps the
-                // requests to a few connections.
-                Task { await fetch(entry, vaultID: vaultID, size: size, attempt: attempt) }
-            case .queued:
+            switch ThumbnailStep(statuses[entry.key], asked: size, inBucketsOnly: entry.item.isInBucketsOnly) {
+            case .fetch(let image):
+                // URLSession keeps the requests to a few connections.
+                Task { await fetch(entry, vaultID: vaultID, size: size, image: image, attempt: attempt) }
+            case .askAgain:
                 requeue.append(entry)
-            case .missing, .unsupported, .failed:
-                settled.insert(entry.key)
+            case .none(let isFinal):
+                if isFinal { settled.insert(Self.settledKey(entry.key, entry.item)) }
                 inflight.remove(entry.key)
             }
         }
@@ -142,16 +152,18 @@ final class ThumbnailStore {
         await ask(requeue, vaultID: vaultID, size: size, attempt: attempt + 1)
     }
 
-    private func fetch(_ entry: (key: String, item: FileItem), vaultID: Int64, size: Int, attempt: Int) async {
+    /// `image`: the size to fetch, the asked one unless the server has only its thumbnail.
+    private func fetch(_ entry: (key: String, item: FileItem), vaultID: Int64, size: Int, image pixels: Int,
+                       attempt: Int) async {
         guard visible.contains(entry.key) else {
             inflight.remove(entry.key)
             return
         }
         do {
-            let data = try await lanes.thumbnail(vaultID: vaultID, path: entry.item.path.rawValue, size: size)
+            let data = try await lanes.thumbnail(vaultID: vaultID, path: entry.item.path.rawValue, size: pixels)
             inflight.remove(entry.key)
             guard let image = NSImage(data: data) else {
-                settled.insert(entry.key)
+                settled.insert(Self.settledKey(entry.key, entry.item))
                 return
             }
             store(image, for: entry.key)
@@ -165,7 +177,7 @@ final class ThumbnailStore {
                 return
             }
             inflight.remove(entry.key)
-            if !error.isPreviewPending { settled.insert(entry.key) }
+            if !error.isPreviewPending { settled.insert(Self.settledKey(entry.key, entry.item)) }
         }
     }
 

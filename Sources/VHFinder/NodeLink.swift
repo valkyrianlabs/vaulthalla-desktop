@@ -265,7 +265,8 @@ public actor NodeLink: ReplicaLink {
         guard let session else { return VaultLanes.Features() }
         return VaultLanes.Features(
             resumableUploads: await session.supports(capability: .resumableUpload) == .yes,
-            transferLanes: await session.supports(capability: .transferLane) == .yes)
+            transferLanes: await session.supports(capability: .transferLane) == .yes,
+            bucketFetch: await session.supports(command: .fsLocalJobGet) == .yes)
     }
 
     /// `lanes` with the node's features, this link's transfer tuning, and a move to a new route for a resumable

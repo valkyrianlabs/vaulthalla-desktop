@@ -48,6 +48,11 @@ nonisolated final class FilesPreviewTransport: NodeTransport {
                 throw .denied("Permission denied: no access to this vault (preview).")
             }
             let path = VaultPath(normalizing: list.path ?? "/")
+            if vault.id == ServerSpacePreviewData.vaultID {
+                return Ws.Fs.Dir.List.Response(vault: vault.name, path: path.rawValue,
+                                               entry: Self.base(Self.folder(path.name, at: path)),
+                                               files: path.isRoot ? ServerSpacePreviewData.files : [])
+            }
             guard let files = tree.withLock({ $0[path.rawValue] }) else { throw .notFound("No such folder (preview).") }
             return Ws.Fs.Dir.List.Response(vault: vault.name, path: path.rawValue,
                                            entry: Self.base(Self.folder(path.name, at: path)), files: files)
@@ -89,6 +94,7 @@ nonisolated final class FilesPreviewTransport: NodeTransport {
                 planID: restore.planID, state: "done", items: [], restored: 1, skipped: 0, conflicts: 0, failed: 0,
                 removed: 0, unavailable: 0))
         default:
+            if let answer = try ServerSpacePreviewData.answer(command, payload) { return answer }
             throw .notFound("The preview has no answer for \(command.rawValue).")
         }
     }
@@ -228,9 +234,9 @@ nonisolated final class FilesPreviewTransport: NodeTransport {
 /// PREVIEW DATA lanes: drawn thumbnails, a placeholder file for downloads, uploads that only report progress.
 nonisolated struct PreviewFileLanes: FileLaneService {
     func thumbnailStatus(vaultID: Int64, items: [VaultLanes.ThumbnailItem], size: Int)
-        async throws(TransferError) -> [String: VaultLanes.ThumbnailStatus]
+        async throws(TransferError) -> [String: VaultLanes.ThumbnailAnswer]
     {
-        Dictionary(uniqueKeysWithValues: items.map { ($0.key, .ready) })
+        Dictionary(uniqueKeysWithValues: items.map { ($0.key, .init(.ready, size: size)) })
     }
 
     func thumbnail(vaultID: Int64, path: String, size: Int) async throws(TransferError) -> Data {

@@ -715,6 +715,27 @@ docs/                   this plan, the pairing protocol, release notes
     report and the vault's name typed again.
   - **Preview data** (`VaultBucketsPreviewData`): `-VHDebugBuckets one|filling|limited|removing|stopped` and
     `-VHDebugBucketSheet add|settings|remove|keep`.
+- **What stays on the server's disk** (`fs.keep.*`, `fs.free`, `fs.local.*`, the server's design/storage/several-buckets.md
+  §5; the release after 1.40.0). Shown only where `meta.hello` lists `fs.local.job.get` (`NodeQueries.managesServerSpace`),
+  and only for items the listing gives `kept`. It is the server's disk; Finder's kept items are this Mac's.
+  - **Rules** (`Sources/VHNodes/ServerSpace/`, pure, `ServerSpaceTests`; the console's `localSpace.ts` is the reference): what
+    is offered, the marks, the reports added up for several items (`ServerSpacePlan.load` never sends `apply`), words for
+    every reason and refusal code (a test reads the vendored contract), the limit, `FileWhereabouts`, and `ServerSpaceRun`,
+    the only sender of `apply`: item after item, a dropped connection keeps asking, another job's answer is never its own.
+  - **Views**: `App/Vaulthalla/Features/Files/ServerSpace/` (the sheet and the parts it shares with Vault Settings),
+    `ServerSpaceSettings` (the Server Space tab), the sidebar's "Where it is".
+  - **Reading a file that is only in the buckets** (`VaultLanes+OnServer`, only on a node with the command above).
+    The server sends nothing until it has the whole file, and its own download goes on when the request ends. So a GET that
+    got no answer in time is followed by `HEAD /download` (`X-Vaulthalla-On-Server: yes|arriving|no`) every 3 s until
+    `yes`, then read again; `no` starts the download again, four times at most. A folder with such files gets a request
+    time of an hour. `content_archived`, `fetch_no_space` and `fetch_budget` are final and have words.
+    Files asks above 100 MB (`BucketFetch`); Finder can't ask, it only waits.
+  - **Looking never fetches** (`ThumbnailStep`). `/preview/batch` answers for the size the node has. Any other size, a poster, a
+    probe or a video stream would make the node get the original. So for such a file only a ready picture at the
+    size the batch names is fetched, in Files, the sidebar and Finder; the gallery's video waits for **Get It and Play**; Quick Look
+    gets a file only when it was opened on that file alone.
+  - **Preview data** (`ServerSpacePreviewData`, vault 3): `-VHDebugServerSpace unmet|unlimited|cannot|busy` and
+    `-VHDebugServerSpaceSheet keep|stopKeeping|free`.
 - **Signing and the shared container** (desktop#4; evidence from the desktop#2 spike). The File Provider extension
   is sandboxed and must read the same registry and device keys as the app, so signed builds share an App Group and a
   keychain access group.
@@ -1155,7 +1176,7 @@ Epic desktop#1 (Stages A to D). The MVP is desktop#4. Spike findings are on desk
   - **Thumbnails.** `NSFileProviderThumbnailing` (asked by the system for dataless files; it makes its own from
     materialized ones) goes to `ThumbnailFetcher` (VHFinder), which asks like the Files tab's `ThumbnailStore` and
     through the same `VaultLanes` client: `/preview/batch` for readiness (100 files a request), then `/preview` for the
-    ready ones, never the original. The requested points ×2 are rounded up to one of the node's kept sizes
+    ready ones, never the original (of a file that is only in a vault's buckets, only at the size the batch reports ready). The requested points ×2 are rounded up to one of the node's kept sizes
     (`PreviewContract.thumbnailSizes`, 128/256/512; another size is rendered per request and never reported ready). A
     render still `queued` (or a 202) is asked again after 0.25, 0.5, 1 and 2 s, since the system keeps what it gets
     until the content version changes; at most 4 image requests run at once; cancelling the returned `Progress` stops

@@ -18,6 +18,8 @@ public struct VaultLanes: Sendable {
     public var store: ResumableStore?
     /// Lanes on a new route after a dropped connection (``LaneReroute``): resumable uploads move there and resume.
     public var reroute: LaneReroute?
+    /// How it waits for the server to have a file (tests don't).
+    var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     /// Optional lanes the node serves, each gated on its `meta.hello` capability.
     public struct Features: Sendable, Hashable {
@@ -26,10 +28,14 @@ public struct VaultLanes: Sendable {
         public var resumableUploads = false
         /// `device.lanes.transfer`: `/transfer/probe|sink|source` for calibration and Test Connection.
         public var transferLanes = false
+        /// The server can free its copy of a file that is safe in the vault's buckets (`fs.local.job.get`), so a
+        /// silent answer may be it getting one back: ``VaultLanes/waitUntilOnServer(vaultID:path:waits:)``.
+        public var bucketFetch = false
 
-        public init(resumableUploads: Bool = false, transferLanes: Bool = false) {
+        public init(resumableUploads: Bool = false, transferLanes: Bool = false, bucketFetch: Bool = false) {
             self.resumableUploads = resumableUploads
             self.transferLanes = transferLanes
+            self.bucketFetch = bucketFetch
         }
     }
 
@@ -92,9 +98,23 @@ public struct VaultLanes: Sendable {
         }
     }
 
+    /// What `/preview/batch` says about one file, and the size it says it about.
+    public struct ThumbnailAnswer: Sendable, Hashable {
+        public var status: ThumbnailStatus
+        /// The node's nearest standard size to the one asked for: the one that is `ready`. Another size of the same file
+        /// may take the node a render from the original, which it would first have to download when it is only in a
+        /// bucket. nil: the node didn't say.
+        public var size: Int?
+
+        public init(_ status: ThumbnailStatus, size: Int? = nil) {
+            self.status = status
+            self.size = size
+        }
+    }
+
     /// The node's thumbnail readiness for up to 200 files of one vault, by key. Never renders or fetches anything.
     public func thumbnailStatus(vaultID: Int64, items: [ThumbnailItem], size: Int)
-        async throws(TransferError) -> [String: ThumbnailStatus]
+        async throws(TransferError) -> [String: ThumbnailAnswer]
     {
         struct Body: Encodable {
             struct Item: Encodable {
@@ -110,7 +130,9 @@ public struct VaultLanes: Sendable {
             struct Item: Decodable {
                 var key: String?
                 var status: String
+                var size: Int?
             }
+            var size: Int?
             var items: [Item]?
         }
         var request = URLRequest(url: try url("/preview/batch"))
@@ -124,10 +146,10 @@ public struct VaultLanes: Sendable {
         guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else {
             throw .unexpectedAnswer("preview batch")
         }
-        var statuses: [String: ThumbnailStatus] = [:]
+        var statuses: [String: ThumbnailAnswer] = [:]
         for item in answer.items ?? [] {
             guard let key = item.key else { continue }
-            statuses[key] = ThumbnailStatus(rawValue: item.status) ?? .error
+            statuses[key] = ThumbnailAnswer(ThumbnailStatus(rawValue: item.status) ?? .error, size: item.size ?? answer.size)
         }
         return statuses
     }
@@ -216,7 +238,12 @@ public struct VaultLanes: Sendable {
             .init(name: "vault_id", value: String(vaultID)), .init(name: "path", value: path),
             .init(name: "disposition", value: "attachment"),
         ]
-        let request = URLRequest(url: try url(isDirectory ? "/download" : "/download/content", query))
+        var request = URLRequest(url: try url(isDirectory ? "/download" : "/download/content", query))
+        if isDirectory, features.bucketFetch,
+           let state = try? await presence(vaultID: vaultID, path: path, isDirectory: true), state != .here {
+            // The archive pauses while the server gets the next file from a bucket.
+            request.timeoutInterval = 3600
+        }
         let partial = destination.deletingLastPathComponent()
             .appending(path: ".\(destination.lastPathComponent).vhdownload", directoryHint: .notDirectory)
         defer { try? FileManager.default.removeItem(at: partial) }
@@ -235,8 +262,21 @@ public struct VaultLanes: Sendable {
                 return done
             } catch {
                 if case .disk = error { throw error }
+                // Silent because the server is still getting the file from a bucket: not a failed attempt.
+                if case .timeout = error, !isDirectory, features.bucketFetch,
+                   try await waited(vaultID: vaultID, path: path) { continue }
                 try await retry(after: error, attempt: &attempt)
             }
+        }
+    }
+
+    /// Whether the server had to get the file first and now has it. A server out of reach is the caller's to retry.
+    private func waited(vaultID: Int64, path: String) async throws(TransferError) -> Bool {
+        do throws(TransferError) {
+            return try await waitUntilOnServer(vaultID: vaultID, path: path)
+        } catch {
+            if error.isRetryable { return false }
+            throw error
         }
     }
 

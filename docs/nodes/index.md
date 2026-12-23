@@ -198,6 +198,39 @@ quit. An upload from an external drive that is disconnected shows "Waiting for" 
 transfers, and resumes where it stopped once the drive is back. **Recovery History…** lists a vault's snapshots and file versions: plan a restore, then run it. Server side:
 [File Recovery](https://vaulthalla.io/docs/server/vaults/recovery).
 
+### Files on the server's disk
+
+A server newer than 1.40.0 can leave files of an S3 vault in the vault's buckets and off its own disk. This is about the
+**server's** disk. Finder's **Keep Downloaded** is about this Mac's, and neither changes the other.
+
+Files marks a file that is only in the buckets with a cloud, and what the server always keeps with a disk. **Info** says
+whether the server has the file and what each bucket has of it: up to date, an older version, archived or missing.
+
+Choose these in the context menu or under **More** in the toolbar, for a file, a folder or up to 100 items:
+
+| Command | What it does |
+| --- | --- |
+| **Keep on Server…** | Downloads what is missing from the buckets to the server and keeps it there. First you see how much, from which bucket, the list price and whether it fits. |
+| **Stop Keeping on Server…** | Takes the setting back. Nothing is deleted now. |
+| **Free Server Space…** | Deletes the server's copies of files the buckets have. First you see what can go, what stays and why. Kept files stay. |
+
+Nothing starts before you confirm. The work then runs on the server, one job per vault at a time. **Stop** ends it after the
+current file. You can close the sheet: the current item goes on, and items after it aren't started. If somebody else's job
+runs, the sheet shows whose it is and how far.
+
+Files whose other copies are all archived stay on the server unless you turn on **Also free files whose other copies are all
+archived** and type the vault's name. Opening such a file later takes a restore on the server first (`vh fs restore`).
+
+**Opening or downloading a file that is only in the buckets** takes longer: the server downloads the whole file from a
+bucket before it sends the first byte, and the provider may charge for that. Above 100 MB Desktop asks first. While it
+waits, Quick Look and **Transfers** say so. If you close them, the server's own download goes on. Browsing a folder,
+thumbnails, **Info** and moving through the gallery or Quick Look never cause such a download: a file without a finished
+preview shows its icon, and a video has a **Get It and Play** button.
+
+How much of a vault is on the server, and the most it may take there, is in **Vault Settings › Server Space**. Your account
+needs to be allowed to edit the vault, and its vault role to start a sync when something is downloaded. On older servers
+Desktop looks as before.
+
 ## Vaults
 
 The node's vaults with their storage backend, quota, encryption and key versions. **New Vault** creates one on a
@@ -217,6 +250,7 @@ and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 | --- | --- |
 | **General** | Name, description, quota, slug, FUSE folder name, and whether the vault is active. |
 | **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. On servers newer than 1.40.0 this tab also shows the vault's bucket, and with several it is called **Buckets** (see [A vault in several buckets](#a-vault-in-several-buckets)). |
+| **Server Space** (S3) | On servers newer than 1.40.0: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. See [Files on the server's disk](#files-on-the-servers-disk). |
 | **Sync** (S3) | Scheduled sync, strategy, conflict policy, interval, remote index age and request guardrails. |
 | **Recovery** | The mode, **Keep replaced versions for** under provider versioning, **Cancel unfinished uploads after**, the snapshot quota, local versioning and the versioning cost alert. |
 
