@@ -74,7 +74,12 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPa
 
     /// Whether the server would have to get the file from a bucket to show more than a card.
     private func isAway(_ item: FileItem) -> Bool {
-        guard item.isInBucketsOnly, !arrived.contains(item.contentSignature) else { return false }
+        guard item.isInBucketsOnly else {
+            // The listing knows by now. Freed again later, it is away again.
+            arrived.remove(item.contentSignature)
+            return false
+        }
+        guard !arrived.contains(item.contentSignature) else { return false }
         return switch route(for: item) {
         case .local, .unavailable: false
         case .download, .render, .stream: true
