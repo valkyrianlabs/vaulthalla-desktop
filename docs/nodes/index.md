@@ -1,7 +1,7 @@
 ---
 title: Working with nodes
 navTitle: Nodes
-description: Home, the All Nodes dashboard and each node's sections in Vaulthalla Desktop, from Overview and Files to Cost, S3 Gateway and Devices, with keyboard shortcuts and links to the server documentation.
+description: Home, the All Nodes dashboard and each node's sections in Vaulthalla Desktop, from Overview and Files to Cost, S3 Gateway, Email and Devices, with keyboard shortcuts and links to the server documentation.
 order: 30
 status: published
 tags:
@@ -37,6 +37,7 @@ supports it, and an action only when your account may use it: the server decides
 | [Sync Conflicts](#sync-conflicts) | Files whose vault and bucket copies diverged. | |
 | [Cost](#cost) | Storage and transfer cost, alerts, budgets and the pricing source. | |
 | [S3 Gateway](#s3-gateway) | The node's S3-compatible endpoint. | |
+| [Email](#email) | How the node sends alerts, recaps and security notices, and who gets them. | Super admins. Can ask for Touch ID. |
 | [Recovery Keys](/recovery-keys) | This node's vault keys and their 1Password backups. | Can ask for Touch ID. |
 | [Devices](/devices) | This Mac's pairing, other devices, remote connections. | |
 
@@ -428,6 +429,29 @@ or change it here. Choosing a source turns on no budget and no enforcement. Serv
 
 The node's S3-compatible endpoint: scoped keys with budgets (**Create Key…**; the secret is shown once), the buckets
 it serves, and client setup. Server side: [S3 Gateway](https://vaulthalla.io/docs/server/s3-gateway).
+
+## Email
+
+How the node sends email, and who gets it. Only super admins see it.
+
+A node takes changes from this Mac only if its Vaulthalla allows that, and 1.42 doesn't. There, Email shows the settings,
+sends a test and lists recent email, and **Open Notifications** takes you to the web console to change them. On a node
+that allows it:
+
+- **Set Up Email…** asks for the sender's name and address, who gets the first notices, and the provider.
+- **Amazon SES** signs in with IAM Roles Anywhere, with the same steps as an [AWS credential](#credentials): **Set Up in
+  AWS** opens AWS with everything filled in, you create the stack there and paste its **SetupCode**. AWS then lets the node
+  send email and nothing else, and no secret is stored. An access key works too, but it never expires.
+- **Resend** takes an API key. The node gets it once and never shows it again.
+- **Who gets what** sets who receives alerts, the weekly recap and security notices.
+
+**Send Test Email** sends one email and shows what the provider answered. If it wasn't sent, Desktop says what to do:
+
+| It says | What to do |
+| --- | --- |
+| The sender isn't verified | Verify the address or its domain with the provider, in the region the node uses. |
+| The SES account is still in the sandbox | Ask AWS for production access. Until then SES sends only to verified addresses. |
+| The provider doesn't accept the key | Make a new key and save it here. |
 
 ## What Desktop does not replace
 

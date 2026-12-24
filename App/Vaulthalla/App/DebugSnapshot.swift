@@ -15,6 +15,10 @@ import VHCore
 /// `-VHDebugPreviewData YES` serves the preview nodes from PREVIEW DATA (`PreviewTransport`); with it,
 /// `-VHDebugVault <id>` selects a vault and `-VHDebugDeleteVault YES` opens its delete sheet; with `1:vaults`,
 /// `-VHDebugNewVault local|s3|adopt` opens the New Vault sheet;
+/// `1:email` with `-VHDebugEmail none|ses|key|resend|off|nokey` shows a server's email settings set up that way,
+/// `-VHDebugEmailOlder YES` as one that takes changes in its web console only,
+/// `-VHDebugEmailSheet delivery|setup|key|resend|recipients` opens a sheet there (`-VHDebugEmailSheetHeight <points>`), and
+/// `-VHDebugEmailTest sent|sandbox|sender|domain` sends a test that ends that way;
 /// `-VHDebugBuckets one|filling|limited|removing|stopped` sets how vault 3's buckets stand and, with `-VHDebugVault 3`,
 /// opens its settings on them; `-VHDebugBucketSheet add|settings|remove|keep` then opens that sheet;
 /// `-VHDebugBuckets ready|shared|moving|moveStopped|moveUnpriced|moveEnded|moved` does the same for vault 1 and its first

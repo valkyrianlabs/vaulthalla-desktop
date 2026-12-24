@@ -89,6 +89,7 @@ struct DetailView: View {
         case .syncConflicts: SyncConflictsView(node: node)
         case .cost: CostView(node: node)
         case .s3Gateway: S3GatewayView(node: node)
+        case .email: SensitiveGate(title: "Email") { EmailView(node: node) }
         case .recoveryKeys: SensitiveGate(title: "Recovery Keys") { RecoveryKeysView(node: node) }
         case .devices: DevicesView(node: node)
         }
