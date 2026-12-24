@@ -12,8 +12,8 @@ struct VaultInspector: View {
     var queries: NodeQueries
     var canShowInFinder: Bool
     var onSettings: () -> Void
-    /// Opens the vault's settings on its buckets.
-    var onBuckets: () -> Void
+    /// Opens the vault's settings on its buckets; `true` to give a local vault its first one.
+    var onBuckets: (Bool) -> Void
     var onDelete: () -> Void
 
     private static let termWidth: CGFloat = 128
@@ -51,7 +51,13 @@ struct VaultInspector: View {
 
                 if row.isS3, queries.showsBuckets, shown.hasSeveralBuckets {
                     InspectorSection("Buckets") {
-                        VaultBucketsSummary(vaultID: vault.id, queries: queries, onOpen: onBuckets)
+                        VaultBucketsSummary(vaultID: vault.id, queries: queries) { onBuckets(false) }
+                    }
+                }
+
+                if shown.type == WsModel.Vault.TypeValue.local, queries.attachesBuckets {
+                    InspectorSection("Storage") {
+                        VaultFirstBucketSummary(vaultID: vault.id, node: node, queries: queries, onOpen: onBuckets)
                     }
                 }
 

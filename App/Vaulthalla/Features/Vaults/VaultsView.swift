@@ -127,7 +127,8 @@ private struct VaultsScreen: View {
             if firstVault { showsInspector = true }
         }
         .sheet(item: $configuring) { opened in
-            VaultSettingsSheet(vault: opened.row.vault, node: node, queries: queries, tab: opened.tab)
+            VaultSettingsSheet(vault: opened.row.vault, node: node, queries: queries, tab: opened.tab,
+                               addsBucket: opened.addsBucket)
         }
         .sheet(item: $deleting) { row in
             DeleteVaultSheet(vault: row.vault, node: node, queries: queries) {
@@ -144,6 +145,8 @@ private struct VaultsScreen: View {
     private struct Configuring: Identifiable {
         var row: VaultRow
         var tab = VaultSettingsSheet.Tab.general
+        /// To give a local vault its first bucket.
+        var addsBucket = false
         var id: Int64 { row.id }
     }
 
@@ -238,6 +241,9 @@ private struct VaultsScreen: View {
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
                 Button("Vault Settings…") { configuring = Configuring(row: row) }
+                if row.vault.type == WsModel.Vault.TypeValue.local, queries.attachesBuckets {
+                    Button("Storage…") { configuring = Configuring(row: row, tab: .storage) }
+                }
                 if let target = VaultFinderTarget(node: node, vaultID: row.id, name: row.vault.name,
                                                   canAdd: queries.isConnected && finderEligible.contains(row.id)) {
                     Divider()
@@ -268,7 +274,7 @@ private struct VaultsScreen: View {
             VaultInspector(row: row, node: node, queries: queries,
                            canShowInFinder: queries.isConnected && finderEligible.contains(row.id),
                            onSettings: { configuring = Configuring(row: row) },
-                           onBuckets: { configuring = Configuring(row: row, tab: .storage) },
+                           onBuckets: { configuring = Configuring(row: row, tab: .storage, addsBucket: $0) },
                            onDelete: { deleting = row })
                 .id(row.id)
         } else {

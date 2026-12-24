@@ -6,8 +6,9 @@ import VHCore
 import VHNodes
 import VHTransport
 
-/// PREVIEW DATA, DEBUG only: "Offsite Backup (preview)" (vault 3) in one or two buckets, in the state a preview or
-/// `-VHDebugBuckets <scene>` asks for (DebugSnapshot). Nothing is kept: a change is answered, the scene stays.
+/// PREVIEW DATA, DEBUG only: "Offsite Backup (preview)" (vault 3) in one or two buckets, or "Family Photos (preview)"
+/// (vault 1) on its way to its first, in the state a preview or `-VHDebugBuckets <scene>` asks for (DebugSnapshot).
+/// Nothing is kept: a change is answered, the scene stays.
 nonisolated enum VaultBucketsPreviewData: PreviewFeature {
     enum Scene: String, Sendable {
         /// Every S3 vault in one bucket: what the other previews show.
@@ -20,6 +21,20 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
         case removing
         /// Its removal stopped.
         case stopped
+        /// A local vault whose key has a backup, and one whose key has none ("Documents (preview)", vault 2).
+        case ready, missing
+        /// The local vault moves to its first bucket; that stopped; it stopped for want of a price; it was ended.
+        case moving, moveStopped, moveUnpriced, moveEnded
+        /// It has just moved.
+        case moved
+
+        var vaultID: Int64 {
+            switch self {
+            case .one, .filling, .limited, .removing, .stopped: VaultBucketsPreviewData.vaultID
+            case .missing: 2
+            case .ready, .moving, .moveStopped, .moveUnpriced, .moveEnded, .moved: 1
+            }
+        }
 
         static let chosen = Scene(rawValue: UserDefaults.standard.string(forKey: "VHDebugBuckets") ?? "") ?? .one
     }
@@ -30,8 +45,14 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
     /// The vault list with the scene's buckets on vault 3.
     static func applied(_ scene: Scene, to vaults: [WsModel.Vault]) -> [WsModel.Vault] {
         vaults.map { vault in
-            guard vault.type == WsModel.Vault.TypeValue.s3 else { return vault }
             var vault = vault
+            if scene == .moved, vault.id == scene.vaultID {
+                vault.type = WsModel.Vault.TypeValue.s3
+                vault.bucket = firstBucket
+                vault.apiKeyID = 3
+                vault.encryptUpstream = true
+            }
+            guard vault.type == WsModel.Vault.TypeValue.s3 else { return vault }
             vault.storageLayout = vault.encryptUpstream == true ? "opaque_v1" : "transparent"
             vault.remotes = buckets(of: vault, in: scene)
             return vault
@@ -40,7 +61,10 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
 
     static func buckets(of vault: WsModel.Vault, in scene: Scene) -> [VaultBucket] {
         let name = vault.bucket ?? "vh-offsite-backup"
-        guard scene != .one, vault.id == vaultID else {
+        if scene == .moved, vault.id == scene.vaultID {
+            return [bucket(1, "aws", name, provider: "AWS", key: 3, tier: "deep_archive", state: "active", fill: nil)]
+        }
+        guard scene != .one, scene.vaultID == vaultID, vault.id == vaultID else {
             return [bucket(1, "aws", name, provider: "AWS", key: 1, tier: nil, state: "active", fill: nil)]
         }
         let complete = fill()
@@ -48,7 +72,7 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
         var second = bucket(2, "b2", "\(name)-b2", provider: "Backblaze B2", key: 4, tier: nil, state: "active",
                             fill: complete)
         switch scene {
-        case .one: break
+        case .one, .ready, .missing, .moving, .moveStopped, .moveUnpriced, .moveEnded, .moved: break
         case .filling:
             second.state = "filling"
             second.fill = .value(fill(pending: 700, pendingBytes: 44_000_000_000, waiting: 12, waitingBytes: 4_000_000_000))
@@ -113,6 +137,17 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
         var status = WsModel.VaultRemoteStatus(
             vaultID: vault.id, vaultName: vault.name, type: vault.type, remote: "attached",
             items: .init(filesPending: 0, filesSent: 0, filesFailed: 0, envelopes: 0, metadataObjects: 0, orphans: 0))
+        if vault.id == scene.vaultID, let move = move(in: scene) {
+            status.remote = scene == .moved ? "attached" : "attaching:\(move.state)"
+            status.attach = move
+            if scene == .moving || scene == .moveStopped {
+                status.progress = .init(phase: move.state, filesTotal: 47_741, filesDone: 18_204, bytesTotal: 148_000_000_000,
+                                        bytesDone: 56_300_000_000, bytesPerSecond: scene == .moving ? 38_000_000 : nil,
+                                        etaSeconds: scene == .moving ? 2413 : nil, passes: 1, updatedAt: now)
+            }
+            return status
+        }
+        if vault.type == WsModel.Vault.TypeValue.local { status.remote = "none" }
         guard scene == .removing || scene == .stopped, vault.id == vaultID else { return status }
         let stopped = scene == .stopped
         let state = stopped ? "failed" : "hydrating"
@@ -128,6 +163,32 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
                                 bytesDone: 78_900_000_000, bytesPerSecond: stopped ? nil : 42_000_000,
                                 etaSeconds: stopped ? nil : 26, passes: 1, updatedAt: now)
         return status
+    }
+
+    private static let firstBucket = "family-photos-archive"
+
+    /// The first bucket's row; nil in the scenes without one.
+    private static func move(in scene: Scene) -> WsModel.VaultRemoteAttach? {
+        typealias State = WsModel.VaultRemoteAttach.State
+        let (state, error): (String, String?)
+        switch scene {
+        case .moving: (state, error) = (State.uploading, nil)
+        case .moveStopped: (state, error) = (State.failed, "The bucket answered 403 Forbidden for 20 files.")
+        case .moveUnpriced:
+            (state, error) = (State.failed, "the attach's cost can't be priced (the price catalog has no price for storage tier deep_archive: its cost is unknown); start it again with --accept-unpriced to accept that")
+        case .moveEnded: (state, error) = (State.aborted, nil)
+        case .moved: (state, error) = (State.done, nil)
+        default: return nil
+        }
+        return .init(state: state, origin: "byos", apiKeyID: 3, bucket: firstBucket, storageTier: "deep_archive",
+                     startedAt: now - 1800, attempts: 1, acceptUnpriced: scene != .moveUnpriced,
+                     doneAt: scene == .moved ? now - 600 : nil, abortedAt: scene == .moveEnded ? now - 600 : nil,
+                     rotationQueued: false, lastError: error)
+    }
+
+    /// What is unfinished in a scene.
+    static func operation(_ vault: WsModel.Vault, _ scene: Scene) -> BucketOperation? {
+        BucketOperation(status(vault, in: scene))
     }
 
     static func answer(_ command: WsCommand, _ payload: some Sendable, from transport: PreviewTransport)
@@ -153,6 +214,10 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
         case .vaultRemoteStatus:
             guard let p = payload as? Ws.Vault.Remote.Status.Payload else { throw .invalid("Bad payload.") }
             return Ws.Vault.Remote.Status.Response(vaults: [status(try vault(p.vaultID?.wrapped), in: transport.buckets)])
+        case .vaultRemoteAttach:
+            guard let p = payload as? Ws.Vault.Remote.Attach.Payload else { throw .invalid("Bad payload.") }
+            if p.bucket.contains("full") { throw .refused(code: "bucket_not_empty", message: "The bucket isn't empty.") }
+            return status(try vault(p.vaultID), in: .moving)
         case .vaultRemoteAdd:
             guard let p = payload as? Ws.Vault.Remote.Add.Payload else { throw .invalid("Bad payload.") }
             if p.bucket.contains("full") { throw .refused(code: "bucket_not_empty", message: "The bucket isn't empty.") }
@@ -191,7 +256,7 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
         let node = PreviewSamples.nodes[1]
         let transport = PreviewTransport(.full, buckets: scene)
         model.usePreviewData(for: node.id, transport: transport, negotiated: PreviewSamples.negotiated)
-        let vault = transport.vaults.withLock { list in list.first { $0.id == vaultID } ?? list[0] }
+        let vault = transport.vaults.withLock { list in list.first { $0.id == scene.vaultID } ?? list[0] }
         return Group {
             if let queries = model.liveQueries(for: node) {
                 content(vault, vault.remotes ?? [], node, queries).environment(queries)

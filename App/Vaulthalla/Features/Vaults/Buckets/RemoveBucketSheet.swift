@@ -169,11 +169,11 @@ struct BucketRemovalReportView: View {
     }
 }
 
-/// Ending a removal before the vault let go of the bucket (`vault.remote.abort`): the vault's name typed, then an
-/// approval on this Mac.
-struct KeepBucketSheet: View {
+/// Ending what is unfinished before the vault switched (`vault.remote.abort`), with the vault's name typed and an
+/// approval on this Mac: a removal, so the vault keeps the bucket, or the move to a first bucket.
+struct EndBucketOperationSheet: View {
     var vault: WsModel.Vault
-    var bucket: String
+    var operation: BucketOperation
     var node: Node
     var queries: NodeQueries
     var onOpen: (BucketRefusal.Place) -> Void
@@ -185,9 +185,16 @@ struct KeepBucketSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
+    private var isMove: Bool { operation.kind == .attach }
+
     var body: some View {
-        MirrorActionSheet(systemImage: "arrow.uturn.backward", title: "Keep \(bucket)?",
-                          description: "The vault keeps the bucket and syncs with it again. Files fetched so far stay on the server.") {
+        MirrorActionSheet(destructive: isMove, systemImage: "arrow.uturn.backward",
+                          title: isMove ? "Stop adding \(operation.bucket)?" : "Keep \(operation.bucket)?",
+                          description: isMove ? AttachStopText.sheet
+                              : "The vault keeps the bucket and syncs with it again. Files fetched so far stay on the server.") {
+            if isMove, let billing = AttachStopText.billing(operation) {
+                Callout(tone: .warn, systemImage: "exclamationmark.triangle") { Text(billing) }
+            }
             MirrorTypedName(label: "Type “\(vault.name)” to confirm", name: vault.name, text: $typed)
                 .disabled(isRunning)
             BucketFailureView(failure: failure, vaultID: vault.id, node: node) { place in
@@ -196,21 +203,22 @@ struct KeepBucketSheet: View {
             }
         } buttons: {
             MirrorCloseButton(label: "Cancel", disabled: isRunning)
-            MirrorActionButton(label: "Keep the Bucket", running: isRunning, enabled: typed == vault.name) {
-                Task { await keep() }
+            MirrorActionButton(label: isMove ? "Stop and Delete Uploads" : "Keep the Bucket", destructive: isMove,
+                               running: isRunning, enabled: typed == vault.name) {
+                Task { await end() }
             }
         }
         .interactiveDismissDisabled(isRunning)
     }
 
-    private func keep() async {
+    private func end() async {
         guard typed == vault.name else { return }
         isRunning = true
         failure = nil
         defer { isRunning = false }
         let confirm = typed
         let result = await model.bucketCommand(on: node, vaultID: vault.id) {
-            await $0.keep(confirm: confirm, signer: $1, context: $2)
+            await $0.abort(confirm: confirm, signer: $1, context: $2)
         }
         queries.refreshBuckets()
         switch result {
@@ -229,9 +237,18 @@ struct KeepBucketSheet: View {
 }
 
 #Preview("Keep a bucket (preview data)") {
-    VaultBucketsPreviewData.sheet(.stopped) { vault, buckets, node, queries in
-        KeepBucketSheet(vault: vault, bucket: buckets[buckets.count - 1].bucket, node: node, queries: queries,
-                        onOpen: { _ in })
+    VaultBucketsPreviewData.sheet(.stopped) { vault, _, node, queries in
+        if let operation = VaultBucketsPreviewData.operation(vault, .stopped) {
+            EndBucketOperationSheet(vault: vault, operation: operation, node: node, queries: queries, onOpen: { _ in })
+        }
+    }
+}
+
+#Preview("Stop adding the first bucket (preview data)") {
+    VaultBucketsPreviewData.sheet(.moving) { vault, _, node, queries in
+        if let operation = VaultBucketsPreviewData.operation(vault, .moving) {
+            EndBucketOperationSheet(vault: vault, operation: operation, node: node, queries: queries, onOpen: { _ in })
+        }
     }
 }
 #endif

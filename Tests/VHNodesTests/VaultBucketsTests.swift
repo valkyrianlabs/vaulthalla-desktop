@@ -303,7 +303,8 @@ import VHCore
             .deletingLastPathComponent().appending(path: "contract/wsContract.json")
         let contract = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         let commands = try #require(contract["ws"] as? [[String: Any]])
-        for name in ["vault.remote.add", "vault.remote.set", "vault.remote.remove", "vault.remote.abort"] {
+        for name in ["vault.remote.attach", "vault.remote.add", "vault.remote.set", "vault.remote.remove",
+                     "vault.remote.abort"] {
             let command = try #require(commands.first { $0["command"] as? String == name })
             let codes = try #require(command["refusal_kinds"] as? [String])
             #expect(!codes.isEmpty)
@@ -438,11 +439,11 @@ import VHCore
         }
     }
 
-    private static let context = ApprovalContext(nodeID: "node", serverSPKISHA256: Data(repeating: 1, count: 32),
-                                                 deviceSPKISHA256: Data(repeating: 2, count: 32))
+    static let context = ApprovalContext(nodeID: "node", serverSPKISHA256: Data(repeating: 1, count: 32),
+                                         deviceSPKISHA256: Data(repeating: 2, count: 32))
 
     /// A node that wants an approval for `target` before it answers `command`.
-    private static func node(_ command: String, asks target: String, answer: JSONValue) -> ScriptedNode {
+    static func node(_ command: String, asks target: String, answer: JSONValue) -> ScriptedNode {
         let node = ScriptedNode()
         let approved = Flag()
         node.answer(command) { _ in
@@ -513,5 +514,10 @@ import VHCore
         #expect(BucketTier.title("cold", provider: "AWS") == "cold")
         #expect(BucketTier.title(nil, provider: nil) == "Provider default")
         #expect(BucketTier.isArchive("glacier") && !BucketTier.isArchive("glacier_ir") && !BucketTier.isArchive(nil))
+        // A tier that has to be restored is an archive, and the other way round.
+        for tier in BucketTier.choices(provider: "AWS") ?? [] {
+            #expect((tier.restoreWait != nil) == BucketTier.isArchive(tier.id))
+            #expect(tier.minimumDays.map { tier.hint?.contains("\($0) days") == true } ?? true)
+        }
     }
 }

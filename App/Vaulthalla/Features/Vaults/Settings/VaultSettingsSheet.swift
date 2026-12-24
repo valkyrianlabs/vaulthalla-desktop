@@ -6,7 +6,8 @@ import VHTransport
 
 /// Vault Settings (#131): the settings the node supports for one vault, from the vault's detail screen. General
 /// (name, description, quota, names, active), Storage and Sync for S3 vaults (on a node that knows a vault's buckets one
-/// by one, Storage is ``VaultBucketsTab``), Server Space where the node can free its disk of files
+/// by one, Storage is ``VaultBucketsTab``), Storage for a local vault its node can move to a bucket
+/// (``VaultFirstBucketTab``), Server Space where the node can free its disk of files
 /// (``ServerSpaceSettings``), and Recovery (mode, provider retention,
 /// unfinished-upload cleanup, snapshots, local versioning, the cost alert). Each tab saves on its own with the
 /// existing commands (`storage.vault.update`, `vault.recovery.update`) and sends only what changed. The node
@@ -32,6 +33,8 @@ struct VaultSettingsSheet: View {
     var vault: WsModel.Vault
     var node: Node
     var queries: NodeQueries
+    /// Opened to give a local vault its first bucket.
+    var addsBucket: Bool
 
     @State private var tab: Tab
     @State private var general: FormState<WsModel.Vault, VaultGeneralDraft>
@@ -40,6 +43,10 @@ struct VaultSettingsSheet: View {
     @State private var recovery: FormState<WsModel.RecoveryStatus, VaultRecoveryDraft>?
     @State private var spaceLimit = ServerSpaceLimitDraft(limit: nil)
     @State private var confirmsDiscard = false
+    /// Kept once known: a connection that drops takes no tab away.
+    @State private var attachesBuckets: Bool
+    /// Discarding goes on to the server's Recovery Keys.
+    @State private var leavesForKeys = false
 
     @State private var generalUpdate: NodeMutation<Ws.Storage.Vault.Update>
     @State private var storageUpdate: NodeMutation<Ws.Storage.Vault.Update>
@@ -51,14 +58,18 @@ struct VaultSettingsSheet: View {
     private let detail: NodeQuery<Ws.Storage.Vault.Get>
     private let status: NodeQuery<Ws.Vault.Recovery.Status>
     private let session: NodeQuery<Ws.Auth.IsAuthenticated>
-    private let credentials: NodeQuery<Ws.Storage.ApiKey.List>?
-    /// nil for a local vault and on a node that can't free its disk of files.
+    /// For an S3 vault only, like ``space``; a local one can become one while this is open.
+    private let credentials: NodeQuery<Ws.Storage.ApiKey.List>
+    /// nil on a node that can't free its disk of files.
     private let space: NodeQuery<Ws.Fs.Local.Status>?
 
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    init(vault: WsModel.Vault, node: Node, queries: NodeQueries, tab: Tab = .general) {
+    init(vault: WsModel.Vault, node: Node, queries: NodeQueries, tab: Tab = .general, addsBucket: Bool = false) {
         self.vault = vault
+        self.addsBucket = addsBucket
+        _attachesBuckets = State(initialValue: queries.attachesBuckets)
         self.node = node
         self.queries = queries
         _tab = State(initialValue: tab)
@@ -68,9 +79,8 @@ struct VaultSettingsSheet: View {
         detail = queries.query(Ws.Storage.Vault.Get.self, .init(id: vault.id))
         status = queries.query(Ws.Vault.Recovery.Status.self, .init(vaultID: vault.id))
         session = queries.query(Ws.Auth.IsAuthenticated.self)
-        credentials = vault.type == WsModel.Vault.TypeValue.s3 ? queries.query(Ws.Storage.ApiKey.List.self) : nil
-        space = vault.type == WsModel.Vault.TypeValue.s3 && queries.managesServerSpace
-            ? queries.query(Ws.Fs.Local.Status.self, .init(vaultID: vault.id)) : nil
+        credentials = queries.query(Ws.Storage.ApiKey.List.self)
+        space = queries.managesServerSpace ? queries.query(Ws.Fs.Local.Status.self, .init(vaultID: vault.id)) : nil
         let vaultReads = ["storage.vault", "stats.system.storage", "stats.vault"]
         let recoveryReads = ["vault.recovery", "recovery"]
         _generalUpdate = State(initialValue: NodeMutation(Ws.Storage.Vault.Update.self, on: queries, invalidating: vaultReads))
@@ -88,7 +98,13 @@ struct VaultSettingsSheet: View {
     private var current: WsModel.Vault { detail.value?.vault ?? vault }
     private var isS3: Bool { current.type == WsModel.Vault.TypeValue.s3 }
     private var tabs: [Tab] {
-        isS3 ? Tab.allCases.filter { $0 != .space || space != nil } : [.general, .recovery]
+        if isS3 { return Tab.allCases.filter { $0 != .space || space != nil } }
+        return getsFirstBucket ? [.general, .storage, .recovery] : [.general, .recovery]
+    }
+
+    /// The vault is on the server only, and the node can move it to a bucket.
+    private var getsFirstBucket: Bool {
+        current.type == WsModel.Vault.TypeValue.local && attachesBuckets
     }
 
     /// The account this Mac acts for; nil until known (the node decides then).
@@ -103,14 +119,7 @@ struct VaultSettingsSheet: View {
     private var showsBuckets: Bool { isS3 && queries.showsBuckets }
     private var several: Bool { showsBuckets && current.hasSeveralBuckets }
 
-    /// Where a vault is kept: editing it and rotating encryption keys, as the node asks for. The vault's own sync
-    /// permission and the credential's are the node's to check.
-    private var bucketAvailability: SettingAvailability {
-        guard editAvailability.isAvailable, actor?.has("admin.keys.encryption.rotate") ?? true else {
-            return .unavailable("Your role can see this vault's buckets but not change them. That takes the right to edit the vault and to rotate encryption keys.")
-        }
-        return .available
-    }
+    private var bucketAvailability: SettingAvailability { .buckets(actor) }
 
     private var canConfigureUpstream: Bool { actor.map { $0.has("admin.upstream.configure") } ?? true }
 
@@ -153,7 +162,7 @@ struct VaultSettingsSheet: View {
                     .font(.caption)
                     .foregroundStyle(.fgSubtle)
                 Spacer()
-                Button("Done") { if isDirty { confirmsDiscard = true } else { dismiss() } }
+                Button("Done") { leave(forKeys: false) }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 20)
@@ -164,9 +173,10 @@ struct VaultSettingsSheet: View {
         .observing(detail)
         .observing(status)
         .observing(session)
-        .task { if let credentials { await credentials.observe(polling: nil) } }
+        .onChange(of: queries.attachesBuckets) { _, does in if does { attachesBuckets = true } }
+        .task(id: isS3) { if isS3 { await credentials.observe(polling: nil) } }
         // The figures move while a job runs, and with every sync.
-        .task { if let space { await space.observe(polling: .seconds(10)) } }
+        .task(id: isS3) { if isS3, let space { await space.observe(polling: .seconds(10)) } }
         .onChange(of: space?.value?.status.limitBytes, initial: true) { _, limit in
             if !spaceLimit.isChanged { spaceLimit = ServerSpaceLimitDraft(limit: limit) }
         }
@@ -189,7 +199,7 @@ struct VaultSettingsSheet: View {
         .serverConfirmation(limitUpdate, title: "Change the limit?", confirmLabel: "Change")
         .serverConfirmation(syncUpdate, title: "Save the sync policy?", confirmLabel: "Save")
         .confirmationDialog("Discard unsaved changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
-            Button("Discard Changes", role: .destructive) { dismiss() }
+            Button("Discard Changes", role: .destructive) { close() }
             Button("Keep Editing", role: .cancel) {}
         } message: {
             Text("Saved settings stay as they are on \(node.displayName).")
@@ -220,14 +230,37 @@ struct VaultSettingsSheet: View {
     /// The vault's credential's provider, for its storage classes.
     private var provider: String? {
         guard let id = current.apiKeyID else { return nil }
-        return credentials?.value?.keys.first { $0.apiKeyID == id }?.provider
+        return credentials.value?.keys.first { $0.apiKeyID == id }?.provider
+    }
+
+    /// Where a refusal about the vault's buckets can be put right.
+    private func open(_ place: BucketRefusal.Place) {
+        switch place {
+        case .sync: tab = .sync
+        case .recovery: tab = .recovery
+        case .recoveryKeys: leave(forKeys: true)
+        }
+    }
+
+    private func leave(forKeys: Bool) {
+        leavesForKeys = forKeys
+        if isDirty { confirmsDiscard = true } else { close() }
+    }
+
+    private func close() {
+        dismiss()
+        if leavesForKeys { model.selectNode(node.id, section: .recoveryKeys) }
     }
 
     @ViewBuilder
     private var storageTab: some View {
-        if showsBuckets {
-            VaultBucketsTab(vault: current, node: node, queries: queries, credentials: credentials?.value?.keys ?? [],
-                            manage: bucketAvailability, onOpen: { tab = $0 == .sync ? .sync : .recovery }) { sections in
+        if getsFirstBucket {
+            VaultFirstBucketTab(vault: current, node: node, queries: queries, manage: bucketAvailability,
+                                opensAdding: addsBucket, onOpen: open)
+        } else if showsBuckets {
+            VaultBucketsTab(vault: current, node: node, queries: queries, credentials: credentials.value?.keys ?? [],
+                            manage: bucketAvailability, onOpen: open,
+                            onServerSpace: space == nil ? nil : { tab = .space }) { sections in
                 StorageSettingsForm(state: $storage, editable: editAvailability, update: storageUpdate,
                                     provider: provider, buckets: sections)
             }

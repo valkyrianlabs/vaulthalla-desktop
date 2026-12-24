@@ -3,14 +3,15 @@ public import VHTransport
 /// Why the server refused something about a vault's buckets, in plain words with what to do about it. A code without
 /// words here keeps the server's own sentence.
 public struct BucketRefusal: Hashable, Sendable {
-    /// Where in Vault Settings it can be put right.
+    /// Where in the app it can be put right: a tab of Vault Settings, or the Recovery Keys of the server.
     public enum Place: Hashable, Sendable {
-        case sync, recovery
+        case sync, recovery, recoveryKeys
 
         public var action: String {
             switch self {
             case .sync: "Open Sync Settings"
             case .recovery: "Open Recovery Settings"
+            case .recoveryKeys: "Open Recovery Keys"
             }
         }
     }
@@ -31,8 +32,12 @@ public struct BucketRefusal: Hashable, Sendable {
 
     public init?(_ error: WsError, vaultID: Int64) {
         guard let code = error.code else { return nil }
-        self.init(code: code, vaultID: vaultID)
+        // `vault.remote.attach` has no code of its own for a bucket that is taken, unlike `vault.remote.add`.
+        let isTaken = code == "conflict" && Self.takenBucket.contains(where: error.message.contains)
+        self.init(code: isTaken ? "bucket_in_use" : code, vaultID: vaultID)
     }
+
+    private static let takenBucket = ["is already the storage of vault", "was reserved by another attach"]
 
     static let notEncrypted = BucketRefusal(
         "Only an encrypted vault can be in several buckets. This one stores its files in the bucket unencrypted.")
@@ -78,6 +83,18 @@ public struct BucketRefusal: Hashable, Sendable {
                       command: "vh vault read-grant list --vault \(vaultID)")
         case "sync_conflicts_open":
             self.init("Some files have open sync conflicts. Decide them first, under Sync Conflicts.")
+        // The vault can't move to its first bucket yet.
+        case "recovery_material_missing":
+            self.init("The vault's key has no backup outside the server. Without one, nobody could read the bucket if the server were lost. Back the key up first. Vaulthalla can store it in 1Password for you.",
+                      place: .recoveryKeys)
+        case "key_version_missing":
+            self.init("The server lacks a key that some of the vault's files need. Restore it from its backup first.",
+                      place: .recoveryKeys)
+        case "key_version_unattested":
+            self.init("The server hasn't confirmed all of the vault's keys yet. It does that shortly after it starts. Try again in a few minutes.")
+        case "legacy_content":
+            self.init("Some of the vault's files are still stored in an older format. The server converts them by itself. Try again when that has finished. This shows how far it is:",
+                      command: "vh vault format status \(vaultID)")
         // The bucket isn't one the vault can have.
         case "bucket_in_use":
             self.init("A vault uses this bucket already. Choose another, empty one.")
