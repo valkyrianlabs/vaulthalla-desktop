@@ -48,16 +48,23 @@ nonisolated enum RecoveryKeysPreviewData: PreviewFeature {
                    .init(path: "/2019/Lisbon/IMG_0413.heic", version: 1, kind: WsModel.VaultKeySalvageFailure.Kind.unrecoverable,
                          reason: "does not authenticate under the supplied key")])
 
+    /// A local vault's recovery material: a current export, or none (which it doesn't need while it is local).
+    private static func material(exported: Bool) -> WsModel.VaultRecoveryMaterial {
+        typealias State = WsModel.VaultRecoveryMaterial.State
+        return .init(required: false, state: exported ? State.export : State.notRequired, recipients: 0,
+                     uncoveredVersions: [], exportCurrent: exported, rotationNeeded: false)
+    }
+
     static let statuses: [WsModel.VaultKeyStatus] = [
         // Backed up, every version attested: guaranteed recovery. Salvaged once, long ago.
         .init(vaultID: 1, vaultName: "Family Photos (preview)", deleted: false, version: 3, keyCheck: check(1, 3),
               keyAvailable: true, exportedVersion: 3, exportedAt: now - 2 * 86_400, rotationInProgress: false,
               neededVersions: [needed(1, 3, "current"), needed(1, 2, "recovery")], missingVersions: [],
-              attestation: nodeAttestation(1, 3), lastSalvage: oldSalvage),
+              attestation: nodeAttestation(1, 3), lastSalvage: oldSalvage, recovery: material(exported: true)),
         // Never backed up.
         .init(vaultID: 2, vaultName: "Documents (preview)", deleted: false, version: 1, keyCheck: check(2, 1),
               keyAvailable: true, rotationInProgress: false, neededVersions: [needed(2, 1, "current")], missingVersions: [],
-              attestation: nodeAttestation(2, 1)),
+              attestation: nodeAttestation(2, 1), recovery: material(exported: false)),
         // Rotating; the new key isn't in 1Password yet, and the old one was backed up before the node recorded
         // attestations (back up again to add it).
         .init(vaultID: 3, vaultName: "Offsite Backup (preview)", deleted: false, version: 2, keyCheck: check(3, 2),

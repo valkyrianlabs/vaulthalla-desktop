@@ -170,15 +170,24 @@ public struct BucketOperation: Hashable, Sendable {
 
     public var kind: Kind
     public var bucket: String
+    /// The tier its files are sent to; nil: the provider's default, or nothing is sent.
+    public var storageTier: String?
     /// It stopped, and can be resumed or given up.
     public var isStopped: Bool
     public var isAbortRequested: Bool
     /// Before the vault switched, so it can still be given up.
     public var canAbort: Bool
+    /// The vault switched already; only a first sync is left.
+    public var hasSwitched: Bool
     public var phase: String
     /// How far it is; nil while the server doesn't know.
     public var progress: WsModel.VaultRemoteProgress?
     public var error: String?
+    /// The server stopped the move to a first bucket because it couldn't say what it costs, and why in its words.
+    /// Resuming then takes the person's word that this is fine.
+    public var unpriced: String?
+    /// What a stopped move to a first bucket was started with; nil when it can't be resumed.
+    public var attachDraft: NewBucketDraft?
 
     private static let detachRunning: Set<String> = ["preparing", "hydrating", "verifying", "cutover"]
     private static let attachRunning: Set<String> = ["preparing", "uploading", "catching_up", "verifying", "cutover"]
@@ -199,17 +208,32 @@ public struct BucketOperation: Hashable, Sendable {
             state = attach.state
             kind = .attach
             bucket = attach.bucket
+            storageTier = attach.storageTier
             isAbortRequested = attach.abortRequestedAt != nil
             error = attach.lastError
+            if state == "failed", !isAbortRequested { attachDraft = NewBucketDraft(resuming: attach) }
         } else {
             return nil
         }
         isStopped = state == "failed"
-        canAbort = state != "cutover" && !isAbortRequested
+        hasSwitched = state == "cutover"
+        canAbort = !hasSwitched && !isAbortRequested
         progress = status.progress
         phase = Self.phaseText(status.progress?.phase ?? state)
         if error?.isEmpty == true { error = nil }
+        if kind == .attach, isStopped, let match = error?.firstMatch(of: Self.unpricedError) {
+            unpriced = String(match.1)
+            error = nil
+        }
     }
+
+    /// The one stop the server gives no code for, only the flag of its own command.
+    private static var unpricedError: Regex<(Substring, Substring)> {
+        /cost can't be priced \((.*)\); start it again with --accept-unpriced/
+    }
+
+    /// Something still goes on in the background, so the status is worth asking for often.
+    public var isWorking: Bool { !isStopped || isAbortRequested }
 
     public var isRemoval: Bool {
         if case .removal = kind { return true }
@@ -227,29 +251,44 @@ public struct BucketOperation: Hashable, Sendable {
         let what = switch kind {
         case .removal: "Removing a bucket"
         case .detach: "Detaching"
-        case .attach: "Attaching"
+        case .attach: "Adding a bucket"
         }
         return isStopped ? "\(what), stopped" : what
     }
 
     public var headline: String {
         guard isStopped else { return phase }
-        return isRemoval ? "Removing the bucket stopped" : "Stopped before the switch"
+        if isAbortRequested { return "Ending" }
+        return switch kind {
+        case .removal: "Removing the bucket stopped"
+        case .detach: "Stopped before the switch"
+        case .attach: "Adding the bucket stopped"
+        }
     }
 
     public var explanation: String {
-        if isAbortRequested, !isStopped { return "The server is ending it." }
+        if isAbortRequested {
+            return kind == .attach ? "The server is ending it, and deletes what it uploaded." : "The server is ending it."
+        }
         switch (kind, isStopped) {
         case (.removal, true):
             return "The vault still uses the bucket and syncs with it as before. Resume to go on removing it, or keep it."
         case (.removal, false):
             return "The vault stays in use and sends nothing more to this bucket. First the server checks its copy of every file no other bucket has. The bucket itself is left as it is."
-        case (_, true):
+        case (.attach, true) where unpriced != nil:
+            return "The vault is as it was before, on the server only."
+        case (.attach, true):
+            return attachDraft == nil
+                ? "The vault is as it was before, on the server only. The credential this used was deleted, so it can only be ended. Then you can start again with another one."
+                : "The vault is as it was before, on the server only. Resume to go on with what is uploaded already, or end it."
+        case (.detach, true):
             return "The vault is as it was before. Resume it or end it in the web console, or with vh vault remote."
         case (.detach, false):
             return "The vault stays in use and keeps syncing until every file is held and checked on the server. Then it switches in one step. Follow or end it in the web console, or with vh vault remote."
         case (.attach, false):
-            return "The vault stays in use until every upload is checked. Then it switches in one step. Follow or end it in the web console, or with vh vault remote."
+            return hasSwitched
+                ? "The vault uses the bucket now. The server finishes with a first sync."
+                : "The vault stays in use until every upload is checked. Then it starts to use the bucket in one step. The server goes on when you close this window or quit Vaulthalla."
         }
     }
 

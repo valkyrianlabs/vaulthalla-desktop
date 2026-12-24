@@ -19,7 +19,6 @@ struct AddBucketSheet: View {
     @State private var check: NodeMutation<Ws.Vault.Remote.Add>
     @State private var failure: BucketFailure?
     @State private var isAdding = false
-    @State private var addsCredential = false
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -50,7 +49,7 @@ struct AddBucketSheet: View {
                     if let estimated {
                         BucketEstimateView(estimate: estimated.estimate)
                     } else {
-                        BucketFields(draft: $draft, queries: queries, taken: taken) { addsCredential = true }
+                        BucketFields(draft: $draft, queries: queries, taken: taken)
                             .disabled(check.isRunning)
                     }
                     BucketFailureView(failure: failure, vaultID: vault.id, node: node, onOpen: leave)
@@ -81,10 +80,6 @@ struct AddBucketSheet: View {
             }
         }
         .interactiveDismissDisabled(check.isRunning || isAdding || estimated != nil)
-        .sheet(isPresented: $addsCredential) {
-            CredentialSheet(mode: .create, queries: queries)
-                .environment(queries)
-        }
     }
 
     private func leave(to place: BucketRefusal.Place) {
@@ -115,105 +110,6 @@ struct AddBucketSheet: View {
         case .success: dismiss()
         case .failure(let error): failure = error.failure
         }
-    }
-}
-
-/// Which credential and bucket, its short name and the tier of the files sent there.
-private struct BucketFields: View {
-    @Binding var draft: NewBucketDraft
-    var queries: NodeQueries
-    var taken: [String]
-    var onNewCredential: () -> Void
-
-    var body: some View {
-        let credentials = queries.query(Ws.Storage.ApiKey.List.self)
-        let session = queries.query(Ws.Auth.IsAuthenticated.self)
-        let keys = credentials.value?.keys ?? []
-        let chosen = keys.first { $0.apiKeyID == draft.apiKeyID }
-        let actor = session.value?.user.map(AccessActor.init)
-
-        VStack(alignment: .leading, spacing: 14) {
-            MirrorField(label: "Provider credential", hint: "How the server signs in to the provider. A second provider needs one of its own.") {
-                HStack(spacing: 8) {
-                    Picker("Provider credential", selection: $draft.apiKeyID) {
-                        if chosen == nil { Text(keys.isEmpty ? "None yet" : "Choose…").tag(draft.apiKeyID) }
-                        ForEach(keys, id: \.apiKeyID) { key in
-                            Text(key.provider.isEmpty ? key.name : "\(key.name) · \(key.provider)").tag(Int64?.some(key.apiKeyID))
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 320, alignment: .leading)
-                    if actor?.hasAny(["admin.keys.api.self.create", "admin.keys.api.user.create",
-                                      "admin.keys.api.admin.create"]) ?? true {
-                        Button("New Credential…", action: onNewCredential)
-                    }
-                }
-            }
-            if let error = credentials.error {
-                InlineProblem(error: error, subject: "provider credentials")
-            }
-
-            MirrorField(label: "Bucket", hint: "It must be empty, and no other vault may use it.") {
-                HStack(spacing: 8) {
-                    TextField("Bucket", text: $draft.bucket, prompt: Text("bucket-name"))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        .accessibilityLabel("Bucket")
-                    if let chosen, chosen.adminEnabled, actor?.has("admin.upstream.view") ?? true {
-                        BucketMenu(queries: queries, apiKeyID: chosen.apiKeyID, bucket: $draft.bucket)
-                            .id(chosen.apiKeyID)
-                    }
-                }
-            }
-
-            MirrorField(label: "Short name",
-                        hint: "What to call it here and in commands. Empty uses the provider's, such as b2. It can't be changed later.",
-                        error: draft.nameProblem(taken: taken)) {
-                TextField("Short name", text: $draft.name)
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    .fontDesign(.monospaced)
-                    .frame(maxWidth: 320)
-                    .accessibilityLabel("Short name")
-            }
-
-            if let tiers = BucketTier.choices(provider: chosen?.provider) {
-                MirrorField(label: "Storage tier", hint: BucketTier.hint(draft.storageTier, provider: chosen?.provider)) {
-                    Picker("Storage tier", selection: $draft.storageTier) {
-                        ForEach(tiers) { Text($0.title).tag($0.id) }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 320, alignment: .leading)
-                }
-            }
-        }
-        .observing(credentials)
-        .observing(session)
-        .onChange(of: draft.apiKeyID) { _, _ in draft.storageTier = "" }
-    }
-}
-
-/// The account's own buckets, to pick instead of typing: those no vault uses and nothing protects.
-private struct BucketMenu: View {
-    var queries: NodeQueries
-    var apiKeyID: Int64
-    @Binding var bucket: String
-
-    var body: some View {
-        let inventory = queries.query(Ws.Upstream.Bucket.List.self, .init(apiKeyID: apiKeyID, max: .value(1000)))
-        let free = (inventory.value?.inventory.buckets ?? []).filter { !$0.isProtected && ($0.vaultID ?? 0) == 0 }
-        Menu("Choose…") {
-            ForEach(free, id: \.name) { item in
-                Button(item.region.map { "\(item.name) · \($0)" } ?? item.name) { bucket = item.name }
-            }
-        }
-        .fixedSize()
-        .disabled(free.isEmpty)
-        .help(inventory.value != nil && free.isEmpty ? "This account has no bucket that is free to use"
-            : "Choose one of the account's buckets")
-        .observing(inventory)
     }
 }
 

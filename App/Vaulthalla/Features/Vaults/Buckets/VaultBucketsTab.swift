@@ -14,6 +14,8 @@ struct VaultBucketsTab<StorageOptions: View>: View {
     var credentials: [WsModel.APIKey]
     var manage: SettingAvailability
     var onOpen: (BucketRefusal.Place) -> Void
+    /// Opens Server Space; nil on a node without it.
+    var onServerSpace: (() -> Void)?
     /// The one bucket's storage options in their own form page, given the sections above them.
     @ViewBuilder var single: (VaultBucketSections) -> StorageOptions
 
@@ -25,11 +27,12 @@ struct VaultBucketsTab<StorageOptions: View>: View {
         let buckets = list.value?.remotes ?? vault.remotes ?? []
         let answer = status.value?.vaults.first
         let operation = BucketOperation(answer)
-        let isRunning = operation.map { !$0.isStopped } ?? false
+        let isRunning = operation?.isWorking ?? false
         let sections = VaultBucketSections(
             vault: vault, node: node, queries: queries, buckets: buckets, isLoading: list.value == nil,
             error: list.error ?? list.refreshError, credentials: credentials, operation: operation,
-            outcome: BucketRemovalOutcome(answer), manage: manage, onOpen: onOpen, present: { sheet = $0 })
+            outcome: BucketRemovalOutcome(answer), attached: BucketAttachOutcome(answer), manage: manage, onOpen: onOpen,
+            onServerSpace: onServerSpace, present: { sheet = $0 })
 
         VStack(spacing: 0) {
             if buckets.count > 1 {
@@ -63,14 +66,15 @@ struct VaultBucketsTab<StorageOptions: View>: View {
                 case .remove(let bucket, let choices):
                     RemoveBucketSheet(vault: vault, bucket: bucket, node: node, queries: queries, choices: choices,
                                       onOpen: onOpen)
-                case .keep(let bucket):
-                    KeepBucketSheet(vault: vault, bucket: bucket, node: node, queries: queries, onOpen: onOpen)
+                case .keep(let operation):
+                    EndBucketOperationSheet(vault: vault, operation: operation, node: node, queries: queries,
+                                            onOpen: onOpen)
                 }
             }
             .environment(queries)
         }
         #if DEBUG
-        .task { await openDebugSheet(list) }
+        .task { await openDebugSheet(list, status) }
         #endif
     }
 
@@ -80,15 +84,18 @@ struct VaultBucketsTab<StorageOptions: View>: View {
 
     #if DEBUG
     /// `-VHDebugBucketSheet add|settings|remove|keep` opens that sheet, for the last bucket (DebugSnapshot).
-    private func openDebugSheet(_ list: NodeQuery<Ws.Vault.Remote.List>) async {
+    private func openDebugSheet(_ list: NodeQuery<Ws.Vault.Remote.List>,
+                                _ status: NodeQuery<Ws.Vault.Remote.Status>) async {
         guard let wanted = UserDefaults.standard.string(forKey: "VHDebugBucketSheet") else { return }
-        while list.value == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+        while list.value == nil || status.value == nil, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         guard let bucket = list.value?.remotes.last else { return }
         sheet = switch wanted {
         case "add": .add
         case "settings": .settings(bucket)
         case "remove": .remove(bucket, .init())
-        case "keep": .keep(bucket.bucket)
+        case "keep": BucketOperation(status.value?.vaults.first).map { .keep($0) }
         default: nil
         }
     }
@@ -100,7 +107,7 @@ enum VaultBucketSheet: Identifiable {
     case add
     case settings(VaultBucket)
     case remove(VaultBucket, BucketRemovalChoices)
-    case keep(String)
+    case keep(BucketOperation)
 
     var id: String {
         switch self {
@@ -123,8 +130,11 @@ struct VaultBucketSections: View {
     var credentials: [WsModel.APIKey]
     var operation: BucketOperation?
     var outcome: BucketRemovalOutcome?
+    /// Set for a while after the vault moved to its first bucket.
+    var attached: BucketAttachOutcome?
     var manage: SettingAvailability
     var onOpen: (BucketRefusal.Place) -> Void
+    var onServerSpace: (() -> Void)?
     var present: (VaultBucketSheet) -> Void
 
     private var several: Bool { buckets.count > 1 }
@@ -137,9 +147,14 @@ struct VaultBucketSections: View {
         }
         if let operation {
             BucketOperationSection(operation: operation, canManage: manage.isAvailable,
-                                   onKeep: { present(.keep(operation.bucket)) }, onResume: resume)
+                                   onEnd: { present(.keep(operation)) }, onResume: resume)
         } else if let outcome {
             Section { BucketOutcomeLine(outcome: outcome) }
+        }
+        if case .moved? = attached {
+            Section {
+                AttachedVaultNote(vault: vault, tier: buckets.first?.storageTier, onServerSpace: onServerSpace)
+            }
         }
 
         if buckets.isEmpty {
@@ -427,11 +442,14 @@ private struct BucketAccessLimitView: View {
 
 // MARK: - What runs
 
-private struct BucketOperationSection: View {
+struct BucketOperationSection: View {
     var operation: BucketOperation
     var canManage: Bool
-    var onKeep: () -> Void
+    /// Asks before it ends the operation.
+    var onEnd: () -> Void
     var onResume: () -> Void
+
+    private var isMove: Bool { operation.kind == .attach }
 
     var body: some View {
         Section {
@@ -458,7 +476,7 @@ private struct BucketOperationSection: View {
                 Text(operation.bucket).fontDesign(.monospaced).textSelection(.enabled)
             }
             if let progress = operation.progress {
-                LabeledContent(operation.kind == .attach ? "Files uploaded" : "Files held on the server",
+                LabeledContent(isMove ? "Files uploaded" : "Files held on the server",
                                value: "\(progress.filesDone.formatted()) of \(progress.filesTotal.formatted()) · \(Format.bytes(progress.bytesDone)) of \(Format.bytes(progress.bytesTotal))")
                 if let rate = progress.bytesPerSecond, rate > 0 {
                     LabeledContent("Rate", value: "\(Format.bytes(rate))/s"
@@ -470,11 +488,18 @@ private struct BucketOperationSection: View {
                     Text(error).textSelection(.enabled)
                 }
             }
-            if canManage, operation.isRemoval, operation.canAbort {
+            if let reason = operation.unpriced {
+                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Text("The server can't say what the upload costs").fontWeight(.semibold)
+                    Text("So it uploaded nothing. Resume to start all the same.").foregroundStyle(.fgMuted)
+                    Text(reason).font(.caption).foregroundStyle(.fgSubtle).textSelection(.enabled)
+                }
+            }
+            if canManage, operation.isRemoval || isMove, operation.canAbort {
                 HStack {
                     Spacer()
-                    Button("Keep the Bucket…", action: onKeep)
-                    if operation.resumable != nil {
+                    Button(isMove ? "Stop…" : "Keep the Bucket…", action: onEnd)
+                    if operation.resumable != nil || operation.attachDraft != nil {
                         Button("Resume…", action: onResume)
                     }
                 }

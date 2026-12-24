@@ -22,6 +22,15 @@ extension NodeQueries {
     }
 }
 
+extension SettingAvailability {
+    /// Whether this account may change where a vault is kept: editing it and rotating encryption keys, as the node asks
+    /// for. The vault's own sync permission and the credential's are the node's to check. Nil: not known yet.
+    static func buckets(_ actor: AccessActor?) -> SettingAvailability {
+        guard let actor, !actor.canEditVaults || !actor.has("admin.keys.encryption.rotate") else { return .available }
+        return .unavailable("Your role can see this vault's buckets but not change them. That takes the right to edit the vault and to rotate encryption keys.")
+    }
+}
+
 /// How a bucket command that needs an approval didn't go through.
 enum BucketFailure {
     case needsApprovalKey
@@ -132,6 +141,7 @@ struct BucketPaths: View {
 
 /// A sheet's body that scrolls once it is taller than fits on a small display, so its buttons stay in reach.
 struct BucketSheetScroll<Content: View>: View {
+    var maxHeight: CGFloat = 480
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -140,7 +150,7 @@ struct BucketSheetScroll<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: 480)
+        .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

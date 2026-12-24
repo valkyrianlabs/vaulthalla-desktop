@@ -344,11 +344,21 @@ public struct BucketTier: Identifiable, Hashable, Sendable {
     public var id: String
     public var title: String
     public var hint: String?
+    /// The provider bills a file for at least so long, also when it is deleted or replaced sooner.
+    public var minimumDays: Int?
+    /// How long a restore takes before a file that is only there can be read. Nil: it is read at once.
+    public var restoreWait: String?
 
     private static let fee = "Reads are immediate, with a retrieval fee for every GB."
 
-    private static func archive(_ wait: String, _ days: Int) -> String {
-        "Files stored only in the bucket can't be read until you request a restore (vh fs restore), which takes \(wait) and is billed by AWS. Minimum storage duration \(days) days. For large files you rarely read."
+    private static func cold(_ id: String, _ title: String, _ days: Int, _ more: String = "") -> BucketTier {
+        BucketTier(id: id, title: title, hint: "\(fee) Minimum storage duration \(days) days.\(more)", minimumDays: days)
+    }
+
+    private static func archive(_ id: String, _ title: String, _ wait: String, _ days: Int) -> BucketTier {
+        BucketTier(id: id, title: title,
+                   hint: "Files stored only in the bucket can't be read until you request a restore (vh fs restore), which takes \(wait) and is billed by AWS. Minimum storage duration \(days) days. For large files you rarely read.",
+                   minimumDays: days, restoreWait: wait)
     }
 
     /// Nil: the provider has no tiers to choose from.
@@ -358,15 +368,13 @@ public struct BucketTier: Identifiable, Hashable, Sendable {
         case WsModel.APIKey.Provider.aws, "AWS S3":
             [BucketTier(id: "", title: "Provider default"),
              BucketTier(id: "standard", title: "Standard"),
-             BucketTier(id: "standard_ia", title: "Standard-IA", hint: "\(fee) Minimum storage duration 30 days."),
-             BucketTier(id: "onezone_ia", title: "One Zone-IA",
-                        hint: "\(fee) Minimum storage duration 30 days. Kept in one Availability Zone: not for the only copy of a file."),
+             cold("standard_ia", "Standard-IA", 30),
+             cold("onezone_ia", "One Zone-IA", 30, " Kept in one Availability Zone: not for the only copy of a file."),
              BucketTier(id: "intelligent_tiering", title: "Intelligent-Tiering",
                         hint: "AWS bills a monthly monitoring fee for every file of 128 KB or more."),
-             BucketTier(id: "glacier_ir", title: "Glacier Instant Retrieval",
-                        hint: "\(fee) Minimum storage duration 90 days."),
-             BucketTier(id: "glacier", title: "Glacier Flexible Retrieval", hint: archive("3 to 12 hours", 90)),
-             BucketTier(id: "deep_archive", title: "Glacier Deep Archive", hint: archive("12 to 48 hours", 180))]
+             cold("glacier_ir", "Glacier Instant Retrieval", 90),
+             archive("glacier", "Glacier Flexible Retrieval", "3 to 12 hours", 90),
+             archive("deep_archive", "Glacier Deep Archive", "12 to 48 hours", 180)]
         case WsModel.APIKey.Provider.cloudflareR2:
             [BucketTier(id: "", title: "Provider default"),
              BucketTier(id: "standard", title: "Standard"),
@@ -375,14 +383,17 @@ public struct BucketTier: Identifiable, Hashable, Sendable {
         }
     }
 
-    public static func title(_ tier: String?, provider: String?) -> String {
-        guard let tier, !tier.isEmpty else { return "Provider default" }
-        return choices(provider: provider)?.first { $0.id == tier }?.title ?? tier
+    /// The tier as this version knows it; nil for one it doesn't know.
+    public static func known(_ tier: String?, provider: String?) -> BucketTier? {
+        choices(provider: provider)?.first { $0.id == tier ?? "" }
     }
 
-    public static func hint(_ tier: String?, provider: String?) -> String? {
-        choices(provider: provider)?.first { $0.id == tier ?? "" }?.hint
+    public static func title(_ tier: String?, provider: String?) -> String {
+        guard let tier, !tier.isEmpty else { return "Provider default" }
+        return known(tier, provider: provider)?.title ?? tier
     }
+
+    public static func hint(_ tier: String?, provider: String?) -> String? { known(tier, provider: provider)?.hint }
 
     /// A file there has to be restored before it can be opened.
     public static func isArchive(_ tier: String?) -> Bool { tier == "glacier" || tier == "deep_archive" }

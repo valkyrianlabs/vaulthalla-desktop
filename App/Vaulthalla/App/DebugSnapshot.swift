@@ -17,6 +17,10 @@ import VHCore
 /// `-VHDebugNewVault local|s3|adopt` opens the New Vault sheet;
 /// `-VHDebugBuckets one|filling|limited|removing|stopped` sets how vault 3's buckets stand and, with `-VHDebugVault 3`,
 /// opens its settings on them; `-VHDebugBucketSheet add|settings|remove|keep` then opens that sheet;
+/// `-VHDebugBuckets ready|moving|moveStopped|moveUnpriced|moveEnded|moved` does the same for vault 1 and its first
+/// bucket (`missing` for vault 2, whose key has no backup), with
+/// `-VHDebugBucketSheet first|first-form|first-credential|first-review|first-resume|first-end`;
+/// `-VHDebugBucketsRole admin|super` shows any of these to an account that may not change buckets, or a super admin;
 /// `-VHDebugServerSpace unmet|unlimited|cannot|busy` sets what of vault 3 is on the server's disk and, with
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
 /// `-VHDebugServerSpaceSheet keep|stopKeeping|free` opens that sheet for the item;
@@ -42,7 +46,8 @@ import VHCore
 /// `-VHDebugVault 2` opens that vault's Identity check settings, `node` the node's Identity Checks sheet, `prompt` (or
 /// `cancelled`, with a dismissed prompt's notice) with `1:files -VHDebugFilesVault 2` shows the check in place of
 /// the locked vault's files, and `1:s3Gateway` shows the gateway's warning for the protected vault.
-/// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`), then the app exits. Glass can't be
+/// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`, one over it to `<name>.sheet2.png`), then
+/// the app exits. Glass can't be
 /// captured this way, so it shows as flat gray with its content drawn on top.
 enum DebugSnapshot {
     private static var started = false
@@ -145,8 +150,14 @@ enum DebugSnapshot {
             if let window = settingsWindow
                 ?? NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil && $0.contentView != nil }) {
                 write(window, to: url)
-                if let sheet = window.attachedSheet {
-                    write(sheet, to: url.deletingPathExtension().appendingPathExtension("sheet.png"))
+                // A sheet over a sheet goes to `<name>.sheet2.png`.
+                var above = window.attachedSheet
+                var depth = 1
+                while let sheet = above {
+                    write(sheet, to: url.deletingPathExtension()
+                        .appendingPathExtension(depth == 1 ? "sheet.png" : "sheet\(depth).png"))
+                    above = sheet.attachedSheet
+                    depth += 1
                 }
             }
             // Not `terminate`: AppKit refuses to quit while a sheet is up, and there's nothing to save.

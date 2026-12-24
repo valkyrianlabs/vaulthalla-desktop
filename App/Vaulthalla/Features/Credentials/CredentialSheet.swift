@@ -21,6 +21,8 @@ struct CredentialSheet: View {
     }
 
     var mode: Mode
+    /// What was added, and the bucket its setup in AWS covers ("" for none): for a form that goes on with it.
+    var onAdded: ((WsModel.APIKey, String) -> Void)?
 
     private typealias Provider = Ws.Storage.ApiKey.Add.Payload.Provider
 
@@ -31,8 +33,9 @@ struct CredentialSheet: View {
     @State private var update: NodeMutation<Ws.Storage.ApiKey.Update>
     @Environment(\.dismiss) private var dismiss
 
-    init(mode: Mode, queries: NodeQueries) {
+    init(mode: Mode, queries: NodeQueries, onAdded: ((WsModel.APIKey, String) -> Void)? = nil) {
         self.mode = mode
+        self.onAdded = onAdded
         self.queries = queries
         let key: WsModel.APIKey? = if case .edit(let key) = mode { key } else { nil }
         _draft = State(initialValue: CredentialDraft(editing: key, rolesAnywhereAvailable: Self.hasSetup(queries)))
@@ -188,7 +191,10 @@ struct CredentialSheet: View {
             if await update.run(payload) != nil { dismiss() }
         } else if let payload = draft.add(secret: typedSecret) {
             update.reset()
-            if await add.run(payload) != nil { dismiss() }
+            if let answer = await add.run(payload) {
+                onAdded?(answer.apiKey, draft.usesRolesAnywhere ? draft.trimmedBucket : "")
+                dismiss()
+            }
         }
     }
 }

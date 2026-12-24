@@ -397,14 +397,23 @@ nonisolated enum AccessPreviewData: PreviewFeature {
         isActive: true, createdAt: "2026-06-01T10:00:00Z", updatedAt: "2026-06-01T10:00:00Z",
         adminRole: adminRole(1, "unprivileged", "Own vaults and API keys only.", unprivilegedGrants), vaultRoles: .array([]))
 
+    /// The scenes of a vault's buckets show what an account may do that can also rotate encryption keys, which the
+    /// actor's `admin` role can't. `-VHDebugBucketsRole admin` keeps the role as it is, `super` makes it a super admin.
+    private static let bucketRole = UserDefaults.standard.string(forKey: "VHDebugBuckets") == nil ? "admin"
+        : UserDefaults.standard.string(forKey: "VHDebugBucketsRole") ?? "rotating"
+
     private static func session(_ user: WsModel.User) -> WsModel.SessionUser {
         WsModel.SessionUser(
             id: user.id, name: user.name, email: user.email, isProtected: user.isProtected, systemOnly: user.systemOnly,
             isActive: user.isActive, createdAt: user.createdAt, updatedAt: user.updatedAt,
             adminRole: WsModel.SessionAdminRole(
-                id: user.adminRole.id, name: user.adminRole.name, description: user.adminRole.description,
+                id: user.adminRole.id, name: bucketRole == "super" ? AccessRules.superAdminRole : user.adminRole.name,
+                description: user.adminRole.description,
                 createdAt: user.adminRole.createdAt, updatedAt: user.adminRole.updatedAt,
-                permissions: user.adminRole.permissions.map { .init(qualified: $0.qualified, value: $0.value ?? false) },
+                permissions: user.adminRole.permissions.map {
+                    .init(qualified: $0.qualified, value: $0.value ?? false
+                        || $0.qualified == "admin.keys.encryption.rotate" && bucketRole != "admin")
+                },
                 s3Gateway: .init(view: true, manageService: false, manageCredentials: false, assignPrincipal: false,
                                  manageBuckets: false, manageBudgets: false)),
             vaultRoles: .array([]))
@@ -522,8 +531,8 @@ nonisolated enum AccessPreviewData: PreviewFeature {
                                           ("edit", "Change admin roles."), ("delete", "Delete admin roles.")])
             + perms("admin.roles.vault", [("view", "See vault roles."), ("add", "Create vault roles."),
                                           ("edit", "Change vault roles."), ("delete", "Delete vault roles.")])
-            + perms("admin.keys.api.self", [("view", "See own provider credentials."), ("add", "Add provider credentials."),
-                                            ("edit", "Change own provider credentials."), ("delete", "Delete own provider credentials."),
+            + perms("admin.keys.api.self", [("view", "See own provider credentials."), ("create", "Add provider credentials."),
+                                            ("edit", "Change own provider credentials."), ("remove", "Delete own provider credentials."),
                                             ("consume", "Use own credentials in vaults.")])
             + perms("admin.keys.encryption", [("view", "See vault key versions."), ("export", "Export vault keys."),
                                               ("rotate", "Rotate vault keys.")])

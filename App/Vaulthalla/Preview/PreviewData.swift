@@ -18,7 +18,7 @@ nonisolated final class PreviewTransport: NodeTransport {
     let scenario: Scenario
     /// The vault list; feature answers may read and change it.
     let vaults: Mutex<[WsModel.Vault]>
-    /// How vault 3's buckets stand (`VaultBucketsPreviewData`).
+    /// How the vaults' buckets stand (`VaultBucketsPreviewData`).
     let buckets: VaultBucketsPreviewData.Scene
 
     /// Feature folders' own canned answers (`PreviewFeature`), asked in order for commands answered nowhere here. All
@@ -66,6 +66,11 @@ nonisolated final class PreviewTransport: NodeTransport {
             let vault = try find((payload as? Ws.Storage.Vault.Get.Payload)?.id)
             var detailed = vault
             if vault.type == WsModel.Vault.TypeValue.s3 { detailed.sync = PreviewData.syncPolicy(vault.id) }
+            // A vault that just got its first bucket has the server's default strategy.
+            if buckets == .moved, vault.id == buckets.vaultID {
+                detailed.sync?.strategy = "cache"
+                detailed.sync?.conflictPolicy = "ask"
+            }
             return Ws.Storage.Vault.Get.Response(vault: detailed)
         case .statsVault:
             let vault = try find((payload as? Ws.Stats.Vault.Payload)?.vaultID)

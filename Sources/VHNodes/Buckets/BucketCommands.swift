@@ -1,10 +1,11 @@
 public import VHContract
 public import VHTransport
 
-/// The three bucket commands that start or end something and need a person's approval (step-up family `keys`): adding a
-/// bucket, removing one and giving a removal up. Each is answered with this Mac's approval key for the node through
-/// ``DeviceApproval/send(_:payload:signer:context:expecting:via:)``, and only for exactly the target the server names
-/// for this command and this vault. Estimates and reports need no approval and go through ``NodeQueries``.
+/// The bucket commands that start or end something and need a person's approval (step-up family `keys`): moving a local
+/// vault to its first bucket, adding another, removing one, and ending one of those early. Each is answered with this
+/// Mac's approval key for the node through ``DeviceApproval/send(_:payload:signer:context:expecting:via:)``, and only
+/// for exactly the target the server names for this command and this vault. Estimates and reports need no approval and
+/// go through ``NodeQueries``.
 public struct BucketCommands: Sendable {
     public enum Outcome<Answer: Sendable>: Sendable {
         case done(Answer)
@@ -26,6 +27,15 @@ public struct BucketCommands: Sendable {
         self.vaultID = vaultID
     }
 
+    /// Moves a local vault to its first bucket, or takes a move that stopped up again. The server checks everything before
+    /// it asks for the approval, so a refusal costs none.
+    public func attach(_ payload: Ws.Vault.Remote.Attach.Payload, signer: (any ApprovalSigner)?,
+                       context: ApprovalContext?) async -> Outcome<WsModel.VaultRemoteStatus> {
+        var payload = payload
+        payload.vaultID = vaultID
+        return await send(Ws.Vault.Remote.Attach.self, payload, signer, context)
+    }
+
     /// Starts adding the bucket whose estimate `payload` asked for.
     public func add(_ payload: Ws.Vault.Remote.Add.Payload, signer: (any ApprovalSigner)?,
                     context: ApprovalContext?) async -> Outcome<WsModel.VaultRemoteAdd> {
@@ -44,9 +54,10 @@ public struct BucketCommands: Sendable {
         return await send(Ws.Vault.Remote.Remove.self, payload, signer, context)
     }
 
-    /// Ends a removal and keeps the bucket. `confirm` is the vault's name as the person typed it.
-    public func keep(confirm: String, signer: (any ApprovalSigner)?,
-                     context: ApprovalContext?) async -> Outcome<Ws.Vault.Remote.Abort.Response> {
+    /// Ends what is unfinished before the vault switched: a removal (the bucket stays) or the move to a first bucket (what
+    /// was uploaded is deleted). `confirm` is the vault's name as the person typed it.
+    public func abort(confirm: String, signer: (any ApprovalSigner)?,
+                      context: ApprovalContext?) async -> Outcome<Ws.Vault.Remote.Abort.Response> {
         await send(Ws.Vault.Remote.Abort.self, .init(vaultID: vaultID, confirm: confirm), signer, context)
     }
 
