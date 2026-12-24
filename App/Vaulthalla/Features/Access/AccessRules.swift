@@ -39,6 +39,11 @@ nonisolated struct AccessActor: Hashable, Sendable {
     func has(_ qualified: String) -> Bool { granted.contains(qualified) }
     func hasAny(_ qualified: [String]) -> Bool { qualified.contains(where: granted.contains) }
 
+    /// Provider credentials: its own, or another account's.
+    var canAddCredentials: Bool {
+        hasAny(["admin.keys.api.self.create", "admin.keys.api.user.create", "admin.keys.api.admin.create"])
+    }
+
     /// May change some vaults; which ones the node decides.
     var canEditVaults: Bool { hasAny(["admin.vaults.self.edit", "admin.vaults.user.edit", "admin.vaults.admin.edit"]) }
 }
