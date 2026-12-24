@@ -72,19 +72,21 @@ public struct WsCapability: RawRepresentable, Hashable, Sendable, ExpressibleByS
     /// `vault.identity.*`, `auth.stepup.cancel`, family `identity` and vaults' `identity_check`. Desktop shows no gate
     /// on a node without it.
     public static let identityCheck: WsCapability = "auth.identity_check"
+    /// A paired Mac with full access may change the server's email settings on its own session
+    /// (`email.config.update`). Without it the server wants them confirmed in its web console, and Desktop only shows them.
+    public static let emailSettings: WsCapability = "email.settings.device"
 
     /// The capabilities this build looks for (each one is in the vendored contract's `WsContract.capabilities`, except
     /// those in ``awaitingContract``).
     public static let used: [WsCapability] = [
         .unknownCommandCode, .fsEntryMetadataVersion, .previewLane, .downloadLane, .uploadLane, .deviceMCP,
         .serverIdentity, .deviceEndpoints, .transferLane, .resumableUpload, .deviceScope, .lockbox,
-        .identityCheck,
+        .identityCheck, .emailSettings,
     ]
 
-    /// Capabilities the normative spec (the server's `docs/reference/transfer-protocol.md`, server 1.20.0) defines
-    /// but the vendored contract doesn't declare yet (the server publishes them as it implements them). Remove one once
-    /// `tools/gen-contract.py --from` vendors a contract that has it (a test fails as soon as it does).
-    public static let awaitingContract: Set<WsCapability> = []
+    /// Capabilities the vendored contract doesn't declare yet: this build is ready for a server that announces one. Remove
+    /// one once `tools/gen-contract.py --from` vendors a contract that has it (a test fails as soon as it does).
+    public static let awaitingContract: Set<WsCapability> = [.emailSettings]
 }
 
 /// Whether a node has a command or a capability: known either way once `meta.hello` answered, unknown on a legacy

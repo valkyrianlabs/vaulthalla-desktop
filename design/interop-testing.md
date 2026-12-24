@@ -57,6 +57,13 @@ app's Vault Settings › Storage does). It runs only with `VH_LIVE_S3` set, need
 | `aLocalVaultMovesToAnArchiveBucket` | A vault with files and no key backup is refused with `recovery_material_missing`, and `BucketRefusal.knownBeforeAttaching` said so before. With the key exported and confirmed, a bucket that doesn't exist and one that holds an object are refused, each with its own words and no approval used. Then one approval starts it to Deep Archive; without a price it stops as `failed` with the reason `BucketOperation.unpriced` reads; accepting that resumes it to `done`. The vault is S3 in that bucket, and every file is still on the server's disk |
 | `aStoppedMoveCanBeEnded` | A stopped attach is ended with `vault.remote.abort`: one approval, the vault stays local, and the bucket is empty |
 
+`LiveEmailTests` covers a node's email settings. It runs only with `VH_LIVE_MAIL` set (below), pairs this Mac as the
+instance's super admin and points the instance's SES and Resend endpoints at the stand-in:
+
+| Test | Steps |
+|---|---|
+| `emailIsSetUpAndTestedFromTheMac` | On a server without the `email.settings.device` capability (1.42.0): saving ends in `EmailCommands.Outcome.needsConsole` and nothing changed. On one with it: Resend set up with a key it refuses, a good one and an unverified domain; SES with an unverified sender, a sandbox refusal and a sent test, each refusal read by `EmailTestProblem`; `aws.setup` for email answers the stack link; Roles Anywhere saved, which removes the SES key; recipients, history, and email off again. No real AWS sign-in is made |
+
 `LiveTransferTests` covers direct transport (the server's docs/reference/transfer-protocol.md); each test pairs its own
 key and revokes it at the end:
 
@@ -147,6 +154,7 @@ VH_LIVE_NODE=<box address>:36982 swift test --scratch-path .build-interop --filt
 | `VH_LIVE_BENCH_REPS`, `VH_LIVE_BENCH_MIB` | `2`, `1024` | benchmark repetitions and file size |
 | `VH_LIVE_BENCH_OUT` | (none) | also write the benchmark rows as JSON lines to this file |
 | `VH_LIVE_S3` | (unset: skip) | an S3 stand-in as the daemon reaches it, for `LiveBucketAttachTests`. Never a real provider |
+| `VH_LIVE_MAIL` | (unset: skip) | `tools/interop/mail-provider.py` as the daemon reaches it, for `LiveEmailTests`. Never a real provider |
 | `VH_LIVE_LINK_A`, `VH_LIVE_LINK_B` | (unset: skip) | the two linked-servers instances' device listeners as this Mac reaches them |
 | `VH_LIVE_LINK_RUN_A`, `VH_LIVE_LINK_RUN_B` | `/tmp/vhi_link_a`, `/tmp/vhi_link_b` | their run directories on the box |
 
@@ -157,6 +165,14 @@ versioning on in their buckets, since moto ignores `If-Match` on an upload and t
 ssh dev 'podman run -d --rm --name vhi-moto -p 127.0.0.1:36993:5000 docker.io/motoserver/moto:latest'
 VH_LIVE_NODE=<box>:36982 VH_LIVE_S3=http://127.0.0.1:36993 swift test --scratch-path .build-interop --filter LiveBucketAttachTests
 ssh dev 'podman stop vhi-moto'
+```
+
+The email test needs the stand-in provider, which sends nothing and words its refusals as Amazon SES and Resend do:
+
+```sh
+scp tools/interop/mail-provider.py dev:work/
+ssh dev 'python3 ~/work/mail-provider.py 36994'    # leave it running
+VH_LIVE_NODE=<box>:36982 VH_LIVE_MAIL=http://127.0.0.1:36994 swift test --scratch-path .build-interop --filter LiveEmailTests
 ```
 
 Linked servers need two instances (they may run on the same box; each dials the other's LAN address, or loopback):

@@ -80,9 +80,16 @@ struct CredentialSheet: View {
                     }
                 }
 
-                if draft.offersSignIn { signIn }
+                if draft.offersSignIn { AwsSignInSection(signIn: $draft.signIn) }
                 if draft.usesRolesAnywhere {
-                    AwsSetupFields(draft: $draft, queries: queries)
+                    AwsSetupFields(arns: $draft.arns, request: draft.setup, missing: draft.setupMissing,
+                                   name: original == nil ? draft.trimmedName : nil, stored: original?.rolesAnywhere,
+                                   hint: AwsSignInCopy.bucketHint, queries: queries) {
+                        TextField("Bucket", text: $draft.bucket, prompt: Text(original == nil ? "bucket-name" : "Optional"))
+                            .autocorrectionDisabled()
+                        Toggle("Create this bucket in AWS", isOn: $draft.createBucket)
+                            .disabled(draft.trimmedBucket.isEmpty)
+                    }
                 } else {
                     Section {
                         TextField("Access key ID", text: $draft.accessKey)
@@ -137,24 +144,6 @@ struct CredentialSheet: View {
         .serverConfirmation(update, title: "Save the credential?", confirmLabel: "Save")
         .interactiveDismissDisabled(running)
         .onDisappear { secret = "" }
-    }
-
-    private var signIn: some View {
-        Section {
-            Picker("How to sign in to AWS", selection: $draft.signIn) {
-                ForEach(AwsSignIn.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-        } header: {
-            Text("Sign in to AWS")
-        } footer: {
-            if draft.usesRolesAnywhere {
-                Text(AwsSignInCopy.explanation).foregroundStyle(.fgSubtle)
-            } else {
-                Text(AwsSignInCopy.accessKeyWarning).foregroundStyle(StatusTone.warn.color)
-            }
-        }
     }
 
     private var footer: String {

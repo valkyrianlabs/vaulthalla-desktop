@@ -10,13 +10,15 @@ struct MirrorFocus: Hashable {
 }
 
 extension AppModel {
-    /// The node's sections, in order. Mirrored Vaults shows only when the node's command set (`meta.hello`) has
-    /// `mirror.list`, and Lockboxes only when it announced `lockbox.v1`: a legacy or older node lists neither.
+    /// The node's sections, in order. Mirrored Vaults and Email show only when the node's command set (`meta.hello`) has
+    /// `mirror.list` and `email.config.get`, and Lockboxes only when it announced `lockbox.v1`: a legacy or older node
+    /// lists none of them.
     func sections(for node: Node) -> [NodeSection] {
         let settled = nodeProtocol(for: node.id)
         return NodeSection.allCases.filter {
             switch $0 {
             case .mirroredVaults: settled?.supports(command: .mirrorList) == .yes
+            case .email: settled?.supports(command: .emailConfigGet) == .yes
             case .lockboxes: settled?.supports(capability: .lockbox) == .yes
             default: true
             }
