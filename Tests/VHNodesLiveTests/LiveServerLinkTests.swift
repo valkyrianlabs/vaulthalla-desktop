@@ -136,9 +136,10 @@ enum LiveLink {
     }
 
     /// Pairs this Mac's test key with the instance as its super admin (`vh-admin`: the window is theirs, so the device
-    /// acts as them), comparing the code through `vh` as ``LocalPairing`` does.
-    static func pair(_ keys: DeviceKeys, tag: String, name: String, endpoint: NodeEndpoint, run: String)
-        async throws -> Paired
+    /// acts as them), comparing the code through `vh` as ``LocalPairing`` does; with `approvalKey`, the node takes this
+    /// Mac's approvals too.
+    static func pair(_ keys: DeviceKeys, tag: String, name: String, endpoint: NodeEndpoint, run: String,
+                     approvalKey: (any ApprovalSigner)? = nil) async throws -> Paired
     {
         let admin = LocalPairing { arguments in
             do {
@@ -150,8 +151,10 @@ enum LiveLink {
         let identity = try await keys.identityForPairing(nodeTag: tag, deviceName: "Link Test Mac",
                                                          replacingExisting: true)
         try await admin.openWindow()
-        let client = PairingClient(identity: identity, configuration: .init(
-            endpoint: endpoint, deviceName: "Link Test Mac", appVersion: "0.0.0-interop"))
+        var configuration = PairingClient.Configuration(endpoint: endpoint, deviceName: "Link Test Mac",
+                                                        appVersion: "0.0.0-interop")
+        configuration.approvalKeySPKI = approvalKey?.publicKeySPKI
+        let client = PairingClient(identity: identity, configuration: configuration)
         let states = Recorder(client.start())
         defer { client.cancel() }
         let waiting = await states.first(within: .seconds(30)) { if case .awaitingApproval = $0 { true } else { false } }

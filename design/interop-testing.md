@@ -48,6 +48,15 @@ two instances of a server with `peer.*` (1.27.0 or later; below), and runs only 
 |---|---|
 | `linksTwoServersBothWaysAndUnlinksThem` | 1. This Mac pairs with each instance as its super admin (`vh-admin device pair`, the code compared through `vh` as `LocalPairing` does) and brings up a `NodeSession` on each. 2. `LinkedServers.availability` reports both on, with no links. 3. `ServerLinking` links them with A dialling B: `vh peer list` on both shows one live row for the other's key, connected, `compared_by: desktop`, with the other's node id; Desktop's own `peer.list` view agrees; linking again is "already linked". 4. Rename on A (A's `vh peer list` shows the new name), then `LinkedServers.unlink` on A: both sides revoked (B was told). 5. The same with A advertising a public class, so B dials A; unlink from B. 6. Neither instance has a window or a request left; both devices are revoked |
 
+`LiveBucketAttachTests` covers a local vault's first bucket (`vault.remote.attach`, server 1.42.0 or later; what the
+app's Vault Settings › Storage does). It runs only with `VH_LIVE_S3` set, needs an S3 stand-in the daemon can reach
+(below), and pairs this Mac as the instance's super admin:
+
+| Test | Steps |
+|---|---|
+| `aLocalVaultMovesToAnArchiveBucket` | A vault with files and no key backup is refused with `recovery_material_missing`, and `BucketRefusal.knownBeforeAttaching` said so before. With the key exported and confirmed, a bucket that doesn't exist and one that holds an object are refused, each with its own words and no approval used. Then one approval starts it to Deep Archive; without a price it stops as `failed` with the reason `BucketOperation.unpriced` reads; accepting that resumes it to `done`. The vault is S3 in that bucket, and every file is still on the server's disk |
+| `aStoppedMoveCanBeEnded` | A stopped attach is ended with `vault.remote.abort`: one approval, the vault stays local, and the bucket is empty |
+
 `LiveTransferTests` covers direct transport (the server's docs/reference/transfer-protocol.md); each test pairs its own
 key and revokes it at the end:
 
@@ -137,8 +146,18 @@ VH_LIVE_NODE=<box address>:36982 swift test --scratch-path .build-interop --filt
 | `VH_LIVE_BENCH` | (unset: skip) | `1` runs `LiveTransferBenchmarks` |
 | `VH_LIVE_BENCH_REPS`, `VH_LIVE_BENCH_MIB` | `2`, `1024` | benchmark repetitions and file size |
 | `VH_LIVE_BENCH_OUT` | (none) | also write the benchmark rows as JSON lines to this file |
+| `VH_LIVE_S3` | (unset: skip) | an S3 stand-in as the daemon reaches it, for `LiveBucketAttachTests`. Never a real provider |
 | `VH_LIVE_LINK_A`, `VH_LIVE_LINK_B` | (unset: skip) | the two linked-servers instances' device listeners as this Mac reaches them |
 | `VH_LIVE_LINK_RUN_A`, `VH_LIVE_LINK_RUN_B` | `/tmp/vhi_link_a`, `/tmp/vhi_link_b` | their run directories on the box |
+
+A first bucket needs an S3 stand-in that takes any credential. [moto](https://github.com/getmoto/moto) does; the tests turn
+versioning on in their buckets, since moto ignores `If-Match` on an upload and the server needs one or the other:
+
+```sh
+ssh dev 'podman run -d --rm --name vhi-moto -p 127.0.0.1:36993:5000 docker.io/motoserver/moto:latest'
+VH_LIVE_NODE=<box>:36982 VH_LIVE_S3=http://127.0.0.1:36993 swift test --scratch-path .build-interop --filter LiveBucketAttachTests
+ssh dev 'podman stop vhi-moto'
+```
 
 Linked servers need two instances (they may run on the same box; each dials the other's LAN address, or loopback):
 

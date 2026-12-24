@@ -249,6 +249,7 @@ and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 | Tab | Settings |
 | --- | --- |
 | **General** | Name, description, quota, slug, FUSE folder name, and whether the vault is active. |
+| **Storage** (local vaults) | On servers from 1.42.0 on: where the files are, and **Add a Bucket…** (see [Give a local vault a bucket](#give-a-local-vault-a-bucket)). |
 | **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. On servers from 1.41.0 on this tab also shows the vault's bucket, and with several it is called **Buckets** (see [A vault in several buckets](#a-vault-in-several-buckets)). |
 | **Server Space** (S3) | On servers from 1.41.0 on: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. See [Files on the server's disk](#files-on-the-servers-disk). |
 | **Sync** (S3) | Scheduled sync, strategy, conflict policy, interval, remote index age and request guardrails. |
@@ -266,6 +267,62 @@ a shorter retention asks you to confirm in the server's words. A failed or cance
 form and the saved settings as they were. A setting the vault's type, your role or the node's Vaulthalla version
 doesn't allow says why. Pointing a vault at another bucket or credential, transferring ownership and custom request
 limits stay in the web console. Server side: [File Recovery](https://vaulthalla.io/docs/server/vaults/recovery).
+
+### Give a local vault a bucket
+
+A local vault keeps its files on the server's disk only. On a server with 1.42.0 or later it can get a bucket at AWS,
+Cloudflare or Backblaze: the bucket receives every file, encrypted, and the vault becomes an S3 vault. The files stay on
+the server's disk too, until you free their space.
+
+:::steps
+
+### Back up the vault's key
+
+Without a backup nobody could read the bucket if the server were lost, so the server doesn't start without one. Back the
+key up in [Recovery Keys](/recovery-keys). If it is missing, the sheet says so and opens that page for you.
+
+### Open Vault Settings › Storage
+
+Choose **Add a Bucket…**. A local vault's context menu has **Storage…**, which opens the same tab.
+
+### Choose the bucket
+
+Choose a provider credential, or **New Credential…** to add one here, for example
+[AWS with IAM Roles Anywhere](#credentials). Then name a bucket that is empty and that no other vault uses, and choose
+its storage tier.
+
+### Read what it means, then start
+
+**Continue** shows what is uploaded, what an archive tier means and what is known about the cost. Nothing is sent
+until you choose **Start** and [approve it on this Mac](/devices#approvals-which-prompt-appears-when).
+
+:::
+
+The server does the work, so you can close the window or quit Vaulthalla. **Vault Settings › Storage** and the vault's
+inspector show the files and bytes uploaded, the rate and the time left. The vault stays in use meanwhile. When every
+upload is checked, the vault starts to use the bucket in one step.
+
+| Button | What it does |
+| --- | --- |
+| **Stop…** | Before that step only. Type the vault's name. The vault stays as it was, on the server only, and the server deletes what it uploaded. |
+| **Resume…** | After a failure, which the tab explains. Goes on with what is uploaded already. |
+
+:::callout[Archive tiers cost time and money to read]{variant="warning"}
+In **Glacier Flexible Retrieval** and **Glacier Deep Archive** a file whose only copy is in the bucket can't be opened
+until it is restored on the server (`vh fs restore`). That takes hours, and AWS bills it. While a file is on the server's disk too, it opens at
+once. AWS bills every file for a minimum time (90 days, or 180 in Deep Archive), also when you delete it, change it or
+stop the upload.
+:::
+
+If the server can't work out the cost, it starts only when you accept that. The archive tiers have no price in Vaulthalla's
+own catalog, so expect the question there. A super admin of a server without a pricing source is also asked for one.
+
+The server refuses to start while the vault's keys are being rotated, or while the server still converts files that an
+old version stored. The sheet says which it is and what to do.
+
+Afterwards the vault uses the server's strategy for new S3 vaults, normally **Cache**, and every file is still on the
+server's disk. See [Files on the server's disk](#files-on-the-servers-disk) to free space, to set a limit or to keep
+files there for good. Your account needs to be allowed to edit the vault and to rotate encryption keys.
 
 ### A vault in several buckets
 

@@ -13,6 +13,7 @@ import VHNodes
 /// - `VH_LIVE_NODE`: the device listener as this Mac reaches it, `host:port` (e.g. `192.0.2.10:36982`).
 /// - `VH_LIVE_SSH`: the ssh destination of the box running the instance (default `dev`).
 /// - `VH_LIVE_RUN`: the instance's run directory there (default `/tmp/vhi_interop`).
+/// - `VH_LIVE_S3`: an S3 test server as the daemon reaches it, for the tests that need a bucket.
 ///
 /// Pairing decisions are made out of band, as the operator would: `vh` over ssh, as the seeded user.
 enum LiveNode {
@@ -22,6 +23,8 @@ enum LiveNode {
     static var isConfigured: Bool { endpoint != nil }
     static let sshDestination = environment["VH_LIVE_SSH"] ?? "dev"
     static let runDirectory = environment["VH_LIVE_RUN"] ?? "/tmp/vhi_interop"
+
+    static let objectStorage = environment["VH_LIVE_S3"]
 
     static func requireEndpoint() throws -> NodeEndpoint {
         guard let endpoint else { throw LiveFailure("VH_LIVE_NODE is not set") }
@@ -114,7 +117,7 @@ enum LiveNode {
 enum LiveKeychain {
     static let nodeTags = ["live-node", "live-denied", "live-agent-mac", "live-agent-plain",
                            "live-agent-mac.agent.claude-code", "live-agent-plain.agent.claude-code",
-                           "live-link-a", "live-link-b", "live-health"]
+                           "live-link-a", "live-link-b", "live-health", "live-bucket"]
 
     static func withKeys<R: Sendable>(_ body: (DeviceKeys) async throws -> R) async throws -> R {
         try await withKeys(reopenable: { keys, _ in try await body(keys) })
