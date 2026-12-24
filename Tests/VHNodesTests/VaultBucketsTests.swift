@@ -30,7 +30,7 @@ import VHCore
                     lastError: lastError.map { .value($0) })
     }
 
-    private static func vault(layout: String? = "opaque_v1", remotes: [VaultBucket]? = nil,
+    static func vault(layout: String? = "opaque_v1", remotes: [VaultBucket]? = nil,
                               sync: (strategy: String, conflict: String)? = nil) throws -> WsModel.Vault {
         guard case .object(var members) = Samples.vault(id: 7, name: "Photos") else { throw TestFailure("not an object") }
         members["type"] = "s3"

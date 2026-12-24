@@ -320,6 +320,20 @@ own catalog, so expect the question there. A super admin of a server without a p
 The server refuses to start while the vault's keys are being rotated, or while the server still converts files that an
 old version stored. The sheet says which it is and what to do.
 
+#### One AWS credential for several vaults
+
+A credential with IAM Roles Anywhere has a role in AWS, and the setup allows that role one bucket. AWS refuses any other.
+When you choose such a credential for another bucket, the sheet says so and offers two ways:
+
+- **Set Up a Credential for This Bucket…** opens the same setup in AWS with the bucket's name filled in. The new credential
+  has its own role. The setup can create the bucket too, and does when there is none of that name.
+- **Allow it on the credential you have** shows the policy to add to the role, a link to the role in AWS, and the same as an
+  AWS CLI command. The policy is added beside the one the setup made, so the other buckets stay allowed. If you delete the
+  setup's stack one day, delete this policy from the role first.
+
+Setting up the same credential again with another bucket doesn't add that bucket. It makes a second role that reaches the
+new bucket only.
+
 Afterwards the vault uses the server's strategy for new S3 vaults, normally **Cache**, and every file is still on the
 server's disk. See [Files on the server's disk](#files-on-the-servers-disk) to free space, to set a limit or to keep
 files there for good. Your account needs to be allowed to edit the vault and to rotate encryption keys.

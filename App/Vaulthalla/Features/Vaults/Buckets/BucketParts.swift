@@ -36,7 +36,21 @@ enum BucketFailure {
     case needsApprovalKey
     case cancelled
     case refused(WsError)
+    /// The credential doesn't get to the bucket, and there is a way to change that.
+    case unreachable(BucketAccessProblem)
     case failed(String)
+
+    var isUnreachable: Bool {
+        if case .unreachable = self { return true }
+        return false
+    }
+
+    /// The same failure, told as the credential's when it is that.
+    func explained(bucket: String, credential: WsModel.APIKey?) -> BucketFailure {
+        guard case .refused(let error) = self,
+              let problem = BucketAccessProblem(error, bucket: bucket, credential: credential) else { return self }
+        return .unreachable(problem)
+    }
 }
 
 extension AppModel {
@@ -72,10 +86,18 @@ struct BucketFailureView: View {
     var node: Node
     /// Opens the place in Vault Settings where it can be put right.
     var onOpen: (BucketRefusal.Place) -> Void
+    /// Adds a credential for the bucket; nil where another one can't be chosen any more.
+    var onNewCredential: ((CredentialSeed?) -> Void)?
 
     var body: some View {
         switch failure {
         case nil: EmptyView()
+        case .unreachable(let problem):
+            Callout(tone: .warn, systemImage: "key.slash") {
+                Text(problem.title).fontWeight(.semibold)
+                Text(problem.text).foregroundStyle(.fgMuted)
+                BucketAccessWays(seed: problem.replacement, grant: problem.grant, onNewCredential: onNewCredential)
+            }
         case .cancelled:
             Callout(tone: .info, systemImage: "touchid") { Text("Not approved, so nothing was changed.") }
         case .failed(let words):
@@ -93,6 +115,66 @@ struct BucketFailureView: View {
                 BucketRefusalView(refusal: refusal, serverWords: error.message, onOpen: onOpen)
             } else {
                 MutationError(error: error)
+            }
+        }
+    }
+}
+
+/// The ways to a bucket the chosen credential doesn't get to: a credential of its own, set up in AWS with one click, or
+/// allowing the bucket on the role the credential has.
+struct BucketAccessWays: View {
+    var seed: CredentialSeed?
+    var grant: RoleBucketGrant?
+    /// Nil when this account, or this form, can't take another credential.
+    var onNewCredential: ((CredentialSeed?) -> Void)?
+
+    @State private var showsGrant = Self.startsOpen
+    @State private var showsCommands = false
+
+    #if DEBUG
+    /// `-VHDebugBucketGrant YES` (DebugSnapshot).
+    private static let startsOpen = UserDefaults.standard.bool(forKey: "VHDebugBucketGrant")
+    #else
+    private static let startsOpen = false
+    #endif
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let seed, let onNewCredential {
+                VStack(alignment: .leading, spacing: 3) {
+                    Button(seed.createsBucket ? "Create It with a New Credential…" : "Set Up a Credential for This Bucket…") {
+                        onNewCredential(seed)
+                    }
+                    Text("You set it up in AWS with one click. It gets a role of its own, for this bucket only.")
+                        .font(.caption)
+                        .foregroundStyle(.fgSubtle)
+                }
+            }
+            if let grant {
+                DisclosureGroup("Allow it on the credential you have", isExpanded: $showsGrant) { ways(grant).padding(.top, 6) }
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    private func ways(_ grant: RoleBucketGrant) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(grant.steps.enumerated()), id: \.offset) { index, step in
+                    Text("\(index + 1). \(step)")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+                if let console = grant.console {
+                    Button("Open the Role in AWS", systemImage: "arrow.up.forward.square") { NSWorkspace.shared.open(console) }
+                        .buttonStyle(.link)
+                }
+            }
+            .foregroundStyle(.fgMuted)
+            AwsTextBlock(text: grant.policy, hint: "It adds this bucket and changes nothing for the others.", height: 150)
+            DisclosureGroup("Use the AWS CLI instead", isExpanded: $showsCommands) {
+                AwsTextBlock(text: grant.commands, hint: "Run it in a shell signed in to AWS as an administrator.", height: 150)
+                    .padding(.top, 6)
             }
         }
     }
@@ -142,14 +224,20 @@ struct BucketPaths: View {
 /// A sheet's body that scrolls once it is taller than fits on a small display, so its buttons stay in reach.
 struct BucketSheetScroll<Content: View>: View {
     var maxHeight: CGFloat = 480
+    /// Goes back to the top when it changes: what is said there is new.
+    var top = 0
     @ViewBuilder var content: Content
+
+    @State private var position = ScrollPosition()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollPosition($position)
         .scrollBounceBehavior(.basedOnSize)
+        .onChange(of: top) { position.scrollTo(edge: .top) }
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
     }

@@ -23,7 +23,10 @@ struct FirstBucketSheet: View {
     /// The server refused this account's answer about prices, so it isn't asked again.
     @State private var pricingRefused = false
     @State private var failure: BucketFailure?
+    /// How often the server refused, to bring each refusal into view.
+    @State private var refusals = 0
     @State private var isStarting = false
+    @State private var newCredential: NewCredentialRequest?
 
     private let keys: NodeQuery<Ws.Vault.Keys.Status>
     private let stats: NodeQuery<Ws.Stats.Vault>
@@ -59,6 +62,14 @@ struct FirstBucketSheet: View {
 
     private var credential: WsModel.APIKey? { credentials.value?.keys.first { $0.apiKeyID == draft.apiKeyID } }
 
+    /// A stopped one goes on with the credential it was started with.
+    private var maySwitchCredential: Bool {
+        stopped == nil && session.value?.user.map { AccessActor($0).canAddCredentials } ?? true
+    }
+
+    /// The credential doesn't get to the bucket: until that is settled, nothing else in the review matters.
+    private var isUnreachable: Bool { failure?.isUnreachable == true }
+
     // MARK: Cost
 
     /// Only a super admin may say where prices come from (the server refuses anyone else).
@@ -90,16 +101,17 @@ struct FirstBucketSheet: View {
             if let refused {
                 BucketRefusalView(refusal: refused, onOpen: leave)
             } else {
-                BucketSheetScroll(maxHeight: 560) {
+                BucketSheetScroll(maxHeight: 560, top: refusals) {
+                    BucketFailureView(failure: failure, vaultID: vault.id, node: node, onOpen: leave,
+                                      onNewCredential: maySwitchCredential ? { newCredential = .init(seed: $0) } : nil)
                     if isReviewing {
                         review.disabled(isStarting)
                     } else {
-                        BucketFields(draft: $draft, queries: queries)
+                        BucketFields(draft: $draft, queries: queries) { newCredential = .init(seed: $0) }
                     }
-                    BucketFailureView(failure: failure, vaultID: vault.id, node: node, onOpen: leave)
                 }
                 // Below what scrolls: Start may wait for it.
-                if isReviewing {
+                if isReviewing, !isUnreachable {
                     Toggle(AttachCost.acceptance, isOn: $acceptsUnpriced).disabled(isStarting)
                 }
             }
@@ -107,6 +119,7 @@ struct FirstBucketSheet: View {
             buttons
         }
         .interactiveDismissDisabled(isStarting || isReviewing)
+        .addsCredential($newCredential, to: $draft, queries: queries) { failure = nil }
         .observing(stats)
         .observing(credentials)
         .observing(session)
@@ -132,7 +145,7 @@ struct FirstBucketSheet: View {
     }
 
     private var explanation: String? {
-        if refused != nil { return nil }
+        if refused != nil || isUnreachable { return nil }
         if isReviewing {
             return AttachReview.steps + (stopped == nil
                 ? " Nothing was sent yet: starting asks for your approval on this Mac." : " Resuming asks for your approval on this Mac.")
@@ -155,7 +168,8 @@ struct FirstBucketSheet: View {
             } else {
                 MirrorCloseButton(label: "Cancel", disabled: isStarting)
             }
-            MirrorActionButton(label: isStarting ? "Checking the Bucket…" : stopped == nil ? "Start" : "Resume",
+            MirrorActionButton(label: isStarting ? "Checking the Bucket…" : isUnreachable ? "Try Again"
+                                   : stopped == nil ? "Start" : "Resume",
                                running: isStarting,
                                enabled: payload != nil && (acceptsUnpriced || !cost.needsAcceptance)) {
                 Task { await start() }
@@ -175,15 +189,17 @@ struct FirstBucketSheet: View {
     private var review: some View {
         let review = AttachReview(tier: draft.storageTier, provider: credential?.provider)
         DefinitionList(items: rows, monospacedValues: ["Bucket"], termWidth: 130)
-        ForEach(review.warnings, id: \.self) { AttachWarningView(warning: $0) }
-        if let afterwards = review.afterwards {
-            Text(afterwards)
-                .font(.callout)
-                .foregroundStyle(.fgMuted)
-                .fixedSize(horizontal: false, vertical: true)
+        if !isUnreachable {
+            ForEach(review.warnings, id: \.self) { AttachWarningView(warning: $0) }
+            if let afterwards = review.afterwards {
+                Text(afterwards)
+                    .font(.callout)
+                    .foregroundStyle(.fgMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if asksPricing { pricingQuestion }
+            costBox
         }
-        if asksPricing { pricingQuestion }
-        costBox
     }
 
     private var rows: [(term: String, value: String)] {
@@ -245,7 +261,8 @@ struct FirstBucketSheet: View {
     private func start() async {
         guard let payload else { return }
         isStarting = true
-        failure = nil
+        // What is wrong with the bucket stays while it is tried again.
+        if !isUnreachable { failure = nil }
         defer { isStarting = false }
         let result = await model.bucketCommand(on: node, vaultID: vault.id) {
             await $0.attach(payload, signer: $1, context: $2)
@@ -262,7 +279,8 @@ struct FirstBucketSheet: View {
                     pricingRefused = true
                 }
             }
-            failure = error.failure
+            failure = error.failure.explained(bucket: payload.bucket, credential: credential)
+            refusals += 1
         }
     }
 
@@ -273,16 +291,25 @@ struct FirstBucketSheet: View {
     }
 
     #if DEBUG
-    /// `-VHDebugBucketSheet first-form|first-review` fills the form in for a render (DebugSnapshot).
+    /// `-VHDebugBucketSheet first-form|first-review|first-denied|first-nowhere|first-seeded` fills the form in for a render
+    /// (DebugSnapshot): the last three are refused by AWS, for the role and for the name, and set up a credential instead.
     private func debugPrepare() async {
         let wanted = UserDefaults.standard.string(forKey: "VHDebugBucketSheet") ?? ""
-        guard stopped == nil, wanted == "first-form" || wanted == "first-review" else { return }
+        guard stopped == nil, ["form", "review", "denied", "nowhere", "seeded"].map({ "first-\($0)" }).contains(wanted)
+        else { return }
         while credentials.value == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         draft.apiKeyID = 3
         draft.bucket = "family-photos-archive"
         try? await Task.sleep(for: .milliseconds(200))
         draft.storageTier = "deep_archive"
-        isReviewing = wanted == "first-review"
+        isReviewing = wanted != "first-form"
+        if wanted == "first-denied" || wanted == "first-nowhere" {
+            acceptsUnpriced = true
+            let answer = wanted == "first-denied" ? "HTTP 403 AccessDenied: Access Denied" : "HTTP 404 NoSuchBucket: None"
+            failure = BucketFailure.refused(.refused(code: "bucket_listing_failed", message: answer))
+                .explained(bucket: draft.bucket, credential: credential)
+        }
+        if wanted == "first-seeded" { newCredential = .init(seed: .init(bucket: draft.bucket, region: "us-west-2", createsBucket: true)) }
     }
     #endif
 }

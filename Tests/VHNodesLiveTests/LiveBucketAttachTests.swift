@@ -145,7 +145,11 @@ struct LiveBucketAttachTests {
             #expect(try Self.words(try await mac.attach(vault, wrong, approves: false), vault)
                 == BucketRefusal(code: "bucket_not_empty", vaultID: vault))
             wrong.bucket = "vh-live-\(Self.run)-nowhere"
-            #expect(try Self.words(try await mac.attach(vault, wrong, approves: false), vault).keepsServerWords)
+            let nowhere = try await mac.attach(vault, wrong, approves: false)
+            #expect(try Self.words(nowhere, vault).keepsServerWords)
+            let key = try await mac.session.send(Ws.Storage.ApiKey.Get.self, payload: .init(id: credential)).apiKey
+            guard case .refused(let error) = nowhere else { throw LiveFailure("\(nowhere)") }
+            #expect(BucketAccessProblem(error, bucket: wrong.bucket, credential: key)?.reason == .missing, "\(error)")
             #expect(BucketOperation(try await mac.status(vault)) == nil, "a refusal left something behind")
 
             // 3. Without an approval key it is asked for, and nothing starts.

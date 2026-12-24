@@ -8,6 +8,8 @@ A vault that is only on a server's disk can now move to a bucket at AWS, Cloudfl
 - Before anything is sent, Desktop says what is missing, such as a backup of the vault's key, and takes you there. For the
   Glacier archive tiers it says that opening a file whose only copy is in the bucket needs a paid restore that takes
   hours, and how long AWS bills every file at least.
+- An AWS credential with IAM Roles Anywhere may use one bucket. If you choose it for another, Desktop says so and offers a
+  credential for that bucket, or the exact policy that allows it on the role you have.
 - **Start** asks for your approval on this Mac. The server then uploads, checks every file and switches the vault in one
   step. You can close Vaulthalla meanwhile. Vault Settings and the vault's inspector show the progress, the rate and
   the time left.

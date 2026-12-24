@@ -19,6 +19,10 @@ struct AddBucketSheet: View {
     @State private var check: NodeMutation<Ws.Vault.Remote.Add>
     @State private var failure: BucketFailure?
     @State private var isAdding = false
+    @State private var newCredential: NewCredentialRequest?
+
+    private let credentials: NodeQuery<Ws.Storage.ApiKey.List>
+    private let session: NodeQuery<Ws.Auth.IsAuthenticated>
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -31,6 +35,8 @@ struct AddBucketSheet: View {
         self.queries = queries
         self.onOpen = onOpen
         _check = State(initialValue: NodeMutation(Ws.Vault.Remote.Add.self, on: queries))
+        credentials = queries.query(Ws.Storage.ApiKey.List.self)
+        session = queries.query(Ws.Auth.IsAuthenticated.self)
     }
 
     private var refused: BucketRefusal? { .knownBeforeAdding(vault, buckets: buckets.count) }
@@ -49,10 +55,12 @@ struct AddBucketSheet: View {
                     if let estimated {
                         BucketEstimateView(estimate: estimated.estimate)
                     } else {
-                        BucketFields(draft: $draft, queries: queries, taken: taken)
+                        BucketFields(draft: $draft, queries: queries, taken: taken,
+                                     explainsRole: failure?.isUnreachable != true) { newCredential = .init(seed: $0) }
                             .disabled(check.isRunning)
                     }
-                    BucketFailureView(failure: failure, vaultID: vault.id, node: node, onOpen: leave)
+                    BucketFailureView(failure: failure, vaultID: vault.id, node: node, onOpen: leave,
+                                      onNewCredential: maySwitchCredential ? { newCredential = .init(seed: $0) } : nil)
                 }
             }
         } buttons: {
@@ -80,6 +88,20 @@ struct AddBucketSheet: View {
             }
         }
         .interactiveDismissDisabled(check.isRunning || isAdding || estimated != nil)
+        .addsCredential($newCredential, to: $draft, queries: queries) { failure = nil }
+        .onChange(of: draft) { if failure?.isUnreachable == true { failure = nil } }
+        .observing(credentials)
+        .observing(session)
+    }
+
+    /// While what was estimated is on screen, the credential belongs to it.
+    private var maySwitchCredential: Bool {
+        estimated == nil && session.value?.user.map { AccessActor($0).canAddCredentials } ?? true
+    }
+
+    private func explained(_ failure: BucketFailure, _ payload: NewBucketDraft.Payload) -> BucketFailure {
+        failure.explained(bucket: payload.bucket,
+                          credential: credentials.value?.keys.first { $0.apiKeyID == payload.apiKeyID })
     }
 
     private func leave(to place: BucketRefusal.Place) {
@@ -93,7 +115,7 @@ struct AddBucketSheet: View {
         if let answer = await check.run(payload) {
             estimated = (payload, BucketEstimate(answer))
         } else if let error = check.error {
-            failure = .refused(error)
+            failure = explained(.refused(error), payload)
         }
     }
 
@@ -108,7 +130,7 @@ struct AddBucketSheet: View {
         queries.refreshBuckets()
         switch result {
         case .success: dismiss()
-        case .failure(let error): failure = error.failure
+        case .failure(let error): failure = explained(error.failure, payload)
         }
     }
 }

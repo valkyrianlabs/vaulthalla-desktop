@@ -33,12 +33,16 @@ struct CredentialSheet: View {
     @State private var update: NodeMutation<Ws.Storage.ApiKey.Update>
     @Environment(\.dismiss) private var dismiss
 
-    init(mode: Mode, queries: NodeQueries, onAdded: ((WsModel.APIKey, String) -> Void)? = nil) {
+    /// - Parameter seed: the bucket a new AWS credential is for.
+    init(mode: Mode, queries: NodeQueries, seed: CredentialSeed? = nil,
+         onAdded: ((WsModel.APIKey, String) -> Void)? = nil) {
         self.mode = mode
         self.onAdded = onAdded
         self.queries = queries
         let key: WsModel.APIKey? = if case .edit(let key) = mode { key } else { nil }
-        _draft = State(initialValue: CredentialDraft(editing: key, rolesAnywhereAvailable: Self.hasSetup(queries)))
+        let hasSetup = Self.hasSetup(queries)
+        _draft = State(initialValue: seed.map { CredentialDraft($0, rolesAnywhereAvailable: hasSetup) }
+            ?? CredentialDraft(editing: key, rolesAnywhereAvailable: hasSetup))
         _add = State(initialValue: NodeMutation(Ws.Storage.ApiKey.Add.self, on: queries, invalidating: ["storage.apiKey"]))
         _update = State(initialValue: NodeMutation(Ws.Storage.ApiKey.Update.self, on: queries,
                                                    invalidating: ["storage.apiKey", "storage.vault"]))

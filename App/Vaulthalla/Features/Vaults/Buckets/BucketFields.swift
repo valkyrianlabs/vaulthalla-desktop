@@ -3,18 +3,21 @@ import VHContract
 import VHNodes
 
 /// Which credential and bucket, its short name and the tier of the files sent there: the form of a vault's first bucket
-/// and of every further one. A credential added from here is chosen right away, with the bucket its setup in AWS named.
+/// and of every further one. Which credential to add is the sheet's to present (``SwiftUICore/View/addsCredential``).
 struct BucketFields: View {
     @Binding var draft: NewBucketDraft
     var queries: NodeQueries
     /// The short names the vault's buckets have already; nil: the server names this one, so nothing is asked.
     var taken: [String]?
-
-    @State private var addsCredential = false
+    /// Says what a credential's role in AWS covers; off while a refusal says it already.
+    var explainsRole = true
+    /// Adds a credential, for one bucket or for none in particular.
+    var onNewCredential: (CredentialSeed?) -> Void
 
     var body: some View {
         let credentials = queries.query(Ws.Storage.ApiKey.List.self)
         let session = queries.query(Ws.Auth.IsAuthenticated.self)
+        let vaults = queries.query(Ws.Storage.Vault.List.self)
         let keys = credentials.value?.keys ?? []
         let chosen = keys.first { $0.apiKeyID == draft.apiKeyID }
         let actor = session.value?.user.map(AccessActor.init)
@@ -31,9 +34,8 @@ struct BucketFields: View {
                     }
                     .labelsHidden()
                     .frame(maxWidth: 320, alignment: .leading)
-                    if actor?.hasAny(["admin.keys.api.self.create", "admin.keys.api.user.create",
-                                      "admin.keys.api.admin.create"]) ?? true {
-                        Button("New Credential…") { addsCredential = true }
+                    if actor?.canAddCredentials ?? true {
+                        Button("New Credential…") { onNewCredential(nil) }
                     }
                 }
             }
@@ -51,6 +53,18 @@ struct BucketFields: View {
                     if let chosen, chosen.adminEnabled, actor?.has("admin.upstream.view") ?? true {
                         BucketMenu(queries: queries, apiKeyID: chosen.apiKeyID, bucket: $draft.bucket)
                             .id(chosen.apiKeyID)
+                    }
+                }
+            }
+
+            if let chosen, explainsRole {
+                let others = SharedRoleHint.otherBuckets(of: chosen, besides: draft.trimmedBucket,
+                                                         in: vaults.value?.vaults ?? [])
+                if !others.isEmpty, let grant = RoleBucketGrant(credential: chosen, bucket: draft.trimmedBucket) {
+                    Callout(tone: .info, systemImage: "key") {
+                        Text(SharedRoleHint.text(chosen.name, bucket: draft.trimmedBucket, others: others))
+                        BucketAccessWays(seed: CredentialSeed(bucket: draft.trimmedBucket, region: chosen.region),
+                                         grant: grant, onNewCredential: actor?.canAddCredentials ?? true ? onNewCredential : nil)
                     }
                 }
             }
@@ -81,21 +95,37 @@ struct BucketFields: View {
         }
         .observing(credentials)
         .observing(session)
+        .observing(vaults)
         .onChange(of: chosen?.provider) { old, new in
             // Another provider has other tiers. The list arriving isn't a choice.
             if old != nil, old != new { draft.storageTier = "" }
         }
-        .sheet(isPresented: $addsCredential) {
-            CredentialSheet(mode: .create, queries: queries) { key, bucket in
-                draft.apiKeyID = key.apiKeyID
-                if !bucket.isEmpty { draft.bucket = bucket }
+        #if DEBUG
+        // `-VHDebugBucketSheet first-credential` (DebugSnapshot).
+        .task { if UserDefaults.standard.string(forKey: "VHDebugBucketSheet") == "first-credential" { onNewCredential(nil) } }
+        #endif
+    }
+}
+
+/// A credential to add from a bucket form.
+struct NewCredentialRequest: Identifiable {
+    let id = UUID()
+    var seed: CredentialSeed?
+}
+
+extension View {
+    /// Presents the credential sheet for `request`. The credential it adds is chosen right away, with the bucket its setup
+    /// in AWS named; then `onAdded`.
+    func addsCredential(_ request: Binding<NewCredentialRequest?>, to draft: Binding<NewBucketDraft>, queries: NodeQueries,
+                        onAdded: @escaping () -> Void = {}) -> some View {
+        sheet(item: request) { asked in
+            CredentialSheet(mode: .create, queries: queries, seed: asked.seed) { key, bucket in
+                draft.wrappedValue.apiKeyID = key.apiKeyID
+                if !bucket.isEmpty { draft.wrappedValue.bucket = bucket }
+                onAdded()
             }
             .environment(queries)
         }
-        #if DEBUG
-        // `-VHDebugBucketSheet first-credential` (DebugSnapshot).
-        .task { addsCredential = UserDefaults.standard.string(forKey: "VHDebugBucketSheet") == "first-credential" }
-        #endif
     }
 }
 

@@ -23,6 +23,8 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
         case stopped
         /// A local vault whose key has a backup, and one whose key has none ("Documents (preview)", vault 2).
         case ready, missing
+        /// The same local vault, where another vault uses "AWS archive (preview)" for its bucket.
+        case shared
         /// The local vault moves to its first bucket; that stopped; it stopped for want of a price; it was ended.
         case moving, moveStopped, moveUnpriced, moveEnded
         /// It has just moved.
@@ -32,7 +34,7 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
             switch self {
             case .one, .filling, .limited, .removing, .stopped: VaultBucketsPreviewData.vaultID
             case .missing: 2
-            case .ready, .moving, .moveStopped, .moveUnpriced, .moveEnded, .moved: 1
+            case .ready, .shared, .moving, .moveStopped, .moveUnpriced, .moveEnded, .moved: 1
             }
         }
 
@@ -52,6 +54,7 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
                 vault.apiKeyID = 3
                 vault.encryptUpstream = true
             }
+            if scene == .shared, vault.id == 4 { vault.apiKeyID = 3 }
             guard vault.type == WsModel.Vault.TypeValue.s3 else { return vault }
             vault.storageLayout = vault.encryptUpstream == true ? "opaque_v1" : "transparent"
             vault.remotes = buckets(of: vault, in: scene)
@@ -65,14 +68,14 @@ nonisolated enum VaultBucketsPreviewData: PreviewFeature {
             return [bucket(1, "aws", name, provider: "AWS", key: 3, tier: "deep_archive", state: "active", fill: nil)]
         }
         guard scene != .one, scene.vaultID == vaultID, vault.id == vaultID else {
-            return [bucket(1, "aws", name, provider: "AWS", key: 1, tier: nil, state: "active", fill: nil)]
+            return [bucket(1, "aws", name, provider: "AWS", key: vault.apiKeyID ?? 1, tier: nil, state: "active", fill: nil)]
         }
         let complete = fill()
         let first = bucket(1, "aws", name, provider: "AWS", key: 1, tier: "standard_ia", state: "active", fill: complete)
         var second = bucket(2, "b2", "\(name)-b2", provider: "Backblaze B2", key: 4, tier: nil, state: "active",
                             fill: complete)
         switch scene {
-        case .one, .ready, .missing, .moving, .moveStopped, .moveUnpriced, .moveEnded, .moved: break
+        case .one, .ready, .shared, .missing, .moving, .moveStopped, .moveUnpriced, .moveEnded, .moved: break
         case .filling:
             second.state = "filling"
             second.fill = .value(fill(pending: 700, pendingBytes: 44_000_000_000, waiting: 12, waitingBytes: 4_000_000_000))

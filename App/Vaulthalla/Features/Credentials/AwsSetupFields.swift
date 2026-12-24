@@ -87,29 +87,8 @@ struct AwsSetupFields: View {
 
     private func commands(_ text: String) -> some View {
         DisclosureGroup("Use the AWS CLI instead", isExpanded: $showsCommands) {
-            VStack(alignment: .leading, spacing: 8) {
-                ScrollView([.horizontal, .vertical]) {
-                    Text(text)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.fg)
-                        .textSelection(.enabled)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(height: 180)
-                .background(.surface2, in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
-                HStack {
-                    Button("Copy", systemImage: "doc.on.doc") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(text, forType: .string)
-                    }
-                    Text(AwsSignInCopy.commandsHint)
-                        .font(.caption)
-                        .foregroundStyle(.fgSubtle)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.top, 6)
+            AwsTextBlock(text: text, hint: AwsSignInCopy.commandsHint)
+                .padding(.top, 6)
         }
     }
 
@@ -167,5 +146,39 @@ struct AwsSetupFields: View {
         guard let stored = draft.original?.rolesAnywhere,
               stored.certificateSource == WsModel.RolesAnywhere.CertificateSource.files else { return nil }
         return stored.certificatePath?.wrapped
+    }
+}
+
+/// Commands or a policy to take to AWS: selectable, scrolling both ways, with **Copy**.
+struct AwsTextBlock: View {
+    var text: String
+    var hint: String?
+    var height: CGFloat = 180
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView([.horizontal, .vertical]) {
+                Text(text)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.fg)
+                    .textSelection(.enabled)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: height)
+            .background(.surface2, in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
+            HStack {
+                Button("Copy", systemImage: "doc.on.doc") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                }
+                if let hint {
+                    Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(.fgSubtle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 }
