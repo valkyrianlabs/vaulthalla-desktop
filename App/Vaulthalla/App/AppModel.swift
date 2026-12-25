@@ -165,6 +165,8 @@ final class AppModel {
     @ObservationIgnored var lockboxCoordinators: [NodeID: LockboxCoordinator] = [:]
     /// Each node's All Nodes figures (`pulse(for:)`), on the node's current query store.
     @ObservationIgnored private var pulses: [NodeID: NodePulse] = [:]
+    /// What each node's sync is doing, live (`syncFeed(for:)`), on the node's current query store.
+    @ObservationIgnored private var syncFeeds: [NodeID: SyncFeed] = [:]
     /// Whether the app is active with a visible window: polling runs only then (`AppActivity`).
     @ObservationIgnored private var isAppActive = true
     /// Logs a main thread that stops answering while the app is in front (issue #156). Runs only with live sessions.
@@ -450,6 +452,7 @@ final class AppModel {
         liveStatus[id] = nil
         queryStores[id] = nil
         pulses[id] = nil
+        syncFeeds[id] = nil
         keyBackends[id] = nil
         nodeProtocols[id] = nil
         routes[id] = nil
@@ -623,6 +626,9 @@ final class AppModel {
         for id in pulses.keys where !live.contains(id) {
             pulses[id] = nil
         }
+        for id in syncFeeds.keys where !live.contains(id) {
+            syncFeeds[id] = nil
+        }
         for id in nodeProtocols.keys where !live.contains(id) {
             nodeProtocols[id] = nil
         }
@@ -652,6 +658,10 @@ final class AppModel {
             queryStores[id]?.connectionChanged(online: status == .online)
             // Each connection subscribes to health.changed anew (where the node has it); a drop falls back to polling.
             pulses[id]?.connectionChanged(online: status == .online)
+            // The sync feed follows without a window too: the menu bar panel shows running uploads.
+            let known = syncFeeds[id]
+            let feed = status == .online ? syncFeed(for: id) : known   // a new one connects by itself
+            if let feed, feed === known { feed.connectionChanged(online: status == .online) }
             fleet.connectionChanged(id, online: status == .online)
             // Revocations of AI apps' devices this node still owes go out once it is back.
             if status == .online, isCredentialOwner, let keys = deviceKeys,
@@ -690,6 +700,8 @@ final class AppModel {
             edit { try store.update(node) }
         case .healthChanged(let change):
             pulses[id]?.healthChanged(change)
+        case .syncProgress(let change):
+            syncFeeds[id]?.changed(change)
         case .lockboxChanged(let change):
             // The Lockboxes table refetches if it's on screen; the notification decides on its own (LockboxParts).
             queryStores[id]?.invalidate(prefix: "lockbox")
@@ -770,6 +782,17 @@ final class AppModel {
         let made = NodePulse(queries: queries)
         pulses[node.id] = made
         if liveStatus[node.id] == .online { made.connectionChanged(online: true) }
+        return made
+    }
+
+    /// What the node's sync is doing, live; made on first use and remade when the node's query store is. Nil without a
+    /// session.
+    func syncFeed(for id: NodeID) -> SyncFeed? {
+        guard let queries = queries(for: id) else { return nil }
+        if let existing = syncFeeds[id], existing.queries === queries { return existing }
+        let made = SyncFeed(queries: queries)
+        syncFeeds[id] = made
+        if liveStatus[id] == .online { made.connectionChanged(online: true) }
         return made
     }
 

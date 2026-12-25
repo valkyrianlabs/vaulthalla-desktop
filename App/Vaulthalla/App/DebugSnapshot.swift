@@ -21,6 +21,8 @@ import VHCore
 /// bucket (`missing` for vault 2, whose key has no backup), with
 /// `-VHDebugBucketSheet first|first-form|first-credential|first-review|first-denied|first-nowhere|first-seeded|first-resume|first-end`;
 /// `-VHDebugBucketGrant YES` opens what to allow on a credential's role;
+/// `-VHDebugSync busy|last|failed|done` sets what `1:sync` shows (`SyncPreviewData`): several files at once, one last large
+/// file with a part being retried, a round that left a file behind, or everything up to date;
 /// `-VHDebugBucketsRole admin|super` shows any of these to an account that may not change buckets, or a super admin;
 /// `-VHDebugServerSpace unmet|unlimited|cannot|busy` sets what of vault 3 is on the server's disk and, with
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,

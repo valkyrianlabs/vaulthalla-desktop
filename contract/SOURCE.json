@@ -1,10 +1,10 @@
 {
-  "server_version": "1.40.0",
-  "server_commit": "8ab5c9d6",
-  "server_branch": "feat/kit-bucket-checkpoints",
+  "server_version": "1.43.0",
+  "server_commit": "1f7a400f",
+  "server_branch": "claude/sync-progress",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "985f25dce1909e6bdfe2ec2c5405c639d82e68211de0e2dff8e560bf24fdc5a1",
-  "models_hash": "05fe15a2c824fbf75f330dcf64af837bb1ab5c4351ac59c2a7501ab03b4f357a",
-  "note": "Keeping and freeing an S3 vault's files on the server's disk as background jobs, and a recovery checkpoint for each bucket (checkpoints on vault.keys.status) (unreleased, after 1.40.0)"
+  "ws_hash": "50e3b62dd98ffca8a8b81e65ded233cf9e200be717e94bb9268d984cd23dbf92",
+  "models_hash": "e8b3d9395a97f21543d2f173417c882f8ca66c52eaba672f4bc06e1cfac70a09",
+  "note": "claude/sync-progress (vaulthalla-server), before its merge"
 }

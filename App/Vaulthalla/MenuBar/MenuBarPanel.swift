@@ -1,5 +1,6 @@
 import SwiftUI
 import VHAppLock
+import VHContract
 import VHCore
 import VHNodes
 
@@ -28,6 +29,7 @@ struct MenuBarPanel: View {
     private static let shownAlerts = 5
     private static let shownSilenced = 3
     private static let shownNodes = 8
+    private static let shownRounds = 3
 
     var body: some View {
         if model.lock.isLocked {
@@ -102,6 +104,19 @@ struct MenuBarPanel: View {
             if !summary.silenced.isEmpty {
                 divider
                 silenced(summary.silenced)
+            }
+            let rounds = syncing
+            if !rounds.isEmpty {
+                divider
+                section("Syncing") {
+                    ForEach(rounds.prefix(Self.shownRounds)) { item in
+                        PanelSyncRow(entry: item.entry) { open { model.selectNode(item.node, section: .sync) } }
+                    }
+                    if rounds.count > Self.shownRounds {
+                        PanelRow(systemImage: "ellipsis", tone: nil, title: "and \(rounds.count - Self.shownRounds) more",
+                                 subtitle: nil) { open { model.showAllNodes() } }
+                    }
+                }
             }
             divider
             nodes
@@ -223,6 +238,22 @@ struct MenuBarPanel: View {
         return amounts.sorted { $0.key < $1.key }
             .compactMap { CostFormat.money("\($0.value)", $0.key) }
             .joined(separator: " + ")
+    }
+
+    // MARK: Syncing
+
+    private struct Round: Identifiable {
+        struct ID: Hashable { var node: NodeID, entry: SyncFeed.Entry.ID }
+        var node: NodeID
+        var entry: SyncFeed.Entry
+        var id: ID { ID(node: node, entry: entry.id) }
+    }
+
+    /// The rounds running on any node, live while the panel is open.
+    private var syncing: [Round] {
+        model.nodes.flatMap { node in
+            (model.syncFeed(for: node.id)?.running ?? []).map { Round(node: node.id, entry: $0) }
+        }
     }
 
     // MARK: Attention
@@ -429,6 +460,39 @@ private struct PanelFigure: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityValue(value ?? "not reported")
+    }
+}
+
+/// A running sync round: which vault goes where, how far it is and how long it still takes.
+private struct PanelSyncRow: View {
+    var entry: SyncFeed.Entry
+    var action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        let round = entry.round
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("\(entry.vaultName) to \(entry.remote.provider ?? entry.remote.name)")
+                    .foregroundStyle(.fg)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                SyncBar(parts: [.init(round.fraction, round.isRetrying ? StatusTone.warn.color : .accentFill)], height: 5)
+                Text([round.percentText, round.timeLeftText ?? round.stateText].joined(separator: ", "))
+                    .font(.caption)
+                    .foregroundStyle(.fgMuted)
+                    .monospacedDigit()
+            }
+            .font(.callout)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
     }
 }
 

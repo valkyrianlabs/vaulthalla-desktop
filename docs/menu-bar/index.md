@@ -42,11 +42,13 @@ Click the icon to open the panel. From top to bottom:
 | Totals | Nodes online, storage used, open sync conflicts, and spend this month when a node tracks cost. | |
 | Needs attention | Findings across nodes, most severe first. | Opens the place in the app where the finding lives. Its menu has Acknowledge, Silence and the finding's remedies (see [Health findings](/health)). |
 | Silenced | Findings someone silenced, with who and until when. | Its menu has **Turn Back On**. |
+| Syncing | Only while a node sends files to a bucket: how far each sync is and about how long it still takes. | Opens the node's Sync page. |
 | Nodes | Favorites first, then the rest, each with a status dot and one line. | Opens the node on its Overview, or on the section you last had open on it since Vaulthalla started. Its **More** menu goes to Files, Sync Conflicts, Cost or Devices, and has **Add to Favorites** and **Mute Notifications**. |
 | Waiting on you | Only when there is something: vault keys that need backup, a node that needs pairing again, a device asking to pair in a pairing window you opened on this Mac, an update ready to install. | Opens the place that needs you; a pairing request brings the Pair Another Device sheet forward to compare its code. |
 | Bottom row | **Open Vaulthalla**, **Add Node…**, **Settings…** and **Quit Vaulthalla**. | |
 
-Everything in the panel is a figure a node reported or a state the app is in. Nothing is estimated.
+Everything in the panel is a figure a node reported or a state the app is in. Only the time a sync still takes is an
+estimate, and it is the node's.
 
 With the app lock on (Settings › Security) and Vaulthalla locked, the panel shows only **Locked**, **Unlock…** and
 **Quit Vaulthalla**, with no node details. See [Identity checks on this Mac](/security#identity-checks-on-this-mac).

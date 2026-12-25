@@ -86,6 +86,7 @@ struct DetailView: View {
         case .shares: SharesView(node: node)
         case .lockboxes: SensitiveGate(title: "Lockboxes") { LockboxesView(node: node) }
         case .access: SensitiveGate(title: "Access") { AccessView(node: node) }
+        case .sync: SyncView(node: node)
         case .syncConflicts: SyncConflictsView(node: node)
         case .cost: CostView(node: node)
         case .s3Gateway: S3GatewayView(node: node)

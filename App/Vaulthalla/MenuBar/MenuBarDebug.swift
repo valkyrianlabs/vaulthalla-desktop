@@ -84,6 +84,7 @@ enum MenuBarDebug {
         for _ in 0..<100 where model.fleet.checkedAt == nil || model.fleet.isChecking {
             try? await Task.sleep(for: .milliseconds(100))
         }
+        for node in model.nodes { _ = model.syncFeed(for: node.id) }   // the panel reads them; let them subscribe first
         try? await Task.sleep(for: .milliseconds(600))
     }
 
