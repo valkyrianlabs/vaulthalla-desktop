@@ -81,6 +81,11 @@
       "since": "1.16.0"
     },
     {
+      "description": "A full-access paired device connected directly changes the server's email settings on its own session (email.config.update), with no approval; only a new email.resend.endpoint still answers step_up_required. Without it, a device needs an approval in the web console for all of them.",
+      "name": "email.settings.device",
+      "since": "1.44.0"
+    },
+    {
       "description": "An unknown command on a web or device session answers ERROR with data.code \"unknown_command\" (the text stays \"Unknown command\").",
       "name": "errors.unknown_command_code",
       "since": "1.19.0"
@@ -131,8 +136,18 @@
       "since": "1.43.0"
     },
     {
+      "description": "A vault and its bucket follow each other (.claude/context/bucket-rule.md): the conflict policy auto, RemoteSyncPolicy.list_every_seconds, sync.bucket.get, sync.bucket.resend and SyncRemoteParity.bucket_changes.",
+      "name": "sync.bucket_rule",
+      "since": "1.44.0"
+    },
+    {
       "description": "Live sync progress and parity: sync.progress.get, .subscribe and .unsubscribe with the unsolicited sync.progress.changed event, sync.parity.get and sync.parity.missing (design/sync/progress.md). Without it, vault.remote.list has each bucket's last pass and what a filling one still lacks.",
       "name": "sync.progress",
+      "since": "1.44.0"
+    },
+    {
+      "description": "The sync strategy hybrid: each file and folder at the top of a vault is stored on disk or in the cloud (.claude/context/hybrid-vaults.md). fs.store.set, FsEntry.store and leaving, FsKeepView.store, FsLocalStatus.hybrid, sync.hybrid.review and sync.hybrid.convert.",
+      "name": "vaults.hybrid",
       "since": "1.44.0"
     },
     {
@@ -5223,7 +5238,7 @@
       "name": "EncryptionWaiverConfig"
     },
     {
-      "description": "auditing.files_trashed.* (Config.cpp to_json(FilesTrashedConfig)).",
+      "description": "auditing.files_trashed.* (Config.cpp to_json(FilesTrashedConfig)): how long the record of a file is kept that has left the trash. How long it stays in the trash is trash.keep (trash.server.set).",
       "fields": [
         {
           "minimum": 0,
@@ -5235,180 +5250,6 @@
         }
       ],
       "name": "FilesTrashedConfig"
-    },
-    {
-      "description": "fs.bucket_only.set (ops::fs::local::toJson(BucketOnlyReport)): what setting the path to \"Only in the bucket\" is about, or did. The files leave the server's disk afterwards, by themselves.",
-      "fields": [
-        {
-          "description": "With `set`: as it is now.",
-          "model": "FsKeepView",
-          "name": "view",
-          "required": true,
-          "types": [
-            "object"
-          ]
-        },
-        {
-          "description": "false: only reported, as `apply` was not given.",
-          "name": "set",
-          "required": true,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
-          "description": "At the path, without what a setting below it decides.",
-          "model": "FsFileCount",
-          "name": "files",
-          "required": true,
-          "types": [
-            "object"
-          ]
-        },
-        {
-          "description": "Of those.",
-          "model": "FsFileCount",
-          "name": "on_disk",
-          "required": true,
-          "types": [
-            "object"
-          ]
-        },
-        {
-          "description": "Of on_disk: may go now, as far as the server's records tell.",
-          "model": "FsFileCount",
-          "name": "goes",
-          "required": true,
-          "types": [
-            "object"
-          ]
-        },
-        {
-          "description": "Of on_disk: what can't go yet and why.",
-          "fields": [
-            {
-              "enum": [
-                "not_cache",
-                "readable_names",
-                "mirrored",
-                "local_versioning",
-                "buckets_changing",
-                "key_rotation",
-                "kept",
-                "unfinished_upload",
-                "open",
-                "conflict",
-                "version_backlog",
-                "not_uploaded",
-                "bucket_filling",
-                "bucket_paused",
-                "bucket_restricted",
-                "not_published",
-                "archived",
-                "archived_not_agreed",
-                "changed_in_bucket",
-                "unproven",
-                "unreachable",
-                "budget",
-                "snapshot",
-                "damaged",
-                "opened_lately",
-                "previews",
-                "changed",
-                "busy"
-              ],
-              "name": "reason",
-              "required": true,
-              "types": [
-                "string"
-              ]
-            },
-            {
-              "description": "For display.",
-              "name": "text",
-              "required": true,
-              "types": [
-                "string"
-              ]
-            },
-            {
-              "description": "The bucket it is about.",
-              "name": "remote",
-              "required": true,
-              "types": [
-                "string",
-                "null"
-              ]
-            },
-            {
-              "minimum": 0,
-              "name": "files",
-              "required": true,
-              "types": [
-                "integer"
-              ]
-            },
-            {
-              "minimum": 0,
-              "name": "bytes",
-              "required": true,
-              "types": [
-                "integer"
-              ]
-            },
-            {
-              "description": "The first few.",
-              "items": "string",
-              "name": "paths",
-              "required": true,
-              "types": [
-                "array"
-              ]
-            },
-            {
-              "description": "It ends by itself, as an upload does: nobody has to do anything about it.",
-              "name": "waits",
-              "required": false,
-              "types": [
-                "boolean"
-              ]
-            }
-          ],
-          "items": "object",
-          "name": "stays",
-          "required": true,
-          "types": [
-            "array"
-          ]
-        },
-        {
-          "description": "Files there are archived in every bucket, or new ones will be: opening one takes a restore, so `apply` asks for archived_ok, confirmed with the vault's name.",
-          "name": "archived",
-          "required": true,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
-          "description": "Of files: archived in every bucket now.",
-          "model": "FsFileCount",
-          "name": "archived_files",
-          "required": true,
-          "types": [
-            "object"
-          ]
-        },
-        {
-          "description": "What reading those again takes and costs.",
-          "items": "string",
-          "name": "archived_conditions",
-          "required": true,
-          "types": [
-            "array"
-          ]
-        }
-      ],
-      "name": "FsBucketOnlySet"
     },
     {
       "description": "One change of fs.changes.list (ops::fs_changes::toJson(Change), core/src/ops/FsChanges.cpp): a journaled entry mutation (migration 115) as the caller sees it.",
@@ -5745,28 +5586,19 @@
           ]
         },
         {
-          "description": "S3 vaults where settings count: what holds for it, by the nearest setting at or above it. keep: it stays on the server's disk (fs.keep.set). bucket: it is only in the bucket (fs.bucket_only.set). vault: the vault's own behaviour.",
+          "description": "Hybrid vaults: how it is stored, as its folder at the top of the vault is (fs.store.set). disk: on the server and in the bucket. cloud: in the bucket only.",
           "enum": [
-            "vault",
-            "keep",
-            "bucket"
+            "disk",
+            "cloud"
           ],
-          "name": "local_setting",
+          "name": "store",
           "required": false,
           "types": [
             "string"
           ]
         },
         {
-          "description": "With local_setting: it is set on this entry itself.",
-          "name": "local_setting_own",
-          "required": false,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
-          "description": "With local_setting bucket: it is still on the server's disk and is to go; a folder: some file in it is.",
+          "description": "With store cloud: it is still on the server's disk and is to go; a folder: some file in it is.",
           "name": "leaving",
           "required": false,
           "types": [
@@ -5777,7 +5609,7 @@
       "name": "FsEntry"
     },
     {
-      "description": "The listed directory or looked-up entry itself (`entry` of fs.dir.list / fs.metadata): fs::model::to_json(Entry) on the Entry base (core/src/fs/model/Entry.cpp), so it carries no type, mime_type, preview or counts (a file still carries content_version). fs.metadata adds on_disk, kept and remotes for an S3 vault.",
+      "description": "The listed directory or looked-up entry itself (`entry` of fs.dir.list / fs.metadata): fs::model::to_json(Entry) on the Entry base (core/src/fs/model/Entry.cpp), so it carries no type, mime_type, preview or counts (a file still carries content_version). For an S3 vault it has kept, store and leaving; fs.metadata adds on_disk and remotes.",
       "fields": [
         {
           "minimum": 0,
@@ -5943,28 +5775,19 @@
           ]
         },
         {
-          "description": "S3 vaults where settings count: what holds for it, by the nearest setting at or above it. keep: it stays on the server's disk (fs.keep.set). bucket: it is only in the bucket (fs.bucket_only.set). vault: the vault's own behaviour.",
+          "description": "Hybrid vaults: how it is stored, as its folder at the top of the vault is (fs.store.set). disk: on the server and in the bucket. cloud: in the bucket only.",
           "enum": [
-            "vault",
-            "keep",
-            "bucket"
+            "disk",
+            "cloud"
           ],
-          "name": "local_setting",
+          "name": "store",
           "required": false,
           "types": [
             "string"
           ]
         },
         {
-          "description": "With local_setting: it is set on this entry itself.",
-          "name": "local_setting_own",
-          "required": false,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
-          "description": "With local_setting bucket: it is still on the server's disk and is to go; a folder: some file in it is.",
+          "description": "With store cloud: it is still on the server's disk and is to go; a folder: some file in it is.",
           "name": "leaving",
           "required": false,
           "types": [
@@ -6040,6 +5863,7 @@
             {
               "enum": [
                 "not_cache",
+                "stored_on_disk",
                 "readable_names",
                 "mirrored",
                 "local_versioning",
@@ -6206,7 +6030,7 @@
       "name": "FsFree"
     },
     {
-      "description": "fs.keep.set and its job (ops::fs::local::toJson(KeepReport)): what keeping the path downloads, and what was done.",
+      "description": "fs.keep.set, fs.store.set (disk) and their job (ops::fs::local::toJson(KeepReport)): what keeping the path on the server downloads, and what was done.",
       "fields": [
         {
           "model": "FsKeepView",
@@ -6392,7 +6216,7 @@
       "name": "FsKeepSet"
     },
     {
-      "description": "What of a path stays on this server's disk (ops::fs::local::toJson(KeepView)).",
+      "description": "What of a path stays on this server's disk (ops::fs::local::toJson(KeepView)). A hybrid vault answers with store; kept, from and below are a cache vault's.",
       "fields": [
         {
           "name": "path",
@@ -6426,61 +6250,6 @@
           ]
         },
         {
-          "description": "What holds for the path.",
-          "enum": [
-            "vault",
-            "keep",
-            "bucket"
-          ],
-          "name": "setting",
-          "required": false,
-          "types": [
-            "string"
-          ]
-        },
-        {
-          "description": "It is set on the path itself.",
-          "name": "own",
-          "required": false,
-          "types": [
-            "boolean"
-          ]
-        },
-        {
-          "description": "What would hold without the path's own setting.",
-          "enum": [
-            "vault",
-            "keep",
-            "bucket"
-          ],
-          "name": "above",
-          "required": false,
-          "types": [
-            "string"
-          ]
-        },
-        {
-          "name": "above_from",
-          "required": false,
-          "types": [
-            "string",
-            "null"
-          ]
-        },
-        {
-          "description": "What the vault does with files that have no setting. what_it_needs (the sync strategy cache): they may be freed. unless_set: it keeps them on this server, but for those set to \"bucket\". everything: it keeps them, and settings mean nothing.",
-          "enum": [
-            "what_it_needs",
-            "unless_set",
-            "everything"
-          ],
-          "name": "vault_keeps",
-          "required": false,
-          "types": [
-            "string"
-          ]
-        },
-        {
           "description": "A folder: the settings under it.",
           "fields": [
             {
@@ -6496,18 +6265,6 @@
               "types": [
                 "boolean"
               ]
-            },
-            {
-              "enum": [
-                "vault",
-                "keep",
-                "bucket"
-              ],
-              "name": "setting",
-              "required": false,
-              "types": [
-                "string"
-              ]
             }
           ],
           "items": "object",
@@ -6518,7 +6275,20 @@
           ]
         },
         {
-          "description": "Of on_disk: set to \"bucket\", so they are to go.",
+          "description": "A hybrid vault: how the path is stored; of \"/\": how what is added at the top later is. null: another vault.",
+          "enum": [
+            "disk",
+            "cloud"
+          ],
+          "name": "store",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Of on_disk: stored in the cloud, so they are to go.",
           "model": "FsFileCount",
           "name": "leaving",
           "required": false,
@@ -6532,6 +6302,7 @@
             {
               "enum": [
                 "not_cache",
+                "stored_on_disk",
                 "readable_names",
                 "mirrored",
                 "local_versioning",
@@ -6643,7 +6414,7 @@
           ]
         },
         {
-          "description": "With the setting \"bucket\": when and by whom it was agreed that files go though their only other copies are archived; null: nobody did.",
+          "description": "With store cloud: when and by whom it was agreed that files go though their only other copies are archived; null: nobody did.",
           "fields": [
             {
               "description": "ISO-8601 UTC.",
@@ -6698,7 +6469,7 @@
           ]
         },
         {
-          "description": "Why settings mean nothing in this vault: its files are all on this server's disk anyway.",
+          "description": "Why nothing can be kept or let go here (fs.keep.set): by the vault's strategy, or as it has no bucket.",
           "name": "everything_stays",
           "required": true,
           "types": [
@@ -6710,7 +6481,7 @@
       "name": "FsKeepView"
     },
     {
-      "description": "A job that downloads files to this server's disk (fs.keep.set) or frees it of them (fs.free) (ops::fs::local::toJson(Job)).",
+      "description": "A job that downloads files to this server's disk (fs.keep.set, fs.store.set) or frees it of them (fs.free) (ops::fs::local::toJson(Job)).",
       "fields": [
         {
           "minimum": 0,
@@ -6836,6 +6607,7 @@
             {
               "enum": [
                 "not_cache",
+                "stored_on_disk",
                 "readable_names",
                 "mirrored",
                 "local_versioning",
@@ -6923,23 +6695,22 @@
           ]
         },
         {
-          "description": "What the vault does with files that have no setting. what_it_needs (the sync strategy cache): they may be freed. unless_set: it keeps them on this server, but for those set to \"bucket\". everything: it keeps them, and settings mean nothing.",
-          "enum": [
-            "what_it_needs",
-            "unless_set",
-            "everything"
-          ],
-          "name": "vault_keeps",
-          "required": false,
-          "types": [
-            "string"
-          ]
-        },
-        {
-          "description": "\"Only in the bucket\" in this vault. Absent from a server that doesn't know it.",
+          "description": "A hybrid vault's; null: another strategy. Absent before 1.44.",
           "fields": [
             {
-              "description": "Why no file of the vault can be set to \"Only in the bucket\".",
+              "description": "How what is added at the top of the vault is stored.",
+              "enum": [
+                "disk",
+                "cloud"
+              ],
+              "name": "new_entries",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Why nothing can be stored in the cloud only.",
               "name": "unavailable",
               "required": true,
               "types": [
@@ -6948,7 +6719,7 @@
               ]
             },
             {
-              "description": "Set to it.",
+              "description": "Stored in the cloud.",
               "model": "FsFileCount",
               "name": "files",
               "required": true,
@@ -6963,6 +6734,32 @@
               "required": true,
               "types": [
                 "object"
+              ]
+            },
+            {
+              "description": "In the cloud only, wherever they are in the vault.",
+              "model": "FsFileCount",
+              "name": "away",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "Of downloading all of that, at list prices; null: not known, or there is nothing.",
+              "name": "read_cost",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "name": "currency",
+              "required": true,
+              "types": [
+                "string",
+                "null"
               ]
             },
             {
@@ -6998,6 +6795,7 @@
                     {
                       "enum": [
                         "not_cache",
+                        "stored_on_disk",
                         "readable_names",
                         "mirrored",
                         "local_versioning",
@@ -7089,10 +6887,11 @@
               ]
             }
           ],
-          "name": "bucket_only",
+          "name": "hybrid",
           "required": false,
           "types": [
-            "object"
+            "object",
+            "null"
           ]
         },
         {
@@ -7129,6 +6928,7 @@
                 {
                   "enum": [
                     "not_cache",
+                    "stored_on_disk",
                     "readable_names",
                     "mirrored",
                     "local_versioning",
@@ -7256,6 +7056,207 @@
         }
       ],
       "name": "FsRemoteCopy"
+    },
+    {
+      "description": "fs.store.set with where: cloud (ops::fs::local::toJson(CloudReport)): what storing the path in the cloud is about, or did. The files leave the server's disk afterwards, by themselves.",
+      "fields": [
+        {
+          "description": "With `set`: as it is now.",
+          "model": "FsKeepView",
+          "name": "view",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "false: only reported, as `apply` was not given.",
+          "name": "set",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "At the path; none for \"/\", as nothing that is there changes.",
+          "model": "FsFileCount",
+          "name": "files",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Of those.",
+          "model": "FsFileCount",
+          "name": "on_disk",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Of on_disk: may go now, as far as the server's records tell.",
+          "model": "FsFileCount",
+          "name": "goes",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Of on_disk: what can't go yet and why.",
+          "fields": [
+            {
+              "enum": [
+                "not_cache",
+                "stored_on_disk",
+                "readable_names",
+                "mirrored",
+                "local_versioning",
+                "buckets_changing",
+                "key_rotation",
+                "kept",
+                "unfinished_upload",
+                "open",
+                "conflict",
+                "version_backlog",
+                "not_uploaded",
+                "bucket_filling",
+                "bucket_paused",
+                "bucket_restricted",
+                "not_published",
+                "archived",
+                "archived_not_agreed",
+                "changed_in_bucket",
+                "unproven",
+                "unreachable",
+                "budget",
+                "snapshot",
+                "damaged",
+                "opened_lately",
+                "previews",
+                "changed",
+                "busy"
+              ],
+              "name": "reason",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "For display.",
+              "name": "text",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The bucket it is about.",
+              "name": "remote",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "The first few.",
+              "items": "string",
+              "name": "paths",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "It ends by itself, as an upload does: nobody has to do anything about it.",
+              "name": "waits",
+              "required": false,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "stays",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "The vault's: the only copies left are there.",
+          "items": "string",
+          "name": "buckets",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Of downloading all of files once, at list prices; null when not known.",
+          "name": "read_cost",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "currency",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Files there are archived in every bucket, or new ones will be: opening one takes a restore, so `apply` asks for archived_ok.",
+          "name": "archived",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Of files: archived in every bucket now.",
+          "model": "FsFileCount",
+          "name": "archived_files",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "What reading those again takes and costs.",
+          "items": "string",
+          "name": "archived_conditions",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "FsStoreInCloud"
     },
     {
       "description": "FUSE operation counters (core/src/stats/model/FuseStats.cpp to_json).",
@@ -15762,6 +15763,7 @@
         },
         {
           "enum": [
+            "hybrid",
             "cache",
             "sync",
             "mirror"
@@ -15773,16 +15775,28 @@
           ]
         },
         {
+          "description": "For a file that changed here and in the bucket; auto: the newer one wins; before 1.44 it was called keep_newest. Without a meaning for an encrypted bucket.",
           "enum": [
+            "auto",
             "keep_local",
             "keep_remote",
-            "keep_newest",
-            "ask"
+            "ask",
+            "keep_newest"
           ],
           "name": "conflict_policy",
           "required": true,
           "types": [
             "string"
+          ]
+        },
+        {
+          "description": "How often the bucket is listed, to notice what was changed there by hand; 0: only on request. null: hourly up to 100,000 objects, daily above. Absent before 1.44.",
+          "minimum": 0,
+          "name": "list_every_seconds",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
           ]
         },
         {
@@ -15871,6 +15885,142 @@
       "name": "RemoteSyncPolicy"
     },
     {
+      "description": "What is known before a file is uploaded over a name (ops::replace::toJson).",
+      "fields": [
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "nothing",
+            "file",
+            "folder",
+            "other"
+          ],
+          "name": "there",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What a replacement has to name (if_match).",
+          "name": "content_version",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "size_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "When what is there was stored or changed here.",
+          "minimum": 0,
+          "name": "stored_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Its own modification date; null: the client that sent it didn't say.",
+          "minimum": 0,
+          "name": "modified_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "may_replace",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Why it may not be replaced.",
+          "name": "refusal",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A digest of the new content can tell more.",
+          "name": "comparable",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The new content is what is there, or was there earlier. null: not known to be.",
+          "enum": [
+            "now",
+            "earlier"
+          ],
+          "name": "same",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "earlier: when that content was stored.",
+          "minimum": 0,
+          "name": "same_since",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "It is larger than the trash may be: once replaced it can't be brought back.",
+          "name": "too_large",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The new file's own date is before the own date of what is there.",
+          "name": "older",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "To keep both: a name that isn't taken, nor given to another file of this call.",
+          "name": "free_name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "ReplaceCheck"
+    },
+    {
       "description": "sync.replicas.* (design/cloud/mirrors.md).",
       "fields": [
         {
@@ -15937,6 +16087,14 @@
         {
           "minimum": 0,
           "name": "trash_retention_days",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "trash_keep_seconds",
           "required": true,
           "types": [
             "integer"
@@ -17367,6 +17525,7 @@
         },
         {
           "enum": [
+            "hybrid",
             "cache",
             "sync",
             "mirror"
@@ -17379,10 +17538,11 @@
         },
         {
           "enum": [
+            "auto",
             "keep_local",
             "keep_remote",
-            "keep_newest",
-            "ask"
+            "ask",
+            "keep_newest"
           ],
           "name": "conflict_policy",
           "required": true,
@@ -19409,6 +19569,262 @@
       "name": "SubsystemLogLevelsConfig"
     },
     {
+      "description": "How a vault and its bucket get on: ops::bucket_rule::toJson. From the server's records: asking makes no request to the provider.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "bucket",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Its objects have their files' names, so somebody can change them by hand: the conflict policy and the listing apply. false: an encrypted bucket, where this server puts back what is damaged.",
+          "name": "readable",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "enum": [
+            "auto",
+            "keep_local",
+            "keep_remote",
+            "ask"
+          ],
+          "name": "conflict_policy",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "How often it is listed now; 0: only on request.",
+          "minimum": 0,
+          "name": "list_every_seconds",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The last complete list from the provider.",
+          "name": "listed_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Since when the vault doesn't sync with it, as it isn't the bucket the vault knew: files that were there are gone, and Vaulthalla's own index with them. Nothing was removed here. sync.bucket.resend uploads everything again, vault.remote.detach disconnects it.",
+          "name": "stopped_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Files the bucket never had that an upgraded mirror began to upload, for a week.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Epoch seconds.",
+              "name": "at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "never_sent",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "Objects that are not taken over, and stay in the bucket. archived: it takes a restore first; no_space: the vault or its disk is full; budget: more than a round may download; name: no file can have that name.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Up to 100 of them from offset on, by path.",
+              "fields": [
+                {
+                  "name": "path",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "enum": [
+                    "archived",
+                    "no_space",
+                    "budget",
+                    "name"
+                  ],
+                  "name": "reason",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Epoch seconds.",
+                  "name": "since",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "first",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "not_taken",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "What was changed in the bucket by hand (SyncRemoteParity.bucket_changes).",
+          "fields": [
+            {
+              "description": "put_back and followed are of the last so many days.",
+              "minimum": 0,
+              "name": "days",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "put_back",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "followed",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Epoch seconds.",
+              "name": "last_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "As the last round left them.",
+              "minimum": 0,
+              "name": "held",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "changes",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Files that changed on both sides and wait for somebody (sync.conflicts.list).",
+          "minimum": 0,
+          "name": "conflicts",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "not_taken.first is left out: the caller may not be told the vault's names.",
+          "name": "names_hidden",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "name": "SyncBucketStatus"
+    },
+    {
       "description": "sync.* (Config.cpp to_json(SyncConfig)).",
       "fields": [
         {
@@ -20070,6 +20486,33 @@
           ]
         },
         {
+          "description": "Objects changed or deleted in the bucket by hand, where this server's file was put back.",
+          "minimum": 0,
+          "name": "bucket_put_back",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Changes made in the bucket by hand and taken over: new, replaced and deleted files.",
+          "minimum": 0,
+          "name": "bucket_followed",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Files left as they are on both sides, because of a rule: both changed and somebody decides, or the bucket's change couldn't be taken over.",
+          "minimum": 0,
+          "name": "bucket_held",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
           "name": "s3_estimated_cost",
           "required": true,
           "types": [
@@ -20425,6 +20868,226 @@
         }
       ],
       "name": "SyncFile"
+    },
+    {
+      "description": "What a vault is as a hybrid one: ops::hybrid::toJson. From the server's records: asking makes no request to the provider.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The strategy now. hybrid: it is one, and the rest is empty.",
+          "name": "from",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Why it can't become one now.",
+          "fields": [
+            {
+              "name": "code",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "For display.",
+              "name": "text",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "name": "refused",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "The files and folders at the top of the vault that the caller may see.",
+          "fields": [
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "folder",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "model": "FsFileCount",
+              "name": "files",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "model": "FsFileCount",
+              "name": "on_disk",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "Of the rest: in no bucket readable at once.",
+              "model": "FsFileCount",
+              "name": "archived",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "As it is stored unless sync.hybrid.convert says otherwise: cloud when no file of it is on this server's disk.",
+              "enum": [
+                "disk",
+                "cloud"
+              ],
+              "name": "store",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Its files are archived in every bucket, or new ones will be: storing it in the cloud asks for archived_ok.",
+              "name": "archives",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "Of downloading what isn't here, at list prices; null when not known.",
+              "name": "fetch_cost",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "entries",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "And how many more there are: they are stored as proposed.",
+          "minimum": 0,
+          "name": "hidden",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Settings of fs.keep.set that end, as a hybrid vault has none below its top.",
+          "fields": [
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "keep",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "settings",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "The limit for this server's disk, which ends.",
+          "minimum": 0,
+          "name": "limit_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "There is something to look at: files aren't on this server's disk, or something ends. Only then does storage.vault.update refuse the strategy hybrid (hybrid_needs_review).",
+          "name": "asks",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "What reading archived files takes and costs.",
+          "items": "string",
+          "name": "archived_conditions",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "name": "currency",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Why a price is missing.",
+          "name": "unpriced",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Names exactly this, for sync.hybrid.convert.",
+          "name": "plan",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "name": "SyncHybridReview"
     },
     {
       "description": "The files a bucket lacks: ops::sync_status::toJson(MissingPage).",
@@ -20879,7 +21542,6 @@
                 "failed",
                 "unavailable",
                 "archived",
-                "not_sent",
                 "sending",
                 "waiting",
                 "incoming",
@@ -20939,6 +21601,62 @@
           "required": true,
           "types": [
             "integer"
+          ]
+        },
+        {
+          "description": "What somebody else did in the bucket, and what became of it. null: the caller sees only a part of the vault. Absent before 1.44.",
+          "fields": [
+            {
+              "description": "put_back and followed are of the last so many days.",
+              "minimum": 0,
+              "name": "days",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Files put back in the bucket over what somebody changed or deleted there.",
+              "minimum": 0,
+              "name": "put_back",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Changes made in the bucket and taken over.",
+              "minimum": 0,
+              "name": "followed",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "The last time either happened.",
+              "name": "last_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "Files that wait, as the last round left them (sync.bucket.get).",
+              "minimum": 0,
+              "name": "held",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "bucket_changes",
+          "required": false,
+          "types": [
+            "object",
+            "null"
           ]
         }
       ],
@@ -22834,6 +23552,730 @@
         }
       ],
       "name": "TransferHttpConfig"
+    },
+    {
+      "description": "What a delete or a replacement can undo (ops::trash::toJson(Check)).",
+      "fields": [
+        {
+          "description": "false: nothing of it can be brought back.",
+          "name": "undo",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Of them larger than the trash may be.",
+          "minimum": 0,
+          "name": "too_large",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The disk is low: files may leave the trash early.",
+          "name": "low_space",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "For the person who is asked.",
+          "name": "text",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "How long they can be restored. 0: not, or another server decides.",
+          "minimum": 0,
+          "name": "seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "TrashCheck"
+    },
+    {
+      "description": "What trash.empty did (ops::trash::toJson(EmptyReport)).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "With all: files the caller sees but may not delete.",
+          "minimum": 0,
+          "name": "kept",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "TrashEmptyResult"
+    },
+    {
+      "description": "A file in the trash (ops::trash::toJson(Listing)).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Where it was.",
+          "name": "path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "size_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "trashed_at",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The account's name. null: sync did it, or the account is gone.",
+          "name": "trashed_by",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "enum": [
+            "deleted",
+            "replaced",
+            "sync"
+          ],
+          "name": "cause",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "null: another server ends its time.",
+          "minimum": 0,
+          "name": "seconds_left",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Another file has its name now: it comes back beside it.",
+          "name": "name_in_use",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Not a file, but what a file held until it was replaced.",
+          "name": "earlier_content",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "earlier_content: where that file is now, which can have it back (in_place).",
+          "name": "file",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Where its content is: on this server's disk, in a bucket, archived in one, or with the server in charge.",
+          "enum": [
+            "here",
+            "bucket",
+            "archived",
+            "managed"
+          ],
+          "name": "content",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The remote's name.",
+          "name": "bucket",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "List price of the download a restore needs; null: none is needed, or it isn't known.",
+          "name": "cost",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "archived: the wait and the cost of reading it again.",
+          "items": "string",
+          "name": "conditions",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "TrashItem"
+    },
+    {
+      "description": "How long a deleted or replaced file stays in a vault's trash (ops::trash::toJson(Keep)).",
+      "fields": [
+        {
+          "description": "0: the vault has no trash.",
+          "minimum": 0,
+          "name": "seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The vault's own; null: it follows the server's.",
+          "minimum": 0,
+          "name": "setting_seconds",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "server_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "How long this server keeps what somebody replaced or deleted in the bucket itself: seconds, but a day at least. No limit on the trash's size counts it for that day. 0: no bucket.",
+          "minimum": 0,
+          "name": "bucket_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What the vault's trash may take of this server's disk, of its own setting.",
+          "minimum": 0,
+          "name": "max_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "What applies: the lower of max_bytes and the server's limit for all vaults together. null: no limit. A larger file isn't kept.",
+          "minimum": 0,
+          "name": "limit_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "What the time means for the vault's files, when it is less than a day.",
+          "name": "warning",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A sentence without its full stop, when another server is in charge of the vault and of its trash: nothing can be restored, emptied or set here.",
+          "name": "managed_by",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "TrashKeep"
+    },
+    {
+      "description": "A vault's trash (ops::trash::toJson(Listing)).",
+      "fields": [
+        {
+          "model": "TrashKeep",
+          "name": "keep",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "All that the caller may see and that match.",
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What the vault's trash takes of this server's disk.",
+          "minimum": 0,
+          "name": "here_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What it takes in the vault's buckets, which bill it.",
+          "minimum": 0,
+          "name": "bucket_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "TrashItem",
+          "name": "items",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "More: list again with this as before.",
+          "minimum": 0,
+          "name": "next",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "currency",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Why a cost isn't known.",
+          "name": "unpriced",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "TrashListing"
+    },
+    {
+      "description": "What trash.restore did (ops::trash::toJson(RestoreReport)).",
+      "fields": [
+        {
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Where it was.",
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "restored_to",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "The file it was the content of has it again.",
+              "name": "in_place",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "It is back, but its content is archived in the bucket, in this storage class, and needs a restore there before it can be read.",
+              "name": "archived",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "name": "error",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "restored",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "failed",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Not begun, for lack of time: ask again with these.",
+          "items": "integer",
+          "name": "left",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "TrashRestoreResult"
+    },
+    {
+      "description": "The trash of the whole server (ops::trash::toJson(Server)).",
+      "fields": [
+        {
+          "description": "trash.keep: 24h, 90m, 7d or off.",
+          "name": "keep",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "keep_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "trash.max_size: 5%, 200GB or off.",
+          "name": "max_size",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "trash.low_space: 10% or 50GB.",
+          "name": "low_space",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "max_size of this disk. null: no limit.",
+          "minimum": 0,
+          "name": "limit_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The disk with the vaults' files. null: it doesn't say.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "size_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "With the trash in it.",
+              "minimum": 0,
+              "name": "used_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "free_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "low_below_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "disk.keep_free: with no more than this free, nothing new is written.",
+              "minimum": 0,
+              "name": "kept_free_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "That is so now.",
+              "name": "full",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "What the health finding system.storage.low_disk says, or empty.",
+              "name": "warning",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Less is free than low_below_bytes: the oldest files leave the trash early.",
+              "name": "low",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "name": "disk",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What the trash takes of the disk, with that of deleted vaults that can still be restored.",
+          "minimum": 0,
+          "name": "here_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What it takes in all buckets, which bill it.",
+          "minimum": 0,
+          "name": "bucket_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Those with something in their trash, the largest on this disk first.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "vault_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "here_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bucket_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "keep_seconds",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "It doesn't follow the server's.",
+              "name": "own_time",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "Another server decides.",
+              "name": "managed",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "TrashServer"
     },
     {
       "description": "The provider account behind an API key (storage::s3::provider::admin::to_json(AccountIdentity)).",
@@ -32607,7 +34049,7 @@
       "description": "vaults.s3.*: defaults for new S3/R2 vaults (Config.cpp to_json(VaultsS3Config)).",
       "fields": [
         {
-          "description": "cache | sync | mirror.",
+          "description": "hybrid | cache | sync | mirror.",
           "name": "default_remote_sync_strategy",
           "required": true,
           "types": [
@@ -32615,7 +34057,7 @@
           ]
         },
         {
-          "description": "ask | keep_local | keep_remote | keep_newest.",
+          "description": "auto | keep_local | keep_remote | ask.",
           "name": "default_remote_conflict_policy",
           "required": true,
           "types": [
@@ -32726,7 +34168,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "b39ce8bdafd2e29c1f1111c75c160f5c4ade10ad14be86907f20d35a91c3f402",
+  "models_hash": "94b00091658c5dd8a622bd78f9ff308d8ab5be339ae800fb146a124791b0e9d0",
   "protocol": {
     "min": 1,
     "version": 1
@@ -45180,106 +46622,6 @@
     },
     {
       "auth": "human",
-      "client_timeout_ms": 180000,
-      "command": "fs.bucket_only.set",
-      "confirmations": [
-        {
-          "accept_field": "confirm",
-          "code": "archived_only",
-          "description": "Files there are, or will be, only in archived copies, so opening one needs a paid restore that takes hours: resend with archived_ok and the vault's name in confirm once the person accepts."
-        }
-      ],
-      "description": "Set a file, or everything in a folder, of an S3 vault to \"Only in the bucket\", whatever the vault's sync strategy: once every bucket is proven to have a file, its copy leaves this server's disk by itself, in the background after a sync, now and for what is added later. The nearest setting above a file holds, and it stays with the entry through renames and moves; fs.keep.clear removes it. Without `apply` it only reports what it is about. Where the files' only other copies are, or will be, archived it needs archived_ok, confirmed with the vault's name, which is recorded with the setting. Refused (bucket_only_unavailable) in a vault whose files can't be only in a bucket: fs.local.status says why. Needs vault Edit and Lookup on the path. Audited fs.keep.set.",
-      "effect": "destructive",
-      "input": "payload",
-      "operation": null,
-      "payload": [
-        {
-          "description": "Vault id.",
-          "generator": {
-            "attrs": [
-              "id"
-            ],
-            "entity": "vault",
-            "kind": "ref",
-            "scope": "any"
-          },
-          "minimum": 0,
-          "name": "vault_id",
-          "required": true,
-          "types": [
-            "integer"
-          ]
-        },
-        {
-          "description": "Vault-relative path (\"/docs/a.txt\").",
-          "generator": {
-            "kind": "path",
-            "pattern": "/{a}{a}{a}{9}"
-          },
-          "name": "path",
-          "required": true,
-          "types": [
-            "string"
-          ]
-        },
-        {
-          "name": "apply",
-          "required": false,
-          "types": [
-            "boolean",
-            "null"
-          ]
-        },
-        {
-          "name": "archived_ok",
-          "required": false,
-          "types": [
-            "boolean",
-            "null"
-          ]
-        },
-        {
-          "description": "The vault's name: with archived_ok and apply.",
-          "name": "confirm",
-          "required": false,
-          "types": [
-            "string",
-            "null"
-          ]
-        }
-      ],
-      "refusal_codes": [
-        "unauthorized",
-        "denied",
-        "not_found",
-        "invalid",
-        "bucket_only_unavailable",
-        "archived_only"
-      ],
-      "refusal_kinds": [
-        "unauthorized",
-        "denied",
-        "not_found",
-        "invalid",
-        "bucket_only_unavailable"
-      ],
-      "response": [
-        {
-          "model": "FsBucketOnlySet",
-          "name": "report",
-          "required": true,
-          "types": [
-            "object"
-          ]
-        }
-      ],
-      "response_model": null,
-      "untyped_refusals": [],
-      "variants": []
-    },
-    {
-      "auth": "human",
       "client_timeout_ms": 30000,
       "command": "fs.changes.list",
       "confirmations": [],
@@ -46380,7 +47722,7 @@
           "description": "The files' other copies are all archived, so opening one needs a paid restore that takes hours: resend with the vault's name in confirm once the person accepts."
         }
       ],
-      "description": "Delete the copies of a file, or of a folder's files, from this server's disk once it is proven that the vault's buckets can give them back; the files stay in the vault. Without `apply` it only reports what would go, what stays and why. archived_ok also frees files whose other copies are all archived, confirmed with the vault's name. With `apply` a job does it: this answers at once, and fs.local.job.get says how far it is. A vault runs one such job at a time, fs.keep.set's included (local_job_running). A single file that has to stay is refused (not_releasable) where the server's records say so already. For S3 vaults with the sync strategy cache, and in others for what is set to \"Only in the bucket\". Needs vault Edit and Lookup on the path.",
+      "description": "Delete the copies of a file, or of a folder's files, from this server's disk once it is proven that the vault's buckets can give them back; the files stay in the vault. Without `apply` it only reports what would go, what stays and why. archived_ok also frees files whose other copies are all archived, confirmed with the vault's name. With `apply` a job does it: this answers at once, and fs.local.job.get says how far it is. A vault runs one such job at a time, fs.keep.set's included (local_job_running). A single file that has to stay is refused (not_releasable) where the server's records say so already. For S3 vaults with the sync strategy cache, and in hybrid ones for what is stored in the cloud. Needs vault Edit and Lookup on the path.",
       "effect": "destructive",
       "input": "payload",
       "operation": null,
@@ -46489,7 +47831,7 @@
       "client_timeout_ms": 15000,
       "command": "fs.keep.clear",
       "confirmations": [],
-      "description": "Remove a path's own setting; the next one above it holds. Frees nothing and downloads nothing: what is only in a bucket by then stays there until somebody opens or keeps it. Needs vault Edit and Lookup on the path.",
+      "description": "Remove a path's own setting; the next one above it holds. Frees nothing. For the sync strategy cache. Needs vault Edit and Lookup on the path.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -46555,7 +47897,7 @@
       "client_timeout_ms": 180000,
       "command": "fs.keep.set",
       "confirmations": [],
-      "description": "Keep a file, or everything in a folder, of an S3 vault on this server's disk, or (keep: false) leave it to the vault's own behaviour below a folder that says otherwise. The nearest setting above a file holds, and it stays with the entry through renames and moves. Without `apply` it only reports what would have to be downloaded, from where and at what price. Refused (fetch_no_space) when it doesn't fit. Archived files are named, never restored. With `apply` the setting is made and a job downloads what is missing: this answers at once, and fs.local.job.get says how far it is. A vault runs one such job at a time, fs.free's included (local_job_running). Needs vault Edit and Lookup on the path, and vault sync Trigger to download.",
+      "description": "Keep a file, or everything in a folder, of an S3 vault on this server's disk, or (keep: false) don't, below a folder that is kept. The nearest setting above a file holds, and it stays with the entry through renames and moves. Without `apply` it only reports what would have to be downloaded, from where and at what price. Refused (fetch_no_space) when it doesn't fit. Archived files are named, never restored. With `apply` the setting is made and a job downloads what is missing: this answers at once, and fs.local.job.get says how far it is. A vault runs one such job at a time, fs.free's included (local_job_running). Needs vault Edit and Lookup on the path, and vault sync Trigger to download.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -46656,7 +47998,7 @@
       "client_timeout_ms": 15000,
       "command": "fs.keep.show",
       "confirmations": [],
-      "description": "What is set for a path (keep it on this server's disk, only in the bucket, or as the vault does), by which setting, how much of it is on the disk, and why what is to go is still there. Needs Lookup on the path. No request goes to a bucket.",
+      "description": "Whether a path is kept on this server's disk, by which setting, or, in a hybrid vault, how it is stored; how much of it is on the disk, and why what is to go is still there. Needs Lookup on the path. No request goes to a bucket.",
       "effect": "read",
       "input": "payload",
       "operation": null,
@@ -46874,7 +48216,7 @@
       "client_timeout_ms": 15000,
       "command": "fs.local.job.get",
       "confirmations": [],
-      "description": "The vault's job of fs.keep.set or fs.free (one that vh runs too): how far it is or how it ended. The last one stays until the next begins or the server restarts, which ends a running one: start it again then. null: none, or one about a path the caller can't Lookup. File names in it that the caller can't Lookup are left out.",
+      "description": "The vault's job of fs.keep.set, fs.store.set or fs.free (one that vh runs too): how far it is or how it ended. The last one stays until the next begins or the server restarts, which ends a running one: start it again then. null: none, or one about a path the caller can't Lookup. File names in it that the caller can't Lookup are left out.",
       "effect": "read",
       "input": "payload",
       "operation": null,
@@ -47185,6 +48527,155 @@
     },
     {
       "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "fs.replace.check",
+      "confirmations": [],
+      "description": "Before files are uploaded into a folder: which names are taken, whether the caller may replace what is there, and what is known of both contents, so that a person can be asked once whether to replace it, keep both or leave it. Nothing changes. Where `comparable` is true, ask again with the file's digest: `same` then says that its content is what is there now, or was there earlier. Replace with if_match: content_version (and confirmed: true, when a person was asked) in POST /upload/sessions; keep both with free_name.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The folder.",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "name": "path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "At most 1000.",
+          "fields": [
+            {
+              "description": "Below the folder, with \"/\" for a folder of a dropped folder.",
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "size_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "The file's own modification date, in seconds since 1970.",
+              "minimum": 0,
+              "name": "modified_at",
+              "required": false,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "BLAKE2b-256 of its content, 64 lower-case hex digits.",
+              "name": "digest",
+              "required": false,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "[{\"name\":\"report.pdf\",\"size_bytes\":1024}]"
+            ]
+          },
+          "items": "object",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "response": [
+        {
+          "items": "object",
+          "model": "ReplaceCheck",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "What becomes of content that is replaced: kept as a version, in the trash, or gone.",
+          "enum": [
+            "version",
+            "trash",
+            "nothing"
+          ],
+          "name": "kept",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "trash: for how long.",
+          "minimum": 0,
+          "name": "kept_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "This server is low on disk space, so it may leave the trash early.",
+          "name": "low_space",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
       "client_timeout_ms": 30000,
       "command": "fs.search",
       "confirmations": [],
@@ -47263,6 +48754,136 @@
           "required": true,
           "types": [
             "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 180000,
+      "command": "fs.store.set",
+      "confirmations": [
+        {
+          "accept_field": "archived_ok",
+          "code": "archived_only",
+          "description": "The bucket archives files there, or will: opening one then takes a paid restore that lasts hours. Resend with archived_ok once the person accepts."
+        }
+      ],
+      "description": "Store a file or folder at the top of a hybrid vault, with everything in it, on disk or in the cloud; on \"/\" it sets how what is added at the top later is stored. A deeper path is refused (invalid): it is stored as its top folder is. Without `apply` it only reports. cloud: once every bucket is proven to have a file, its copy leaves this server's disk by itself, in the background; where the bucket archives the files or will, it needs archived_ok, which is recorded with the setting. Refused (cloud_unavailable) while the vault's files have to stay on this server: fs.local.status says why. disk: `apply` starts a job that downloads what isn't here, as fs.keep.set does. Needs vault Edit and Lookup on the path, and vault sync Trigger to download. Audited fs.store.set.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Vault-relative path (\"/docs/a.txt\").",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "name": "path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "disk",
+            "cloud"
+          ],
+          "name": "where",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "apply",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "name": "archived_ok",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "cloud_unavailable",
+        "conflict",
+        "fetch_no_space",
+        "local_job_running",
+        "archived_only"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "cloud_unavailable",
+        "conflict",
+        "fetch_no_space",
+        "local_job_running"
+      ],
+      "response": [
+        {
+          "description": "With where: cloud.",
+          "model": "FsStoreInCloud",
+          "name": "cloud",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "With where: disk. Before the job; the job has the final one.",
+          "model": "FsKeepSet",
+          "name": "disk",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "null: there is nothing to do, or none was started.",
+          "model": "FsLocalJob",
+          "name": "job",
+          "required": true,
+          "types": [
+            "object",
+            "null"
           ]
         }
       ],
@@ -91174,6 +92795,7 @@
         {
           "description": "Create: defaults to vaults.s3.default_remote_sync_strategy.",
           "enum": [
+            "hybrid",
             "cache",
             "sync",
             "mirror"
@@ -91185,11 +92807,11 @@
           ]
         },
         {
-          "description": "Create: defaults to vaults.s3.default_remote_conflict_policy.",
+          "description": "Create: defaults to vaults.s3.default_remote_conflict_policy. keep_newest is still read, as auto.",
           "enum": [
+            "auto",
             "keep_local",
             "keep_remote",
-            "keep_newest",
             "ask"
           ],
           "name": "conflict_policy",
@@ -91464,6 +93086,7 @@
         {
           "description": "Create: defaults to vaults.s3.default_remote_sync_strategy.",
           "enum": [
+            "hybrid",
             "cache",
             "sync",
             "mirror"
@@ -91475,11 +93098,11 @@
           ]
         },
         {
-          "description": "Create: defaults to vaults.s3.default_remote_conflict_policy.",
+          "description": "Create: defaults to vaults.s3.default_remote_conflict_policy. keep_newest is still read, as auto.",
           "enum": [
+            "auto",
             "keep_local",
             "keep_remote",
-            "keep_newest",
             "ask"
           ],
           "name": "conflict_policy",
@@ -96494,6 +98117,7 @@
             {
               "description": "S3 vaults only.",
               "enum": [
+                "hybrid",
                 "cache",
                 "sync",
                 "mirror"
@@ -96505,11 +98129,12 @@
               ]
             },
             {
-              "description": "Local vaults: overwrite|keep_both|ask; S3 vaults: keep_local|keep_remote|keep_newest|ask.",
+              "description": "Local vaults: overwrite|keep_both|ask; S3 vaults: auto|keep_local|keep_remote|ask, for a file that changed on both sides, in a bucket whose files have readable names. keep_newest: before 1.44, auto.",
               "enum": [
                 "overwrite",
                 "keep_both",
                 "ask",
+                "auto",
                 "keep_local",
                 "keep_remote",
                 "keep_newest"
@@ -96518,6 +98143,15 @@
               "required": false,
               "types": [
                 "string"
+              ]
+            },
+            {
+              "description": "S3 vaults only: how often the bucket is listed, to notice what was changed there by hand; 0 only on request, null as Vaulthalla sees fit (hourly up to 100,000 objects, daily above).",
+              "name": "list_every_seconds",
+              "required": false,
+              "types": [
+                "integer",
+                "null"
               ]
             },
             {
@@ -97468,6 +99102,7 @@
             {
               "description": "S3 vaults only.",
               "enum": [
+                "hybrid",
                 "cache",
                 "sync",
                 "mirror"
@@ -97479,11 +99114,12 @@
               ]
             },
             {
-              "description": "Local vaults: overwrite|keep_both|ask; S3 vaults: keep_local|keep_remote|keep_newest|ask.",
+              "description": "Local vaults: overwrite|keep_both|ask; S3 vaults: auto|keep_local|keep_remote|ask, for a file that changed on both sides, in a bucket whose files have readable names. keep_newest: before 1.44, auto.",
               "enum": [
                 "overwrite",
                 "keep_both",
                 "ask",
+                "auto",
                 "keep_local",
                 "keep_remote",
                 "keep_newest"
@@ -97492,6 +99128,15 @@
               "required": false,
               "types": [
                 "string"
+              ]
+            },
+            {
+              "description": "S3 vaults only: how often the bucket is listed, to notice what was changed there by hand; 0 only on request, null as Vaulthalla sees fit (hourly up to 100,000 objects, daily above).",
+              "name": "list_every_seconds",
+              "required": false,
+              "types": [
+                "integer",
+                "null"
               ]
             },
             {
@@ -97606,7 +99251,12 @@
         "conflict",
         "unauthorized",
         "bucket_capability_insufficient",
+        "hybrid_conflicts",
+        "hybrid_files_in_cloud",
+        "hybrid_needs_review",
+        "hybrid_unavailable",
         "remote_required",
+        "vault_replicated",
         "encryption_waiver"
       ],
       "refusal_kinds": [
@@ -97616,7 +99266,12 @@
         "conflict",
         "unauthorized",
         "bucket_capability_insufficient",
-        "remote_required"
+        "hybrid_conflicts",
+        "hybrid_files_in_cloud",
+        "hybrid_needs_review",
+        "hybrid_unavailable",
+        "remote_required",
+        "vault_replicated"
       ],
       "response": [
         {
@@ -97629,6 +99284,614 @@
         }
       ],
       "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "sync.bucket.get",
+      "confirmations": [],
+      "description": "How a vault and its bucket get on: what was changed there by hand, what waits, and what is not taken over. Needs the vault's View and its sync settings' View.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Of not_taken.first; default 0.",
+          "minimum": 0,
+          "name": "offset",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "bucket",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Its objects have their files' names, so somebody can change them by hand: the conflict policy and the listing apply. false: an encrypted bucket, where this server puts back what is damaged.",
+          "name": "readable",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "enum": [
+            "auto",
+            "keep_local",
+            "keep_remote",
+            "ask"
+          ],
+          "name": "conflict_policy",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "How often it is listed now; 0: only on request.",
+          "minimum": 0,
+          "name": "list_every_seconds",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The last complete list from the provider.",
+          "name": "listed_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Since when the vault doesn't sync with it, as it isn't the bucket the vault knew: files that were there are gone, and Vaulthalla's own index with them. Nothing was removed here. sync.bucket.resend uploads everything again, vault.remote.detach disconnects it.",
+          "name": "stopped_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Files the bucket never had that an upgraded mirror began to upload, for a week.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Epoch seconds.",
+              "name": "at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "never_sent",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "Objects that are not taken over, and stay in the bucket. archived: it takes a restore first; no_space: the vault or its disk is full; budget: more than a round may download; name: no file can have that name.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Up to 100 of them from offset on, by path.",
+              "fields": [
+                {
+                  "name": "path",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "enum": [
+                    "archived",
+                    "no_space",
+                    "budget",
+                    "name"
+                  ],
+                  "name": "reason",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Epoch seconds.",
+                  "name": "since",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "first",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "not_taken",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "What was changed in the bucket by hand (SyncRemoteParity.bucket_changes).",
+          "fields": [
+            {
+              "description": "put_back and followed are of the last so many days.",
+              "minimum": 0,
+              "name": "days",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "put_back",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "followed",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Epoch seconds.",
+              "name": "last_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "As the last round left them.",
+              "minimum": 0,
+              "name": "held",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "changes",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Files that changed on both sides and wait for somebody (sync.conflicts.list).",
+          "minimum": 0,
+          "name": "conflicts",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "not_taken.first is left out: the caller may not be told the vault's names.",
+          "name": "names_hidden",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": "SyncBucketStatus",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "sync.bucket.resend",
+      "confirmations": [],
+      "description": "Take the bucket for a new one and upload every file again, once syncing with it stopped (SyncBucketStatus.stopped_at). Needs vault Edit and the right to change the vault's sync settings. Refused with bucket_not_stopped otherwise. Audited vault.sync.bucket.resend.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "bucket_not_stopped",
+        "conflict",
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "bucket_not_stopped",
+        "conflict",
+        "denied",
+        "invalid",
+        "not_found",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "bucket",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Its objects have their files' names, so somebody can change them by hand: the conflict policy and the listing apply. false: an encrypted bucket, where this server puts back what is damaged.",
+          "name": "readable",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "enum": [
+            "auto",
+            "keep_local",
+            "keep_remote",
+            "ask"
+          ],
+          "name": "conflict_policy",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "How often it is listed now; 0: only on request.",
+          "minimum": 0,
+          "name": "list_every_seconds",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The last complete list from the provider.",
+          "name": "listed_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Since when the vault doesn't sync with it, as it isn't the bucket the vault knew: files that were there are gone, and Vaulthalla's own index with them. Nothing was removed here. sync.bucket.resend uploads everything again, vault.remote.detach disconnects it.",
+          "name": "stopped_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Files the bucket never had that an upgraded mirror began to upload, for a week.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Epoch seconds.",
+              "name": "at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "never_sent",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "Objects that are not taken over, and stay in the bucket. archived: it takes a restore first; no_space: the vault or its disk is full; budget: more than a round may download; name: no file can have that name.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Up to 100 of them from offset on, by path.",
+              "fields": [
+                {
+                  "name": "path",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "enum": [
+                    "archived",
+                    "no_space",
+                    "budget",
+                    "name"
+                  ],
+                  "name": "reason",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Epoch seconds.",
+                  "name": "since",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "first",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "not_taken",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "What was changed in the bucket by hand (SyncRemoteParity.bucket_changes).",
+          "fields": [
+            {
+              "description": "put_back and followed are of the last so many days.",
+              "minimum": 0,
+              "name": "days",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "put_back",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "followed",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Epoch seconds.",
+              "name": "last_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "As the last round left them.",
+              "minimum": 0,
+              "name": "held",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "changes",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Files that changed on both sides and wait for somebody (sync.conflicts.list).",
+          "minimum": 0,
+          "name": "conflicts",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "not_taken.first is left out: the caller may not be told the vault's names.",
+          "name": "names_hidden",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": "SyncBucketStatus",
       "untyped_refusals": [],
       "variants": []
     },
@@ -97893,6 +100156,599 @@
         }
       ],
       "response_model": "SyncConflictSummary",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 180000,
+      "command": "sync.hybrid.convert",
+      "confirmations": [
+        {
+          "accept_field": "archived_ok",
+          "code": "archived_only",
+          "description": "The bucket archives files that would be stored there only: opening one then takes a paid restore that lasts hours. Resend with archived_ok once the person accepts."
+        }
+      ],
+      "description": "Make the vault hybrid, as reviewed. Moves no file: what is stored in the cloud from now on leaves this server's disk later, once every bucket is proven to have it. Refused with hybrid_plan_changed when the vault's settings or what is at its top aren't what was looked at. Audited vault.sync.hybrid.convert.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "SyncHybridReview.plan of what somebody saw.",
+          "generator": {
+            "attrs": [
+              "plan"
+            ],
+            "entity": "sync.hybrid",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "plan",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What is to be stored in another way than the review proposes.",
+          "fields": [
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "enum": [
+                "disk",
+                "cloud"
+              ],
+              "name": "store",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "entries",
+          "required": false,
+          "types": [
+            "array",
+            "null"
+          ]
+        },
+        {
+          "name": "archived_ok",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "conflict",
+        "denied",
+        "hybrid_conflicts",
+        "hybrid_plan_changed",
+        "hybrid_unavailable",
+        "invalid",
+        "not_found",
+        "unauthorized",
+        "vault_replicated",
+        "archived_only"
+      ],
+      "refusal_kinds": [
+        "conflict",
+        "denied",
+        "hybrid_conflicts",
+        "hybrid_plan_changed",
+        "hybrid_unavailable",
+        "invalid",
+        "not_found",
+        "unauthorized",
+        "vault_replicated"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The strategy now. hybrid: it is one, and the rest is empty.",
+          "name": "from",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Why it can't become one now.",
+          "fields": [
+            {
+              "name": "code",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "For display.",
+              "name": "text",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "name": "refused",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "The files and folders at the top of the vault that the caller may see.",
+          "fields": [
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "folder",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "model": "FsFileCount",
+              "name": "files",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "model": "FsFileCount",
+              "name": "on_disk",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "Of the rest: in no bucket readable at once.",
+              "model": "FsFileCount",
+              "name": "archived",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "As it is stored unless sync.hybrid.convert says otherwise: cloud when no file of it is on this server's disk.",
+              "enum": [
+                "disk",
+                "cloud"
+              ],
+              "name": "store",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Its files are archived in every bucket, or new ones will be: storing it in the cloud asks for archived_ok.",
+              "name": "archives",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "Of downloading what isn't here, at list prices; null when not known.",
+              "name": "fetch_cost",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "entries",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "And how many more there are: they are stored as proposed.",
+          "minimum": 0,
+          "name": "hidden",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Settings of fs.keep.set that end, as a hybrid vault has none below its top.",
+          "fields": [
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "keep",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "settings",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "The limit for this server's disk, which ends.",
+          "minimum": 0,
+          "name": "limit_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "There is something to look at: files aren't on this server's disk, or something ends. Only then does storage.vault.update refuse the strategy hybrid (hybrid_needs_review).",
+          "name": "asks",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "What reading archived files takes and costs.",
+          "items": "string",
+          "name": "archived_conditions",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "name": "currency",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Why a price is missing.",
+          "name": "unpriced",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Names exactly this, for sync.hybrid.convert.",
+          "name": "plan",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": "SyncHybridReview",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 180000,
+      "command": "sync.hybrid.review",
+      "confirmations": [],
+      "description": "What a vault with a bucket is as a hybrid one: how each file and folder at its top would be stored, and what ends. Needs vault Edit and the right to change the vault's sync settings.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The strategy now. hybrid: it is one, and the rest is empty.",
+          "name": "from",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Why it can't become one now.",
+          "fields": [
+            {
+              "name": "code",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "For display.",
+              "name": "text",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "name": "refused",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "The files and folders at the top of the vault that the caller may see.",
+          "fields": [
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "folder",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "model": "FsFileCount",
+              "name": "files",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "model": "FsFileCount",
+              "name": "on_disk",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "Of the rest: in no bucket readable at once.",
+              "model": "FsFileCount",
+              "name": "archived",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "As it is stored unless sync.hybrid.convert says otherwise: cloud when no file of it is on this server's disk.",
+              "enum": [
+                "disk",
+                "cloud"
+              ],
+              "name": "store",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Its files are archived in every bucket, or new ones will be: storing it in the cloud asks for archived_ok.",
+              "name": "archives",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "Of downloading what isn't here, at list prices; null when not known.",
+              "name": "fetch_cost",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "entries",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "And how many more there are: they are stored as proposed.",
+          "minimum": 0,
+          "name": "hidden",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Settings of fs.keep.set that end, as a hybrid vault has none below its top.",
+          "fields": [
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "keep",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "settings",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "The limit for this server's disk, which ends.",
+          "minimum": 0,
+          "name": "limit_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "There is something to look at: files aren't on this server's disk, or something ends. Only then does storage.vault.update refuse the strategy hybrid (hybrid_needs_review).",
+          "name": "asks",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "What reading archived files takes and costs.",
+          "items": "string",
+          "name": "archived_conditions",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "name": "currency",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Why a price is missing.",
+          "name": "unpriced",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Names exactly this, for sync.hybrid.convert.",
+          "name": "plan",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": "SyncHybridReview",
       "untyped_refusals": [],
       "variants": []
     },
@@ -98329,6 +101185,625 @@
         }
       ],
       "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "trash.check",
+      "confirmations": [],
+      "description": "Before files are deleted or replaced: whether they can be brought back and for how long, in words for the person who is asked. Files that are too large for the trash are gone at once. Needs Lookup on each path.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Files and folders.",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "items": "string",
+          "name": "paths",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "TrashCheck",
+          "name": "check",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "trash.empty",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "trash_empty",
+          "description": "Says how many files go for good, and what a bucket still bills for them."
+        }
+      ],
+      "description": "Deletes files in the trash for good, here and in every bucket of the vault: these ids, or everything the caller may delete (all). Needs Delete at each old path, a confirmation (trash_empty) and a data.destroy step-up. Refused (read_only) on a vault held here as another server's copy.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Ids of files in the vault's trash (trash.list), at most 1000.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "trash_item",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "items": "integer",
+          "name": "ids",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "name": "all",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The person confirmed.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only",
+        "step_up_required",
+        "trash_empty"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only",
+        "step_up_required"
+      ],
+      "response": [
+        {
+          "model": "TrashEmptyResult",
+          "name": "result",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "step_up": "data.destroy",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "trash.keep.get",
+      "confirmations": [],
+      "description": "How long a file stays in the vault's trash. Needs the permission to view the vault's sync settings.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "TrashKeep",
+          "name": "keep",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "trash.keep.set",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "trash_keep_less",
+          "description": "Says what the lower setting means for the vault's files, and how many go."
+        }
+      ],
+      "description": "Sets how long a file stays in the vault's trash (seconds; null follows the server's setting, trash.keep, as it changes), or how much of this server's disk the vault's trash may take (max_bytes; null: only the server's limit), one of the two. A vault whose sync can replace files (cache, sync) keeps them for at least an hour. What ends the time of files needs a confirmation (trash_keep_less) and a data.destroy step-up. Needs the permission to edit the vault's sync settings.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "0: no trash.",
+          "generator": {
+            "kind": "int_range",
+            "max": 31536000,
+            "min": 3600
+          },
+          "maximum": 31536000,
+          "minimum": 0,
+          "name": "seconds",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "max_bytes",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The person confirmed.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only",
+        "step_up_required",
+        "trash_keep_less"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only",
+        "step_up_required"
+      ],
+      "response": [
+        {
+          "model": "TrashKeep",
+          "name": "keep",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "step_up": "data.destroy",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "trash.list",
+      "confirmations": [],
+      "description": "The deleted and replaced files that wait in a vault's trash, the newest first: who took them away, how much time each has left, where its content is and what bringing it back costs. Files the caller may not look up are left out without a word. 200 at a time: go on with before set to `next`.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Only what was at or below this path.",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "name": "path",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Only files with a smaller id.",
+          "minimum": 0,
+          "name": "before",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "name": "limit",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "TrashListing",
+          "name": "trash",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 1800000,
+      "command": "trash.restore",
+      "confirmations": [],
+      "description": "Puts files back where they were; folders that are gone are made again, and nothing is ever replaced: a file whose name is in use comes back beside it. Needs Write at each old path (Touch for the folders). Content that only a bucket has is downloaded first, except where files may stay in the bucket. What goes wrong with one file is in its line. After 20 seconds no further file is begun: ask again with the ids in `left`. Refused (read_only) on a vault held here as another server's copy. in_place puts replaced content back into its file instead (Overwrite there); what the file holds now goes to the trash.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Ids of files in the vault's trash (trash.list), at most 1000.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "trash_item",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "items": "integer",
+          "name": "ids",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "name": "in_place",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only"
+      ],
+      "response": [
+        {
+          "model": "TrashRestoreResult",
+          "name": "result",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "trash.server.get",
+      "confirmations": [],
+      "description": "The trash of all vaults together beside the disk it is on: how large the disk is, how much of it is used and free, what the trash takes here and in the buckets, by vault, and the server's settings for it. Needs the permission to view system statistics.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "TrashServer",
+          "name": "server",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "trash.server.set",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "trash_keep_less",
+          "description": "Says how many files go with the next sync, and how much that is."
+        }
+      ],
+      "description": "Sets the server's trash.* in config.yaml, without a restart: how long files stay (keep, for every vault without a time of its own), what the trash of all vaults together may take of the disk (max_size), and how much of the disk stays free before the trash is emptied early (low_space). It counts for files that are in the trash already: when some would go, that needs a confirmation (trash_keep_less) and a data.destroy step-up. Super admins only.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "90m, 2h, 7d or off.",
+          "name": "keep",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A share of the disk (5%), a size (200GB) or off.",
+          "name": "max_size",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A share of the disk (10%) or a size (50GB).",
+          "name": "low_space",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The person confirmed.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "trash_keep_less"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required"
+      ],
+      "response": [
+        {
+          "model": "TrashServer",
+          "name": "server",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "step_up": "data.destroy",
       "untyped_refusals": [],
       "variants": []
     },
@@ -103557,7 +107032,6 @@
         "no_remote",
         "layout_not_opaque",
         "too_many_remotes",
-        "mirror_not_local",
         "key_rotation_running",
         "key_salvage_running",
         "layout_migration_running",
@@ -103589,7 +107063,6 @@
         "no_remote",
         "layout_not_opaque",
         "too_many_remotes",
-        "mirror_not_local",
         "key_rotation_running",
         "key_salvage_running",
         "layout_migration_running",
@@ -105429,5 +108902,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "e7d3f0552fcfbc0ce9e7013397adc5c060d4e739c065feb23e345a83d793406c"
+  "ws_hash": "bbb2020d196dd241a37ef26519464ab53f2fa0a2ce9b4a3d7e084709d8038618"
 }

@@ -1,5 +1,6 @@
 import Foundation
 public import VHContract
+import VHTransport
 
 /// How the vault stands to its limit (`local_limit_bytes`), from the server's last check.
 public enum ServerSpaceLimit: Hashable, Sendable {
@@ -28,7 +29,8 @@ public enum ServerSpaceLimit: Hashable, Sendable {
             self = .waiting(over: over)
         } else {
             self = .unmet(over: over, stays: checked.stays.map {
-                ServerSpaceStay(reason: $0.reason, files: $0.files, bytes: $0.bytes)
+                ServerSpaceStay(reason: $0.reason, bucket: nil, text: ServerSpaceReason.text($0.reason, bucket: nil),
+                                count: .init(files: $0.files, bytes: $0.bytes), paths: [])
             })
         }
     }
@@ -55,45 +57,13 @@ public struct ServerSpaceUsage: Hashable, Sendable {
     public var nothingCanGo: String?
     /// That holds until somebody changes the vault: the figures and a limit would say nothing.
     public var neverFrees: Bool
-    /// The vault keeps its files on the server, but for what is set to "Only in the Bucket". A limit does nothing then.
-    public var keepsTheRest: Bool
-    public var bucketOnly: BucketOnly?
-    /// Files that are neither on the server nor in a bucket.
-    public var lost: ServerSpaceCount
-
-    /// What is set to "Only in the Bucket", and how far that is.
-    public struct BucketOnly: Hashable, Sendable {
-        public var files: ServerSpaceCount
-        public var leaving: ServerSpaceCount
-        /// Why the ones that are still there can't go, as the server's last check found it.
-        public var stays: [ServerSpaceStay]
-        /// ISO 8601; nil before the first check since the server started.
-        public var checkedAt: String?
-
-        public var text: String {
-            let set = "\(files.text) \(files.files == 1 ? "is" : "are") set to “Only in the Bucket”."
-            guard leaving.files > 0 else { return "\(set) None of that is on the server." }
-            let one = leaving.files == 1
-            return "\(set) \(leaving.text) of that \(one ? "is" : "are") still on the server and \(one ? "goes by itself" : "go by themselves")."
-        }
-    }
 
     public init(_ status: WsModel.FsLocalStatus) {
         all = .init(status.files)
         here = .init(status.onDisk)
         kept = .init(status.kept)
-        let unavailable = status.bucketOnly?.unavailable
-        keepsTheRest = status.vaultKeeps == WsModel.FsLocalStatus.VaultKeeps.unlessSet && unavailable == nil
-        nothingCanGo = keepsTheRest ? nil
-            : status.cannot.map { unavailable ?? ServerSpaceReason.nothingCanGo($0.reason, server: $0.text) }
-        neverFrees = !keepsTheRest && status.cannot.map { ServerSpaceReason.lasting.contains($0.reason) } ?? false
-        lost = status.lost.map(ServerSpaceCount.init) ?? .zero
-        bucketOnly = status.bucketOnly.flatMap { set in
-            guard set.files.files > 0 else { return nil }
-            return .init(files: .init(set.files), leaving: .init(set.leaving), stays: set.lastRun?.stays.map {
-                ServerSpaceStay(reason: $0.reason, server: $0.text, files: $0.files, bytes: $0.bytes)
-            } ?? [], checkedAt: set.lastRun?.at)
-        }
+        nothingCanGo = status.cannot.map { ServerSpaceReason.nothingCanGo($0.reason, server: $0.text) }
+        neverFrees = status.cannot.map { ServerSpaceReason.lasting.contains($0.reason) } ?? false
     }
 
     public var share: Double { all.bytes > 0 ? min(max(Double(here.bytes) / Double(all.bytes), 0), 1) : 0 }
@@ -101,12 +71,68 @@ public struct ServerSpaceUsage: Hashable, Sendable {
     public var headline: String { "\(BucketText.size(here.bytes)) of \(BucketText.size(all.bytes)) on the server" }
     public var filesText: String { "\(here.files.formatted()) of \(BucketText.files(all.files))" }
 
-    public var lostText: String? {
-        lost.files > 0 ? "\(lost.text) \(lost.files == 1 ? "is" : "are") neither on the server nor in a bucket and can't be opened." : nil
-    }
-
     public var keptText: String? {
         kept.files > 0 ? "\(kept.text) \(kept.files == 1 ? "is" : "are") kept there by a setting." : nil
+    }
+}
+
+/// What a hybrid vault says of the files it stores in the cloud.
+public struct HybridSpace: Hashable, Sendable {
+    public typealias Where = Ws.Fs.Store.Set.Payload.Where
+
+    /// How what is added at the top of the vault is stored; nil for one this version doesn't know.
+    public var newEntries: Where?
+    /// Why nothing can be stored in the cloud only now, as the server says it.
+    public var unavailable: String?
+    /// Stored in the cloud and still on the server.
+    public var leaving: ServerSpaceCount
+    /// Why, as of ``checkedAt`` (ISO 8601).
+    public var stays: [ServerSpaceStay]
+    public var checkedAt: String?
+
+    /// nil for a vault that isn't hybrid.
+    public init?(_ status: WsModel.FsLocalStatus) {
+        guard let hybrid = status.hybrid?.wrapped else { return nil }
+        newEntries = Where(rawValue: hybrid.newEntries)
+        unavailable = hybrid.unavailable.flatMap { text in text.first.map { $0.uppercased() + text.dropFirst() } }
+        leaving = .init(hybrid.leaving)
+        stays = hybrid.lastRun?.stays.map {
+            ServerSpaceStay(reason: $0.reason, bucket: nil, text: ServerSpaceReason.text($0.reason, bucket: nil, server: $0.text),
+                            count: .init(files: $0.files, bytes: $0.bytes), paths: [])
+        } ?? []
+        checkedAt = hybrid.lastRun?.at
+    }
+
+    public var leavingText: String? {
+        guard leaving.files > 0 else { return nil }
+        let one = leaving.files == 1
+        return "\(leaving.text) stored in the cloud \(one ? "is" : "are") still on the server and \(one ? "leaves by itself" : "leave by themselves")."
+    }
+
+    public static func title(_ place: Where) -> String { (place == .disk ? ServerSpaceAction.disk : .cloud).title }
+    public static let newEntriesTitle = "New files and folders at the top"
+    public static let newEntriesText = "How they are stored until somebody chooses otherwise. What is there already stays as it is."
+    public static let archivedTitle = "Store new files in the cloud?"
+    public static let archivedText = "The bucket archives them: once a file has left the server, opening it takes a restore first, which lasts hours and is billed."
+
+    public enum Answer: Hashable, Sendable {
+        case done
+        /// The bucket archives new files: nothing was changed, and the person has to agree first.
+        case asksArchived
+        /// In plain words.
+        case refused(String)
+    }
+
+    /// Sets it, on the vault's root. `archivedOk`: the person agreed after ``Answer/asksArchived``.
+    @MainActor public static func store(newEntries: Where, archivedOk: Bool, vaultID: Int64, on queries: NodeQueries) async -> Answer {
+        defer { queries.refreshServerSpace() }
+        do throws(WsError) {
+            _ = try await queries.transport.send(Ws.Fs.Store.Set.self, payload: .init(
+                vaultID: vaultID, path: "/", where: newEntries, apply: .value(true), archivedOk: archivedOk ? .value(true) : nil))
+            return .done
+        } catch {
+            return error.code == "archived_only" && !archivedOk ? .asksArchived : .refused(ServerSpaceRefusal.text(error))
+        }
     }
 }
 

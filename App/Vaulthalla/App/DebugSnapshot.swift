@@ -15,6 +15,10 @@ import VHCore
 /// `-VHDebugPreviewData YES` serves the preview nodes from PREVIEW DATA (`PreviewTransport`); with it,
 /// `-VHDebugVault <id>` selects a vault and `-VHDebugDeleteVault YES` opens its delete sheet; with `1:vaults`,
 /// `-VHDebugNewVault local|s3|adopt` opens the New Vault sheet;
+/// `1:email` with `-VHDebugEmail none|ses|key|resend|off|nokey` shows a server's email settings set up that way,
+/// `-VHDebugEmailOlder YES` as one that takes changes in its web console only,
+/// `-VHDebugEmailSheet delivery|setup|key|resend|recipients` opens a sheet there (`-VHDebugEmailSheetHeight <points>`), and
+/// `-VHDebugEmailTest sent|sandbox|sender|domain` sends a test that ends that way;
 /// `-VHDebugBuckets one|filling|limited|removing|stopped` sets how vault 3's buckets stand and, with `-VHDebugVault 3`,
 /// opens its settings on them; `-VHDebugBucketSheet add|settings|remove|keep` then opens that sheet;
 /// `-VHDebugBuckets ready|shared|moving|moveStopped|moveUnpriced|moveEnded|moved` does the same for vault 1 and its first
@@ -24,9 +28,9 @@ import VHCore
 /// `-VHDebugSync busy|last|failed|done` sets what `1:sync` shows (`SyncPreviewData`): several files at once, one last large
 /// file with a part being retried, a round that left a file behind, or everything up to date;
 /// `-VHDebugBucketsRole admin|super` shows any of these to an account that may not change buckets, or a super admin;
-/// `-VHDebugServerSpace unmet|unlimited|cannot|busy|mirror` sets what of vault 3 is on the server's disk and, with
+/// `-VHDebugServerSpace unmet|unlimited|cannot|busy|hybrid|hybridArchive` sets what of vault 3 is on the server's disk and, with
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
-/// `-VHDebugServerSpaceSheet keep|onlyInBucket|vaultSetting|free` opens that sheet for the item, and
+/// `-VHDebugServerSpaceSheet keep|stopKeeping|free|disk|cloud` opens that sheet for the item, and
 /// `-VHDebugFilesMenu YES` writes its menu (as icons) to `<name>.menu.txt`;
 /// `-VHDebugRecoveryKeys sync|restore|restore-result|restore-salvage|settings` opens a Recovery Keys sheet;
 /// with `1:mirroredVaults`, `-VHDebugMirror <vault id>` opens a mirror's detail and `-VHDebugMirrorsEmpty YES` empties

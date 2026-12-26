@@ -13,9 +13,9 @@ struct ServerSpaceRequest: Identifiable {
     var vaultName: String
 }
 
-/// The three settings and Free Server Space: first what the server says it would do, then its job with progress and Stop
-/// (keeping and freeing), then what came of it. Nothing is changed before the button is pressed with the report in view.
-/// Closing the sheet leaves the job running on the server and starts no further item.
+/// Keep on Server, Stop Keeping on Server and Free Server Space, and in a hybrid vault Store on Disk and Store in Cloud:
+/// first what the server says it would do, then its job with progress and Stop, then what came of it. Nothing is changed before the button is pressed with the report in
+/// view. Closing the sheet leaves the job running on the server and starts no further item.
 struct ServerSpaceSheet: View {
     var request: ServerSpaceRequest
     var queries: NodeQueries
@@ -43,8 +43,7 @@ struct ServerSpaceSheet: View {
     private var paths: [String] { request.items.map(\.path.rawValue) }
     /// Somebody's job in this vault, while which no other can start.
     private var busy: ServerSpaceJob? { needsNoJob ? nil : queries.serverJob(vaultID: request.vaultID) }
-    /// The server does the rest by itself, later.
-    private var needsNoJob: Bool { action == .onlyInBucket || action == .vaultSetting }
+    private var needsNoJob: Bool { action == .stopKeeping || action == .cloud }
     private var isTooMany: Bool { request.items.count > ServerSpaceAction.mostItems }
 
     private struct PlanRequest: Hashable {
@@ -116,10 +115,9 @@ struct ServerSpaceSheet: View {
             }
         } else if let plan {
             switch plan {
-            case .keep(let plan): KeepReport(plan: plan)
-            case .onlyInBucket(let plan):
-                BucketOnlyReport(plan: plan, vaultName: request.vaultName, typedName: $typedName)
-            case .vaultSetting(let plan): ForEach(plan.notes, id: \.self) { ServerSpaceLine(text: $0) }
+            case .keep(let plan), .disk(let plan): KeepReport(plan: plan)
+            case .cloud(let plan): CloudReport(plan: plan, folder: request.items.contains(where: \.isDirectory))
+            case .stopKeeping(let plan): ForEach(plan.notes, id: \.self) { ServerSpaceLine(text: $0) }
             case .free(let plan):
                 FreeReport(plan: plan, vaultName: request.vaultName, archivedOk: archivedBinding, typedName: $typedName)
             }
@@ -172,8 +170,10 @@ struct ServerSpaceSheet: View {
 
     @ViewBuilder
     private var buttons: some View {
-        if isTooMany || run.isRunning || run.outcomes != nil || isSetAlready {
-            MirrorCloseButton(label: run.outcomes != nil || isSetAlready ? "Done" : "Close")
+        if isTooMany || run.isRunning || run.outcomes != nil {
+            MirrorCloseButton(label: run.outcomes != nil ? "Done" : "Close")
+        } else if case .cloud(let plan) = plan, plan.isSet {
+            MirrorCloseButton(label: "Done")
         } else {
             MirrorCloseButton(label: "Cancel", disabled: isApplying)
             MirrorActionButton(label: startTitle, running: isApplying, enabled: canStart, action: start)
@@ -184,13 +184,9 @@ struct ServerSpaceSheet: View {
         switch plan {
         case .keep(let plan): plan.actionTitle
         case .free(let plan): plan.actionTitle
-        case .vaultSetting: "Use the Vault's Setting"
-        case .onlyInBucket, nil: action.title
+        case .disk(let plan): plan.storeTitle
+        case .stopKeeping, .cloud, nil: action.title
         }
-    }
-
-    private var isSetAlready: Bool {
-        if case .onlyInBucket(let plan) = plan { plan.isSet } else { false }
     }
 
     private var canStart: Bool {
@@ -198,7 +194,6 @@ struct ServerSpaceSheet: View {
         if case .free(let free) = plan {
             return free.archivedOk == archivedOk && free.isConfirmed(typed: typedName, vaultName: request.vaultName)
         }
-        if case .onlyInBucket(let set) = plan { return set.isConfirmed(typed: typedName, vaultName: request.vaultName) }
         return true
     }
 
@@ -209,19 +204,21 @@ struct ServerSpaceSheet: View {
         switch plan {
         case .keep:
             Task { await run.start(.keep, vaultID: request.vaultID, paths: paths) }
+        case .disk:
+            Task { await run.start(.disk, vaultID: request.vaultID, paths: paths) }
         case .free(let free):
             Task {
                 await run.start(.free(archivedConfirmed: free.archivedOk ? typedName : nil), vaultID: request.vaultID,
                                 paths: paths)
             }
-        case .onlyInBucket(let set):
-            let typed = set.needsConsent ? typedName : nil
-            apply { await ServerSpaceRun.onlyInBucket(set, archivedConfirmed: typed, vaultID: request.vaultID, on: queries) }
-        case .vaultSetting(let back):
-            apply { await ServerSpaceRun.vaultSetting(back, vaultID: request.vaultID, on: queries) }
+        case .stopKeeping(let stop):
+            apply { await ServerSpaceRun.stopKeeping(stop, vaultID: request.vaultID, on: queries) }
+        case .cloud(let cloud):
+            apply { await ServerSpaceRun.storeInCloud(cloud, vaultID: request.vaultID, on: queries) }
         }
     }
 
+    /// A change the server makes at once. A refusal stays in view, with a new report.
     private func apply(_ change: @escaping () async -> String?) {
         isApplying = true
         Task {
@@ -297,28 +294,28 @@ private struct KeepReport: View {
     }
 }
 
-/// What "Only in the Bucket" means: how much goes and what waits, and the agreement to archived copies where those are
-/// all that will be left.
-private struct BucketOnlyReport: View {
-    var plan: ServerBucketOnlyPlan
-    var vaultName: String
-    @Binding var typedName: String
+/// What storing in the cloud means: when the files leave, that the only copy is at the provider, and what getting them back
+/// costs and takes.
+private struct CloudReport: View {
+    var plan: ServerCloudPlan
+    var folder: Bool
 
     var body: some View {
-        if plan.isSet { ServerSpaceLine(text: "This is set already.\(agreed)") }
-        Text(plan.headline)
-            .font(.callout.weight(.medium))
-            .foregroundStyle(.fg)
-            .fixedSize(horizontal: false, vertical: true)
-        ServerSpaceStays(stays: plan.stays, title: "Stays on the server for now")
-        ServerSpaceLine(text: plan.afterOpening)
-        if plan.needsConsent {
-            Callout(tone: .warn, systemImage: "archivebox") {
-                Text(ServerBucketOnlyPlan.consentTitle).fontWeight(.semibold)
-                Text(ServerBucketOnlyPlan.consentText)
-                ForEach(plan.archivedConditions, id: \.self) { Text($0).foregroundStyle(.fgMuted) }
+        if plan.isSet {
+            ServerSpaceLine(text: "It is stored in the cloud already.\(agreed)")
+            ServerSpaceLine(text: plan.leftText)
+            ServerSpaceStays(stays: plan.stays, title: "Still on the server")
+        } else {
+            ServerSpaceLine(text: plan.headline(folder: folder))
+            if let cost = plan.costText({ BucketPrice.text($0, $1) }) { ServerSpaceLine(text: cost) }
+            if plan.isArchived {
+                Callout(tone: .warn, systemImage: "archivebox") {
+                    Text(ServerCloudPlan.archivedTitle).fontWeight(.semibold)
+                    Text(ServerCloudPlan.archivedText)
+                    ForEach(plan.archivedConditions, id: \.self) { Text($0).foregroundStyle(.fgMuted) }
+                }
             }
-            MirrorTypedName(label: "Type the vault's name, \(vaultName), to agree", name: vaultName, text: $typedName)
+            ServerSpaceStays(stays: plan.lasting, title: "Stays on the server until that is changed")
         }
     }
 

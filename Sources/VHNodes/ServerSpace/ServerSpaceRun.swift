@@ -46,10 +46,18 @@ public struct ServerSpaceJob: Identifiable, Hashable, Sendable {
 public final class ServerSpaceRun {
     public enum Work: Hashable, Sendable {
         case keep
+        /// In a hybrid vault: download what isn't there and store it on disk.
+        case disk
         /// With the vault's name once copies that are only left archived may go too.
         case free(archivedConfirmed: String? = nil)
 
-        public var action: ServerSpaceAction { self == .keep ? .keep : .free }
+        public var action: ServerSpaceAction {
+            switch self {
+            case .keep: .keep
+            case .disk: .disk
+            case .free: .free
+            }
+        }
     }
 
     static let gone = "The server was restarted meanwhile. What was done stays done. Start it again for the rest."
@@ -122,6 +130,11 @@ public final class ServerSpaceRun {
                                                               payload: .init(vaultID: vaultID, path: path, apply: .value(true)))
                 guard let job = answer.job else { return .init(path: path, keep: answer.report) }
                 begun = job
+            case .disk:
+                let answer = try await queries.transport.send(
+                    Ws.Fs.Store.Set.self, payload: .init(vaultID: vaultID, path: path, where: .disk, apply: .value(true)))
+                guard let job = answer.job else { return .init(path: path, keep: answer.disk) }
+                begun = job
             case .free(let name):
                 var payload = Ws.Fs.Free.Payload(vaultID: vaultID, path: path, apply: .value(true))
                 if let name {
@@ -161,21 +174,17 @@ public final class ServerSpaceRun {
         return .init(path: path, keep: latest.keep, free: latest.free, error: latest.error)
     }
 
-    // MARK: Settings that need no job
+    // MARK: Store in the cloud
 
-    /// Sets each item to "Only in the Bucket". The server takes the files away by itself, later. The server's sentence
-    /// when it refuses one.
-    public static func onlyInBucket(_ plan: ServerBucketOnlyPlan, archivedConfirmed: String?, vaultID: Int64,
-                                    on queries: NodeQueries) async -> String? {
+    /// Stores each item in the cloud, for the ones the plan asks about. The server takes the files away by itself, later.
+    /// The server's sentence when it refuses one.
+    public static func storeInCloud(_ plan: ServerCloudPlan, vaultID: Int64, on queries: NodeQueries) async -> String? {
         defer { queries.refreshServerSpace() }
         do throws(WsError) {
             for step in plan.steps {
-                var payload = Ws.Fs.BucketOnly.Set.Payload(vaultID: vaultID, path: step.path, apply: .value(true))
-                if step.asksArchived, let archivedConfirmed {
-                    payload.archivedOk = .value(true)
-                    payload.confirm = .value(archivedConfirmed)
-                }
-                _ = try await queries.transport.send(Ws.Fs.BucketOnly.Set.self, payload: payload)
+                _ = try await queries.transport.send(Ws.Fs.Store.Set.self, payload: .init(
+                    vaultID: vaultID, path: step.path, where: .cloud, apply: .value(true),
+                    archivedOk: step.isArchived ? .value(true) : nil))
             }
             return nil
         } catch {
@@ -183,19 +192,20 @@ public final class ServerSpaceRun {
         }
     }
 
-    /// Goes back to the vault's setting for each item. Deletes and downloads nothing; the server's sentence when it
-    /// refuses one.
-    public static func vaultSetting(_ plan: ServerVaultSettingPlan, vaultID: Int64, on queries: NodeQueries) async -> String? {
+    // MARK: Stop keeping
+
+    /// Takes back "keep" for each item. Deletes nothing; the server's sentence when it refuses one.
+    public static func stopKeeping(_ plan: ServerStopKeepingPlan, vaultID: Int64, on queries: NodeQueries) async -> String? {
         defer { queries.refreshServerSpace() }
         do throws(WsError) {
             for step in plan.steps {
-                var setting = step.setting
+                var kept = true
                 if step.clears {
-                    setting = LocalSetting(try await queries.transport.send(
-                        Ws.Fs.Keep.Clear.self, payload: .init(vaultID: vaultID, path: step.path)).view)
+                    kept = try await queries.transport.send(Ws.Fs.Keep.Clear.self,
+                                                            payload: .init(vaultID: vaultID, path: step.path)).view.kept
                 }
-                // A folder above has a setting: only one of its own lets this one follow the vault.
-                if setting != .vault {
+                // Something above keeps it: only a setting of its own lets this one go.
+                if kept {
                     _ = try await queries.transport.send(
                         Ws.Fs.Keep.Set.self, payload: .init(vaultID: vaultID, path: step.path, keep: .value(false), apply: .value(true)))
                 }

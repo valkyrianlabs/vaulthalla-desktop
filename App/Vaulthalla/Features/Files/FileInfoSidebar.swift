@@ -293,9 +293,9 @@ private struct FileWhereaboutsSection: View {
     var body: some View {
         let query = queries.query(Ws.Fs.Metadata.self, .init(vaultID: vaultID, path: item.path.rawValue))
         ShareInspectorSection("Where it is") {
-            if let places = query.value.flatMap({ FileWhereabouts($0.entry) })?.places {
+            if let whereabouts = query.value.flatMap({ FileWhereabouts($0.entry) }) {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 7) {
-                    ForEach(places) { place in
+                    ForEach(whereabouts.places) { place in
                         GridRow {
                             Text(place.name)
                                 .foregroundStyle(.fgSubtle)
@@ -309,7 +309,9 @@ private struct FileWhereaboutsSection: View {
                     }
                 }
                 .font(.callout)
-                if item.isLeavingServer { LeavingNote(item: item, vaultID: vaultID, queries: queries) }
+                if let note = whereabouts.note {
+                    Text(note).font(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                }
             } else if let error = query.error {
                 Text(error.message).font(.caption).foregroundStyle(.fgSubtle)
             } else {
@@ -317,24 +319,8 @@ private struct FileWhereaboutsSection: View {
             }
         }
         // The file, or whether it is there, changed.
-        .task(id: "\(item.contentSignature)\(item.isInBucketsOnly)\(item.localSetting?.rawValue ?? "")") { await query.refresh() }
+        .task(id: "\(item.contentSignature)\(item.isInBucketsOnly)\(item.entry.kept == true)\(item.entry.store ?? "")") { await query.refresh() }
         .observing(query)
-    }
-}
-
-/// Why a file that is to leave the server is still there.
-private struct LeavingNote: View {
-    var item: FileItem
-    var vaultID: Int64
-    var queries: NodeQueries
-
-    var body: some View {
-        let query = queries.query(Ws.Fs.Keep.Show.self, .init(vaultID: vaultID, path: item.path.rawValue))
-        Text(FileWhereabouts.leavingNote(query.value?.view))
-            .font(.caption)
-            .foregroundStyle(.fgSubtle)
-            .fixedSize(horizontal: false, vertical: true)
-            .observing(query)
     }
 }
 

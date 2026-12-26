@@ -171,7 +171,9 @@ struct VaultInspector: View {
             VStack(alignment: .leading, spacing: 10) {
                 DefinitionList(items: [
                     ("Strategy", Format.words(policy.strategy)),
+                ] + (policy.strategy == WsModel.RemoteSyncPolicy.Strategy.hybrid ? [] : [
                     ("Conflicts", Format.words(policy.conflictPolicy)),
+                ]) + [
                     ("Every", policy.interval),
                     ("Enabled", policy.enabled ? "Yes" : "No"),
                     ("Last success", Format.moment(iso: policy.lastSuccessAt) ?? "Never"),

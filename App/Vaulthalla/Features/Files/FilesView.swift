@@ -186,11 +186,6 @@ private struct FilesScreen: View {
         }
         // Whether this account may change what stays on the server.
         .observing(session)
-        // Files set to "Only in the Bucket" leave the server by themselves.
-        .task(id: contents.items.contains(where: \.isLeavingServer)) {
-            guard contents.items.contains(where: \.isLeavingServer) else { return }
-            while (try? await Task.sleep(for: .seconds(20))) != nil { queries.refreshServerSpace() }
-        }
         .confirmationDialog(deleteTitle, isPresented: Binding(get: { !confirmingDelete.isEmpty },
                                                               set: { if !$0 { confirmingDelete = [] } }),
                             titleVisibility: .visible) {
@@ -233,10 +228,10 @@ private struct FilesScreen: View {
 
     /// What the items offer about the server's disk: nothing on an older server, in a vault that keeps everything
     /// there, and to an account that may not change the vault. Until the account is known the server decides.
-    private func serverSpaceMenu(_ items: [FileItem]) -> ServerSpaceMenu {
+    private func serverSpaceActions(_ items: [FileItem]) -> [ServerSpaceAction] {
         guard queries.managesServerSpace,
-              session.value?.user.map(AccessActor.init)?.canEditVaults ?? true else { return ServerSpaceMenu(for: []) }
-        return ServerSpaceMenu(for: items)
+              session.value?.user.map(AccessActor.init)?.canEditVaults ?? true else { return [] }
+        return ServerSpaceAction.offered(for: items)
     }
 
     private func ask(_ action: ServerSpaceAction, _ items: [FileItem]) {
@@ -503,6 +498,7 @@ private struct FilesScreen: View {
         }
         Divider().opacity(0.5)
         VaultUnlockedBar(node: node, state: lock)
+        if problem == nil, listing.value?.entry.store == WsModel.FsEntryBase.Store.cloud { CloudFolderLine() }
         if problem == nil, let error = listing.refreshError ?? (queries.isConnected ? nil : WsError.disconnected),
            let at = listing.updatedAt {
             StaleBanner(node: node, updatedAt: at, refreshError: error, connected: queries.isConnected)
@@ -992,16 +988,13 @@ private struct FilesScreen: View {
         }
         addDuplicate(to: menu, items: items, vaultID: vaultID)
         if let single { addDownloadLink(to: menu, item: single, vaultID: vaultID) }
-        let space = serverSpaceMenu(items)
+        let space = serverSpaceActions(items)
         if !space.isEmpty {
             menu.addItem(.separator())
-            for action in space.settings {
+            let current = ServerSpaceAction.current(of: items)
+            for action in space {
                 add("\(action.title)…", action.symbol) { ask(action, items) }
-                menu.items.last?.state = action == space.current ? .on : .off
-            }
-            if space.offersFree {
-                let action = ServerSpaceAction.free
-                add("\(action.title)…", action.symbol) { ask(action, items) }
+                menu.items.last?.state = action == current ? .on : .off
             }
         }
         if let single {
@@ -1160,17 +1153,17 @@ private struct FilesScreen: View {
                     .disabled(workspace.path.isRoot)
                 Button("Recovery History…") { recoveryTarget = selectedItems.first }
                     .disabled(selectedItems.count != 1)
-                let space = serverSpaceMenu(selectedItems)
+                let space = serverSpaceActions(selectedItems)
                 if !space.isEmpty {
+                    let current = ServerSpaceAction.current(of: selectedItems)
                     Divider()
-                    ForEach(space.settings) { action in
-                        // Each opens its sheet; the check mark is what the server says.
-                        Toggle("\(action.title)…", systemImage: action.symbol,
-                               isOn: Binding(get: { action == space.current }, set: { _ in ask(action, selectedItems) }))
-                    }
-                    if space.offersFree {
-                        let action = ServerSpaceAction.free
-                        Button("\(action.title)…", systemImage: action.symbol) { ask(action, selectedItems) }
+                    ForEach(space) { action in
+                        if let current {
+                            Toggle("\(action.title)…", systemImage: action.symbol,
+                                   isOn: Binding(get: { action == current }, set: { _ in ask(action, selectedItems) }))
+                        } else {
+                            Button("\(action.title)…", systemImage: action.symbol) { ask(action, selectedItems) }
+                        }
                     }
                 }
                 Divider()
@@ -1268,7 +1261,7 @@ private struct FilesScreen: View {
             if let item = contents.items.first(where: { $0.name.hasPrefix(name) }) {
                 workspace.selection = [item.id]
                 if defaults.bool(forKey: "VHDebugRecovery") { recoveryTarget = item }
-                // `-VHDebugServerSpaceSheet keep|onlyInBucket|vaultSetting|free` (with `-VHDebugFilesVault 3`): that sheet for it.
+                // `-VHDebugServerSpaceSheet keep|stopKeeping|free|disk|cloud` (with `-VHDebugFilesVault 3`): that sheet for it.
                 if let action = defaults.string(forKey: "VHDebugServerSpaceSheet").flatMap(ServerSpaceAction.init) {
                     ask(action, [item])
                 }
@@ -1289,6 +1282,19 @@ private struct FilesScreen: View {
         }
     }
     #endif
+}
+
+/// Above the files of a folder that is stored in the cloud, instead of a mark on each of them.
+private struct CloudFolderLine: View {
+    var body: some View {
+        Label("Stored in the cloud. Opening a file downloads it first, and the provider may charge for that.", systemImage: "icloud")
+            .font(.callout)
+            .foregroundStyle(.fgMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
+        Divider().opacity(0.5)
+    }
 }
 
 /// Menu items that run a closure (the browser's context menus are built per click).

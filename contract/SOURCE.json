@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "3f1f18e6",
+  "server_commit": "e2c6639a",
   "server_branch": "claude/only-in-the-bucket-f44f92",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "e7d3f0552fcfbc0ce9e7013397adc5c060d4e739c065feb23e345a83d793406c",
-  "models_hash": "b39ce8bdafd2e29c1f1111c75c160f5c4ade10ad14be86907f20d35a91c3f402",
-  "note": "The server's branch claude/only-in-the-bucket-f44f92; take it from main again once that has merged."
+  "ws_hash": "bbb2020d196dd241a37ef26519464ab53f2fa0a2ce9b4a3d7e084709d8038618",
+  "models_hash": "94b00091658c5dd8a622bd78f9ff308d8ab5be339ae800fb146a124791b0e9d0",
+  "note": "hybrid vaults and the rule for bucket vaults (vaulthalla-server#650), not yet merged"
 }

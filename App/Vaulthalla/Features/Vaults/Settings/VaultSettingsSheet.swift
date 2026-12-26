@@ -284,7 +284,8 @@ struct VaultSettingsSheet: View {
     @ViewBuilder
     private var syncTab: some View {
         if let binding = Binding($sync) {
-            SyncSettingsForm(state: binding, several: several, update: syncUpdate)
+            SyncSettingsForm(state: binding, several: several, oneRule: queries.hasHybridVaults,
+                             readable: detail.value?.vault.storageLayout.map { $0 != "opaque_v1" } ?? true, update: syncUpdate)
         } else {
             SettingsMessage(query: detail, subject: "this vault's sync policy",
                             empty: "The node sent no sync policy for this vault.")
@@ -593,7 +594,14 @@ private struct SyncSettingsForm: View {
     @Binding var state: FormState<WsModel.RemoteSyncPolicy, VaultSyncDraft>
     /// The vault is in several buckets: the policy applies to each, and none of them may win over the vault in a mirror.
     var several: Bool
+    /// The node has hybrid vaults and the one rule for a vault and its bucket (server 1.44).
+    var oneRule: Bool
+    /// The bucket holds the files under their own names.
+    var readable: Bool
     var update: NodeMutation<Ws.Storage.Vault.Update>
+
+    /// Only a bucket with readable names can be changed by hand. Older servers want a setting of every vault.
+    private var hasConflictSetting: Bool { !oneRule || readable }
 
     typealias Strategy = NewVaultDraft.Strategy
     typealias Conflict = NewVaultDraft.Conflict
@@ -606,13 +614,16 @@ private struct SyncSettingsForm: View {
             Section {
                 Toggle("Scheduled sync", isOn: $state.draft.enabled)
                 Picker("Strategy", selection: $state.draft.strategy) {
-                    ForEach(Strategy.allCases, id: \.self) { Text(NewVaultDraft.strategyTitle($0)).tag($0.rawValue) }
+                    ForEach(NewVaultDraft.strategies(hybrid: state.saved.strategy == Strategy.hybrid.rawValue), id: \.self) { Text(NewVaultDraft.strategyTitle($0)).tag($0.rawValue) }
                     if Strategy(rawValue: draft.strategy) == nil { Text(Format.words(draft.strategy)).tag(draft.strategy) }
                 }
-                Picker("On conflict", selection: $state.draft.conflict) {
-                    ForEach(NewVaultDraft.s3Conflicts, id: \.self) { Text(NewVaultDraft.conflictTitle($0)).tag($0.rawValue) }
-                    if !NewVaultDraft.s3Conflicts.map(\.rawValue).contains(draft.conflict) {
-                        Text(Format.words(draft.conflict)).tag(draft.conflict)
+                if hasConflictSetting {
+                    Picker("On conflict", selection: $state.draft.conflict) {
+                        let choices = NewVaultDraft.s3Conflicts(oneRule: oneRule)
+                        ForEach(choices, id: \.self) { Text(NewVaultDraft.conflictTitle($0)).tag($0.rawValue) }
+                        if !choices.map(\.rawValue).contains(draft.conflict) {
+                            Text(Format.words(draft.conflict)).tag(draft.conflict)
+                        }
                     }
                 }
                 Picker("Interval", selection: $state.draft.intervalSeconds) {
@@ -647,7 +658,7 @@ private struct SyncSettingsForm: View {
 
     /// Also when the node refused it, because the vault got another bucket since this was read.
     private func mirrorProblem(_ draft: VaultSyncDraft) -> String? {
-        guard several || update.error?.code == "several_remotes_unsupported",
+        guard !oneRule, several || update.error?.code == "several_remotes_unsupported",
               MirrorPolicyRule.isRefused(strategy: draft.strategy, conflict: draft.conflict) else { return nil }
         return MirrorPolicyRule.text
     }
@@ -655,7 +666,7 @@ private struct SyncSettingsForm: View {
     private func hint(_ draft: VaultSyncDraft) -> String {
         var words: [String] = several ? ["Applies to each of the vault's buckets."] : []
         if let strategy = Strategy(rawValue: draft.strategy) { words.append(NewVaultDraft.strategyHint(strategy)) }
-        if let conflict = Conflict(rawValue: draft.conflict) { words.append(NewVaultDraft.conflictHint(conflict)) }
+        if hasConflictSetting, let conflict = Conflict(rawValue: draft.conflict) { words.append(NewVaultDraft.conflictHint(conflict)) }
         if !draft.enabled { words.append("When off, the vault only syncs when someone starts a sync.") }
         words.append("The node checks your vault role's sync settings permission.")
         return words.joined(separator: " ")

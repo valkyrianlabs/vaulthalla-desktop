@@ -1,7 +1,7 @@
 ---
 title: Working with nodes
 navTitle: Nodes
-description: Home, the All Nodes dashboard and each node's sections in Vaulthalla Desktop, from Overview and Files to Cost, S3 Gateway and Devices, with keyboard shortcuts and links to the server documentation.
+description: Home, the All Nodes dashboard and each node's sections in Vaulthalla Desktop, from Overview and Files to Cost, S3 Gateway, Email and Devices, with keyboard shortcuts and links to the server documentation.
 order: 30
 status: published
 tags:
@@ -38,6 +38,7 @@ supports it, and an action only when your account may use it: the server decides
 | [Sync Conflicts](#sync-conflicts) | Files whose vault and bucket copies diverged. | |
 | [Cost](#cost) | Storage and transfer cost, alerts, budgets and the pricing source. | |
 | [S3 Gateway](#s3-gateway) | The node's S3-compatible endpoint. | |
+| [Email](#email) | How the node sends alerts, recaps and security notices, and who gets them. | Super admins. Can ask for Touch ID. |
 | [Recovery Keys](/recovery-keys) | This node's vault keys and their 1Password backups. | Can ask for Touch ID. |
 | [Devices](/devices) | This Mac's pairing, other devices, remote connections. | |
 
@@ -204,8 +205,7 @@ transfers, and resumes where it stopped once the drive is back. **Recovery Histo
 A server on 1.41.0 or later can leave files of an S3 vault in the vault's buckets and off its own disk. This is about the
 **server's** disk. Finder's **Keep Downloaded** is about this Mac's, and neither changes the other.
 
-Files marks what is only in the buckets with a cloud, what is set to go but still on the server with a cloud and an arrow, and
-what the server always keeps with a disk. **Info** says
+Files marks a file that is only in the buckets with a cloud, and what the server always keeps with a disk. **Info** says
 whether the server has the file and what each bucket has of it: up to date, an older version, archived or missing.
 
 Choose these in the context menu or under **More** in the toolbar, for a file, a folder or up to 100 items:
@@ -213,21 +213,27 @@ Choose these in the context menu or under **More** in the toolbar, for a file, a
 | Command | What it does |
 | --- | --- |
 | **Keep on Server…** | Downloads what is missing from the buckets to the server and keeps it there. First you see how much, from which bucket, the list price and whether it fits. |
-| **Only in the Bucket…** | On servers from 1.44 on: its files leave the server's disk by themselves once every bucket is proven to have them, now and as more are added, whatever the vault's sync strategy. First you see how much can go, what stays and why. |
-| **The Vault's Setting…** | Takes either of the two back. Nothing is deleted now. In a vault that keeps its files on the server, no more leave; what is already gone stays in the buckets until it is opened or kept. |
+| **Stop Keeping on Server…** | Takes the setting back. Nothing is deleted now. |
 | **Free Server Space…** | Deletes the server's copies of files the buckets have. First you see what can go, what stays and why. Kept files stay. |
 
-The first three are one choice, with a check mark at the current one. It follows an item that is renamed or moved, and the
-nearest one above a file holds.
-
-Nothing starts before you confirm. Keeping and freeing then run on the server, one job per vault at a time. **Stop** ends it after the
+Nothing starts before you confirm. The work then runs on the server, one job per vault at a time. **Stop** ends it after the
 current file. You can close the sheet: the current item goes on, and items after it aren't started. If somebody else's job
 runs, the sheet shows whose it is and how far.
 
-Files whose other copies are all archived stay on the server unless you agree: for **Free Server Space…** turn on **Also free
-files whose other copies are all archived** and type the vault's name; **Only in the Bucket…** asks for the name once and
-shows how long a restore takes and what it costs. Opening such a file later takes a restore on the server first
-(`vh fs restore`). It then stays for a week, and any other opened file for a day, before it leaves again.
+Files whose other copies are all archived stay on the server unless you turn on **Also free files whose other copies are all
+archived** and type the vault's name. Opening such a file later takes a restore on the server first (`vh fs restore`).
+
+**In a hybrid vault** (servers from 1.44.0 on) you choose instead how each file and folder at the top of the vault is
+stored. Everything in a folder is stored as the folder is.
+
+| Command | What it does |
+| --- | --- |
+| **Store on Disk…** | The files are on the server's disk and in the bucket. What isn't on the server is downloaded; first you see how much, the list price and whether it fits. |
+| **Store in Cloud…** | The files leave the server by themselves once the bucket is proven to have them. The only copy is then at the provider. First you see what downloading them again costs, and whether opening one takes a restore. |
+
+A cloud marks what is stored in the cloud. **Vault Settings › Server Space** sets how new files and folders at the top are
+stored, and shows what is still to leave the server and why. A vault becomes hybrid when you create it, or later in the web
+console or with `vh vault sync hybrid`.
 
 **Opening or downloading a file that is only in the buckets** takes longer: the server downloads the whole file from a
 bucket before it sends the first byte, and the provider may charge for that. Above 100 MB Desktop asks first. While it
@@ -259,8 +265,8 @@ and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 | **General** | Name, description, quota, slug, FUSE folder name, and whether the vault is active. |
 | **Storage** (local vaults) | On servers from 1.42.0 on: where the files are, and **Add a Bucket…** (see [Give a local vault a bucket](#give-a-local-vault-a-bucket)). |
 | **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. On servers from 1.41.0 on this tab also shows the vault's bucket, and with several it is called **Buckets** (see [A vault in several buckets](#a-vault-in-several-buckets)). |
-| **Server Space** (S3) | On servers from 1.41.0 on: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. From 1.44 on also how much is set to **Only in the Bucket**, what of it is still on the server and why, and files whose content is in no bucket any more. See [Files on the server's disk](#files-on-the-servers-disk). |
-| **Sync** (S3) | Scheduled sync, strategy, conflict policy, interval, remote index age and request guardrails. |
+| **Server Space** (S3) | On servers from 1.41.0 on: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. For a hybrid vault: how new files and folders at the top are stored, and what is still to leave the server. See [Files on the server's disk](#files-on-the-servers-disk). |
+| **Sync** (S3) | Scheduled sync, strategy, interval, remote index age and request guardrails, and what happens when a file changed on both sides. On servers from 1.44.0 on, only a vault whose bucket shows the files under their own names has that last one. |
 | **Recovery** | The mode, **Keep replaced versions for** under provider versioning, **Cancel unfinished uploads after**, the snapshot quota, local versioning and the versioning cost alert. |
 
 **Cancel unfinished uploads after** applies to S3, R2 and Backblaze B2 vaults on a bucket Vaulthalla manages or
@@ -462,6 +468,33 @@ or change it here. Choosing a source turns on no budget and no enforcement. Serv
 
 The node's S3-compatible endpoint: scoped keys with budgets (**Create Key…**; the secret is shown once), the buckets
 it serves, and client setup. Server side: [S3 Gateway](https://vaulthalla.io/docs/server/s3-gateway).
+
+## Email
+
+How the node sends email, and who gets it. Only super admins see it.
+
+You can change it from here on a node with Vaulthalla 1.44 or later, if this Mac is paired with full access and connected
+directly. Your account's rights decide, and nothing has to be approved in the web console. The node keeps a record of
+every change in its [audit trail](https://vaulthalla.io/docs/server/admin/audit-trail).
+
+- **Set Up Email…** asks for the sender's name and address, who gets the first notices, and the provider.
+- **Amazon SES** signs in with IAM Roles Anywhere, with the same steps as an [AWS credential](#credentials): **Set Up in
+  AWS** opens AWS with everything filled in, you create the stack there and paste its **SetupCode**. AWS then lets the node
+  send email and nothing else, and no secret is stored. An access key works too, but it never expires.
+- **Resend** takes an API key. The node gets it once and never shows it again.
+- **Who gets what** sets who receives alerts, the weekly recap and security notices. The node doesn't email the people
+  you remove.
+
+On an older node, Email shows the settings, sends a test and lists recent email, and **Open Notifications** takes you to
+the web console to change them.
+
+**Send Test Email** sends one email and shows what the provider answered. If it wasn't sent, Desktop says what to do:
+
+| It says | What to do |
+| --- | --- |
+| The sender isn't verified | Verify the address or its domain with the provider, in the region the node uses. |
+| The SES account is still in the sandbox | Ask AWS for production access. Until then SES sends only to verified addresses. |
+| The provider doesn't accept the key | Make a new key and save it here. |
 
 ## What Desktop does not replace
 

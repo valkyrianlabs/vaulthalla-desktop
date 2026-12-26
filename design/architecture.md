@@ -717,12 +717,16 @@ docs/                   this plan, the pairing protocol, release notes
     `-VHDebugBucketSheet add|settings|remove|keep`.
 - **What stays on the server's disk** (`fs.keep.*`, `fs.free`, `fs.local.*`, the server's design/storage/several-buckets.md
   §5; the release after 1.40.0). Shown only where `meta.hello` lists `fs.local.job.get` (`NodeQueries.managesServerSpace`),
-  and only for items the listing gives `kept` or, from 1.44 on, `local_setting` (vault, keep, bucket; the choice "Only in the
-  Bucket" needs it). It is the server's disk; Finder's kept items are this Mac's.
+  and only for items the listing gives `kept`. It is the server's disk; Finder's kept items are this Mac's.
   - **Rules** (`Sources/VHNodes/ServerSpace/`, pure, `ServerSpaceTests`; the console's `localSpace.ts` is the reference): what
     is offered, the marks, the reports added up for several items (`ServerSpacePlan.load` never sends `apply`), words for
     every reason and refusal code (a test reads the vendored contract), the limit, `FileWhereabouts`, and `ServerSpaceRun`,
     the only sender of `apply`: item after item, a dropped connection keeps asking, another job's answer is never its own.
+  - **Hybrid vaults** (`fs.store.set`; `NodeQueries.hasHybridVaults`, server 1.44): an item with `store` in the listing offers
+    `disk` and `cloud` instead, only at the vault's top (`FileItem.isAtTop`); `ServerCloudPlan` says it once, and archived
+    copies are agreed to per item the server asked about. `HybridSpace` is the settings' part. The same server has the one rule
+    for a vault and its bucket: `NewVaultDraft` and the Sync tab then show the conflict setting only for buckets with readable
+    names. Changing an existing vault to hybrid is the console's and `vh`'s.
   - **Views**: `App/Vaulthalla/Features/Files/ServerSpace/` (the sheet and the parts it shares with Vault Settings),
     `ServerSpaceSettings` (the Server Space tab), the sidebar's "Where it is".
   - **Reading a file that is only in the buckets** (`VaultLanes+OnServer`, only on a node with the command above).
