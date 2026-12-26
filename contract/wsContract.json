@@ -5223,7 +5223,7 @@
       "name": "EncryptionWaiverConfig"
     },
     {
-      "description": "auditing.files_trashed.* (Config.cpp to_json(FilesTrashedConfig)): how long the record of a file is kept that has left the trash. How long it stays in the trash is trash.keep_hours.",
+      "description": "auditing.files_trashed.* (Config.cpp to_json(FilesTrashedConfig)): how long the record of a file is kept that has left the trash. How long it stays in the trash is trash.keep (trash.server.set).",
       "fields": [
         {
           "minimum": 0,
@@ -15328,6 +15328,14 @@
           ]
         },
         {
+          "description": "It is larger than the trash may be: once replaced it can't be brought back.",
+          "name": "too_large",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
           "description": "The new file's own date is before the own date of what is there.",
           "name": "older",
           "required": true,
@@ -15414,6 +15422,14 @@
         {
           "minimum": 0,
           "name": "trash_retention_days",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "trash_keep_seconds",
           "required": true,
           "types": [
             "integer"
@@ -17566,14 +17582,6 @@
           "model": "SharingConfig",
           "name": "sharing",
           "required": true,
-          "types": [
-            "object"
-          ]
-        },
-        {
-          "model": "TrashConfig",
-          "name": "trash",
-          "required": false,
           "types": [
             "object"
           ]
@@ -22321,20 +22329,60 @@
       "name": "TransferHttpConfig"
     },
     {
-      "description": "trash.* (Config.cpp to_json(TrashConfig)).",
+      "description": "What a delete or a replacement can undo (ops::trash::toJson(Check)).",
       "fields": [
         {
-          "description": "How long a deleted or replaced file stays in the trash, in a vault without a time of its own (trash.keep.set).",
-          "maximum": 8760,
-          "minimum": 1,
-          "name": "keep_hours",
+          "description": "false: nothing of it can be brought back.",
+          "name": "undo",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Of them larger than the trash may be.",
+          "minimum": 0,
+          "name": "too_large",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The disk is low: files may leave the trash early.",
+          "name": "low_space",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "For the person who is asked.",
+          "name": "text",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "How long they can be restored. 0: not, or another server decides.",
+          "minimum": 0,
+          "name": "seconds",
           "required": true,
           "types": [
             "integer"
           ]
         }
       ],
-      "name": "TrashConfig"
+      "name": "TrashCheck"
     },
     {
       "description": "What trash.empty did (ops::trash::toJson(EmptyReport)).",
@@ -22465,12 +22513,12 @@
           ]
         },
         {
-          "description": "Where its content is: on this server's disk, in a bucket, archived in one, or nowhere.",
+          "description": "Where its content is: on this server's disk, in a bucket, archived in one, or with the server in charge.",
           "enum": [
             "here",
             "bucket",
             "archived",
-            "gone"
+            "managed"
           ],
           "name": "content",
           "required": true,
@@ -22548,6 +22596,26 @@
           ]
         },
         {
+          "description": "What the vault's trash may take of this server's disk, of its own setting.",
+          "minimum": 0,
+          "name": "max_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "What applies: the lower of max_bytes and the server's limit for all vaults together. null: no limit. A larger file isn't kept.",
+          "minimum": 0,
+          "name": "limit_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
           "description": "What the time means for the vault's files, when it is less than a day.",
           "name": "warning",
           "required": true,
@@ -22600,6 +22668,15 @@
           "description": "What the vault's trash takes of this server's disk.",
           "minimum": 0,
           "name": "here_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What it takes in the vault's buckets, which bill it.",
+          "minimum": 0,
+          "name": "bucket_bytes",
           "required": true,
           "types": [
             "integer"
@@ -22733,6 +22810,247 @@
         }
       ],
       "name": "TrashRestoreResult"
+    },
+    {
+      "description": "The trash of the whole server (ops::trash::toJson(Server)).",
+      "fields": [
+        {
+          "description": "trash.keep: 24h, 90m, 7d or off.",
+          "name": "keep",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "keep_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "trash.max_size: 5%, 200GB or off.",
+          "name": "max_size",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "trash.low_space: 10% or 50GB.",
+          "name": "low_space",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "max_size of this disk. null: no limit.",
+          "minimum": 0,
+          "name": "limit_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The disk with the vaults' files. null: it doesn't say.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "size_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "With the trash in it.",
+              "minimum": 0,
+              "name": "used_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "free_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "low_below_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "disk.keep_free: with no more than this free, nothing new is written.",
+              "minimum": 0,
+              "name": "kept_free_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "That is so now.",
+              "name": "full",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "What the health finding system.storage.low_disk says, or empty.",
+              "name": "warning",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Less is free than low_below_bytes: the oldest files leave the trash early.",
+              "name": "low",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "name": "disk",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What the trash takes of the disk, with that of deleted vaults that can still be restored.",
+          "minimum": 0,
+          "name": "here_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What it takes in all buckets, which bill it.",
+          "minimum": 0,
+          "name": "bucket_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Those with something in their trash, the largest on this disk first.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "vault_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "here_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bucket_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "keep_seconds",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "It doesn't follow the server's.",
+              "name": "own_time",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "Another server decides.",
+              "name": "managed",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "TrashServer"
     },
     {
       "description": "The provider account behind an API key (storage::s3::provider::admin::to_json(AccountIdentity)).",
@@ -32625,7 +32943,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "ffdab68ef6d4a4b8832d261aa3d94fecb0b5b1a4fe37f9e652eff1416e159b09",
+  "models_hash": "d7b02216d5baa78609e9abb615adced40ac461fc9d7c090f77c04ed0ae7dd369",
   "protocol": {
     "min": 1,
     "version": 1
@@ -47116,6 +47434,14 @@
           "required": true,
           "types": [
             "integer"
+          ]
+        },
+        {
+          "description": "This server is low on disk space, so it may leave the trash early.",
+          "name": "low_space",
+          "required": true,
+          "types": [
+            "boolean"
           ]
         }
       ],
@@ -91769,16 +92095,6 @@
         },
         {
           "description": "Partial section: only the members to change.",
-          "model": "TrashConfig",
-          "name": "trash",
-          "partial": true,
-          "required": false,
-          "types": [
-            "object"
-          ]
-        },
-        {
-          "description": "Partial section: only the members to change.",
           "model": "VaultsConfig",
           "name": "vaults",
           "partial": true,
@@ -98284,6 +98600,75 @@
     },
     {
       "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "trash.check",
+      "confirmations": [],
+      "description": "Before files are deleted or replaced: whether they can be brought back and for how long, in words for the person who is asked. Files that are too large for the trash are gone at once. Needs Lookup on each path.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Files and folders.",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "items": "string",
+          "name": "paths",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "TrashCheck",
+          "name": "check",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
       "client_timeout_ms": 60000,
       "command": "trash.empty",
       "confirmations": [
@@ -98446,10 +98831,10 @@
         {
           "accept_field": "confirm",
           "code": "trash_keep_less",
-          "description": "Says what the shorter time means for the vault's files."
+          "description": "Says what the lower setting means for the vault's files, and how many go."
         }
       ],
-      "description": "Sets how long a file stays in the vault's trash; seconds null follows the server's setting (trash.keep_hours). A vault whose sync can replace files (cache, sync) keeps them for at least an hour. Less time than now needs a confirmation (trash_keep_less) and a data.destroy step-up. Needs the permission to edit the vault's sync settings.",
+      "description": "Sets how long a file stays in the vault's trash (seconds; null follows the server's setting, trash.keep, as it changes), or how much of this server's disk the vault's trash may take (max_bytes; null: only the server's limit), one of the two. A vault whose sync can replace files (cache, sync) keeps them for at least an hour. What ends the time of files needs a confirmation (trash_keep_less) and a data.destroy step-up. Needs the permission to edit the vault's sync settings.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -98481,7 +98866,16 @@
           "maximum": 31536000,
           "minimum": 0,
           "name": "seconds",
-          "required": true,
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "max_bytes",
+          "required": false,
           "types": [
             "integer",
             "null"
@@ -98698,6 +99092,128 @@
         }
       ],
       "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "trash.server.get",
+      "confirmations": [],
+      "description": "The trash of all vaults together beside the disk it is on: how large the disk is, how much of it is used and free, what the trash takes here and in the buckets, by vault, and the server's settings for it. Needs the permission to view system statistics.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "TrashServer",
+          "name": "server",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "trash.server.set",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "trash_keep_less",
+          "description": "Says how many files go with the next sync, and how much that is."
+        }
+      ],
+      "description": "Sets the server's trash.* in config.yaml, without a restart: how long files stay (keep, for every vault without a time of its own), what the trash of all vaults together may take of the disk (max_size), and how much of the disk stays free before the trash is emptied early (low_space). It counts for files that are in the trash already: when some would go, that needs a confirmation (trash_keep_less) and a data.destroy step-up. Super admins only.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "90m, 2h, 7d or off.",
+          "name": "keep",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A share of the disk (5%), a size (200GB) or off.",
+          "name": "max_size",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A share of the disk (10%) or a size (50GB).",
+          "name": "low_space",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The person confirmed.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "trash_keep_less"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required"
+      ],
+      "response": [
+        {
+          "model": "TrashServer",
+          "name": "server",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "step_up": "data.destroy",
       "untyped_refusals": [],
       "variants": []
     },
@@ -105798,5 +106314,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "cee90234cc749c308ca126dc470f0ac5cbafbbb10c40fc6f03eabe0148fc65fb"
+  "ws_hash": "6e9636f58bfb83f9bccc25b759a8aed1ef738c8469409caed4d82d4343a8be69"
 }

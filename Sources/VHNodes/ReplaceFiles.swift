@@ -59,15 +59,22 @@ public enum ReplaceText {
         return check.older ? .init(isWarning: true, text: "Older than the file here") : nil
     }
 
-    /// What becomes of the content that is there.
-    public static func kept(_ kept: String, seconds: Int64, files: Int) -> ReplaceNote {
+    /// What becomes of the content that is there. `large` of the files are larger than the trash may be.
+    public static func kept(_ kept: String, seconds: Int64, files: Int, large: Int = 0, lowSpace: Bool = false) -> ReplaceNote {
         typealias Kept = Ws.Fs.Replace.Check.Response.Kept
         let one = files == 1
         let what = one ? "The file here" : "The files here"
-        return switch kept {
-        case Kept.version: .init(isWarning: false, text: "\(what) \(one ? "stays" : "stay") as an earlier version.")
-        case Kept.trash: .init(isWarning: false, text: "\(what) \(one ? "goes" : "go") to the trash and can be restored for \(TrashText.time(seconds)).")
-        default: .init(isWarning: true, text: "This vault has no trash: \(what.lowercased()) \(one ? "is" : "are") gone for good once replaced.")
+        switch kept {
+        case Kept.version: return .init(isWarning: false, text: "\(what) \(one ? "stays" : "stay") as an earlier version.")
+        case Kept.trash:
+            if large >= files {
+                return .init(isWarning: true, text: "\(what) \(one ? "is" : "are") too large for the trash, and gone for good once replaced.")
+            }
+            var text = "\(what) \(one ? "goes" : "go") to the trash and can be restored for \(TrashText.time(seconds))."
+            if large > 0 { text += " \(verb(large, "file is", "files are")) too large for it, and gone for good once replaced." }
+            if lowSpace { text += " This server is low on disk space, so \(one ? "it" : "they") may leave the trash early." }
+            return .init(isWarning: large > 0 || lowSpace, text: text)
+        default: return .init(isWarning: true, text: "This vault has no trash: \(what.lowercased()) \(one ? "is" : "are") gone for good once replaced.")
         }
     }
 
@@ -97,8 +104,7 @@ public enum ReplaceText {
 @MainActor @Observable
 public final class ReplaceQuestion: Identifiable {
     public private(set) var isComparing = false
-    public private(set) var kept: String
-    public private(set) var keptSeconds: Int64
+    private let kept: Ws.Fs.Replace.Check.Response
 
     private let files: [VaultLanes.UploadFile]
     private var checks: [WsModel.ReplaceCheck]
@@ -111,14 +117,13 @@ public final class ReplaceQuestion: Identifiable {
     static let most = 1000
 
     private init(files: [VaultLanes.UploadFile], checks: [WsModel.ReplaceCheck], dates: [Int64?], vaultID: Int64,
-                 folder: String, kept: String, keptSeconds: Int64, queries: NodeQueries) {
+                 folder: String, kept: Ws.Fs.Replace.Check.Response, queries: NodeQueries) {
         self.files = files
         self.checks = checks
         self.dates = dates
         self.vaultID = vaultID
         self.folder = folder
         self.kept = kept
-        self.keptSeconds = keptSeconds
         self.queries = queries
     }
 
@@ -129,7 +134,7 @@ public final class ReplaceQuestion: Identifiable {
         guard queries.supports(command: .fsReplaceCheck) != .no, !files.isEmpty else { return nil }
         let dates = await modified(files.map(\.source))
         var checks: [WsModel.ReplaceCheck] = []
-        var kept: (String, Int64) = (Ws.Fs.Replace.Check.Response.Kept.nothing, 0)
+        var kept: Ws.Fs.Replace.Check.Response?
         for start in stride(from: 0, to: files.count, by: most) {
             let part = start..<min(start + most, files.count)
             let asked = part.map { payload(files[$0], dates[$0]) }
@@ -138,11 +143,11 @@ public final class ReplaceQuestion: Identifiable {
                 answer.files.count == asked.count
             else { return nil }
             checks += answer.files
-            kept = (answer.kept, answer.keptSeconds)
+            kept = answer
         }
-        guard checks.contains(where: { $0.there != WsModel.ReplaceCheck.There.nothing }) else { return nil }
-        return ReplaceQuestion(files: files, checks: checks, dates: dates, vaultID: vaultID, folder: folder, kept: kept.0,
-                               keptSeconds: kept.1, queries: queries)
+        guard let kept, checks.contains(where: { $0.there != WsModel.ReplaceCheck.There.nothing }) else { return nil }
+        return ReplaceQuestion(files: files, checks: checks, dates: dates, vaultID: vaultID, folder: folder, kept: kept,
+                               queries: queries)
     }
 
     @concurrent
@@ -166,6 +171,13 @@ public final class ReplaceQuestion: Identifiable {
     /// Files of this upload whose name is free.
     public var others: Int { files.count - takenIndices.count }
     public var replaceable: Int { taken.count(where: \.check.mayReplace) }
+    /// What becomes of what would be replaced; nil: nothing would be.
+    public var keptNote: ReplaceNote? {
+        let changes = checks.filter { $0.mayReplace && $0.same != WsModel.ReplaceCheck.Same.now }
+        guard !changes.isEmpty else { return nil }
+        return ReplaceText.kept(kept.kept, seconds: kept.keptSeconds, files: changes.count, large: changes.count(where: \.tooLarge),
+                                lowSpace: kept.lowSpace)
+    }
     /// Everything that is taken holds the same content already.
     public var isUnchanged: Bool { taken.allSatisfy { $0.check.mayReplace && $0.check.same == WsModel.ReplaceCheck.Same.now } }
 

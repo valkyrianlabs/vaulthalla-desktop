@@ -32,9 +32,7 @@ struct ReplaceSheet: View {
             if one == nil {
                 ForEach(ReplaceText.summary(taken), id: \.self) { ReplaceLine(note: $0) }
             }
-            if replaceable > 0, !isUnchanged {
-                ReplaceLine(note: ReplaceText.kept(question.kept, seconds: question.keptSeconds, files: replaceable))
-            }
+            if let note = question.keptNote { ReplaceLine(note: note) }
             if question.others > 0 {
                 Text(question.others == 1 ? "1 other file is new here." : "\(question.others) other files are new here.")
                     .font(.callout)

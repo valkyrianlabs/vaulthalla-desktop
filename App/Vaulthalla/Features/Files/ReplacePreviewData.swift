@@ -40,8 +40,8 @@ nonisolated enum ReplacePreviewData {
                          storedAt: now - 86_400, modifiedAt: isFolder ? nil : now - 90_000, mayReplace: !isFolder,
                          refusal: isFolder ? "a folder has this name" : nil, comparable: !isFolder, same: same,
                          sameSince: same == WsModel.ReplaceCheck.Same.earlier ? now - 9 * 86_400 : nil,
-                         older: name.contains("older"), freeName: ext.isEmpty ? "\(stem) (2)" : "\(stem) (2).\(ext)")
-        }, kept: Ws.Fs.Replace.Check.Response.Kept.trash, keptSeconds: 86_400)
+                         tooLarge: name.contains("large"), older: name.contains("older"), freeName: ext.isEmpty ? "\(stem) (2)" : "\(stem) (2).\(ext)")
+        }, kept: Ws.Fs.Replace.Check.Response.Kept.trash, keptSeconds: 86_400, lowSpace: false)
     }
 }
 #endif

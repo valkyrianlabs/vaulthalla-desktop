@@ -300,7 +300,8 @@ private struct VaultsScreen: View {
 
     #if DEBUG
     /// `-VHDebugVault <id>` selects a vault; `-VHDebugDeleteVault YES` then opens its delete sheet, `-VHDebugBuckets
-    /// <scene>` its settings on the buckets, `-VHDebugServerSpace <scene>` on the server's disk (DebugSnapshot).
+    /// <scene>` its settings on the buckets, `-VHDebugServerSpace <scene>` on the server's disk, `-VHDebugVaultTrash YES` on its
+    /// trash (DebugSnapshot).
     private func selectDebugVault() async {
         if UserDefaults.standard.string(forKey: "VHDebugIdentity") == "node" { showsIdentityChecks = true }
         let id = Int64(UserDefaults.standard.integer(forKey: "VHDebugVault"))
@@ -308,12 +309,13 @@ private struct VaultsScreen: View {
         selection = id
         let deletes = UserDefaults.standard.bool(forKey: "VHDebugDeleteVault")
         let space = UserDefaults.standard.string(forKey: "VHDebugServerSpace") != nil
-        guard deletes || space || UserDefaults.standard.string(forKey: "VHDebugBuckets") != nil else { return }
+        let trash = UserDefaults.standard.bool(forKey: "VHDebugVaultTrash")
+        guard deletes || space || trash || UserDefaults.standard.string(forKey: "VHDebugBuckets") != nil else { return }
         let list = queries.query(Ws.Storage.Vault.List.self)
         while list.value == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         if let vault = list.value?.vaults.first(where: { $0.id == id }) {
             let row = VaultRow(vault: vault, backend: nil, owner: nil)
-            if deletes { deleting = row } else { configuring = Configuring(row: row, tab: space ? .space : .storage) }
+            if deletes { deleting = row } else { configuring = Configuring(row: row, tab: space ? .space : trash ? .trash : .storage) }
         }
     }
     #endif

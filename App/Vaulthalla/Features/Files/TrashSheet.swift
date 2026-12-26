@@ -167,7 +167,6 @@ private struct TrashRow: View {
                     } else {
                         Button("Restore") { restore(false) }
                             .controlSize(.small)
-                            .disabled(!TrashText.canRestore(item))
                     }
                 }
             }

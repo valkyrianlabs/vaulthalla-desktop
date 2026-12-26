@@ -9,10 +9,10 @@ import VHCore
 @Suite(.timeLimit(.minutes(1))) struct ReplaceFilesTests {
     private static func check(_ name: String = "report.pdf", there: String = "file", modified: Int64? = 1_795_600_000,
                               may: Bool = true, refusal: String? = nil, comparable: Bool = false, same: String? = nil,
-                              since: Int64? = nil, older: Bool = false, free: String? = "report (2).pdf") -> WsModel.ReplaceCheck {
+                              since: Int64? = nil, large: Bool = false, older: Bool = false, free: String? = "report (2).pdf") -> WsModel.ReplaceCheck {
         .init(name: name, there: there, contentVersion: "\"g1-aa\"", sizeBytes: 2_000, storedAt: 1_795_700_000,
               modifiedAt: modified, mayReplace: may, refusal: refusal, comparable: comparable, same: same, sameSince: since,
-              older: older, freeName: free)
+              tooLarge: large, older: older, freeName: free)
     }
 
     private static func taken(_ check: WsModel.ReplaceCheck) -> TakenFile { .init(check: check, size: 1_000, modified: 1_795_650_000) }
@@ -43,6 +43,10 @@ import VHCore
             "The file here goes to the trash and can be restored for 24 hours.")
         #expect(ReplaceText.kept("version", seconds: 0, files: 2).text == "The files here stay as an earlier version.")
         #expect(ReplaceText.kept("nothing", seconds: 0, files: 1).isWarning)
+        #expect(ReplaceText.kept("trash", seconds: 86_400, files: 1, large: 1).text ==
+            "The file here is too large for the trash, and gone for good once replaced.")
+        #expect(ReplaceText.kept("trash", seconds: 86_400, files: 3, large: 1).text.contains("1 file is too large for it"))
+        #expect(ReplaceText.kept("trash", seconds: 86_400, files: 1, lowSpace: true).isWarning)
         #expect(ReplaceText.kept("a new word", seconds: 0, files: 1).isWarning)
     }
 
@@ -85,7 +89,7 @@ import VHCore
                 default: Self.check(name, free: "old (2).txt")
                 }
             }
-            return .ok(Self.json(Ws.Fs.Replace.Check.Response(files: answers, kept: "trash", keptSeconds: 86_400)))
+            return .ok(Self.json(Ws.Fs.Replace.Check.Response(files: answers, kept: "trash", keptSeconds: 86_400, lowSpace: false)))
         }
         let question = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/x", on: NodeQueries(transport: node)))
         #expect(question.taken.map(\.check.name) == ["old.txt", "same.txt", "dir"])
@@ -114,7 +118,7 @@ import VHCore
         node.answer("fs.replace.check") { _ in .refuse("Unknown command", code: "unknown_command") }
         #expect(await ReplaceQuestion.ask([file], vaultID: 3, into: "/", on: NodeQueries(transport: node)) == nil)
         node.answer("fs.replace.check") { _ in
-            .ok(Self.json(Ws.Fs.Replace.Check.Response(files: [Self.check(there: "nothing")], kept: "trash", keptSeconds: 1)))
+            .ok(Self.json(Ws.Fs.Replace.Check.Response(files: [Self.check(there: "nothing")], kept: "trash", keptSeconds: 1, lowSpace: false)))
         }
         #expect(await ReplaceQuestion.ask([file], vaultID: 3, into: "/", on: NodeQueries(transport: node)) == nil)
     }

@@ -7,7 +7,7 @@ import VHTransport
 
 /// PREVIEW DATA, DEBUG only: a vault's trash with every kind of entry. Restoring and emptying work on this small list;
 /// nothing reaches a real node.
-nonisolated enum TrashPreviewData {
+nonisolated enum TrashPreviewData: PreviewFeature {
     private static func item(_ id: Int64, _ path: String, _ size: Int64, ago: Int64, left: Int64, by: String? = "ada",
                              cause: String = WsModel.TrashItem.Cause.deleted, inUse: Bool = false,
                              content: String = WsModel.TrashItem.Content.here, bucket: String? = nil, cost: String? = nil,
@@ -31,16 +31,34 @@ nonisolated enum TrashPreviewData {
              content: WsModel.TrashItem.Content.archived, bucket: "archive",
              conditions: ["Reading it again takes up to 12 hours and is billed."]),
     ])
-    private static let keep = WsModel.TrashKeep(seconds: 86_400, serverSeconds: 86_400, leastSeconds: 3_600)
+    private static let keep = WsModel.TrashKeep(seconds: 86_400, serverSeconds: 86_400, leastSeconds: 3_600,
+                                               limitBytes: 200_000_000_000)
+    private static let server = WsModel.TrashServer(
+        keep: "24h", keepSeconds: 86_400, maxSize: "5%", lowSpace: "10%", limitBytes: 200_000_000_000,
+        disk: .init(sizeBytes: 4_000_000_000_000, usedBytes: 3_960_000_000_000, freeBytes: 40_000_000_000, lowBelowBytes: 400_000_000_000,
+                    keptFreeBytes: 5_000_000_000, full: false,
+                    warning: "This server is low on disk space: 40 GB free. 12 GB of trash was emptied early.", low: true),
+        files: 214, bytes: 61_000_000_000, hereBytes: 61_000_000_000, bucketBytes: 48_000_000_000,
+        vaults: [.init(vaultID: 1, name: "Family (preview)", files: 180, bytes: 45_000_000_000, hereBytes: 45_000_000_000,
+                       bucketBytes: 48_000_000_000, keepSeconds: 86_400, ownTime: false, managed: false),
+                 .init(vaultID: 2, name: "Scans (preview)", files: 30, bytes: 14_000_000_000, hereBytes: 14_000_000_000, bucketBytes: 0,
+                       keepSeconds: 604_800, ownTime: true, managed: false),
+                 .init(vaultID: 3, name: "Studio copy (preview)", files: 4, bytes: 2_000_000_000, hereBytes: 2_000_000_000, bucketBytes: 0,
+                       keepSeconds: 86_400, ownTime: false, managed: true)])
 
     static func answer(_ command: WsCommand, _ payload: some Sendable) throws(WsError) -> Any? {
         switch command {
         case .trashKeepGet:
             return Ws.Trash.Keep.Get.Response(keep: keep)
+        case .trashCheck:
+            return Ws.Trash.Check.Response(check: .init(undo: true, files: 1, tooLarge: 0, lowSpace: false,
+                                                        text: "Deleted files can be restored from the trash for 24 hours.", seconds: 86_400))
+        case .trashServerGet:
+            return Ws.Trash.Server.Get.Response(server: server)
         case .trashList:
             let all = items.withLock { $0 }
             let bytes = all.reduce(0) { $0 + $1.sizeBytes }
-            return Ws.Trash.List.Response(trash: .init(keep: keep, files: Int64(all.count), bytes: bytes, hereBytes: bytes,
+            return Ws.Trash.List.Response(trash: .init(keep: keep, files: Int64(all.count), bytes: bytes, hereBytes: bytes, bucketBytes: 14_300_000_000,
                                                        items: all, currency: "USD"))
         case .trashRestore:
             guard let p = payload as? Ws.Trash.Restore.Payload else { throw .invalid("Bad payload.") }
@@ -56,6 +74,10 @@ nonisolated enum TrashPreviewData {
         default:
             return nil
         }
+    }
+
+    static func answer(_ command: WsCommand, _ payload: some Sendable, from transport: PreviewTransport) throws(WsError) -> Any? {
+        try answer(command, payload)
     }
 
     private static func take(_ which: (WsModel.TrashItem) -> Bool) -> [WsModel.TrashItem] {

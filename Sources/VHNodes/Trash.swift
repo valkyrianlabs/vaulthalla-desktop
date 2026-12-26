@@ -36,12 +36,19 @@ public enum TrashText {
         return "A deleted or replaced file stays here for \(time(keep.seconds)), then it is gone for good."
     }
 
-    /// Before deleting: what can still be undone. nil: the server can't say (an older one).
-    public static func beforeDeleting(_ keep: WsModel.TrashKeep?) -> String? {
-        guard let keep else { return nil }
-        if keep.managedBy != nil { return "Deleted files wait in the trash of the server in charge of this vault." }
-        if keep.seconds <= 0 { return "This vault has no trash, so this can't be undone." }
-        return "Deleted files can be restored from the trash for \(time(keep.seconds))."
+    /// How long files may stay: what the settings offer, and what is set now (with `vh`, to something else) among it.
+    public static func choices(least: Int64 = 0, now: Int64?) -> [Int64] {
+        let offered = [0, 1, 2, 12, 24, 3 * 24, 7 * 24, 30 * 24, 90 * 24, 365 * 24].map { $0 * hour }.filter { $0 >= least }
+        return Set(offered + (now.map { [$0] } ?? [])).sorted()
+    }
+
+    public static func choice(_ seconds: Int64) -> String { seconds <= 0 ? "No trash" : time(seconds) }
+
+    /// The same for the server's configuration: "2d", "24h", "90m", "off".
+    public static func setting(_ seconds: Int64) -> String {
+        if seconds <= 0 { return "off" }
+        if seconds >= 2 * day, seconds % day == 0 { return "\(seconds / day)d" }
+        return seconds % hour == 0 ? "\(seconds / hour)h" : "\(max(1, (seconds + 30) / 60))m"
     }
 
     public static func cause(_ item: WsModel.TrashItem) -> String {
@@ -58,7 +65,8 @@ public enum TrashText {
         case Content.here: []
         case Content.bucket: ["Only in \(bucket): restoring downloads it\(item.cost.map { ", about \($0)" } ?? "")."]
         case Content.archived: ["Archived in \(bucket): the file comes back at once, but its content has to be fetched from the archive before it opens."]
-        default: ["Its content is gone."]
+        case Content.managed: ["The server in charge of this vault has it."]
+        default: []
         }
         notes += item.conditions
         if item.earlierContent {
@@ -69,9 +77,7 @@ public enum TrashText {
     }
 
     /// Its file is still there: the content can go back into it.
-    public static func canPutBack(_ item: WsModel.TrashItem) -> Bool { item.earlierContent && item.file != nil && canRestore(item) }
-
-    public static func canRestore(_ item: WsModel.TrashItem) -> Bool { item.content != WsModel.TrashItem.Content.gone }
+    public static func canPutBack(_ item: WsModel.TrashItem) -> Bool { item.earlierContent && item.file != nil }
 
     /// What a restore did, for the person: the outcome first, then what isn't as they may expect.
     public static func outcome(_ files: [WsModel.TrashRestoreResult.File]) -> [String] {

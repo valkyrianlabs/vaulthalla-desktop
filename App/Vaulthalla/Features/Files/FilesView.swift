@@ -72,8 +72,8 @@ private struct FilesScreen: View {
     @State private var showingTrash = false
     /// Uploads onto taken names, waiting for an answer; the first is on the screen.
     @State private var replacing: [UploadRequest] = []
-    /// How long the open vault's trash keeps files, for the question before deleting; nil: not known.
-    @State private var trashKeep: WsModel.TrashKeep?
+    /// What the server says of undoing it, for the question before deleting; nil: not known.
+    @State private var undoText: String?
     /// Keep on Server, Stop Keeping or Free Server Space, for the chosen items.
     @State private var serverSpace: ServerSpaceRequest?
     /// A download the server has to get from a bucket first, waiting for a yes.
@@ -198,7 +198,7 @@ private struct FilesScreen: View {
                 TrashSheet(vaultID: vaultID, vaultName: workspace.vaultName ?? "this vault", queries: queries)
             }
         }
-        .task(id: confirmingDelete.isEmpty) { await loadTrashKeep() }
+        .task(id: confirmingDelete.isEmpty) { await loadUndoText() }
         .sheet(item: $serverSpace) { request in
             ServerSpaceSheet(request: request, queries: queries)
                 .environment(queries)
@@ -224,7 +224,7 @@ private struct FilesScreen: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text([confirmingDelete.contains(where: \.isDirectory) ? "Folders are deleted with everything inside them." : nil,
-                  TrashText.beforeDeleting(trashKeep)].compactMap(\.self).joined(separator: " "))
+                  undoText].compactMap(\.self).joined(separator: " "))
         }
         .alert("Couldn't finish that", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
@@ -864,13 +864,13 @@ private struct FilesScreen: View {
     /// The server that has no `trash.*` empties its trash with every sync: nothing is promised then.
     private var hasTrash: Bool { queries.supports(command: .trashList) != .no }
 
-    private func loadTrashKeep() async {
-        guard !confirmingDelete.isEmpty, let vaultID = workspace.vaultID, hasTrash else { return }
-        // An answer from before stays while a fresh one is on its way; one of another vault doesn't.
-        let query = queries.query(Ws.Trash.Keep.Get.self, .init(vaultID: vaultID))
-        trashKeep = query.value?.keep
+    private func loadUndoText() async {
+        undoText = nil
+        let paths = confirmingDelete.map(\.path.rawValue)
+        guard !paths.isEmpty, let vaultID = workspace.vaultID, hasTrash else { return }
+        let query = queries.query(Ws.Trash.Check.self, .init(vaultID: vaultID, paths: paths))
         await query.refresh()
-        if workspace.vaultID == vaultID { trashKeep = query.value?.keep }
+        if confirmingDelete.map(\.path.rawValue) == paths { undoText = query.value?.check.text }
     }
 
     private func delete(_ items: [FileItem]) async {

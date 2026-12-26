@@ -225,7 +225,10 @@ file has left.
 - What a file held before it was replaced can be **Put Back** into the file, or restored beside it.
 - **Delete for Good…** and **Empty Trash…** end the wait, on the server and in every bucket.
 
-How long files stay is set in the web console or with `vh trash keep`.
+How long a vault's files stay, and how much of the server's disk they may take, is in the vault's settings under **Trash**. A
+vault without a time of its own follows the server's. The server's time and size, what the trash takes of its disk and
+of its buckets, and a button to empty each vault's trash are in **Overview › Storage**, under **Disk and trash**. When the
+server runs low on disk space, that page says so, and you get a notification.
 
 ### Files on the server's disk
 
