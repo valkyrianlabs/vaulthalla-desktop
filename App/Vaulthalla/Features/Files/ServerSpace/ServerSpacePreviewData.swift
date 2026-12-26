@@ -51,16 +51,16 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
         typealias Store = WsModel.FsEntry.Store
         return [
             Row(name: "Documents (preview)", size: 2 * gb, here: true, isFolder: true, store: Store.disk, count: 840),
-            Row(name: "Film scans (preview)", size: 212 * gb, here: false, isFolder: true, store: Store.cloud, count: 1_204),
+            Row(name: "Masters (preview)", size: 212 * gb, here: false, isFolder: true, store: Store.cloud, count: 1_204),
             Row(name: "Photos (preview)", size: 38 * gb, here: true, isFolder: true, store: Store.disk, count: 6_310),
             Row(name: "Recordings (preview)", size: 64 * gb, here: true, isFolder: true, store: Store.cloud, leaving: true, count: 96),
-            Row(name: "wedding (preview).mp4", size: 12 * gb, here: false, mime: "video/mp4", store: Store.cloud),
+            Row(name: "trailer (preview).mp4", size: 12 * gb, here: false, mime: "video/mp4", store: Store.cloud),
         ]
     }()
 
     /// What is in a folder of the hybrid vault.
     private static func inside(_ folder: Row) -> [Row] {
-        ["reel 01", "reel 02", "reel 03", "reel 04", "reel 05"].enumerated().map { index, name in
+        ["take 01", "take 02", "take 03", "take 04", "take 05"].enumerated().map { index, name in
             Row(name: "\(name) (preview).mkv", size: Int64(14 + 3 * index) * gb, here: folder.here, mime: "video/x-matroska",
                 store: folder.store, leaving: folder.leaving)
         }
@@ -376,7 +376,7 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
 #Preview("Free Server Space (preview data)") { ServerSpacePreviewData.sheet(.free, "birthday", "tape", "wedding") }
 #Preview("Store in Cloud (preview data)") { ServerSpacePreviewData.sheet(.cloud, "Photos", scene: .hybrid) }
 #Preview("Store in Cloud, archived (preview data)") { ServerSpacePreviewData.sheet(.cloud, "Photos", scene: .hybridArchive) }
-#Preview("Store on Disk (preview data)") { ServerSpacePreviewData.sheet(.disk, "Film", scene: .hybrid) }
+#Preview("Store on Disk (preview data)") { ServerSpacePreviewData.sheet(.disk, "Masters", scene: .hybrid) }
 #Preview("Server Space, hybrid (preview data)") { ServerSpacePreviewData.settings(.hybrid) }
 #Preview("Server Space, limit not met (preview data)") { ServerSpacePreviewData.settings(.unmet) }
 #Preview("Server Space, no limit (preview data)") { ServerSpacePreviewData.settings(.unlimited) }

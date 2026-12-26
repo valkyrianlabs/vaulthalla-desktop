@@ -1,6 +1,6 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "5e79caa5",
+  "server_commit": "41bdfd91",
   "server_branch": "claude/only-in-the-bucket-f44f92",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
