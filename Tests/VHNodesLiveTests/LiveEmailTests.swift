@@ -51,6 +51,12 @@ struct LiveEmailTests {
     /// nothing changed.
     @Test func emailIsSetUpAndTestedFromTheMac() async throws {
         try await Self.withSession { session in
+            let takesChanges = await session.supports(capability: .emailSettings) == .yes
+            if takesChanges {
+                // An earlier run leaves its recipients behind.
+                _ = try await session.send(Ws.Email.Config.Update.self, payload: .init(operatorEmails: .init(
+                    recipients: .init(alerts: [], weekly: [], security: []), securityAlerts: .init(enabled: true))))
+            }
             let before = try await Self.settings(session)
             var draft = EmailDraft(before, rolesAnywhereAvailable: await session.supports(command: .awsSetup) == .yes)
             draft.provider = .resend
@@ -63,7 +69,7 @@ struct LiveEmailTests {
             #expect(draft.isValid(key))
             let first = await EmailCommands(session).save(draft.change(key))
 
-            guard await session.supports(capability: .emailSettings) == .yes else {
+            guard takesChanges else {
                 print("[live] this server takes email settings in its web console only")
                 #expect(first == .needsConsole)
                 #expect(try await Self.settings(session) == before)

@@ -2,7 +2,7 @@
 // Refresh from the server with `python3 tools/gen-contract.py --from <server repo>`.
 // contract_version 3, ws_hash 50e3b62dd98ffca8a8b81e65ded233cf9e200be717e94bb9268d984cd23dbf92
 // models_hash e8b3d9395a97f21543d2f173417c882f8ca66c52eaba672f4bc06e1cfac70a09
-// source sha256 bc7c84ee3c627724429b2d745b4bcbcbda3afa13b24abeb468d012f13984baa7
+// source sha256 e167a20b6831425a30fb5887e9ef8242889aa042755401a191dc8bf9b55a77e4
 
 extension Ws { public enum Vault {} }
 extension Ws.Vault { public enum Identity {} }

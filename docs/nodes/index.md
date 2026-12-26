@@ -461,16 +461,20 @@ it serves, and client setup. Server side: [S3 Gateway](https://vaulthalla.io/doc
 
 How the node sends email, and who gets it. Only super admins see it.
 
-A node takes changes from this Mac only if its Vaulthalla allows that, and 1.42 doesn't. There, Email shows the settings,
-sends a test and lists recent email, and **Open Notifications** takes you to the web console to change them. On a node
-that allows it:
+You can change it from here on a node with Vaulthalla 1.44 or later, if this Mac is paired with full access and connected
+directly. Your account's rights decide, and nothing has to be approved in the web console. The node keeps a record of
+every change in its [audit trail](https://vaulthalla.io/docs/server/admin/audit-trail).
 
 - **Set Up Email…** asks for the sender's name and address, who gets the first notices, and the provider.
 - **Amazon SES** signs in with IAM Roles Anywhere, with the same steps as an [AWS credential](#credentials): **Set Up in
   AWS** opens AWS with everything filled in, you create the stack there and paste its **SetupCode**. AWS then lets the node
   send email and nothing else, and no secret is stored. An access key works too, but it never expires.
 - **Resend** takes an API key. The node gets it once and never shows it again.
-- **Who gets what** sets who receives alerts, the weekly recap and security notices.
+- **Who gets what** sets who receives alerts, the weekly recap and security notices. The node doesn't email the people
+  you remove.
+
+On an older node, Email shows the settings, sends a test and lists recent email, and **Open Notifications** takes you to
+the web console to change them.
 
 **Send Test Email** sends one email and shows what the provider answered. If it wasn't sent, Desktop says what to do:
 
