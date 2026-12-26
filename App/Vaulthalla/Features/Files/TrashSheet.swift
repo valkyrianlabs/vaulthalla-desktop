@@ -160,7 +160,6 @@ private struct TrashRow: View {
                 if canRestore {
                     Button("Restore", action: restore)
                         .controlSize(.small)
-                        .disabled(!TrashText.canRestore(item))
                 }
             }
         }

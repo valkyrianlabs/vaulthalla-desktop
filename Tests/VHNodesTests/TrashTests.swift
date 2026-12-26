@@ -28,12 +28,12 @@ import VHContract
         #expect(TrashText.time(5_400) == "90 minutes")
     }
 
-    @Test func beforeDeletingNothingIsPromisedThatIsNotKnown() {
-        #expect(TrashText.beforeDeleting(nil) == nil)
-        #expect(TrashText.beforeDeleting(Self.keep(0)) == "This vault has no trash, so this can't be undone.")
-        #expect(TrashText.beforeDeleting(Self.keep(86_400)) == "Deleted files can be restored from the trash for 24 hours.")
-        #expect(TrashText.beforeDeleting(Self.keep(0, managedBy: "Home is in charge")) ==
-            "Deleted files wait in the trash of the server in charge of this vault.")
+    @Test func theTimeOfferedIsWhatTheVaultMayHaveAndWhatItHas() {
+        #expect(TrashText.choices(now: nil).first == 0)
+        #expect(TrashText.choices(least: 3_600, now: 5_400).prefix(3) == [3_600, 5_400, 7_200])
+        #expect(TrashText.choices(now: 86_400).count == TrashText.choices(now: nil).count)
+        #expect([0, 5_400, 7_200, 86_400, 7 * 86_400].map(TrashText.setting) == ["off", "90m", "2h", "24h", "7d"])
+        #expect(TrashText.about(Self.keep(0, managedBy: "Home is in charge")) == "Home is in charge.")
     }
 
     @Test func aRowSaysWhoDidItAndWhatARestoreTakes() {
@@ -44,8 +44,7 @@ import VHContract
         #expect(TrashText.notes(Self.item(content: "bucket", bucket: "b2", cost: "$0.02")) ==
             ["Only in the bucket “b2”: restoring downloads it, about $0.02."])
         #expect(TrashText.notes(Self.item(inUse: true, content: "archived", conditions: ["It takes 12 hours."])).count == 3)
-        #expect(!TrashText.canRestore(Self.item(content: "gone")))
-        #expect(TrashText.canRestore(Self.item(content: "a new word")))
+        #expect(TrashText.notes(Self.item(content: "a new word")).isEmpty)
     }
 
     @Test func aRestoreSaysWhatIsNotAsExpected() {
