@@ -23812,6 +23812,15 @@
           ]
         },
         {
+          "description": "Less can't be set in this vault.",
+          "minimum": 0,
+          "name": "least_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
           "description": "How long this server keeps what somebody replaced or deleted in the bucket itself: seconds, but a day at least. No limit on the trash's size counts it for that day. 0: no bucket.",
           "minimum": 0,
           "name": "bucket_seconds",
@@ -34168,7 +34177,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "94b00091658c5dd8a622bd78f9ff308d8ab5be339ae800fb146a124791b0e9d0",
+  "models_hash": "74b3b549b9bde4e7b0a2091b4f8e2d334ce9f12946a0e50cd15d25830c6b2cf8",
   "protocol": {
     "min": 1,
     "version": 1
@@ -105299,6 +105308,7 @@
         "export_vault_mismatch",
         "recovery_material_mismatch",
         "no_key_material",
+        "archived_objects",
         "vault_unknown",
         "vault_uid_exists",
         "opaque_not_linked",
@@ -105347,6 +105357,7 @@
         "export_vault_mismatch",
         "recovery_material_mismatch",
         "no_key_material",
+        "archived_objects",
         "vault_unknown",
         "vault_uid_exists",
         "opaque_not_linked",
@@ -108902,5 +108913,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "bbb2020d196dd241a37ef26519464ab53f2fa0a2ce9b4a3d7e084709d8038618"
+  "ws_hash": "2232f5e6ad323d35d42130377111cd4b0b5db56f8893e260f623369e954d3c7a"
 }
