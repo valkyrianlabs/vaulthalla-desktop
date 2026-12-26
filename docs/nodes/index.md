@@ -199,6 +199,19 @@ quit. An upload from an external drive that is disconnected shows "Waiting for" 
 transfers, and resumes where it stopped once the drive is back. **Recovery History…** lists a vault's snapshots and file versions: plan a restore, then run it. Server side:
 [File Recovery](https://vaulthalla.io/docs/server/vaults/recovery).
 
+### Bring back a deleted file
+
+On servers from 1.44 on, a deleted or replaced file waits in its vault's trash, 24 hours unless the vault or the server is
+set to another time. **More** (or a right-click in an empty place) › **Show Trash…** lists what waits, with the time each
+file has left.
+
+- **Restore** puts a file back where it was. If another file has its name by now, it comes back beside it.
+- A file whose content is only in a bucket is downloaded by the server first, at the price shown. An archived one is
+  back at once, but has to be fetched from the archive before it opens.
+- **Delete for Good…** and **Empty Trash…** end the wait, on the server and in every bucket.
+
+How long files stay is set in the web console or with `vh trash keep`.
+
 ### Files on the server's disk
 
 A server on 1.41.0 or later can leave files of an S3 vault in the vault's buckets and off its own disk. This is about the

@@ -5223,7 +5223,7 @@
       "name": "EncryptionWaiverConfig"
     },
     {
-      "description": "auditing.files_trashed.* (Config.cpp to_json(FilesTrashedConfig)).",
+      "description": "auditing.files_trashed.* (Config.cpp to_json(FilesTrashedConfig)): how long the record of a file is kept that has left the trash. How long it stays in the trash is trash.keep_hours.",
       "fields": [
         {
           "minimum": 0,
@@ -10272,6 +10272,48 @@
           ]
         },
         {
+          "description": "The linked server whose address its link has; null: this server's own.",
+          "fields": [
+            {
+              "name": "node_id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "null: that server doesn't hand out packages of this one at the moment.",
+              "name": "url",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "name": "via",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "true: its sender may not send files of the vault through a linked server any more, so its link there doesn't open. It can be given back to this server (package.update via: null).",
+          "name": "via_denied",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
           "description": "As in PackageForRecipient; empty for somebody who isn't its sender.",
           "fields": [
             {
@@ -10529,7 +10571,7 @@
           ]
         },
         {
-          "description": "/download/package?t=<token>: append to the origin. Ranges continue it.",
+          "description": "/download/package?t=<token>, with via=<node id> for one of a linked server: append to the origin. Ranges continue it.",
           "name": "download_path",
           "required": true,
           "types": [
@@ -17401,6 +17443,14 @@
           ]
         },
         {
+          "model": "TrashConfig",
+          "name": "trash",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
           "model": "VaultsConfig",
           "name": "vaults",
           "required": true,
@@ -22141,6 +22191,395 @@
         }
       ],
       "name": "TransferHttpConfig"
+    },
+    {
+      "description": "trash.* (Config.cpp to_json(TrashConfig)).",
+      "fields": [
+        {
+          "description": "How long a deleted or replaced file stays in the trash, in a vault without a time of its own (trash.keep.set).",
+          "maximum": 8760,
+          "minimum": 1,
+          "name": "keep_hours",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "TrashConfig"
+    },
+    {
+      "description": "What trash.empty did (ops::trash::toJson(EmptyReport)).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "With all: files the caller sees but may not delete.",
+          "minimum": 0,
+          "name": "kept",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "TrashEmptyResult"
+    },
+    {
+      "description": "A file in the trash (ops::trash::toJson(Listing)).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Where it was.",
+          "name": "path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "size_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "trashed_at",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The account's name. null: sync did it, or the account is gone.",
+          "name": "trashed_by",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "enum": [
+            "deleted",
+            "replaced",
+            "sync"
+          ],
+          "name": "cause",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "null: another server ends its time.",
+          "minimum": 0,
+          "name": "seconds_left",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Another file has its name now: it comes back beside it.",
+          "name": "name_in_use",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Where its content is: on this server's disk, in a bucket, archived in one, or nowhere.",
+          "enum": [
+            "here",
+            "bucket",
+            "archived",
+            "gone"
+          ],
+          "name": "content",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The remote's name.",
+          "name": "bucket",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "List price of the download a restore needs; null: none is needed, or it isn't known.",
+          "name": "cost",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "archived: the wait and the cost of reading it again.",
+          "items": "string",
+          "name": "conditions",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "TrashItem"
+    },
+    {
+      "description": "How long a deleted or replaced file stays in a vault's trash (ops::trash::toJson(Keep)).",
+      "fields": [
+        {
+          "description": "0: the vault has no trash.",
+          "minimum": 0,
+          "name": "seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The vault's own; null: it follows the server's.",
+          "minimum": 0,
+          "name": "setting_seconds",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "server_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Less can't be set in this vault.",
+          "minimum": 0,
+          "name": "least_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What the time means for the vault's files, when it is less than a day.",
+          "name": "warning",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A sentence without its full stop, when another server is in charge of the vault and of its trash: nothing can be restored, emptied or set here.",
+          "name": "managed_by",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "TrashKeep"
+    },
+    {
+      "description": "A vault's trash (ops::trash::toJson(Listing)).",
+      "fields": [
+        {
+          "model": "TrashKeep",
+          "name": "keep",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "All that the caller may see and that match.",
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What the vault's trash takes of this server's disk.",
+          "minimum": 0,
+          "name": "here_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "TrashItem",
+          "name": "items",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "More: list again with this as before.",
+          "minimum": 0,
+          "name": "next",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "currency",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Why a cost isn't known.",
+          "name": "unpriced",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "TrashListing"
+    },
+    {
+      "description": "What trash.restore did (ops::trash::toJson(RestoreReport)).",
+      "fields": [
+        {
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Where it was.",
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "restored_to",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "It is back, but its content is archived in the bucket, in this storage class, and needs a restore there before it can be read.",
+              "name": "archived",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "name": "error",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "restored",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "failed",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Not begun, for lack of time: ask again with these.",
+          "items": "integer",
+          "name": "left",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "TrashRestoreResult"
     },
     {
       "description": "The provider account behind an API key (storage::s3::provider::admin::to_json(AccountIdentity)).",
@@ -32033,7 +32472,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "e8b3d9395a97f21543d2f173417c882f8ca66c52eaba672f4bc06e1cfac70a09",
+  "models_hash": "3a99d3c8c11ee281e16b21921af34f1ca238229ee514bd043596bc7a4ff13f31",
   "protocol": {
     "min": 1,
     "version": 1
@@ -67067,6 +67506,15 @@
           ]
         },
         {
+          "description": "The node id of the linked server that hands it out (package.options servers): its link then has that server's address. null: this server does.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
           "description": "true: keep it to work on; its link doesn't work yet. Default true.",
           "name": "draft",
           "required": false,
@@ -67082,7 +67530,9 @@
         "conflict",
         "unauthorized",
         "share_email_unavailable",
-        "identity_check_shares_not_allowed"
+        "identity_check_shares_not_allowed",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "refusal_kinds": [
         "denied",
@@ -67091,7 +67541,9 @@
         "conflict",
         "unauthorized",
         "share_email_unavailable",
-        "identity_check_shares_not_allowed"
+        "identity_check_shares_not_allowed",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "response": [
         {
@@ -67103,10 +67555,19 @@
           ]
         },
         {
-          "description": "null while it is a draft, and for anybody but its sender.",
+          "description": "null while it is a draft or its server is away, and for anybody but its sender.",
           "fields": [
             {
-              "description": "/gift#<token>: append to the origin its recipient opens. The token is the credential.",
+              "description": "https://… of the linked server that hands it out; null: this server's own address.",
+              "name": "origin",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "/gift#<token>, or /gift#<token>.<node id> at a linked server: append to the origin. The token is the credential.",
               "name": "url_path",
               "required": true,
               "types": [
@@ -67451,18 +67912,31 @@
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "refusal_kinds": [
         "denied",
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "response": [
         {
-          "description": "/gift#<token>: append to the origin its recipient opens. The token is the credential.",
+          "description": "https://… of the linked server that hands it out; null: this server's own address.",
+          "name": "origin",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "/gift#<token>, or /gift#<token>.<node id> at a linked server: append to the origin. The token is the credential.",
           "name": "url_path",
           "required": true,
           "types": [
@@ -67506,18 +67980,31 @@
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "refusal_kinds": [
         "denied",
         "invalid",
         "not_found",
         "conflict",
-        "unauthorized"
+        "unauthorized",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "response": [
         {
-          "description": "/gift#<token>: append to the origin its recipient opens. The token is the credential.",
+          "description": "https://… of the linked server that hands it out; null: this server's own address.",
+          "name": "origin",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "/gift#<token>, or /gift#<token>.<node id> at a linked server: append to the origin. The token is the credential.",
           "name": "url_path",
           "required": true,
           "types": [
@@ -67573,7 +68060,7 @@
       "client_timeout_ms": 15000,
       "command": "package.options",
       "confirmations": [],
-      "description": "What this server can do for a package: whether it can confirm an address by email.",
+      "description": "What can be done for a package: whether this server can confirm an address by email, and which linked servers can hand one out.",
       "effect": "read",
       "input": "payload",
       "operation": null,
@@ -67620,6 +68107,48 @@
           "required": true,
           "types": [
             "object"
+          ]
+        },
+        {
+          "description": "Linked servers a package can be given to: switched on on both (peer.packages.set).",
+          "fields": [
+            {
+              "name": "node_id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "url",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "servers",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Ids of the vaults whose files the caller may send through them: that takes the permission share.through_server on the vault's files and folders.",
+          "items": "integer",
+          "name": "server_vaults",
+          "required": true,
+          "types": [
+            "array"
           ]
         }
       ],
@@ -67716,18 +68245,28 @@
           "types": [
             "string"
           ]
+        },
+        {
+          "description": "The node id behind the token, when the package is at a linked server: this one asks it.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string"
+          ]
         }
       ],
       "refusal_codes": [
         "invalid",
         "conflict",
         "package_unavailable",
+        "package_server_away",
         "share_email_unavailable"
       ],
       "refusal_kinds": [
         "invalid",
         "conflict",
         "package_unavailable",
+        "package_server_away",
         "share_email_unavailable"
       ],
       "response": [
@@ -67819,17 +68358,29 @@
           "types": [
             "string"
           ]
+        },
+        {
+          "description": "The node id behind the token, when the package is at a linked server: this one asks it.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string"
+          ]
         }
       ],
       "refusal_codes": [
         "invalid",
+        "conflict",
         "package_code_refused",
-        "package_unavailable"
+        "package_unavailable",
+        "package_server_away"
       ],
       "refusal_kinds": [
         "invalid",
+        "conflict",
         "package_code_refused",
-        "package_unavailable"
+        "package_unavailable",
+        "package_server_away"
       ],
       "response": [
         {
@@ -67890,15 +68441,27 @@
           "types": [
             "string"
           ]
+        },
+        {
+          "description": "The node id behind the token, when the package is at a linked server: this one asks it.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string"
+          ]
         }
       ],
       "refusal_codes": [
         "invalid",
-        "package_unavailable"
+        "conflict",
+        "package_unavailable",
+        "package_server_away"
       ],
       "refusal_kinds": [
         "invalid",
-        "package_unavailable"
+        "conflict",
+        "package_unavailable",
+        "package_server_away"
       ],
       "response": [
         {
@@ -67960,7 +68523,8 @@
         "conflict",
         "unauthorized",
         "share_email_unavailable",
-        "identity_check_shares_not_allowed"
+        "identity_check_shares_not_allowed",
+        "package_server_denied"
       ],
       "refusal_kinds": [
         "denied",
@@ -67969,7 +68533,8 @@
         "conflict",
         "unauthorized",
         "share_email_unavailable",
-        "identity_check_shares_not_allowed"
+        "identity_check_shares_not_allowed",
+        "package_server_denied"
       ],
       "response": [
         {
@@ -68127,6 +68692,15 @@
           ]
         },
         {
+          "description": "The node id of the linked server that hands it out (package.options servers): its link then has that server's address. null: this server does.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
           "description": "false: from now on its link works. A package that was sent stays sent.",
           "name": "draft",
           "required": false,
@@ -68142,7 +68716,9 @@
         "conflict",
         "unauthorized",
         "share_email_unavailable",
-        "identity_check_shares_not_allowed"
+        "identity_check_shares_not_allowed",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "refusal_kinds": [
         "denied",
@@ -68151,7 +68727,9 @@
         "conflict",
         "unauthorized",
         "share_email_unavailable",
-        "identity_check_shares_not_allowed"
+        "identity_check_shares_not_allowed",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "response": [
         {
@@ -68163,10 +68741,19 @@
           ]
         },
         {
-          "description": "null while it is a draft, and for anybody but its sender.",
+          "description": "null while it is a draft or its server is away, and for anybody but its sender.",
           "fields": [
             {
-              "description": "/gift#<token>: append to the origin its recipient opens. The token is the credential.",
+              "description": "https://… of the linked server that hands it out; null: this server's own address.",
+              "name": "origin",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "/gift#<token>, or /gift#<token>.<node id> at a linked server: append to the origin. The token is the credential.",
               "name": "url_path",
               "required": true,
               "types": [
@@ -68483,6 +69070,42 @@
               "required": false,
               "types": [
                 "integer"
+              ]
+            },
+            {
+              "description": "Handing out each other's packages. Both servers switch it on, each for itself.",
+              "fields": [
+                {
+                  "description": "This server hands out that one's packages at this address of its own; null: it doesn't.",
+                  "name": "serve_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "That server may hand out this one's packages.",
+                  "name": "send",
+                  "required": true,
+                  "types": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "description": "Where that server says it hands them out; null: it doesn't.",
+                  "name": "offer_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                }
+              ],
+              "name": "packages",
+              "required": false,
+              "types": [
+                "object"
               ]
             },
             {
@@ -69181,6 +69804,42 @@
               "required": false,
               "types": [
                 "integer"
+              ]
+            },
+            {
+              "description": "Handing out each other's packages. Both servers switch it on, each for itself.",
+              "fields": [
+                {
+                  "description": "This server hands out that one's packages at this address of its own; null: it doesn't.",
+                  "name": "serve_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "That server may hand out this one's packages.",
+                  "name": "send",
+                  "required": true,
+                  "types": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "description": "Where that server says it hands them out; null: it doesn't.",
+                  "name": "offer_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                }
+              ],
+              "name": "packages",
+              "required": false,
+              "types": [
+                "object"
               ]
             },
             {
@@ -70068,6 +70727,42 @@
               "required": false,
               "types": [
                 "integer"
+              ]
+            },
+            {
+              "description": "Handing out each other's packages. Both servers switch it on, each for itself.",
+              "fields": [
+                {
+                  "description": "This server hands out that one's packages at this address of its own; null: it doesn't.",
+                  "name": "serve_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "That server may hand out this one's packages.",
+                  "name": "send",
+                  "required": true,
+                  "types": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "description": "Where that server says it hands them out; null: it doesn't.",
+                  "name": "offer_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                }
+              ],
+              "name": "packages",
+              "required": false,
+              "types": [
+                "object"
               ]
             },
             {
@@ -78354,6 +79049,736 @@
       "variants": []
     },
     {
+      "auth": "peer",
+      "client_timeout_ms": 600000,
+      "command": "peer.package.fetch",
+      "confirmations": [],
+      "description": "A visitor of the sender wants the download of a package of the receiver. The answer says what they get. When bytes belong to it, the receiver sends exactly those as PUT /peer/package/<request> on the sender's device listener, over a connection it opens, and lets it break where it can't go on.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "32 hex digits, random, for one body.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "00112233445566778899aabbccddeeff"
+            ]
+          },
+          "name": "request",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "GET",
+            "HEAD"
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "HEAD"
+            ]
+          },
+          "name": "method",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "generator": {
+            "attrs": [
+              "public_token"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "range",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "if_range",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "if_match",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "if_none_match",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Who came to the sender, in its words: for limits and the audit trail.",
+          "fields": [
+            {
+              "name": "address",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "user_agent",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "{\"address\":\"203.0.113.7\",\"user_agent\":\"\"}"
+            ]
+          },
+          "name": "visitor",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "invalid",
+        "package_busy",
+        "package_unavailable"
+      ],
+      "refusal_kinds": [
+        "invalid",
+        "package_busy",
+        "package_unavailable"
+      ],
+      "response": [
+        {
+          "fields": [
+            {
+              "description": "200, 206, 304, 404, 409 (archived), 412, 416, 429 or 503.",
+              "minimum": 0,
+              "name": "status",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "filename",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "content_type",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "etag",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Of the whole download.",
+              "minimum": 0,
+              "name": "size",
+              "required": false,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "first",
+              "required": false,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "length",
+              "required": false,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "head",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "peer",
+      "client_timeout_ms": 15000,
+      "command": "peer.package.offer",
+      "confirmations": [],
+      "description": "The address the sender hands the receiver's packages out at, or null. Said on every new link to a server whose peer.hello names the feature packages, and when it changes.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "https://files.example.com"
+            ]
+          },
+          "name": "url",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "name": "noted",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "peer",
+      "client_timeout_ms": 30000,
+      "command": "peer.package.visit",
+      "confirmations": [],
+      "description": "What the page of a package of the receiver asks, for a visitor of the sender: package.public.<step> with the visitor named. Answered only where a super admin of the receiver let the sender hand out its packages, and for packages given to it; anything else is package_unavailable.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "enum": [
+            "open",
+            "code",
+            "confirm"
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "open"
+            ]
+          },
+          "name": "step",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "generator": {
+            "attrs": [
+              "public_token"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "session_token",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "email",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "challenge_id",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "code",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Who came to the sender, in its words: for limits and the audit trail.",
+          "fields": [
+            {
+              "name": "address",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "user_agent",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "{\"address\":\"203.0.113.7\",\"user_agent\":\"\"}"
+            ]
+          },
+          "name": "visitor",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "invalid",
+        "conflict",
+        "package_busy",
+        "package_code_refused",
+        "package_unavailable",
+        "share_email_unavailable"
+      ],
+      "refusal_kinds": [
+        "invalid",
+        "conflict",
+        "package_busy",
+        "package_code_refused",
+        "package_unavailable",
+        "share_email_unavailable"
+      ],
+      "response": [
+        {
+          "enum": [
+            "ready",
+            "email_required"
+          ],
+          "name": "status",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "challenge_id",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "session_token",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "PackageForRecipient without its download_path.",
+          "name": "package",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "What the download is asked for with: the token or session_token of the request.",
+          "name": "download_token",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "peer.packages.set",
+      "confirmations": [],
+      "description": "Who hands out whose packages (package.*): one server has the files, the other a public address. Absent members are left alone. Switching one off ends the downloads that run through it. Not for an API-only link.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Its row id, node id, name, key (64 hex) or 8+ hex digits of its key.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "peer",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "peer",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Hand out that server's packages at this https address, the one this server's web console has for visitors; null: stop. This server sees what passes, and stores none of it.",
+          "name": "serve_url",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Whether that server may hand out packages of this one, where their senders choose it.",
+          "name": "send",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "peer_forbidden"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "peer_forbidden"
+      ],
+      "response": [
+        {
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "node_id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The pin.",
+              "name": "spki_sha256",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "A key it announced and isn't using yet.",
+              "name": "next_spki_sha256",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "items": "string",
+              "name": "attest_public_keys",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "name": "wrap_public_key",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Last good first.",
+              "fields": [
+                {
+                  "description": "Host name or IP literal (IPv6 unbracketed).",
+                  "name": "host",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "name": "port",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "enum": [
+                    "loopback",
+                    "lan",
+                    "vpn",
+                    "wan",
+                    "passthrough",
+                    "manual"
+                  ],
+                  "name": "kind",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "endpoints",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "name": "api_only",
+              "required": false,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "name": "introduction_address",
+              "required": false,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "maximum": 7,
+              "minimum": 0,
+              "name": "price_pair_permissions",
+              "required": false,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "maximum": 16,
+              "minimum": 0,
+              "name": "price_pair_radius",
+              "required": false,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Handing out each other's packages. Both servers switch it on, each for itself.",
+              "fields": [
+                {
+                  "description": "This server hands out that one's packages at this address of its own; null: it doesn't.",
+                  "name": "serve_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "That server may hand out this one's packages.",
+                  "name": "send",
+                  "required": true,
+                  "types": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "description": "Where that server says it hands them out; null: it doesn't.",
+                  "name": "offer_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                }
+              ],
+              "name": "packages",
+              "required": false,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "enum": [
+                "identities",
+                "full"
+              ],
+              "name": "sharing",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "approved_by",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "enum": [
+                "person",
+                "desktop",
+                "price_policy"
+              ],
+              "name": "compared_by",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "peer_protocol",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "product_version",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "linked_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "last_seen_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "name": "revoked_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "name": "revoked",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "name": "peer",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
       "auth": "peer_pairing",
       "client_timeout_ms": 15000,
       "command": "peer.pair.confirm",
@@ -78961,6 +80386,42 @@
               "required": false,
               "types": [
                 "integer"
+              ]
+            },
+            {
+              "description": "Handing out each other's packages. Both servers switch it on, each for itself.",
+              "fields": [
+                {
+                  "description": "This server hands out that one's packages at this address of its own; null: it doesn't.",
+                  "name": "serve_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "That server may hand out this one's packages.",
+                  "name": "send",
+                  "required": true,
+                  "types": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "description": "Where that server says it hands them out; null: it doesn't.",
+                  "name": "offer_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                }
+              ],
+              "name": "packages",
+              "required": false,
+              "types": [
+                "object"
               ]
             },
             {
@@ -80493,6 +81954,42 @@
               ]
             },
             {
+              "description": "Handing out each other's packages. Both servers switch it on, each for itself.",
+              "fields": [
+                {
+                  "description": "This server hands out that one's packages at this address of its own; null: it doesn't.",
+                  "name": "serve_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "That server may hand out this one's packages.",
+                  "name": "send",
+                  "required": true,
+                  "types": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "description": "Where that server says it hands them out; null: it doesn't.",
+                  "name": "offer_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                }
+              ],
+              "name": "packages",
+              "required": false,
+              "types": [
+                "object"
+              ]
+            },
+            {
               "enum": [
                 "identities",
                 "full"
@@ -80755,6 +82252,42 @@
               "required": false,
               "types": [
                 "integer"
+              ]
+            },
+            {
+              "description": "Handing out each other's packages. Both servers switch it on, each for itself.",
+              "fields": [
+                {
+                  "description": "This server hands out that one's packages at this address of its own; null: it doesn't.",
+                  "name": "serve_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "That server may hand out this one's packages.",
+                  "name": "send",
+                  "required": true,
+                  "types": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "description": "Where that server says it hands them out; null: it doesn't.",
+                  "name": "offer_url",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                }
+              ],
+              "name": "packages",
+              "required": false,
+              "types": [
+                "object"
               ]
             },
             {
@@ -89942,6 +91475,16 @@
         },
         {
           "description": "Partial section: only the members to change.",
+          "model": "TrashConfig",
+          "name": "trash",
+          "partial": true,
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Partial section: only the members to change.",
           "model": "VaultsConfig",
           "name": "vaults",
           "partial": true,
@@ -96438,6 +97981,418 @@
           "required": true,
           "types": [
             "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "trash.empty",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "trash_empty",
+          "description": "Says how many files go for good, and what a bucket still bills for them."
+        }
+      ],
+      "description": "Deletes files in the trash for good, here and in every bucket of the vault: these ids, or everything the caller may delete (all). Needs Delete at each old path, a confirmation (trash_empty) and a data.destroy step-up. Refused (read_only) on a vault held here as another server's copy.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Ids of files in the vault's trash (trash.list), at most 1000.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "trash_item",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "items": "integer",
+          "name": "ids",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "name": "all",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The person confirmed.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only",
+        "step_up_required",
+        "trash_empty"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only",
+        "step_up_required"
+      ],
+      "response": [
+        {
+          "model": "TrashEmptyResult",
+          "name": "result",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "step_up": "data.destroy",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "trash.keep.get",
+      "confirmations": [],
+      "description": "How long a file stays in the vault's trash. Needs the permission to view the vault's sync settings.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "TrashKeep",
+          "name": "keep",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "trash.keep.set",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "trash_keep_less",
+          "description": "Says what the shorter time means for the vault's files."
+        }
+      ],
+      "description": "Sets how long a file stays in the vault's trash; seconds null follows the server's setting (trash.keep_hours). A vault whose sync can replace files (cache, sync) keeps them for at least an hour. Less time than now needs a confirmation (trash_keep_less) and a data.destroy step-up. Needs the permission to edit the vault's sync settings.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "0: no trash.",
+          "generator": {
+            "kind": "int_range",
+            "max": 31536000,
+            "min": 3600
+          },
+          "maximum": 31536000,
+          "minimum": 0,
+          "name": "seconds",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The person confirmed.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only",
+        "step_up_required",
+        "trash_keep_less"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only",
+        "step_up_required"
+      ],
+      "response": [
+        {
+          "model": "TrashKeep",
+          "name": "keep",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "step_up": "data.destroy",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "trash.list",
+      "confirmations": [],
+      "description": "The deleted and replaced files that wait in a vault's trash, the newest first: who took them away, how much time each has left, where its content is and what bringing it back costs. Files the caller may not look up are left out without a word. 200 at a time: go on with before set to `next`.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Only what was at or below this path.",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "name": "path",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Only files with a smaller id.",
+          "minimum": 0,
+          "name": "before",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "name": "limit",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "TrashListing",
+          "name": "trash",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 1800000,
+      "command": "trash.restore",
+      "confirmations": [],
+      "description": "Puts files back where they were; folders that are gone are made again, and nothing is ever replaced: a file whose name is in use comes back beside it. Needs Write at each old path (Touch for the folders). Content that only a bucket has is downloaded first, except where files may stay in the bucket. What goes wrong with one file is in its line. After 20 seconds no further file is begun: ask again with the ids in `left`. Refused (read_only) on a vault held here as another server's copy.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Ids of files in the vault's trash (trash.list), at most 1000.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "trash_item",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "items": "integer",
+          "name": "ids",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "read_only"
+      ],
+      "response": [
+        {
+          "model": "TrashRestoreResult",
+          "name": "result",
+          "required": true,
+          "types": [
+            "object"
           ]
         }
       ],
@@ -103542,5 +105497,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "50e3b62dd98ffca8a8b81e65ded233cf9e200be717e94bb9268d984cd23dbf92"
+  "ws_hash": "3644663e5dacda718908b44dcfb2ad8645da861166c6e85fa65544c9ffb0ce1b"
 }

@@ -60,6 +60,9 @@ private struct FilesScreen: View {
     @State private var confirmingDelete: [FileItem] = []
     @State private var openingByID = false
     @State private var recoveryTarget: FileItem?
+    @State private var showingTrash = false
+    /// How long the open vault's trash keeps files, for the question before deleting; nil: not known.
+    @State private var trashKeep: WsModel.TrashKeep?
     /// Keep on Server, Stop Keeping or Free Server Space, for the chosen items.
     @State private var serverSpace: ServerSpaceRequest?
     /// A download the server has to get from a bucket first, waiting for a yes.
@@ -171,6 +174,12 @@ private struct FilesScreen: View {
                 RecoveryHistorySheet(item: item, vaultID: vaultID, node: node, queries: queries)
             }
         }
+        .sheet(isPresented: $showingTrash) {
+            if let vaultID = workspace.vaultID {
+                TrashSheet(vaultID: vaultID, vaultName: workspace.vaultName ?? "this vault", queries: queries)
+            }
+        }
+        .task(id: confirmingDelete.isEmpty) { await loadTrashKeep() }
         .sheet(item: $serverSpace) { request in
             ServerSpaceSheet(request: request, queries: queries)
                 .environment(queries)
@@ -195,9 +204,8 @@ private struct FilesScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(confirmingDelete.contains(where: \.isDirectory)
-                 ? "Folders are deleted with everything inside them. Deleted items move to the vault's trash retention."
-                 : "Deleted items move to the vault's trash retention.")
+            Text([confirmingDelete.contains(where: \.isDirectory) ? "Folders are deleted with everything inside them." : nil,
+                  TrashText.beforeDeleting(trashKeep)].compactMap(\.self).joined(separator: " "))
         }
         .alert("Couldn't finish that", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
@@ -834,6 +842,18 @@ private struct FilesScreen: View {
         }
     }
 
+    /// The server that has no `trash.*` empties its trash with every sync: nothing is promised then.
+    private var hasTrash: Bool { queries.supports(command: .trashList) != .no }
+
+    private func loadTrashKeep() async {
+        guard !confirmingDelete.isEmpty, let vaultID = workspace.vaultID, hasTrash else { return }
+        // An answer from before stays while a fresh one is on its way; one of another vault doesn't.
+        let query = queries.query(Ws.Trash.Keep.Get.self, .init(vaultID: vaultID))
+        trashKeep = query.value?.keep
+        await query.refresh()
+        if workspace.vaultID == vaultID { trashKeep = query.value?.keep }
+    }
+
     private func delete(_ items: [FileItem]) async {
         guard let vaultID = workspace.vaultID else { return }
         var failures: [String] = []
@@ -963,6 +983,7 @@ private struct FilesScreen: View {
         if items.isEmpty {
             add("New Folder", "folder.badge.plus") { Task { await newFolder() } }
             add("Upload…", "square.and.arrow.up") { chooseUpload() }
+            if hasTrash { add("Show Trash…", "trash") { showingTrash = true } }
             if let clipboard = workspace.clipboard, clipboard.vaultID == vaultID {
                 menu.addItem(.separator())
                 let count = clipboard.paths.count
@@ -1148,6 +1169,8 @@ private struct FilesScreen: View {
                     .disabled(workspace.path.isRoot)
                 Button("Recovery History…") { recoveryTarget = selectedItems.first }
                     .disabled(selectedItems.count != 1)
+                Button("Show Trash…") { showingTrash = true }
+                    .disabled(workspace.vaultID == nil || !hasTrash)
                 let space = serverSpaceActions(selectedItems)
                 if !space.isEmpty {
                     Divider()
@@ -1245,6 +1268,8 @@ private struct FilesScreen: View {
         if let path = defaults.string(forKey: "VHDebugFilesPath") {
             workspace.navigate(to: VaultPath(normalizing: path))
         }
+        // `-VHDebugTrash YES`: the vault's trash.
+        if defaults.bool(forKey: "VHDebugTrash") { showingTrash = true }
         if let name = defaults.string(forKey: "VHDebugFilesSelect") {
             try? await Task.sleep(for: .milliseconds(600))
             if let item = contents.items.first(where: { $0.name.hasPrefix(name) }) {

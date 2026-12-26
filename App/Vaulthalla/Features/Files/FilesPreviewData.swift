@@ -95,6 +95,7 @@ nonisolated final class FilesPreviewTransport: NodeTransport {
                 removed: 0, unavailable: 0))
         default:
             if let answer = try ServerSpacePreviewData.answer(command, payload) { return answer }
+            if let answer = try TrashPreviewData.answer(command, payload) { return answer }
             throw .notFound("The preview has no answer for \(command.rawValue).")
         }
     }
