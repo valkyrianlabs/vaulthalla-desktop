@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "56b3e8af",
+  "server_commit": "539cdcc4",
   "server_branch": "claude/low-disk-warning",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
   "ws_hash": "250edfb95b384a14566ed7c38ede962dea9fbc52bd55d34254c647535e63071a",
   "models_hash": "5e74cc9b7d57fdb5b0b177a97e1d58010e2b9b8d054c79989c2fbd0abaac6f28",
-  "note": "the trash's branch; vendor again once it is on main"
+  "note": "server PR 659 (low disk), which contains main at 29a9897"
 }

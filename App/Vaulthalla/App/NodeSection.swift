@@ -17,6 +17,7 @@ extension NodeSection {
         case .syncConflicts: "Sync Conflicts"
         case .cost: "Cost"
         case .s3Gateway: "S3 Gateway"
+        case .email: "Email"
         case .recoveryKeys: "Recovery Keys"
         case .devices: "Devices"
         }
@@ -36,6 +37,7 @@ extension NodeSection {
         case .syncConflicts: "exclamationmark.arrow.triangle.2.circlepath"
         case .cost: "chart.bar.xaxis"
         case .s3Gateway: "server.rack"
+        case .email: "envelope"
         case .recoveryKeys: "key.horizontal"
         case .devices: "laptopcomputer.and.iphone"
         }
@@ -56,6 +58,7 @@ extension NodeSection {
         case .syncConflicts: "Files whose local and remote copies diverged, and how to resolve them."
         case .cost: "Storage and transfer cost by vault and backend."
         case .s3Gateway: "The node's S3-compatible endpoint and the credentials that use it."
+        case .email: "How this server sends alerts, recaps and security notices, and who gets them."
         case .recoveryKeys: "Vault key backups to 1Password and their status."
         case .devices: "Devices paired with this node, including this Mac."
         }

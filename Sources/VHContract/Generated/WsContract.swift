@@ -2,7 +2,7 @@
 // Refresh from the server with `python3 tools/gen-contract.py --from <server repo>`.
 // contract_version 3, ws_hash 250edfb95b384a14566ed7c38ede962dea9fbc52bd55d34254c647535e63071a
 // models_hash 5e74cc9b7d57fdb5b0b177a97e1d58010e2b9b8d054c79989c2fbd0abaac6f28
-// source sha256 2dce6a2a4da54185d6114298881ddf02573db085b0b34507859fccb3b973dcd0
+// source sha256 cb2bbdff31c25a7d67eb365524d2676bda950117ec4b1306e2200bfdaa6c2cf1
 
 /// The contract this code was generated from. `meta.contract.get` answers the daemon's own `ws_hash` and
 /// `models_hash`: when one differs, the daemon was built from another command book (commands may have changed
@@ -86,6 +86,7 @@ public enum WsContract {
         "device.mcp": "1.16.0",
         "device.scope": "1.23.0",
         "device.server.identity": "1.16.0",
+        "email.settings.device": "1.44.0",
         "errors.unknown_command_code": "1.19.0",
         "fs.entry.content_version": "1.17.0",
         "fs.entry.metadata_version": "1.17.0",

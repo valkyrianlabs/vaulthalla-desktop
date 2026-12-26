@@ -14,6 +14,7 @@ import VHNodes
 /// - `VH_LIVE_SSH`: the ssh destination of the box running the instance (default `dev`).
 /// - `VH_LIVE_RUN`: the instance's run directory there (default `/tmp/vhi_interop`).
 /// - `VH_LIVE_S3`: an S3 test server as the daemon reaches it, for the tests that need a bucket.
+/// - `VH_LIVE_MAIL`: `tools/interop/mail-provider.py` as the daemon reaches it, for the email test.
 /// - `VH_LIVE_SLOW_S3`: a slow one that drops a connection, for ``LiveSyncProgressTests``.
 ///
 /// Pairing decisions are made out of band, as the operator would: `vh` over ssh, as the seeded user.
@@ -26,6 +27,7 @@ enum LiveNode {
     static let runDirectory = environment["VH_LIVE_RUN"] ?? "/tmp/vhi_interop"
 
     static let objectStorage = environment["VH_LIVE_S3"]
+    static let mailProvider = environment["VH_LIVE_MAIL"]
     /// The slow bucket, `<endpoint>/<bucket>`.
     static let slowStorage: (endpoint: String, name: String)? = environment["VH_LIVE_SLOW_S3"].flatMap {
         guard let slash = $0.lastIndex(of: "/") else { return nil }
