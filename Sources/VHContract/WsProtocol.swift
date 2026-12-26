@@ -72,6 +72,10 @@ public struct WsCapability: RawRepresentable, Hashable, Sendable, ExpressibleByS
     /// `vault.identity.*`, `auth.stepup.cancel`, family `identity` and vaults' `identity_check`. Desktop shows no gate
     /// on a node without it.
     public static let identityCheck: WsCapability = "auth.identity_check"
+    /// A paired Mac with full access, connected directly, changes the server's email settings on its own session
+    /// (`email.config.update`), except where Resend is reached. Without it the server wants them confirmed in its web
+    /// console, and Desktop only shows them.
+    public static let emailSettings: WsCapability = "email.settings.device"
     /// Live sync progress and how complete each bucket's copy is (the server's design/sync/progress.md):
     /// `sync.progress.*` with the `sync.progress.changed` push, and `sync.parity.*`. Desktop has no Sync page for a node
     /// without it.
@@ -82,12 +86,11 @@ public struct WsCapability: RawRepresentable, Hashable, Sendable, ExpressibleByS
     public static let used: [WsCapability] = [
         .unknownCommandCode, .fsEntryMetadataVersion, .previewLane, .downloadLane, .uploadLane, .deviceMCP,
         .serverIdentity, .deviceEndpoints, .transferLane, .resumableUpload, .deviceScope, .lockbox,
-        .identityCheck, .syncProgress,
+        .identityCheck, .emailSettings, .syncProgress,
     ]
 
-    /// Capabilities the normative spec (the server's `docs/reference/transfer-protocol.md`, server 1.20.0) defines
-    /// but the vendored contract doesn't declare yet (the server publishes them as it implements them). Remove one once
-    /// `tools/gen-contract.py --from` vendors a contract that has it (a test fails as soon as it does).
+    /// Capabilities the vendored contract doesn't declare yet: this build is ready for a server that announces one. Remove
+    /// one once `tools/gen-contract.py --from` vendors a contract that has it (a test fails as soon as it does).
     public static let awaitingContract: Set<WsCapability> = []
 }
 

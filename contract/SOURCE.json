@@ -1,6 +1,6 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "cb9fe382+uncommitted",
+  "server_commit": "814ae75b",
   "server_branch": "claude/replace-a-file",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
