@@ -75,13 +75,17 @@ public struct WsCapability: RawRepresentable, Hashable, Sendable, ExpressibleByS
     /// A paired Mac with full access may change the server's email settings on its own session
     /// (`email.config.update`). Without it the server wants them confirmed in its web console, and Desktop only shows them.
     public static let emailSettings: WsCapability = "email.settings.device"
+    /// Live sync progress and how complete each bucket's copy is (the server's design/sync/progress.md):
+    /// `sync.progress.*` with the `sync.progress.changed` push, and `sync.parity.*`. Desktop has no Sync page for a node
+    /// without it.
+    public static let syncProgress: WsCapability = "sync.progress"
 
     /// The capabilities this build looks for (each one is in the vendored contract's `WsContract.capabilities`, except
     /// those in ``awaitingContract``).
     public static let used: [WsCapability] = [
         .unknownCommandCode, .fsEntryMetadataVersion, .previewLane, .downloadLane, .uploadLane, .deviceMCP,
         .serverIdentity, .deviceEndpoints, .transferLane, .resumableUpload, .deviceScope, .lockbox,
-        .identityCheck, .emailSettings,
+        .identityCheck, .emailSettings, .syncProgress,
     ]
 
     /// Capabilities the vendored contract doesn't declare yet: this build is ready for a server that announces one. Remove

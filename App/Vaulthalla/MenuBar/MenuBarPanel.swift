@@ -1,5 +1,6 @@
 import SwiftUI
 import VHAppLock
+import VHContract
 import VHCore
 import VHNodes
 
@@ -11,8 +12,9 @@ struct MenuBarLabel: View {
 
     var body: some View {
         let status = model.fleet.status
-        Image(nsImage: MenuBarIcon.image(for: status.level))
-            .accessibilityLabel("Vaulthalla: \(status.headline)")
+        let sync = model.syncSign
+        Image(nsImage: MenuBarIcon.image(for: status.level, sync: sync))
+            .accessibilityLabel("Vaulthalla: \(status.headline)\(sync.map { ". \($0.text)" } ?? "")")
             .task { MainWindow.open = openWindow }
     }
 }
@@ -28,6 +30,7 @@ struct MenuBarPanel: View {
     private static let shownAlerts = 5
     private static let shownSilenced = 3
     private static let shownNodes = 8
+    private static let shownRounds = 3
 
     var body: some View {
         if model.lock.isLocked {
@@ -102,6 +105,29 @@ struct MenuBarPanel: View {
             if !summary.silenced.isEmpty {
                 divider
                 silenced(summary.silenced)
+            }
+            let rounds = syncing
+            if !rounds.isEmpty {
+                divider
+                section(rounds.contains { $0.entry.round.isRunning } ? "Syncing" : "Sync") {
+                    ForEach(rounds.prefix(Self.shownRounds)) { item in
+                        if item.entry.round.isRunning {
+                            PanelSyncRow(entry: item.entry, isStuck: item.isStuck) {
+                                open { model.selectNode(item.node, section: .sync) }
+                            }
+                        } else {
+                            PanelRow(systemImage: "exclamationmark.circle", tone: .warn,
+                                     title: "\(item.entry.vaultName) to \(item.entry.remote.provider ?? item.entry.remote.name)",
+                                     subtitle: "\(BucketText.files(item.entry.round.failed.files)) failed in the last round") {
+                                open { model.selectNode(item.node, section: .sync) }
+                            }
+                        }
+                    }
+                    if rounds.count > Self.shownRounds {
+                        PanelRow(systemImage: "ellipsis", tone: nil, title: "and \(rounds.count - Self.shownRounds) more",
+                                 subtitle: nil) { open { model.showAllNodes() } }
+                    }
+                }
             }
             divider
             nodes
@@ -223,6 +249,25 @@ struct MenuBarPanel: View {
         return amounts.sorted { $0.key < $1.key }
             .compactMap { CostFormat.money("\($0.value)", $0.key) }
             .joined(separator: " + ")
+    }
+
+    // MARK: Syncing
+
+    private struct Round: Identifiable {
+        struct ID: Hashable { var node: NodeID, entry: SyncFeed.Entry.ID }
+        var node: NodeID
+        var entry: SyncFeed.Entry
+        var isStuck = false
+        var id: ID { ID(node: node, entry: entry.id) }
+    }
+
+    /// The rounds running on any node, live while the panel is open, then those that left files behind: whatever the
+    /// icon's sync sign is about is said here.
+    private var syncing: [Round] {
+        let feeds = model.nodes.compactMap { node in model.syncFeed(for: node.id).map { (node.id, $0) } }
+        return feeds.flatMap { id, feed in
+            feed.running.map { Round(node: id, entry: $0, isStuck: $0.round.isStuck(clock: feed.clock, now: .now)) }
+        } + feeds.flatMap { id, feed in feed.failed.map { Round(node: id, entry: $0) } }
     }
 
     // MARK: Attention
@@ -429,6 +474,47 @@ private struct PanelFigure: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityValue(value ?? "not reported")
+    }
+}
+
+/// A running sync round: which vault goes where, how far it is and how long it still takes.
+private struct PanelSyncRow: View {
+    var entry: SyncFeed.Entry
+    var isStuck: Bool
+    var action: () -> Void
+
+    @State private var hovering = false
+
+    private var trouble: String? {
+        let failed = entry.round.failed.files
+        if failed > 0 { return "\(BucketText.files(failed)) failed" }
+        return isStuck ? "nothing is moving" : nil
+    }
+
+    var body: some View {
+        let round = entry.round
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("\(entry.vaultName) to \(entry.remote.provider ?? entry.remote.name)")
+                    .foregroundStyle(.fg)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                SyncBar(parts: [.init(round.fraction, round.isRetrying || trouble != nil ? StatusTone.warn.color : .accentFill)], height: 5)
+                Text([round.percentText, trouble, isStuck ? nil : round.timeLeftText ?? round.stateText]
+                    .compactMap(\.self).joined(separator: ", "))
+                    .font(.caption)
+                    .foregroundStyle(.fgMuted)
+                    .monospacedDigit()
+            }
+            .font(.callout)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
     }
 }
 

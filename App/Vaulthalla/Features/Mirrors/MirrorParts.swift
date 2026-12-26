@@ -20,6 +20,7 @@ extension AppModel {
             case .mirroredVaults: settled?.supports(command: .mirrorList) == .yes
             case .email: settled?.supports(command: .emailConfigGet) == .yes
             case .lockboxes: settled?.supports(capability: .lockbox) == .yes
+            case .sync: settled?.supports(capability: .syncProgress) == .yes
             default: true
             }
         }
