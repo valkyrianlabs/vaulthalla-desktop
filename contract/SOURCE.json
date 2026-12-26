@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "926371f1",
-  "server_branch": "claude/trash-and-replace-8e2de0",
+  "server_commit": "22c698a0",
+  "server_branch": "claude/replace-a-file",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "3644663e5dacda718908b44dcfb2ad8645da861166c6e85fa65544c9ffb0ce1b",
-  "models_hash": "3a99d3c8c11ee281e16b21921af34f1ca238229ee514bd043596bc7a4ff13f31",
-  "note": "The trash keeps deleted files, and gives them back (vaulthalla-server#648)"
+  "ws_hash": "cee90234cc749c308ca126dc470f0ac5cbafbbb10c40fc6f03eabe0148fc65fb",
+  "models_hash": "ffdab68ef6d4a4b8832d261aa3d94fecb0b5b1a4fe37f9e652eff1416e159b09",
+  "note": "The trash also keeps replaced contents; fs.replace.check"
 }
