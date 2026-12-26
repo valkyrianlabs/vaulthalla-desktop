@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "def47086",
-  "server_branch": "main",
+  "server_commit": "dec96a7d",
+  "server_branch": "claude/setup-guide",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "992a14d5cf506953f757b57942abf6e8abe9822f6bbe0b65894ff811695746fa",
-  "models_hash": "f473a4db88e2a3c3d737ce91a48fe39718240bd01d03dfa80deb5bb3ab159491",
-  "note": "Email settings from a paired device (vaulthalla-server#647, merged; unreleased, after 1.43.0)"
+  "ws_hash": "8bc369f17ff311671bebc76fc48d98a0c3d45400008f844b6c163a92e118b77e",
+  "models_hash": "b3cde4ed0b56a12e50211fc08fb1e78c306114076d1a78383073d59d8b3f5596",
+  "note": "the setup guide's draft branch; vendor again once it is merged"
 }

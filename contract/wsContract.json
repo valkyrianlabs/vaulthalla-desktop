@@ -136,6 +136,11 @@
       "since": "1.43.0"
     },
     {
+      "description": "The first-time setup guide: setup.guide.get, .state, .answer, .recommended and .update. A full-access paired device connected directly saves its answers on its own session, with no approval; an answer that weakens the sign-in policy, changes passkeys or opens the device port still answers step_up_required. Scoped devices are refused.",
+      "name": "setup.guide",
+      "since": "1.44.0"
+    },
+    {
       "description": "Live sync progress and parity: sync.progress.get, .subscribe and .unsubscribe with the unsolicited sync.progress.changed event, sync.parity.get and sync.parity.missing (design/sync/progress.md). Without it, vault.remote.list has each bucket's last pass and what a filling one still lacks.",
       "name": "sync.progress",
       "since": "1.44.0"
@@ -17507,6 +17512,324 @@
       "name": "Settings"
     },
     {
+      "description": "The first-time setup guide (setup.guide.get).",
+      "fields": [
+        {
+          "enum": [
+            "new",
+            "offered",
+            "started",
+            "later",
+            "dismissed",
+            "finished"
+          ],
+          "name": "status",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Where it was left.",
+          "name": "question",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The only vault, when there is exactly one.",
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SetupGuideStep",
+          "name": "steps",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SetupGuideFact",
+          "name": "facts",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "What is still to do.",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "title",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "text",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "open",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "answered",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "total",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "SetupGuide"
+    },
+    {
+      "description": "One choice of a question.",
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "title",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "text",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Why it can't be chosen here; empty when it can.",
+          "name": "unavailable",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "name": "SetupGuideChoice"
+    },
+    {
+      "description": "Something worth knowing that the setup guide doesn't ask about.",
+      "fields": [
+        {
+          "name": "text",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Its names in config.yaml.",
+          "items": "string",
+          "name": "keys",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "SetupGuideFact"
+    },
+    {
+      "description": "One question of the setup guide, with what is set on this server now.",
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Short, for lists.",
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "title",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "text",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The consequence people don't expect.",
+          "name": "keep_in_mind",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "When an answer takes effect.",
+          "name": "applies",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What it changes in config.yaml; empty when it is kept elsewhere.",
+          "items": "string",
+          "name": "keys",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SetupGuideChoice",
+          "name": "choices",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "A choice's id, or empty.",
+          "name": "recommended",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The choice in force; empty for a value the guide doesn't offer.",
+          "name": "current",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The choice to open the question with: what is set, or on a new install what is recommended. May be empty.",
+          "name": "preselected",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What is in force, in words.",
+          "name": "answer",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "answered",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "cost_warning: the amount in force, or suggested.",
+          "name": "value",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "SetupGuideQuestion"
+    },
+    {
+      "description": "One step of the setup guide.",
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "title",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SetupGuideFact",
+          "name": "facts",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SetupGuideQuestion",
+          "name": "questions",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "SetupGuideStep"
+    },
+    {
       "description": "A file or directory inside a share, as the share session sees it (share-relative path, no ownership): protocols::ws::handler::fs::Storage::shareEntryJson.",
       "fields": [
         {
@@ -32080,7 +32403,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "f473a4db88e2a3c3d737ce91a48fe39718240bd01d03dfa80deb5bb3ab159491",
+  "models_hash": "b3cde4ed0b56a12e50211fc08fb1e78c306114076d1a78383073d59d8b3f5596",
   "protocol": {
     "min": 1,
     "version": 1
@@ -91182,6 +91505,314 @@
       "variants": []
     },
     {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "setup.guide.answer",
+      "confirmations": [],
+      "description": "Save one answer of the setup guide and return the guide. Changes only the setting the question is about. Super admins only.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "A question's id.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "idle"
+            ]
+          },
+          "name": "question",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "One of its choices' ids.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "minutes_30"
+            ]
+          },
+          "name": "choice",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "cost_warning: the amount a month in US dollars (\"10\").",
+          "name": "value",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The console's own address (\"https://files.example.com\"); passkeys need it. Other clients leave it out.",
+          "name": "origin",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "response": [
+        {
+          "model": "SetupGuide",
+          "name": "guide",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "step_up": "settings",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "setup.guide.get",
+      "confirmations": [],
+      "description": "The first-time setup guide: its steps, questions and choices, what is set now and what is still open. Super admins only.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The console's own address (\"https://files.example.com\"); passkeys need it. Other clients leave it out.",
+          "name": "origin",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "SetupGuide",
+          "name": "guide",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "setup.guide.recommended",
+      "confirmations": [],
+      "description": "Give every question nobody has answered yet its recommended setting. Leaves protections that are on as they are and creates no vault. Super admins only.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The console's own address (\"https://files.example.com\"); passkeys need it. Other clients leave it out.",
+          "name": "origin",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "response": [
+        {
+          "model": "SetupGuide",
+          "name": "guide",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "step_up": "settings",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "setup.guide.state",
+      "confirmations": [],
+      "description": "Whether the setup guide should be shown, and where it was left. Super admins only.",
+      "effect": "read",
+      "input": "none",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "denied",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "enum": [
+            "new",
+            "offered",
+            "started",
+            "later",
+            "dismissed",
+            "finished"
+          ],
+          "name": "status",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Where it was left.",
+          "name": "question",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "setup.guide.update",
+      "confirmations": [],
+      "description": "Remember where the setup guide was left. A finished guide stays finished. Super admins only.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "enum": [
+            "started",
+            "later",
+            "dismissed",
+            "finished"
+          ],
+          "name": "status",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The question to go on with.",
+          "name": "question",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "enum": [
+            "new",
+            "offered",
+            "started",
+            "later",
+            "dismissed",
+            "finished"
+          ],
+          "name": "status",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Where it was left.",
+          "name": "question",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
       "auth": "share",
       "client_timeout_ms": 15000,
       "command": "share.download.cancel",
@@ -104683,5 +105314,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "992a14d5cf506953f757b57942abf6e8abe9822f6bbe0b65894ff811695746fa"
+  "ws_hash": "8bc369f17ff311671bebc76fc48d98a0c3d45400008f844b6c163a92e118b77e"
 }
