@@ -52,10 +52,12 @@ import VHCore
     }
 
     private static func item(_ name: String, dir: Bool = false, size: Int64 = 0, onDisk: Bool? = nil,
-                             kept: Bool? = nil) -> FileItem {
+                             kept: Bool? = nil, setting: String? = nil, leaving: Bool? = nil) -> FileItem {
         var entry = FileBrowsingTests.entry(name, dir: dir, size: size)
         entry.onDisk = onDisk
         entry.kept = kept
+        entry.localSetting = setting
+        entry.leaving = leaving
         return FileBrowsingTests.items([entry])[0]
     }
 
@@ -83,20 +85,28 @@ import VHCore
         #expect(!NodeQueries(transport: ScriptedNode()).managesServerSpace)
     }
 
-    /// Worth: the menu offers only what changes something, and nothing at all where the server doesn't say whether an
-    /// item is kept (a local vault, an older server).
-    @Test func onlyWhatWouldChangeSomethingIsOffered() {
-        func offered(_ items: FileItem...) -> [ServerSpaceAction] { ServerSpaceAction.offered(for: items) }
-        #expect(offered() == [])
-        #expect(offered(Self.item("a.mov", size: 5, onDisk: true)) == [])
-        #expect(offered(Self.item("a.mov", onDisk: true, kept: false), Self.item("b.mov")) == [])
-        #expect(offered(Self.item("a.mov", onDisk: true, kept: false)) == [.keep, .free])
-        #expect(offered(Self.item("a.mov", onDisk: false, kept: false)) == [.keep])
-        #expect(offered(Self.item("a.mov", onDisk: true, kept: true)) == [.stopKeeping])
-        // Moved into a kept folder after it was freed: keeping it again gets it.
-        #expect(offered(Self.item("a.mov", onDisk: false, kept: true)) == [.keep, .stopKeeping])
-        #expect(offered(Self.item("tapes", dir: true, kept: false), Self.item("a.mov", onDisk: true, kept: true))
-                == [.keep, .stopKeeping, .free])
+    /// Worth: nothing is offered where the server doesn't say what holds for an item (a local vault, an older server), an
+    /// older server isn't offered what it doesn't know, and a vault that keeps its files doesn't offer to free them.
+    @Test func onlyWhatTheServerKnowsIsOffered() {
+        func menu(_ items: FileItem...) -> ServerSpaceMenu { ServerSpaceMenu(for: items) }
+        #expect(menu().isEmpty)
+        #expect(menu(Self.item("a.mov", size: 5, onDisk: true)).isEmpty)
+        #expect(menu(Self.item("a.mov", onDisk: true, kept: false), Self.item("b.mov")).isEmpty)
+        #expect(menu(Self.item("a.mov", onDisk: true, setting: "sideways")).isEmpty)
+        // 1.43.0: `kept` alone.
+        let old = menu(Self.item("a.mov", onDisk: true, kept: true))
+        #expect(old.settings == [.vaultSetting, .keep] && old.current == .keep && !old.offersFree)
+        #expect(menu(Self.item("a.mov", onDisk: true, kept: false)).offersFree)
+        #expect(!menu(Self.item("a.mov", onDisk: false, kept: false)).offersFree)
+
+        let new = menu(Self.item("a.mov", onDisk: true, kept: false, setting: "vault"))
+        #expect(new.settings == [.vaultSetting, .keep, .onlyInBucket] && new.current == .vaultSetting && new.offersFree)
+        // A vault that keeps its files.
+        #expect(!menu(Self.item("a.mov", onDisk: true, setting: "vault")).offersFree)
+        #expect(menu(Self.item("tapes", dir: true, setting: "bucket", leaving: true)).offersFree)
+        #expect(!menu(Self.item("tapes", dir: true, setting: "bucket", leaving: false)).offersFree)
+        let mixed = menu(Self.item("a", onDisk: true, setting: "vault"), Self.item("b", onDisk: true, setting: "keep"))
+        #expect(mixed.current == nil && mixed.settings.count == 3)
     }
 
     /// Worth: that a file isn't there is said before that it should be, and an unknown shows no mark.
@@ -106,6 +116,13 @@ import VHCore
         #expect(Self.item("a", onDisk: false, kept: true).serverMark == .inBucketsOnly)
         #expect(Self.item("a", onDisk: true, kept: true).serverMark == .kept)
         #expect(Self.item("a", dir: true, kept: true).serverMark == .kept)
+        // Set to go: still there and gone are two marks, in shape and in words.
+        let leaving = Self.item("a", onDisk: true, setting: "bucket", leaving: true)
+        #expect(leaving.serverMark == .leaving && leaving.isLeavingServer)
+        #expect(Self.item("a", onDisk: false, setting: "bucket", leaving: false).serverMark == .inBucketsOnly)
+        #expect(Self.item("t", dir: true, setting: "bucket", leaving: true).serverMark == .leaving)
+        #expect(Self.item("t", dir: true, setting: "bucket", leaving: false).serverMark == .onlyInBucket)
+        #expect(ServerMark.leaving.symbol != ServerMark.onlyInBucket.symbol && ServerMark.leaving.label != ServerMark.onlyInBucket.label)
         #expect(Self.item("a", onDisk: false).accessibilityName == "a, In the buckets only, not on the server")
         #expect(BucketFetch.bytes(of: Self.item("a", size: 7, onDisk: true)) == nil)
         #expect(BucketFetch.bytes(of: Self.item("a", size: 7, onDisk: false)) == 7)
@@ -139,7 +156,7 @@ import VHCore
     /// Worth: a refusal or a reason the contract knows never reaches a person as a bare code.
     @Test func everyCodeAndReasonTheContractKnowsHasWords() throws {
         let commands = try #require(try Self.contract()["ws"] as? [[String: Any]])
-        for name in ["fs.keep.set", "fs.keep.clear", "fs.keep.show", "fs.free", "fs.local.status", "fs.local.job.get",
+        for name in ["fs.keep.set", "fs.bucket_only.set", "fs.keep.clear", "fs.keep.show", "fs.free", "fs.local.status", "fs.local.job.get",
                      "fs.local.job.stop"] {
             let command = try #require(commands.first { $0["command"] as? String == name })
             let refusals = try #require(command["refusal_kinds"] as? [String])
@@ -170,6 +187,7 @@ import VHCore
         #expect(ServerSpaceReason.nothingCanGo("busy") == "Nothing can be freed now: the vault is busy with something else.")
         #expect(ServerSpaceRefusal.text(.denied("Only an editor may.")) == "Only an editor may.")
         #expect(ServerSpaceRefusal.text(.refused(code: "new", message: "New.")) == "New.")
+        #expect(ServerSpaceRefusal.text(.refused(code: "bucket_only_unavailable", message: "It has no bucket.")) == "It has no bucket.")
         #expect(ServerSpaceRefusal.text(.refused(code: "not_releasable", message: "/a stays: it is open")).hasSuffix("it is open"))
     }
 
@@ -393,23 +411,109 @@ import VHCore
         #expect(node.count(of: "fs.local.job.get") == 1)
     }
 
-    /// Worth: only a setting of the item's own is taken away; under a kept folder it gets one that lets it go.
-    @MainActor @Test func stopKeepingTouchesOnlyTheItemsOwnSetting() async {
+    /// Worth: only a setting of the item's own is taken away; under a folder with another one it gets one that lets it
+    /// follow the vault. An older server, which only says `kept`, is asked the same way.
+    @MainActor @Test func theVaultsSettingTouchesOnlyTheItemsOwn() async {
         let node = ScriptedNode()
         node.answer("fs.keep.clear") { payload in
             .ok(Self.json(Ws.Fs.Keep.Clear.Response(view: Self.view(kept: payload["path"] == "/both"))))
         }
         node.answer("fs.keep.set") { _ in .ok(Self.json(Ws.Fs.Keep.Set.Response(report: Self.keep(), job: nil))) }
-        let plan = ServerStopKeepingPlan([Self.view("/own", kept: true, from: "/own"), Self.view("/both", kept: true, from: "/both"),
-                                          Self.view("/tapes/a", kept: true, from: "/tapes",
-                                                    below: [.init(path: "/tapes/a/b", keep: true)])])
-        #expect(plan.notes == ["The rest of “/tapes” is still kept.", "Items inside with a setting of their own are still kept."])
+        var below = Self.view("/set/a", from: "/set")
+        (below.setting, below.own, below.above, below.aboveFrom) = ("bucket", false, "bucket", .value("/set"))
+        let plan = ServerVaultSettingPlan([Self.view("/own", kept: true, from: "/own"), Self.view("/both", kept: true, from: "/both"),
+                                           Self.view("/tapes/a", kept: true, from: "/tapes",
+                                                     below: [.init(path: "/tapes/a/b", keep: true)]), below])
+        #expect(plan.notes.dropFirst() == ["The rest of “/tapes” stays set to “Keep on Server”.",
+                                           "The rest of “/set” stays set to “Only in the Bucket”.",
+                                           "Items inside with a setting of their own keep it."])
         let queries = NodeQueries(transport: node, clock: ManualClock())
-        #expect(await ServerSpaceRun.stopKeeping(plan, vaultID: 7, on: queries) == nil)
+        // Kept below a folder that is only in the bucket: without its own setting its files could leave the server.
+        var kept = Self.view("/set/kept", kept: true, from: "/set/kept")
+        (kept.setting, kept.own, kept.above, kept.aboveFrom) = ("keep", true, "bucket", .value("/set"))
+        #expect(await ServerSpaceRun.vaultSetting(ServerVaultSettingPlan([kept]), vaultID: 7, on: queries) == nil)
+        #expect(node.count(of: "fs.keep.clear") == 0 && node.payloads(of: "fs.keep.set").count == 1)
+        #expect(await ServerSpaceRun.vaultSetting(plan, vaultID: 7, on: queries) == nil)
         #expect(node.payloads(of: "fs.keep.clear").map { $0["path"] } == ["/own", "/both"])
-        #expect(node.payloads(of: "fs.keep.set") == ["/both", "/tapes/a"].map {
+        #expect(node.payloads(of: "fs.keep.set") == ["/set/kept", "/both", "/tapes/a", "/set/a"].map {
             ["vault_id": 7, "path": .string($0), "keep": false, "apply": true]
         })
+    }
+
+    /// Worth: in a vault that keeps its files, nobody is left to think that the ones already gone come back by themselves.
+    @Test func goingBackSaysWhatStaysInTheBucket() {
+        var view = Self.view()
+        #expect(ServerVaultSettingPlan([view]).notes.count == 1)
+        view.vaultKeeps = "unless_set"
+        let notes = ServerVaultSettingPlan([view]).notes
+        #expect(notes.count == 2 && notes[1].contains("2 files") && notes[1].contains("a sync doesn't download them again"))
+    }
+
+    // MARK: Only in the bucket
+
+    private static func bucketOnly(_ path: String = "/tapes", setting: String = "vault", own: Bool = false, agreed: Bool = false,
+                                   archived: Bool = false, onDisk: Int64 = 3, goes: Int64 = 3,
+                                   stays: [WsModel.FsBucketOnlySet.Stay] = []) -> WsModel.FsBucketOnlySet {
+        var view = view(path)
+        view.setting = setting
+        view.own = own
+        if agreed { view.archivedOk = .value(.init(at: "2026-12-20T10:00:00Z", by: "ada")) }
+        return .init(view: view, set: false, files: count(4, 40), onDisk: count(onDisk, onDisk * 10), goes: count(goes, goes * 10),
+                     stays: stays, archived: archived, archivedFiles: count(archived ? 1 : 0), archivedConditions: archived ? ["Takes 12 hours"] : [])
+    }
+
+    /// Worth: archived copies as the only ones left take the vault's exact name, also for a folder that was set before its
+    /// tier became an archive; what is set with everything it needs asks for nothing.
+    @Test func archivedCopiesNeedAnAgreement() throws {
+        #expect(ServerBucketOnlyPlan([]) == nil)
+        let plain = try #require(ServerBucketOnlyPlan([Self.bucketOnly()]))
+        #expect(!plain.needsConsent && !plain.isSet && plain.isConfirmed(typed: "", vaultName: "Photos"))
+        #expect(plain.afterOpening.contains("a day"))
+
+        let archived = try #require(ServerBucketOnlyPlan([Self.bucketOnly(archived: true), Self.bucketOnly("/b", archived: true)]))
+        #expect(archived.needsConsent && archived.archivedConditions == ["Takes 12 hours"] && archived.afterOpening.contains("a week"))
+        #expect(!archived.isConfirmed(typed: "photos", vaultName: "Photos") && archived.isConfirmed(typed: "Photos", vaultName: "Photos"))
+
+        #expect(try #require(ServerBucketOnlyPlan([Self.bucketOnly(setting: "bucket", own: true)])).isSet)
+        let later = try #require(ServerBucketOnlyPlan([Self.bucketOnly(setting: "bucket", own: true, archived: true)]))
+        #expect(!later.isSet && later.needsConsent)
+        let agreed = try #require(ServerBucketOnlyPlan([Self.bucketOnly(setting: "bucket", own: true, agreed: true, archived: true)]))
+        #expect(agreed.isSet && !agreed.needsConsent && agreed.agreedBy == "ada")
+        #expect(!ServerSpacePlan.onlyInBucket(agreed).canStart && !ServerSpacePlan.onlyInBucket(later).takesAJob)
+    }
+
+    /// Worth: how much goes and what waits is said as it is, never as if everything went at once.
+    @Test func onlyInTheBucketSaysWhatWaits() throws {
+        let plan = try #require(ServerBucketOnlyPlan([Self.bucketOnly(goes: 1, stays: [
+            .init(reason: "not_uploaded", text: "", remote: "b2", files: 1, bytes: 10, paths: []),
+            .init(reason: "opened_lately", text: "", files: 1, bytes: 20, paths: []),
+        ])]))
+        #expect(plan.headline.contains("3 files") && plan.headline.hasSuffix("and 1 of them can go with the next check."))
+        #expect(plan.stays.map(\.text) == ["Opened or downloaded lately, so it stays a while", "Bucket “b2” doesn't have the current content yet"])
+        #expect(try #require(ServerBucketOnlyPlan([Self.bucketOnly(goes: 0)])).headline.hasSuffix("and can't go yet."))
+        #expect(try #require(ServerBucketOnlyPlan([Self.bucketOnly(onDisk: 0, goes: 0)])).headline == "None of it is on the server's disk now.")
+    }
+
+    /// Worth: looking changes nothing, only the items that need it are set, and the vault's name goes along only where
+    /// archived copies were agreed to.
+    @MainActor @Test func settingItSendsTheAgreementOnlyWhereItIsNeeded() async throws {
+        let node = ScriptedNode()
+        let queries = NodeQueries(transport: node, clock: ManualClock())
+        node.answer("fs.bucket_only.set") { payload in
+            let report = payload["path"] == "/tapes" ? Self.bucketOnly(archived: true)
+                : payload["path"] == "/set" ? Self.bucketOnly("/set", setting: "bucket", own: true) : Self.bucketOnly("/films")
+            return .ok(Self.json(Ws.Fs.BucketOnly.Set.Response(report: report)))
+        }
+        guard case .onlyInBucket(let plan) = try await ServerSpacePlan.load(.onlyInBucket, vaultID: 7, paths: ["/tapes", "/set", "/films"],
+                                                                            on: queries) else { return #expect(Bool(false)) }
+        #expect(node.payloads(of: "fs.bucket_only.set").allSatisfy { $0["apply"] == nil })
+        #expect(await ServerSpaceRun.onlyInBucket(plan, archivedConfirmed: "Photos", vaultID: 7, on: queries) == nil)
+        #expect(node.payloads(of: "fs.bucket_only.set").dropFirst(3) == [
+            ["vault_id": 7, "path": "/tapes", "apply": true, "archived_ok": true, "confirm": "Photos"],
+            ["vault_id": 7, "path": "/films", "apply": true],
+        ])
+        node.answer("fs.bucket_only.set") { _ in .refuse("Not in this vault.", code: "bucket_only_unavailable") }
+        #expect(await ServerSpaceRun.onlyInBucket(plan, archivedConfirmed: "Photos", vaultID: 7, on: queries) == "Not in this vault.")
     }
 
     /// Worth: a job is described as what it is, never as another kind, and never past its end.
@@ -448,6 +552,24 @@ import VHCore
         #expect(!ServerSpaceUsage(Self.status(cannot: "busy")).neverFrees)
     }
 
+    /// Worth: a vault that keeps its files isn't shown as one where nothing can go, says how far the exceptions are, and a
+    /// lost file is said first.
+    @Test func aVaultThatKeepsItsFilesShowsItsExceptions() throws {
+        var status = Self.status(cannot: "not_cache")
+        #expect(ServerSpaceUsage(status).neverFrees)
+        status.vaultKeeps = "unless_set"
+        status.bucketOnly = .init(files: Self.count(5, 500), leaving: Self.count(2, 200), lastRun: .init(
+            at: "2026-12-20T10:00:00Z", freed: Self.count(1), left: Self.count(0),
+            stays: [.init(reason: "previews", text: "", files: 2, bytes: 200, waits: true)]))
+        status.lost = Self.count(1, 10)
+        let usage = ServerSpaceUsage(status)
+        #expect(usage.keepsTheRest && !usage.neverFrees && usage.nothingCanGo == nil && usage.lostText?.hasPrefix("1 file") == true)
+        let set = try #require(usage.bucketOnly)
+        #expect(set.text.contains("2 files") && set.stays.map(\.text) == ["Its preview is still being made"])
+        status.bucketOnly?.unavailable = "It is mirrored."
+        #expect(ServerSpaceUsage(status).neverFrees && ServerSpaceUsage(status).nothingCanGo == "It is mirrored.")
+    }
+
     /// Worth: an empty or zero limit is never sent (0 would free everything), "remove" sends null, and an untouched
     /// form sends nothing.
     @Test func aLimitIsAlwaysASize() {
@@ -478,6 +600,13 @@ import VHCore
         #expect(places?.map(\.text) == ["No, though it is to be kept", "Up to date", "Up to date, archived",
                                         "Has an older version", "teleported", "Up to date, thawing out"])
         #expect(places?.filter { $0.tone == .good }.map(\.id) == ["bucket-0"])
+        var going = entry(onDisk: true)
+        going.localSetting = "bucket"
+        #expect(FileWhereabouts(going)?.places.first?.text == "Yes, for now")
+        var view = Self.view()
+        #expect(FileWhereabouts.leavingNote(view).hasSuffix("once the buckets are proven to have it."))
+        view.stays = [.init(reason: "open", text: "", files: 1, bytes: 1, paths: [])]
+        #expect(FileWhereabouts.leavingNote(view).hasSuffix("For now it stays: Open right now."))
         for state in WsModel.FsRemoteCopy.State.allValues {
             #expect(FileWhereabouts.state(.init(id: 1, name: "b", state: state, verified: true)).1 != .plain, "\(state) has no words")
         }

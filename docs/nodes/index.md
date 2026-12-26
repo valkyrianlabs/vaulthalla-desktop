@@ -204,7 +204,8 @@ transfers, and resumes where it stopped once the drive is back. **Recovery Histo
 A server on 1.41.0 or later can leave files of an S3 vault in the vault's buckets and off its own disk. This is about the
 **server's** disk. Finder's **Keep Downloaded** is about this Mac's, and neither changes the other.
 
-Files marks a file that is only in the buckets with a cloud, and what the server always keeps with a disk. **Info** says
+Files marks what is only in the buckets with a cloud, what is set to go but still on the server with a cloud and an arrow, and
+what the server always keeps with a disk. **Info** says
 whether the server has the file and what each bucket has of it: up to date, an older version, archived or missing.
 
 Choose these in the context menu or under **More** in the toolbar, for a file, a folder or up to 100 items:
@@ -212,15 +213,21 @@ Choose these in the context menu or under **More** in the toolbar, for a file, a
 | Command | What it does |
 | --- | --- |
 | **Keep on Server…** | Downloads what is missing from the buckets to the server and keeps it there. First you see how much, from which bucket, the list price and whether it fits. |
-| **Stop Keeping on Server…** | Takes the setting back. Nothing is deleted now. |
+| **Only in the Bucket…** | On servers from 1.44 on: its files leave the server's disk by themselves once every bucket is proven to have them, now and as more are added, whatever the vault's sync strategy. First you see how much can go, what stays and why. |
+| **The Vault's Setting…** | Takes either of the two back. Nothing is deleted now. In a vault that keeps its files on the server, no more leave; what is already gone stays in the buckets until it is opened or kept. |
 | **Free Server Space…** | Deletes the server's copies of files the buckets have. First you see what can go, what stays and why. Kept files stay. |
 
-Nothing starts before you confirm. The work then runs on the server, one job per vault at a time. **Stop** ends it after the
+The first three are one choice, with a check mark at the current one. It follows an item that is renamed or moved, and the
+nearest one above a file holds.
+
+Nothing starts before you confirm. Keeping and freeing then run on the server, one job per vault at a time. **Stop** ends it after the
 current file. You can close the sheet: the current item goes on, and items after it aren't started. If somebody else's job
 runs, the sheet shows whose it is and how far.
 
-Files whose other copies are all archived stay on the server unless you turn on **Also free files whose other copies are all
-archived** and type the vault's name. Opening such a file later takes a restore on the server first (`vh fs restore`).
+Files whose other copies are all archived stay on the server unless you agree: for **Free Server Space…** turn on **Also free
+files whose other copies are all archived** and type the vault's name; **Only in the Bucket…** asks for the name once and
+shows how long a restore takes and what it costs. Opening such a file later takes a restore on the server first
+(`vh fs restore`). It then stays for a week, and any other opened file for a day, before it leaves again.
 
 **Opening or downloading a file that is only in the buckets** takes longer: the server downloads the whole file from a
 bucket before it sends the first byte, and the provider may charge for that. Above 100 MB Desktop asks first. While it
@@ -252,7 +259,7 @@ and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 | **General** | Name, description, quota, slug, FUSE folder name, and whether the vault is active. |
 | **Storage** (local vaults) | On servers from 1.42.0 on: where the files are, and **Add a Bucket…** (see [Give a local vault a bucket](#give-a-local-vault-a-bucket)). |
 | **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. On servers from 1.41.0 on this tab also shows the vault's bucket, and with several it is called **Buckets** (see [A vault in several buckets](#a-vault-in-several-buckets)). |
-| **Server Space** (S3) | On servers from 1.41.0 on: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. See [Files on the server's disk](#files-on-the-servers-disk). |
+| **Server Space** (S3) | On servers from 1.41.0 on: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. From 1.44 on also how much is set to **Only in the Bucket**, what of it is still on the server and why, and files whose content is in no bucket any more. See [Files on the server's disk](#files-on-the-servers-disk). |
 | **Sync** (S3) | Scheduled sync, strategy, conflict policy, interval, remote index age and request guardrails. |
 | **Recovery** | The mode, **Keep replaced versions for** under provider versioning, **Cancel unfinished uploads after**, the snapshot quota, local versioning and the versioning cost alert. |
 

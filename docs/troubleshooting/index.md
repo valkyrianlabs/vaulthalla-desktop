@@ -75,6 +75,7 @@ If an old copy is still listed, remove it with `pluginkit -r <path to its .appex
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | A file with a cloud mark takes long to open | The server downloads the whole file from a bucket first. | Wait; closing Quick Look doesn't stop the server. To have it at once next time, choose **Keep on Server…**. |
+| A file set to **Only in the Bucket** is still on the server | It leaves after the next look, once every bucket is proven to have it. One that was opened stays for a day, and for a week after a restore from an archive. | **Vault Settings › Server Space** gives the reason. When nobody agreed to archived copies, choose **Only in the Bucket…** again and type the vault's name. |
 | "The server's disk has no room for it" | The vault may not store that much more on the server. | Choose **Free Server Space…** on other files, or raise the vault's quota. |
 | "The vault's cost limit stopped the server from downloading it" | The request budget of the vault leaves no room for the download. | Wait for the next period, or raise the budget. |
 | "This file is archived in cloud storage" | Every copy in the buckets is in an archive tier. | Restore it on the server first: `vh fs restore`. |

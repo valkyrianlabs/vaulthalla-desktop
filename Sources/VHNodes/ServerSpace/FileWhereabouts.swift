@@ -19,13 +19,26 @@ public struct FileWhereabouts: Hashable, Sendable {
     /// nil where the server says nothing about it (a local vault, a folder, an older server).
     public init?(_ entry: WsModel.FsEntryBase) {
         guard let onServer = entry.onDisk else { return nil }
-        let kept = entry.kept == true
-        let here = onServer ? (kept ? "Yes, kept" : "Yes") : (kept ? "No, though it is to be kept" : "No")
+        let setting = LocalSetting(entry.localSetting, kept: entry.kept)
+        let here = switch (onServer, setting) {
+        case (true, .keep): "Yes, kept"
+        case (true, .bucket): "Yes, for now"
+        case (true, _): "Yes"
+        case (false, .keep): "No, though it is to be kept"
+        case (false, _): "No"
+        }
         places = [Place(id: "server", name: "On the server", text: here, tone: onServer ? .good : .plain)]
         for copy in entry.remotes ?? [] {
             let (text, tone) = Self.state(copy)
             places.append(Place(id: "bucket-\(copy.id)", name: "Bucket “\(copy.name)”", text: text, tone: tone))
         }
+    }
+
+    /// Under the places of a file that is to leave the server and hasn't: why, from `fs.keep.show`.
+    public static func leavingNote(_ view: WsModel.FsKeepView?) -> String {
+        let start = "It is set to “Only in the Bucket” and leaves the server by itself"
+        guard let stay = view?.stays?.first else { return "\(start) once the buckets are proven to have it." }
+        return "\(start). For now it stays: \(ServerSpaceStay(stay).text)."
     }
 
     /// A state this version doesn't know is shown as the server named it, never as up to date.

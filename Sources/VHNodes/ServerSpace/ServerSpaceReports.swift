@@ -115,7 +115,7 @@ public struct ServerFreePlan: Hashable, Sendable {
         self.archivedOk = archivedOk
         onDisk = .sum(reports.map(\.onDisk))
         goes = .sum(reports.map(\.goes))
-        stays = ServerSpaceStay.merged(reports.flatMap(\.stays))
+        stays = ServerSpaceStay.merged(reports.flatMap(\.stays).map(ServerSpaceStay.init))
         readBack = .sum(reports.map(\.readBack))
         archivedOnly = .sum(reports.map(\.archivedOnly))
         let currencies = Set(reports.compactMap(\.currency))
@@ -147,27 +147,115 @@ public struct ServerFreePlan: Hashable, Sendable {
     public func isConfirmed(typed: String, vaultName: String) -> Bool { !archivedOk || typed == vaultName }
 }
 
-/// Taking back "keep": what is still kept afterwards.
-public struct ServerStopKeepingPlan: Hashable, Sendable {
+/// What "Only in the Bucket" means for the items: what may go now, what stays and why, and whether somebody has to agree
+/// that archived copies are all that is left.
+public struct ServerBucketOnlyPlan: Hashable, Sendable {
     struct Step: Hashable, Sendable {
         var path: String
-        /// The setting is its own, so it is taken away.
+        var asksArchived: Bool
+    }
+
+    /// The items that aren't set yet, or whose files wait for the agreement.
+    var steps: [Step]
+    public var files: ServerSpaceCount
+    public var onDisk: ServerSpaceCount
+    public var goes: ServerSpaceCount
+    public var stays: [ServerSpaceStay]
+    /// What opening an archived one takes, in the server's words.
+    public var archivedConditions: [String]
+    /// Who agreed to archived copies, and when (ISO 8601), for one item that is set.
+    public var agreedBy: String?
+    public var agreedAt: String?
+    private var hasArchived: Bool
+
+    /// nil without a report.
+    public init?(_ reports: [WsModel.FsBucketOnlySet]) {
+        guard !reports.isEmpty else { return nil }
+        let open = reports.filter { report in
+            !(LocalSetting(report.view) == .bucket && report.view.own == true && (!report.archived || report.view.archivedOk?.wrapped != nil))
+        }
+        steps = open.map { Step(path: $0.view.path, asksArchived: $0.archived) }
+        files = .sum(reports.map(\.files))
+        onDisk = .sum(reports.map(\.onDisk))
+        goes = .sum(reports.map(\.goes))
+        stays = ServerSpaceStay.merged(reports.flatMap(\.stays).map(ServerSpaceStay.init))
+        var seen: Set<String> = []
+        archivedConditions = open.flatMap(\.archivedConditions).filter { seen.insert($0).inserted }
+        hasArchived = reports.contains(where: \.archived)
+        if reports.count == 1, let given = reports[0].view.archivedOk?.wrapped {
+            agreedBy = given.by
+            agreedAt = given.at
+        }
+    }
+
+    public var isSet: Bool { steps.isEmpty }
+    /// Whether the person has to agree that opening a file takes a restore.
+    public var needsConsent: Bool { steps.contains(where: \.asksArchived) }
+
+    public static let consentTitle = "The only copies will be archived ones"
+    public static let consentText = "Opening a file then needs a restore first. That takes hours, and the provider bills it."
+
+    public var headline: String {
+        if files.files == 0 { return "There are no files here yet." }
+        if onDisk.files == 0 { return "None of it is on the server's disk now." }
+        let here = "\(onDisk.text) \(onDisk.files == 1 ? "is" : "are") on the server now"
+        if goes.files == onDisk.files { return "\(here)." }
+        return goes.files > 0 ? "\(here), and \(goes.files.formatted()) of them can go with the next check." : "\(here), and can't go yet."
+    }
+
+    /// What becomes of a file somebody opens.
+    public var afterOpening: String {
+        "To open such a file later, the server downloads it again. It then stays there for \(hasArchived ? "a week" : "a day") before it goes."
+    }
+
+    /// With archived copies the vault's name, exactly.
+    public func isConfirmed(typed: String, vaultName: String) -> Bool { !needsConsent || typed == vaultName }
+}
+
+/// Going back to what the vault does with its files, and what stays as it is.
+public struct ServerVaultSettingPlan: Hashable, Sendable {
+    struct Step: Hashable, Sendable {
+        var path: String
+        /// The setting is its own, so it is taken away. Not below a folder with a setting: that one would hold until the
+        /// item has another, and files could leave the server.
         var clears: Bool
+        var setting: LocalSetting
     }
 
     var steps: [Step]
     public var notes: [String]
 
     public init(_ views: [WsModel.FsKeepView]) {
-        steps = views.map { Step(path: $0.path, clears: $0.from == $0.path) }
+        typealias Keeps = WsModel.FsKeepView.VaultKeeps
+        steps = views.map { view in
+            let hasOwn = view.own ?? (view.from == view.path)
+            return Step(path: view.path, clears: hasOwn && (LocalSetting(view.above, kept: nil) ?? .vault) == .vault,
+                        setting: LocalSetting(view))
+        }
+        let keeps = views.first?.vaultKeeps
+        let keepsAll = keeps == Keeps.unlessSet || keeps == Keeps.everything
+        notes = [keepsAll ? "This vault keeps its files on the server. From now on, no more files leave its disk here."
+                 : "This vault keeps on the server what was used last. The files may leave its disk when you free space there, or when the vault's limit needs it."]
+        var away = ServerSpaceCount.zero
+        for view in views {
+            away.files += max(0, view.files.files - view.onDisk.files)
+            away.bytes += max(0, view.files.bytes - view.onDisk.bytes)
+        }
+        if keepsAll, away.files > 0 {
+            let one = away.files == 1
+            notes.append("\(away.text) \(one ? "is" : "are") only in the bucket by now and \(one ? "stays" : "stay") there: a sync doesn't download \(one ? "it" : "them") again. Choose Keep on Server to get \(one ? "it" : "them") back.")
+        }
         var above: [String] = []
-        for view in views where view.kept {
-            if let from = view.from, from != view.path, !above.contains(from) { above.append(from) }
+        for view in views {
+            // An older server doesn't say what holds above a setting of its own.
+            let from = view.above == nil ? (view.from == view.path ? nil : view.from) : view.aboveFrom?.wrapped
+            let setting = view.above == nil ? LocalSetting(view) : LocalSetting(view.above, kept: nil) ?? .vault
+            guard let from, setting != .vault, !above.contains(from) else { continue }
+            above.append(from)
+            let rest = from == "/" ? "The rest of the vault" : "The rest of “\(from)”"
+            notes.append("\(rest) stays set to “\(setting.action.title)”.")
         }
-        notes = above.map { $0 == "/" ? "The rest of the vault is still kept." : "The rest of “\($0)” is still kept." }
-        if views.contains(where: { $0.below.contains(where: \.keep) }) {
-            notes.append("Items inside with a setting of their own are still kept.")
-        }
+        if views.contains(where: { !$0.below.isEmpty }) { notes.append("Items inside with a setting of their own keep it.") }
     }
 }
 
@@ -212,7 +300,7 @@ public struct ServerSpaceResult: Hashable, Sendable {
         switch action {
         case .keep: keep(outcomes.compactMap(\.keep))
         case .free: free(outcomes.compactMap(\.free))
-        case .stopKeeping: break
+        case .onlyInBucket, .vaultSetting: break
         }
         let failed = outcomes.filter { $0.error != nil }
         for outcome in failed.prefix(Self.mostProblems) {
@@ -258,7 +346,7 @@ public struct ServerSpaceResult: Hashable, Sendable {
             lines.append(Self.early(stopped)
                 + (left > 0 ? " \(BucketText.files(left)) \(left == 1 ? "was" : "were") not looked at." : ""))
         }
-        stays = ServerSpaceStay.merged(reports.flatMap(\.stays))
+        stays = ServerSpaceStay.merged(reports.flatMap(\.stays).map(ServerSpaceStay.init))
     }
 
     private static func early(_ why: String) -> String {

@@ -5,14 +5,15 @@ public import VHTransport
 /// downloads nothing.
 public enum ServerSpacePlan: Hashable, Sendable {
     case keep(ServerKeepPlan)
-    case stopKeeping(ServerStopKeepingPlan)
+    case onlyInBucket(ServerBucketOnlyPlan)
+    case vaultSetting(ServerVaultSettingPlan)
     case free(ServerFreePlan)
 
     /// Whether the action takes the server's one job of the vault, which somebody else's may hold.
     public var takesAJob: Bool {
         switch self {
         case .keep(let plan): plan.needsDownload
-        case .stopKeeping: false
+        case .onlyInBucket, .vaultSetting: false
         case .free: true
         }
     }
@@ -21,7 +22,8 @@ public enum ServerSpacePlan: Hashable, Sendable {
     public var canStart: Bool {
         switch self {
         case .keep(let plan): plan.fits
-        case .stopKeeping: true
+        case .onlyInBucket(let plan): !plan.isSet
+        case .vaultSetting: true
         case .free(let plan): plan.canFree
         }
     }
@@ -39,13 +41,21 @@ public enum ServerSpacePlan: Hashable, Sendable {
             }
             guard let plan = ServerKeepPlan(reports) else { throw .invalid(ServerSpaceAction.nothingChosen) }
             return .keep(plan)
-        case .stopKeeping:
+        case .onlyInBucket:
+            var reports: [WsModel.FsBucketOnlySet] = []
+            for path in paths {
+                if Task.isCancelled { throw .cancelled }
+                reports.append(try await transport.send(Ws.Fs.BucketOnly.Set.self, payload: .init(vaultID: vaultID, path: path)).report)
+            }
+            guard let plan = ServerBucketOnlyPlan(reports) else { throw .invalid(ServerSpaceAction.nothingChosen) }
+            return .onlyInBucket(plan)
+        case .vaultSetting:
             var views: [WsModel.FsKeepView] = []
             for path in paths {
                 if Task.isCancelled { throw .cancelled }
                 views.append(try await transport.send(Ws.Fs.Keep.Show.self, payload: .init(vaultID: vaultID, path: path)).view)
             }
-            return .stopKeeping(ServerStopKeepingPlan(views))
+            return .vaultSetting(ServerVaultSettingPlan(views))
         case .free:
             var reports: [WsModel.FsFree] = []
             for path in paths {
@@ -68,7 +78,7 @@ extension BucketFetch {
         for item in items {
             if let bytes = bytes(of: item) {
                 needed = needed + .init(files: 1, bytes: bytes)
-            } else if item.isDirectory, item.entry.kept != nil, queries.managesServerSpace,
+            } else if item.isDirectory, item.localSetting != nil, queries.managesServerSpace,
                       let view = try? await queries.transport.send(
                           Ws.Fs.Keep.Show.self, payload: .init(vaultID: vaultID, path: item.path.rawValue)).view {
                 needed = needed + .init(files: max(0, view.files.files - view.onDisk.files),

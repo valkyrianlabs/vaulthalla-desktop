@@ -5237,6 +5237,180 @@
       "name": "FilesTrashedConfig"
     },
     {
+      "description": "fs.bucket_only.set (ops::fs::local::toJson(BucketOnlyReport)): what setting the path to \"Only in the bucket\" is about, or did. The files leave the server's disk afterwards, by themselves.",
+      "fields": [
+        {
+          "description": "With `set`: as it is now.",
+          "model": "FsKeepView",
+          "name": "view",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "false: only reported, as `apply` was not given.",
+          "name": "set",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "At the path, without what a setting below it decides.",
+          "model": "FsFileCount",
+          "name": "files",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Of those.",
+          "model": "FsFileCount",
+          "name": "on_disk",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Of on_disk: may go now, as far as the server's records tell.",
+          "model": "FsFileCount",
+          "name": "goes",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Of on_disk: what can't go yet and why.",
+          "fields": [
+            {
+              "enum": [
+                "not_cache",
+                "readable_names",
+                "mirrored",
+                "local_versioning",
+                "buckets_changing",
+                "key_rotation",
+                "kept",
+                "unfinished_upload",
+                "open",
+                "conflict",
+                "version_backlog",
+                "not_uploaded",
+                "bucket_filling",
+                "bucket_paused",
+                "bucket_restricted",
+                "not_published",
+                "archived",
+                "archived_not_agreed",
+                "changed_in_bucket",
+                "unproven",
+                "unreachable",
+                "budget",
+                "snapshot",
+                "damaged",
+                "opened_lately",
+                "previews",
+                "changed",
+                "busy"
+              ],
+              "name": "reason",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "For display.",
+              "name": "text",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The bucket it is about.",
+              "name": "remote",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "The first few.",
+              "items": "string",
+              "name": "paths",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "It ends by itself, as an upload does: nobody has to do anything about it.",
+              "name": "waits",
+              "required": false,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "stays",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Files there are archived in every bucket, or new ones will be: opening one takes a restore, so `apply` asks for archived_ok, confirmed with the vault's name.",
+          "name": "archived",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Of files: archived in every bucket now.",
+          "model": "FsFileCount",
+          "name": "archived_files",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "What reading those again takes and costs.",
+          "items": "string",
+          "name": "archived_conditions",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "FsBucketOnlySet"
+    },
+    {
       "description": "One change of fs.changes.list (ops::fs_changes::toJson(Change), core/src/ops/FsChanges.cpp): a journaled entry mutation (migration 115) as the caller sees it.",
       "fields": [
         {
@@ -5569,6 +5743,35 @@
           "types": [
             "boolean"
           ]
+        },
+        {
+          "description": "S3 vaults where settings count: what holds for it, by the nearest setting at or above it. keep: it stays on the server's disk (fs.keep.set). bucket: it is only in the bucket (fs.bucket_only.set). vault: the vault's own behaviour.",
+          "enum": [
+            "vault",
+            "keep",
+            "bucket"
+          ],
+          "name": "local_setting",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "With local_setting: it is set on this entry itself.",
+          "name": "local_setting_own",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "With local_setting bucket: it is still on the server's disk and is to go; a folder: some file in it is.",
+          "name": "leaving",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
         }
       ],
       "name": "FsEntry"
@@ -5740,6 +5943,35 @@
           ]
         },
         {
+          "description": "S3 vaults where settings count: what holds for it, by the nearest setting at or above it. keep: it stays on the server's disk (fs.keep.set). bucket: it is only in the bucket (fs.bucket_only.set). vault: the vault's own behaviour.",
+          "enum": [
+            "vault",
+            "keep",
+            "bucket"
+          ],
+          "name": "local_setting",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "With local_setting: it is set on this entry itself.",
+          "name": "local_setting_own",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "With local_setting bucket: it is still on the server's disk and is to go; a folder: some file in it is.",
+          "name": "leaving",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
           "description": "fs.metadata of a file in an S3 vault: what each of the vault's buckets has of it.",
           "items": "object",
           "model": "FsRemoteCopy",
@@ -5824,12 +6056,15 @@
                 "bucket_restricted",
                 "not_published",
                 "archived",
+                "archived_not_agreed",
                 "changed_in_bucket",
                 "unproven",
                 "unreachable",
                 "budget",
                 "snapshot",
                 "damaged",
+                "opened_lately",
+                "previews",
                 "changed",
                 "busy"
               ],
@@ -5879,6 +6114,14 @@
               "required": true,
               "types": [
                 "array"
+              ]
+            },
+            {
+              "description": "It ends by itself, as an upload does: nobody has to do anything about it.",
+              "name": "waits",
+              "required": false,
+              "types": [
+                "boolean"
               ]
             }
           ],
@@ -6183,6 +6426,61 @@
           ]
         },
         {
+          "description": "What holds for the path.",
+          "enum": [
+            "vault",
+            "keep",
+            "bucket"
+          ],
+          "name": "setting",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "It is set on the path itself.",
+          "name": "own",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "What would hold without the path's own setting.",
+          "enum": [
+            "vault",
+            "keep",
+            "bucket"
+          ],
+          "name": "above",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "above_from",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "What the vault does with files that have no setting. what_it_needs (the sync strategy cache): they may be freed. unless_set: it keeps them on this server, but for those set to \"bucket\". everything: it keeps them, and settings mean nothing.",
+          "enum": [
+            "what_it_needs",
+            "unless_set",
+            "everything"
+          ],
+          "name": "vault_keeps",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
           "description": "A folder: the settings under it.",
           "fields": [
             {
@@ -6198,6 +6496,18 @@
               "types": [
                 "boolean"
               ]
+            },
+            {
+              "enum": [
+                "vault",
+                "keep",
+                "bucket"
+              ],
+              "name": "setting",
+              "required": false,
+              "types": [
+                "string"
+              ]
             }
           ],
           "items": "object",
@@ -6205,6 +6515,159 @@
           "required": true,
           "types": [
             "array"
+          ]
+        },
+        {
+          "description": "Of on_disk: set to \"bucket\", so they are to go.",
+          "model": "FsFileCount",
+          "name": "leaving",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Of leaving: what can't go now and why, as far as the server's records tell.",
+          "fields": [
+            {
+              "enum": [
+                "not_cache",
+                "readable_names",
+                "mirrored",
+                "local_versioning",
+                "buckets_changing",
+                "key_rotation",
+                "kept",
+                "unfinished_upload",
+                "open",
+                "conflict",
+                "version_backlog",
+                "not_uploaded",
+                "bucket_filling",
+                "bucket_paused",
+                "bucket_restricted",
+                "not_published",
+                "archived",
+                "archived_not_agreed",
+                "changed_in_bucket",
+                "unproven",
+                "unreachable",
+                "budget",
+                "snapshot",
+                "damaged",
+                "opened_lately",
+                "previews",
+                "changed",
+                "busy"
+              ],
+              "name": "reason",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "For display.",
+              "name": "text",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The bucket it is about.",
+              "name": "remote",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "The first few.",
+              "items": "string",
+              "name": "paths",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "It ends by itself, as an upload does: nobody has to do anything about it.",
+              "name": "waits",
+              "required": false,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "stays",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Files that are neither on this server's disk nor in a bucket, as the last sync found.",
+          "model": "FsFileCount",
+          "name": "lost",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "The first few of them.",
+          "items": "string",
+          "name": "lost_files",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "With the setting \"bucket\": when and by whom it was agreed that files go though their only other copies are archived; null: nobody did.",
+          "fields": [
+            {
+              "description": "ISO-8601 UTC.",
+              "name": "at",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The account's name.",
+              "name": "by",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "name": "archived_ok",
+          "required": false,
+          "types": [
+            "object",
+            "null"
           ]
         },
         {
@@ -6389,12 +6852,15 @@
                 "bucket_restricted",
                 "not_published",
                 "archived",
+                "archived_not_agreed",
                 "changed_in_bucket",
                 "unproven",
                 "unreachable",
                 "budget",
                 "snapshot",
                 "damaged",
+                "opened_lately",
+                "previews",
                 "changed",
                 "busy"
               ],
@@ -6457,6 +6923,188 @@
           ]
         },
         {
+          "description": "What the vault does with files that have no setting. what_it_needs (the sync strategy cache): they may be freed. unless_set: it keeps them on this server, but for those set to \"bucket\". everything: it keeps them, and settings mean nothing.",
+          "enum": [
+            "what_it_needs",
+            "unless_set",
+            "everything"
+          ],
+          "name": "vault_keeps",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "\"Only in the bucket\" in this vault. Absent from a server that doesn't know it.",
+          "fields": [
+            {
+              "description": "Why no file of the vault can be set to \"Only in the bucket\".",
+              "name": "unavailable",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "Set to it.",
+              "model": "FsFileCount",
+              "name": "files",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "Of on_disk: those that are still to go.",
+              "model": "FsFileCount",
+              "name": "leaving",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "The last time the server took such files away, since it started.",
+              "fields": [
+                {
+                  "description": "ISO-8601 UTC.",
+                  "name": "at",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "model": "FsFileCount",
+                  "name": "freed",
+                  "required": true,
+                  "types": [
+                    "object"
+                  ]
+                },
+                {
+                  "description": "It didn't get to them.",
+                  "model": "FsFileCount",
+                  "name": "left",
+                  "required": true,
+                  "types": [
+                    "object"
+                  ]
+                },
+                {
+                  "fields": [
+                    {
+                      "enum": [
+                        "not_cache",
+                        "readable_names",
+                        "mirrored",
+                        "local_versioning",
+                        "buckets_changing",
+                        "key_rotation",
+                        "kept",
+                        "unfinished_upload",
+                        "open",
+                        "conflict",
+                        "version_backlog",
+                        "not_uploaded",
+                        "bucket_filling",
+                        "bucket_paused",
+                        "bucket_restricted",
+                        "not_published",
+                        "archived",
+                        "archived_not_agreed",
+                        "changed_in_bucket",
+                        "unproven",
+                        "unreachable",
+                        "budget",
+                        "snapshot",
+                        "damaged",
+                        "opened_lately",
+                        "previews",
+                        "changed",
+                        "busy"
+                      ],
+                      "name": "reason",
+                      "required": true,
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    {
+                      "description": "For display.",
+                      "name": "text",
+                      "required": true,
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    {
+                      "minimum": 0,
+                      "name": "files",
+                      "required": true,
+                      "types": [
+                        "integer"
+                      ]
+                    },
+                    {
+                      "minimum": 0,
+                      "name": "bytes",
+                      "required": true,
+                      "types": [
+                        "integer"
+                      ]
+                    },
+                    {
+                      "name": "waits",
+                      "required": true,
+                      "types": [
+                        "boolean"
+                      ]
+                    }
+                  ],
+                  "items": "object",
+                  "name": "stays",
+                  "required": true,
+                  "types": [
+                    "array"
+                  ]
+                },
+                {
+                  "description": "Why it ended early.",
+                  "name": "stopped",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                }
+              ],
+              "name": "last_run",
+              "required": true,
+              "types": [
+                "object",
+                "null"
+              ]
+            }
+          ],
+          "name": "bucket_only",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Files that are neither on this server's disk nor, as it knows them, in a bucket.",
+          "model": "FsFileCount",
+          "name": "lost",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
           "description": "The last check against the limit; null: none, or not checked yet.",
           "fields": [
             {
@@ -6497,12 +7145,15 @@
                     "bucket_restricted",
                     "not_published",
                     "archived",
+                    "archived_not_agreed",
                     "changed_in_bucket",
                     "unproven",
                     "unreachable",
                     "budget",
                     "snapshot",
                     "damaged",
+                    "opened_lately",
+                    "previews",
                     "changed",
                     "busy"
                   ],
@@ -32033,7 +32684,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "e8b3d9395a97f21543d2f173417c882f8ca66c52eaba672f4bc06e1cfac70a09",
+  "models_hash": "c8f136b3983ccfbe4c028a857b3232157dd1ddd8357b0953fbd238dbe998bcc2",
   "protocol": {
     "min": 1,
     "version": 1
@@ -44487,6 +45138,106 @@
     },
     {
       "auth": "human",
+      "client_timeout_ms": 180000,
+      "command": "fs.bucket_only.set",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "archived_only",
+          "description": "Files there are, or will be, only in archived copies, so opening one needs a paid restore that takes hours: resend with archived_ok and the vault's name in confirm once the person accepts."
+        }
+      ],
+      "description": "Set a file, or everything in a folder, of an S3 vault to \"Only in the bucket\", whatever the vault's sync strategy: once every bucket is proven to have a file, its copy leaves this server's disk by itself, in the background after a sync, now and for what is added later. The nearest setting above a file holds, and it stays with the entry through renames and moves; fs.keep.clear removes it. Without `apply` it only reports what it is about. Where the files' only other copies are, or will be, archived it needs archived_ok, confirmed with the vault's name, which is recorded with the setting. Refused (bucket_only_unavailable) in a vault whose files can't be only in a bucket: fs.local.status says why. Needs vault Edit and Lookup on the path. Audited fs.keep.set.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Vault-relative path (\"/docs/a.txt\").",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "name": "path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "apply",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "name": "archived_ok",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "description": "The vault's name: with archived_ok and apply.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "bucket_only_unavailable",
+        "archived_only"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid",
+        "bucket_only_unavailable"
+      ],
+      "response": [
+        {
+          "model": "FsBucketOnlySet",
+          "name": "report",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
       "client_timeout_ms": 30000,
       "command": "fs.changes.list",
       "confirmations": [],
@@ -45587,7 +46338,7 @@
           "description": "The files' other copies are all archived, so opening one needs a paid restore that takes hours: resend with the vault's name in confirm once the person accepts."
         }
       ],
-      "description": "Delete the copies of a file, or of a folder's files, from this server's disk once it is proven that the vault's buckets can give them back; the files stay in the vault. Without `apply` it only reports what would go, what stays and why. archived_ok also frees files whose other copies are all archived, confirmed with the vault's name. With `apply` a job does it: this answers at once, and fs.local.job.get says how far it is. A vault runs one such job at a time, fs.keep.set's included (local_job_running). A single file that has to stay is refused (not_releasable) where the server's records say so already. For S3 vaults with the sync strategy cache. Needs vault Edit and Lookup on the path.",
+      "description": "Delete the copies of a file, or of a folder's files, from this server's disk once it is proven that the vault's buckets can give them back; the files stay in the vault. Without `apply` it only reports what would go, what stays and why. archived_ok also frees files whose other copies are all archived, confirmed with the vault's name. With `apply` a job does it: this answers at once, and fs.local.job.get says how far it is. A vault runs one such job at a time, fs.keep.set's included (local_job_running). A single file that has to stay is refused (not_releasable) where the server's records say so already. For S3 vaults with the sync strategy cache, and in others for what is set to \"Only in the bucket\". Needs vault Edit and Lookup on the path.",
       "effect": "destructive",
       "input": "payload",
       "operation": null,
@@ -45696,7 +46447,7 @@
       "client_timeout_ms": 15000,
       "command": "fs.keep.clear",
       "confirmations": [],
-      "description": "Remove a path's own setting; the next one above it holds. Frees nothing. Needs vault Edit and Lookup on the path.",
+      "description": "Remove a path's own setting; the next one above it holds. Frees nothing and downloads nothing: what is only in a bucket by then stays there until somebody opens or keeps it. Needs vault Edit and Lookup on the path.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -45762,7 +46513,7 @@
       "client_timeout_ms": 180000,
       "command": "fs.keep.set",
       "confirmations": [],
-      "description": "Keep a file, or everything in a folder, of an S3 vault with the sync strategy cache on this server's disk, or (keep: false) let part of a kept folder go. The nearest setting above a file holds, and it stays with the entry through renames and moves. Without `apply` it only reports what would have to be downloaded, from where and at what price. Refused (fetch_no_space) when it doesn't fit. Archived files are named, never restored. With `apply` the setting is made and a job downloads what is missing: this answers at once, and fs.local.job.get says how far it is. A vault runs one such job at a time, fs.free's included (local_job_running). Needs vault Edit and Lookup on the path, and vault sync Trigger to download.",
+      "description": "Keep a file, or everything in a folder, of an S3 vault on this server's disk, or (keep: false) leave it to the vault's own behaviour below a folder that says otherwise. The nearest setting above a file holds, and it stays with the entry through renames and moves. Without `apply` it only reports what would have to be downloaded, from where and at what price. Refused (fetch_no_space) when it doesn't fit. Archived files are named, never restored. With `apply` the setting is made and a job downloads what is missing: this answers at once, and fs.local.job.get says how far it is. A vault runs one such job at a time, fs.free's included (local_job_running). Needs vault Edit and Lookup on the path, and vault sync Trigger to download.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -45863,7 +46614,7 @@
       "client_timeout_ms": 15000,
       "command": "fs.keep.show",
       "confirmations": [],
-      "description": "Whether a path is kept on this server's disk, by which setting, and how much of it is there. Needs Lookup on the path. No request goes to a bucket.",
+      "description": "What is set for a path (keep it on this server's disk, only in the bucket, or as the vault does), by which setting, how much of it is on the disk, and why what is to go is still there. Needs Lookup on the path. No request goes to a bucket.",
       "effect": "read",
       "input": "payload",
       "operation": null,
@@ -103542,5 +104293,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "50e3b62dd98ffca8a8b81e65ded233cf9e200be717e94bb9268d984cd23dbf92"
+  "ws_hash": "00b4d36024b16160db6f5c3897fa5caaa1f2e0ef1cabc494f48a806d0400045f"
 }

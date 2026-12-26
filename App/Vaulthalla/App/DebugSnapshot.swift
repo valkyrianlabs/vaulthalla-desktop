@@ -24,9 +24,10 @@ import VHCore
 /// `-VHDebugSync busy|last|failed|done` sets what `1:sync` shows (`SyncPreviewData`): several files at once, one last large
 /// file with a part being retried, a round that left a file behind, or everything up to date;
 /// `-VHDebugBucketsRole admin|super` shows any of these to an account that may not change buckets, or a super admin;
-/// `-VHDebugServerSpace unmet|unlimited|cannot|busy` sets what of vault 3 is on the server's disk and, with
+/// `-VHDebugServerSpace unmet|unlimited|cannot|busy|mirror` sets what of vault 3 is on the server's disk and, with
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
-/// `-VHDebugServerSpaceSheet keep|stopKeeping|free` opens that sheet for the item;
+/// `-VHDebugServerSpaceSheet keep|onlyInBucket|vaultSetting|free` opens that sheet for the item, and
+/// `-VHDebugFilesMenu YES` writes its menu (as icons) to `<name>.menu.txt`;
 /// `-VHDebugRecoveryKeys sync|restore|restore-result|restore-salvage|settings` opens a Recovery Keys sheet;
 /// with `1:mirroredVaults`, `-VHDebugMirror <vault id>` opens a mirror's detail and `-VHDebugMirrorsEmpty YES` empties
 /// the list; `-VHDebugMirrorAction switch|takeover|resync|reconnect|detach|copy|versions|cancel` then opens that action's
@@ -162,9 +163,34 @@ enum DebugSnapshot {
                     above = sheet.attachedSheet
                     depth += 1
                 }
+                if defaults.bool(forKey: "VHDebugFilesMenu"), let content = window.contentView {
+                    writeMenu(of: content, to: url.deletingPathExtension().appendingPathExtension("menu.txt"))
+                }
             }
             // Not `terminate`: AppKit refuses to quit while a sheet is up, and there's nothing to save.
             exit(0)
+        }
+    }
+
+    /// The context menu of the selected icon, one line an entry with "x" for a checked one: macOS draws an open menu itself,
+    /// so no picture of it can be taken from here.
+    private static func writeMenu(of content: NSView, to url: URL) {
+        func lines(_ menu: NSMenu, _ indent: String) -> [String] {
+            menu.update()
+            return menu.items.flatMap { item in
+                [indent + (item.isSeparatorItem ? "---" : (item.state == .on ? "x " : "  ") + item.title)]
+                    + (item.submenu.map { lines($0, indent + "    ") } ?? [])
+            }
+        }
+        for grid in descendants(of: content, ofType: NSCollectionView.self) {
+            guard let path = grid.selectionIndexPaths.first, let item = grid.item(at: path) else { continue }
+            let middle = NSPoint(x: item.view.frame.midX, y: item.view.frame.midY)
+            guard let click = NSEvent.mouseEvent(
+                with: .rightMouseDown, location: grid.convert(middle, to: nil), modifierFlags: [], timestamp: 0,
+                windowNumber: grid.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ), let menu = grid.menu(for: click) else { continue }
+            try? Data(lines(menu, "").joined(separator: "\n").utf8).write(to: url)
+            return
         }
     }
 

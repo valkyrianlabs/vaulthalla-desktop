@@ -186,6 +186,11 @@ private struct FilesScreen: View {
         }
         // Whether this account may change what stays on the server.
         .observing(session)
+        // Files set to "Only in the Bucket" leave the server by themselves.
+        .task(id: contents.items.contains(where: \.isLeavingServer)) {
+            guard contents.items.contains(where: \.isLeavingServer) else { return }
+            while (try? await Task.sleep(for: .seconds(20))) != nil { queries.refreshServerSpace() }
+        }
         .confirmationDialog(deleteTitle, isPresented: Binding(get: { !confirmingDelete.isEmpty },
                                                               set: { if !$0 { confirmingDelete = [] } }),
                             titleVisibility: .visible) {
@@ -228,10 +233,10 @@ private struct FilesScreen: View {
 
     /// What the items offer about the server's disk: nothing on an older server, in a vault that keeps everything
     /// there, and to an account that may not change the vault. Until the account is known the server decides.
-    private func serverSpaceActions(_ items: [FileItem]) -> [ServerSpaceAction] {
+    private func serverSpaceMenu(_ items: [FileItem]) -> ServerSpaceMenu {
         guard queries.managesServerSpace,
-              session.value?.user.map(AccessActor.init)?.canEditVaults ?? true else { return [] }
-        return ServerSpaceAction.offered(for: items)
+              session.value?.user.map(AccessActor.init)?.canEditVaults ?? true else { return ServerSpaceMenu(for: []) }
+        return ServerSpaceMenu(for: items)
     }
 
     private func ask(_ action: ServerSpaceAction, _ items: [FileItem]) {
@@ -987,10 +992,17 @@ private struct FilesScreen: View {
         }
         addDuplicate(to: menu, items: items, vaultID: vaultID)
         if let single { addDownloadLink(to: menu, item: single, vaultID: vaultID) }
-        let space = serverSpaceActions(items)
+        let space = serverSpaceMenu(items)
         if !space.isEmpty {
             menu.addItem(.separator())
-            for action in space { add("\(action.title)…", action.symbol) { ask(action, items) } }
+            for action in space.settings {
+                add("\(action.title)…", action.symbol) { ask(action, items) }
+                menu.items.last?.state = action == space.current ? .on : .off
+            }
+            if space.offersFree {
+                let action = ServerSpaceAction.free
+                add("\(action.title)…", action.symbol) { ask(action, items) }
+            }
         }
         if let single {
             menu.addItem(.separator())
@@ -1148,10 +1160,16 @@ private struct FilesScreen: View {
                     .disabled(workspace.path.isRoot)
                 Button("Recovery History…") { recoveryTarget = selectedItems.first }
                     .disabled(selectedItems.count != 1)
-                let space = serverSpaceActions(selectedItems)
+                let space = serverSpaceMenu(selectedItems)
                 if !space.isEmpty {
                     Divider()
-                    ForEach(space) { action in
+                    ForEach(space.settings) { action in
+                        // Each opens its sheet; the check mark is what the server says.
+                        Toggle("\(action.title)…", systemImage: action.symbol,
+                               isOn: Binding(get: { action == space.current }, set: { _ in ask(action, selectedItems) }))
+                    }
+                    if space.offersFree {
+                        let action = ServerSpaceAction.free
                         Button("\(action.title)…", systemImage: action.symbol) { ask(action, selectedItems) }
                     }
                 }
@@ -1250,7 +1268,7 @@ private struct FilesScreen: View {
             if let item = contents.items.first(where: { $0.name.hasPrefix(name) }) {
                 workspace.selection = [item.id]
                 if defaults.bool(forKey: "VHDebugRecovery") { recoveryTarget = item }
-                // `-VHDebugServerSpaceSheet keep|stopKeeping|free` (with `-VHDebugFilesVault 3`): that sheet for it.
+                // `-VHDebugServerSpaceSheet keep|onlyInBucket|vaultSetting|free` (with `-VHDebugFilesVault 3`): that sheet for it.
                 if let action = defaults.string(forKey: "VHDebugServerSpaceSheet").flatMap(ServerSpaceAction.init) {
                     ask(action, [item])
                 }

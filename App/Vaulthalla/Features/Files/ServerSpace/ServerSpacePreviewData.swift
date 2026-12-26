@@ -21,6 +21,8 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
         case cannot
         /// Somebody else's download runs.
         case busy
+        /// The vault keeps its files on the server, and some folders are set to "Only in the Bucket".
+        case mirror
 
         static let chosen = Scene(rawValue: UserDefaults.standard.string(forKey: "VHDebugServerSpace") ?? "") ?? .unmet
     }
@@ -33,11 +35,14 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
         var size: Int64
         var here: Bool
         var kept = false
+        var bucket = false
+        var agreed = false
         var isFolder = false
         var mime: String?
         /// Every copy in the buckets is archived.
-        var isArchived: Bool { name.hasPrefix("tape") }
+        var isArchived: Bool { ["tape", "scan"].contains { name.lowercased().hasPrefix($0) } }
         var path: String { "/\(name)" }
+        var setting: LocalSetting { kept ? .keep : bucket ? .bucket : .vault }
     }
 
     private struct Model {
@@ -57,7 +62,17 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
 
         init(_ scene: Scene) {
             self.scene = scene
-            limit = scene == .unlimited || scene == .cannot ? nil : 100 * gb
+            limit = [.unlimited, .cannot, .mirror].contains(scene) ? nil : 100 * gb
+            if scene == .mirror {
+                rows = [
+                    Row(name: "Papers (preview)", size: 3 * gb, here: true, isFolder: true),
+                    Row(name: "Photos (preview)", size: 9 * gb, here: true, isFolder: true),
+                    Row(name: "Projects (preview)", size: 40 * gb, here: false, bucket: true, agreed: true, isFolder: true),
+                    Row(name: "Scans (preview)", size: 240 * gb, here: true, isFolder: true),
+                    Row(name: "index (preview).txt", size: 1_200, here: true, mime: "text/plain"),
+                    Row(name: "scan-03 (preview).mkv", size: 20 * gb, here: true, bucket: true, agreed: true, mime: "video/x-matroska"),
+                ]
+            }
             if scene == .busy {
                 job = .init(id: 39, kind: WsModel.FsLocalJob.Kind.keep, path: "/holiday (preview).mp4", folder: false,
                             startedBy: "ada", startedAt: stamp(ago: 240), done: count(0, 9 * gb), total: count(1, 23 * gb),
@@ -100,16 +115,28 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
             return Ws.Fs.Keep.Show.Response(view: view(try row(p.path)))
         case .fsKeepClear:
             guard let p = payload as? Ws.Fs.Keep.Clear.Payload else { throw .invalid("Bad payload.") }
-            return Ws.Fs.Keep.Clear.Response(view: view(try change(p.path) { $0.kept = false }))
+            return Ws.Fs.Keep.Clear.Response(view: view(try change(p.path) { ($0.kept, $0.bucket, $0.agreed) = (false, false, false) }))
         case .fsKeepSet:
             guard let p = payload as? Ws.Fs.Keep.Set.Payload else { throw .invalid("Bad payload.") }
             let row = try row(p.path)
             guard p.apply?.wrapped == true else { return Ws.Fs.Keep.Set.Response(report: keepReport(row), job: nil) }
-            let kept = try change(p.path) { $0.kept = p.keep?.wrapped ?? true }
+            let kept = try change(p.path) { ($0.kept, $0.bucket, $0.agreed) = (p.keep?.wrapped ?? true, false, false) }
             guard kept.kept, !kept.here else {
                 return Ws.Fs.Keep.Set.Response(report: keepReport(kept, set: true), job: nil)
             }
             return Ws.Fs.Keep.Set.Response(report: keepReport(row), job: try begin(WsModel.FsLocalJob.Kind.keep, row))
+        case .fsBucketOnlySet:
+            guard let p = payload as? Ws.Fs.BucketOnly.Set.Payload else { throw .invalid("Bad payload.") }
+            var row = try row(p.path)
+            let apply = p.apply?.wrapped == true
+            if apply {
+                if row.isArchived, p.confirm?.wrapped != "Offsite Backup (preview)" {
+                    throw .refused(code: "archived_only", message: "Confirm it with the vault's name.")
+                }
+                let agreed = p.archivedOk?.wrapped == true
+                row = try change(p.path) { ($0.kept, $0.bucket, $0.agreed) = (false, true, agreed) }
+            }
+            return Ws.Fs.BucketOnly.Set.Response(report: bucketReport(row, set: apply))
         case .fsFree:
             guard let p = payload as? Ws.Fs.Free.Payload else { throw .invalid("Bad payload.") }
             let row = try row(p.path)
@@ -121,7 +148,7 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
             let row = try row(p.path ?? "/")
             var base = FilesPreviewTransport.base(entry(row))
             base.onDisk = row.here
-            base.kept = row.kept
+            place(row, &base.kept, &base.localSetting, &base.localSettingOwn, &base.leaving)
             base.remotes = [
                 .init(id: 1, name: "aws", state: WsModel.FsRemoteCopy.State.current, verified: true,
                       archive: WsModel.FsRemoteCopy.Archive.archived),
@@ -136,7 +163,7 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
     }
 
     /// The vault's root folder for Files.
-    static var files: [WsModel.FsEntry] { model.withLock { $0.rows.map(entry) } }
+    static var files: [WsModel.FsEntry] { model.withLock { $0.rows }.map(entry) }
 
     // MARK: The model
 
@@ -210,13 +237,45 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
             ? FilesPreviewTransport.folder(row.name, at: VaultPath(normalizing: row.path), files: 12, folders: 1)
             : FilesPreviewTransport.file(row.name, at: .root, size: row.size, days: 6, mime: row.mime)
         if !row.isFolder { entry.onDisk = row.here }
-        entry.kept = row.kept
+        place(row, &entry.kept, &entry.localSetting, &entry.localSettingOwn, &entry.leaving)
         return entry
     }
 
+    /// A vault that keeps its files says nothing of `kept`.
+    private static func place(_ row: Row, _ kept: inout Bool?, _ setting: inout String?, _ own: inout Bool?, _ leaving: inout Bool?) {
+        if !keepsFiles { kept = row.kept }
+        setting = row.setting.rawValue
+        own = row.setting != .vault
+        if row.bucket { leaving = row.here }
+    }
+
+    private static var keepsFiles: Bool { model.withLock { $0.scene == .mirror } }
+
     private static func view(_ row: Row) -> WsModel.FsKeepView {
-        .init(path: row.path, folder: row.isFolder, kept: row.kept, from: row.kept ? row.path : nil, below: [],
-              files: count(1, row.size), onDisk: row.here ? count(1, row.size) : count(0, 0), remotes: [])
+        let own = row.setting != .vault
+        var view = WsModel.FsKeepView(path: row.path, folder: row.isFolder, kept: row.kept, from: own ? row.path : nil, below: [],
+                                      files: count(1, row.size), onDisk: row.here ? count(1, row.size) : count(0, 0), remotes: [])
+        view.setting = row.setting.rawValue
+        view.own = own
+        view.above = LocalSetting.vault.rawValue
+        view.vaultKeeps = keepsFiles ? WsModel.FsKeepView.VaultKeeps.unlessSet : WsModel.FsKeepView.VaultKeeps.whatItNeeds
+        if row.bucket, row.here {
+            view.stays = [.init(reason: "not_uploaded", text: "", remote: "aws", files: 1, bytes: row.size, paths: [row.path])]
+        }
+        if row.agreed { view.archivedOk = .value(.init(at: stamp(ago: 86_400), by: "admin")) }
+        return view
+    }
+
+    private static func bucketReport(_ row: Row, set: Bool) -> WsModel.FsBucketOnlySet {
+        let files: Int64 = row.isFolder ? 12 : 1
+        let waiting = row.here && row.isFolder
+        return .init(
+            view: view(row), set: set, files: count(files, row.size), onDisk: row.here ? count(files, row.size) : count(0, 0),
+            goes: !row.here ? count(0, 0) : waiting ? count(9, row.size / 4 * 3) : count(files, row.size),
+            stays: waiting ? [.init(reason: "not_uploaded", text: "", remote: "aws", files: 3, bytes: row.size / 4, paths: [])] : [],
+            archived: row.isArchived, archivedFiles: row.isArchived ? count(9, row.size / 4 * 3) : count(0, 0),
+            archivedConditions: row.isArchived
+                ? ["Deep Archive (aws): a restore takes 12 to 48 hours and costs about $0.0025 per GB."] : [])
     }
 
     private static func keepReport(_ row: Row, set: Bool = false) -> WsModel.FsKeepSet {
@@ -241,6 +300,17 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
 
     private static func status(_ model: Model) -> WsModel.FsLocalStatus {
         let mirrored = model.scene == .cannot
+        if model.scene == .mirror {
+            var status = WsModel.FsLocalStatus(cannot: .init(reason: "not_cache", text: ""), files: count(5_210, 480 * gb),
+                                               onDisk: count(1_840, 131 * gb), kept: count(0, 0))
+            status.vaultKeeps = WsModel.FsLocalStatus.VaultKeeps.unlessSet
+            status.bucketOnly = .init(files: count(3_400, 400 * gb), leaving: count(30, 51 * gb), lastRun: .init(
+                at: stamp(ago: 240), freed: count(12, 20 * gb), left: count(0, 0), stays: [
+                    .init(reason: "not_uploaded", text: "", files: 28, bytes: 47 * gb, waits: true),
+                    .init(reason: "opened_lately", text: "", files: 2, bytes: 4 * gb, waits: true),
+                ]))
+            return status
+        }
         return .init(
             cannot: mirrored ? .init(reason: WsModel.FsLocalStatus.Cannot.Reason.mirrored, text: "mirrored") : nil,
             files: count(5_210, 480 * gb), onDisk: mirrored ? count(5_210, 480 * gb) : count(1_840, 131 * gb),
@@ -282,10 +352,14 @@ nonisolated enum ServerSpacePreviewData: PreviewFeature {
 
 #Preview("Keep on Server (preview data)") { ServerSpacePreviewData.sheet(.keep, "holiday") }
 #Preview("Keep on Server while busy (preview data)") { ServerSpacePreviewData.sheet(.keep, "holiday", scene: .busy) }
-#Preview("Stop Keeping (preview data)") { ServerSpacePreviewData.sheet(.stopKeeping, "birthday") }
+#Preview("The Vault's Setting (preview data)") { ServerSpacePreviewData.sheet(.vaultSetting, "birthday") }
+#Preview("Only in the Bucket, archived (preview data)") { ServerSpacePreviewData.sheet(.onlyInBucket, "Scans", scene: .mirror) }
+#Preview("Only in the Bucket, set (preview data)") { ServerSpacePreviewData.sheet(.onlyInBucket, "scan-03", scene: .mirror) }
+#Preview("The Vault's Setting, files away (preview data)") { ServerSpacePreviewData.sheet(.vaultSetting, "Projects", scene: .mirror) }
 #Preview("Free Server Space (preview data)") { ServerSpacePreviewData.sheet(.free, "birthday", "tape", "wedding") }
 #Preview("Server Space, limit not met (preview data)") { ServerSpacePreviewData.settings(.unmet) }
 #Preview("Server Space, no limit (preview data)") { ServerSpacePreviewData.settings(.unlimited) }
+#Preview("Server Space, only in the bucket (preview data)") { ServerSpacePreviewData.settings(.mirror) }
 #Preview("Server Space, nothing can go (preview data)") { ServerSpacePreviewData.settings(.cannot) }
 #Preview("Server Space, a job runs (preview data)") { ServerSpacePreviewData.settings(.busy) }
 #endif

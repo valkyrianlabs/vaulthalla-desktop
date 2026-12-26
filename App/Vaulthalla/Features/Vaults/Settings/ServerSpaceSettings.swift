@@ -35,14 +35,20 @@ struct ServerSpaceSettings: View {
                             .accessibilityLabel("Part of the vault that is on the server")
                             .accessibilityValue(usage.share.formatted(.percent.precision(.fractionLength(0))))
                     }
+                    if let lost = usage.lostText {
+                        LostFiles(text: lost, vaultID: vault.id, queries: queries)
+                    }
                     if let kept = usage.keptText { Text(kept).foregroundStyle(.fgMuted) }
+                    if let set = usage.bucketOnly { bucketOnly(set) }
                     if let reason = usage.nothingCanGo {
                         Callout(tone: .info, systemImage: "info.circle") { Text(reason) }
                     }
                 } header: {
                     Text("Space on this server")
                 } footer: {
-                    SettingFooter(text: "Files that leave the server's disk stay in the vault's buckets. Opening one downloads it to the server again. Choose Keep on Server or Free Server Space on a file or folder in Files.")
+                    SettingFooter(text: usage.keepsTheRest
+                        ? "This vault keeps its files on the server. Choose Only in the Bucket on a file or folder in Files to make an exception. Such files stay in the vault's buckets, and opening one downloads it to the server again."
+                        : "Files that leave the server's disk stay in the vault's buckets. Opening one downloads it to the server again. Choose Keep on Server, Only in the Bucket or Free Server Space on a file or folder in Files.")
                 }
             }
             if let job = queries.serverJob(vaultID: vault.id) {
@@ -51,11 +57,21 @@ struct ServerSpaceSettings: View {
                 }
             }
             // A limit left from before can still be removed where it does nothing.
-            if !usage.neverFrees || draft.hasLimit { limit(freesNothing: usage.neverFrees) }
+            let freesNothing = usage.neverFrees || usage.keepsTheRest
+            if !freesNothing || draft.hasLimit { limit(freesNothing: freesNothing) }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .watchingServerJob(vaultID: vault.id, queries: queries)
+    }
+
+    @ViewBuilder
+    private func bucketOnly(_ set: ServerSpaceUsage.BucketOnly) -> some View {
+        Text(set.text).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+        if set.leaving.files > 0, !set.stays.isEmpty { ServerSpaceStays(stays: set.stays, title: "Stays for now") }
+        if let at = set.checkedAt.flatMap({ Format.date(iso: $0) }) {
+            Text("Last checked \(Format.relative(at))").font(.caption).foregroundStyle(.fgSubtle)
+        }
     }
 
     // MARK: Limit
@@ -137,5 +153,23 @@ struct ServerSpaceSettings: View {
     private func send(_ payload: ServerSpaceLimitDraft.Payload) async {
         guard let answer = await update.run(payload) else { return }
         draft = ServerSpaceLimitDraft(limit: answer.vault.localLimitBytes?.wrapped)
+    }
+}
+
+/// Files that are gone from the server and from the buckets, by name.
+private struct LostFiles: View {
+    var text: String
+    var vaultID: Int64
+    var queries: NodeQueries
+
+    var body: some View {
+        let query = queries.query(Ws.Fs.Keep.Show.self, .init(vaultID: vaultID, path: "/"))
+        Callout(tone: .danger, systemImage: "exclamationmark.triangle") {
+            Text(text)
+            ForEach(query.value?.view.lostFiles ?? [], id: \.self) { path in
+                Text(path).font(.caption.monospaced()).foregroundStyle(.fgMuted).textSelection(.enabled)
+            }
+        }
+        .observing(query)
     }
 }

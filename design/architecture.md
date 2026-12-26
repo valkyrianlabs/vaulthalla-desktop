@@ -717,7 +717,8 @@ docs/                   this plan, the pairing protocol, release notes
     `-VHDebugBucketSheet add|settings|remove|keep`.
 - **What stays on the server's disk** (`fs.keep.*`, `fs.free`, `fs.local.*`, the server's design/storage/several-buckets.md
   §5; the release after 1.40.0). Shown only where `meta.hello` lists `fs.local.job.get` (`NodeQueries.managesServerSpace`),
-  and only for items the listing gives `kept`. It is the server's disk; Finder's kept items are this Mac's.
+  and only for items the listing gives `kept` or, from 1.44 on, `local_setting` (vault, keep, bucket; the choice "Only in the
+  Bucket" needs it). It is the server's disk; Finder's kept items are this Mac's.
   - **Rules** (`Sources/VHNodes/ServerSpace/`, pure, `ServerSpaceTests`; the console's `localSpace.ts` is the reference): what
     is offered, the marks, the reports added up for several items (`ServerSpacePlan.load` never sends `apply`), words for
     every reason and refusal code (a test reads the vendored contract), the limit, `FileWhereabouts`, and `ServerSpaceRun`,
