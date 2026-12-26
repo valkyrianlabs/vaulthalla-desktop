@@ -5,9 +5,18 @@ import VHNodes
 
 /// Signing in to AWS with IAM Roles Anywhere, as form sections: the setup in AWS (`aws.setup`: a console link with
 /// everything filled in, or the same as AWS CLI commands), the setup code AWS shows afterwards, and the three ARNs it
-/// holds. The node runs nothing in AWS.
-struct AwsSetupFields: View {
-    @Binding var draft: CredentialDraft
+/// holds. The node runs nothing in AWS. A storage credential and SES email sign in the same way and share this; `target`
+/// holds what the setup is for, such as a credential's bucket.
+struct AwsSetupFields<Target: View>: View {
+    @Binding var arns: RolesAnywhereArns
+    var request: Ws.Aws.Setup.Payload
+    /// What the setup still needs, in words; nil when it can be asked for.
+    var missing: String?
+    /// The new credential's name, which the certificate AWS trusts is issued for; nil where it can't change.
+    var name: String?
+    var stored: WsModel.RolesAnywhere?
+    var hint: String
+    private let target: Target
 
     @State private var setup: NodeMutation<Ws.Aws.Setup>
     @State private var answer: Answer?
@@ -23,10 +32,17 @@ struct AwsSetupFields: View {
         var console: URL? { response.consoleURL.flatMap(AwsConsoleLink.url) }
     }
 
-    init(draft: Binding<CredentialDraft>, queries: NodeQueries) {
-        _draft = draft
+    init(arns: Binding<RolesAnywhereArns>, request: Ws.Aws.Setup.Payload, missing: String?, name: String? = nil,
+         stored: WsModel.RolesAnywhere?, hint: String, queries: NodeQueries, @ViewBuilder target: () -> Target) {
+        _arns = arns
+        self.request = request
+        self.missing = missing
+        self.name = name
+        self.stored = stored
+        self.hint = hint
+        self.target = target()
         _setup = State(initialValue: NodeMutation(Ws.Aws.Setup.self, on: queries))
-        _showsArns = State(initialValue: draft.wrappedValue.original?.signIn == .rolesAnywhere)
+        _showsArns = State(initialValue: stored != nil)
     }
 
     var body: some View {
@@ -38,15 +54,12 @@ struct AwsSetupFields: View {
 
     private var setupSection: some View {
         Section {
-            TextField("Bucket", text: $draft.bucket, prompt: Text(draft.original == nil ? "bucket-name" : "Optional"))
-                .autocorrectionDisabled()
-            Toggle("Create this bucket in AWS", isOn: $draft.createBucket)
-                .disabled(draft.trimmedBucket.isEmpty)
+            target
             HStack {
                 Button("Set Up in AWS", systemImage: "arrow.up.forward.square") { Task { await start() } }
-                    .disabled(draft.setupMissing != nil || setup.isRunning)
+                    .disabled(missing != nil || setup.isRunning)
                 if setup.isRunning { ProgressView().controlSize(.small) }
-                if let missing = draft.setupMissing {
+                if let missing {
                     Text(missing).font(.callout).foregroundStyle(.fgSubtle)
                 }
             }
@@ -64,10 +77,10 @@ struct AwsSetupFields: View {
         } header: {
             Text("Set up in AWS")
         } footer: {
-            if let name = answer?.name, name != draft.trimmedName {
-                Text(AwsSignInCopy.renamed(from: name)).foregroundStyle(StatusTone.warn.color)
+            if let asked = answer?.name, asked != name {
+                Text(AwsSignInCopy.renamed(from: asked)).foregroundStyle(StatusTone.warn.color)
             } else {
-                Text(AwsSignInCopy.bucketHint).foregroundStyle(.fgSubtle)
+                Text(hint).foregroundStyle(.fgSubtle)
             }
         }
     }
@@ -93,8 +106,8 @@ struct AwsSetupFields: View {
     }
 
     private func start() async {
-        let name = draft.original == nil ? draft.trimmedName : nil
-        guard let response = await setup.run(draft.setup) else { return }
+        let name = name
+        guard let response = await setup.run(request) else { return }
         let answer = Answer(response: response, name: name)
         self.answer = answer
         showsCommands = answer.console == nil
@@ -112,12 +125,12 @@ struct AwsSetupFields: View {
             TextField("Setup code", text: $code, prompt: Text("arn:aws:rolesanywhere:…"))
                 .autocorrectionDisabled()
                 .onChange(of: code) { _, text in
-                    if let arns = RolesAnywhereArns(setupCode: text) { draft.arns = arns }
+                    if let found = RolesAnywhereArns(setupCode: text) { arns = found }
                 }
             DisclosureGroup("The three ARNs", isExpanded: $showsArns) {
-                arn("Trust anchor ARN", $draft.arns.trustAnchor, draft.arns.trustAnchorProblem)
-                arn("Profile ARN", $draft.arns.profile, draft.arns.profileProblem)
-                arn("Role ARN", $draft.arns.role, draft.arns.roleProblem)
+                arn("Trust anchor ARN", $arns.trustAnchor, arns.trustAnchorProblem)
+                arn("Profile ARN", $arns.profile, arns.profileProblem)
+                arn("Role ARN", $arns.role, arns.roleProblem)
             }
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
@@ -143,9 +156,30 @@ struct AwsSetupFields: View {
     }
 
     private var certificateFile: String? {
-        guard let stored = draft.original?.rolesAnywhere,
-              stored.certificateSource == WsModel.RolesAnywhere.CertificateSource.files else { return nil }
+        guard let stored, stored.certificateSource == WsModel.RolesAnywhere.CertificateSource.files else { return nil }
         return stored.certificatePath?.wrapped
+    }
+}
+
+/// IAM Roles Anywhere, or an access key and what is wrong with one.
+struct AwsSignInSection: View {
+    @Binding var signIn: AwsSignIn
+
+    var body: some View {
+        Section {
+            Picker("How to sign in to AWS", selection: $signIn) {
+                ForEach(AwsSignIn.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        } header: {
+            Text("Sign in to AWS")
+        } footer: {
+            switch signIn {
+            case .rolesAnywhere: Text(AwsSignInCopy.explanation).foregroundStyle(.fgSubtle)
+            case .accessKey: Text(AwsSignInCopy.accessKeyWarning).foregroundStyle(StatusTone.warn.color)
+            }
+        }
     }
 }
 
