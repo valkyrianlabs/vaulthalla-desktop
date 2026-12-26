@@ -70,6 +70,8 @@ public actor NodeSession {
         /// The node pushed `health.changed` on the current connection (it follows a `health.subscribe` someone sent on
         /// it). Relayed as it arrives; the connection's subscription ends with the connection.
         case healthChanged(HealthChange)
+        /// The node pushed `sync.progress.changed` (it follows a `sync.progress.subscribe` someone sent on this connection).
+        case syncProgress(SyncProgressChange)
         /// The node pushed `lockbox.changed`: a lockbox of this account changed state (the node sends it to every
         /// signed-in session of the owner, with no subscription). Relayed as it arrives.
         case lockboxChanged(LockboxChange)
@@ -397,6 +399,8 @@ public actor NodeSession {
             for await message in unsolicited {
                 if let change = HealthChange(message) {
                     eventSink.yield(.healthChanged(change))
+                } else if let change = SyncProgressChange(message) {
+                    eventSink.yield(.syncProgress(change))
                 } else if let change = LockboxChange(message) {
                     eventSink.yield(.lockboxChanged(change))
                 }

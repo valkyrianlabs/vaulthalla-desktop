@@ -18,6 +18,7 @@ extension AppModel {
             switch $0 {
             case .mirroredVaults: settled?.supports(command: .mirrorList) == .yes
             case .lockboxes: settled?.supports(capability: .lockbox) == .yes
+            case .sync: settled?.supports(capability: .syncProgress) == .yes
             default: true
             }
         }

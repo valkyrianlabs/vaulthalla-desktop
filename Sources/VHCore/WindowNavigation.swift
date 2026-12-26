@@ -10,6 +10,7 @@ public enum NodeSection: String, CaseIterable, Identifiable, Codable, Sendable {
     case shares
     case lockboxes
     case access
+    case sync
     case syncConflicts
     case cost
     case s3Gateway

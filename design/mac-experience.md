@@ -50,7 +50,7 @@ It is built in three stages. Stage 1 needs nothing from the server. Each section
 
 **The item.** A `MenuBarExtra` in window style, shown by default, with a switch in Settings ▸ General.
 
-**The icon** says one thing: the worst state across the paired nodes that are not muted.
+**The icon** says one thing at its top right: the worst state across the paired nodes that are not muted.
 
 | State | When | Icon |
 | --- | --- | --- |
@@ -63,6 +63,10 @@ It is built in three stages. Stage 1 needs nothing from the server. Each section
   not a colour, so the state reads without colour and with "Reduce transparency" or a tinted menu bar.
 - "Unknown is never green": before the first answer the icon is the dimmed "not reporting" state, not quiet.
 - Acknowledged and silenced findings do not count toward the icon (stage 2). They stay listed in the panel.
+- At its bottom right it says whether a sync runs (`SyncSign`, over the `SyncFeed`s of the nodes that are not muted): an
+  arrow while files are on their way, an exclamation mark when one failed or nothing arrives any more. Two shapes, as
+  above. The round every few minutes that only compares has no sign, or the icon would blink all day, and neither has a
+  node that cannot be reached: what is on hand is old. The sidebar's Sync row carries the same sign, there as a dot.
 
 **The panel** (a 340-point-wide window under the item, dark like the app):
 

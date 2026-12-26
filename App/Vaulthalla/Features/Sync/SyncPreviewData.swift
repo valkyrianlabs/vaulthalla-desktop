@@ -1,0 +1,166 @@
+#if DEBUG
+import Foundation
+import VHContract
+import VHTransport
+
+/// PREVIEW DATA, DEBUG only: sync progress and copies for `DebugSnapshot` (`-VHDebugSync`) and `#Preview`s. Two vaults, one
+/// of them with two buckets; every name is made up.
+nonisolated enum SyncPreviewData: PreviewFeature {
+    enum Scene: String {
+        /// Several files at once, one already failed.
+        case busy
+        /// One large file left, a part of it being sent again.
+        case last
+        /// Nothing runs, and the last round left a file behind.
+        case failed
+        case done
+    }
+
+    static var scene: Scene {
+        UserDefaults.standard.string(forKey: "VHDebugSync").flatMap(Scene.init) ?? .busy
+    }
+
+    static func answer(_ command: WsCommand, _ payload: some Sendable, from transport: PreviewTransport)
+        throws(WsError) -> Any?
+    {
+        let full = transport.scenario == .full
+        switch command {
+        case .syncProgressSubscribe: return Ws.Sync.Progress.Subscribe.Response(now: now, vaults: full ? vaults : [])
+        case .syncProgressGet: return Ws.Sync.Progress.Get.Response(now: now, vaults: full ? vaults : [])
+        case .syncParityGet:
+            let id = (payload as? Ws.Sync.Parity.Get.Payload)?.vaultID
+            guard full, let vault = vaults.first(where: { $0.vaultID == id }) else { throw .notFound("No such vault.") }
+            return WsModel.SyncVaultParity(vaultID: vault.vaultID, vaultName: vault.vaultName, wholeVault: true,
+                                           namesHidden: false, remotes: vault.remotes.map(copy))
+        case .syncParityMissing:
+            return WsModel.SyncMissingPage(vaultID: 3, remoteID: 1, namesHidden: false, offset: 0, total: Int64(missing.count),
+                                           files: missing)
+        default: return nil
+        }
+    }
+
+    // MARK: Samples
+
+    private static let gb = 1_000_000_000.0
+    private static var now: Int64 { Int64(Date.now.timeIntervalSince1970) }
+    private static func bytes(_ gigabytes: Double) -> Int64 { Int64(gigabytes * gb) }
+
+    private static var vaults: [WsModel.SyncVaultProgress] {
+        [.init(vaultID: 3, vaultName: "Photo Archive", wholeVault: true, namesHidden: false,
+               remotes: [archive, remote(2, "b2", "Backblaze B2", nil, next: due(240))]),
+         .init(vaultID: 4, vaultName: "Documents", wholeVault: true, namesHidden: false,
+               remotes: [remote(5, "r2", "Cloudflare R2", nil, next: due(480))])]
+    }
+
+    private static var archive: WsModel.SyncRemoteProgress {
+        let after = WsModel.SyncRemoteProgress.Next(state: "after_running", dueAt: nil, afterSeconds: 300)
+        return switch scene {
+        case .busy: remote(1, "aws", "AWS", "deep_archive", running: busy, next: after)
+        case .last: remote(1, "aws", "AWS", "deep_archive", running: last, next: after)
+        case .failed: remote(1, "aws", "AWS", "deep_archive", last: ended, next: due(200))
+        case .done: remote(1, "aws", "AWS", "deep_archive", next: due(240))
+        }
+    }
+
+    private static func due(_ seconds: Int64) -> WsModel.SyncRemoteProgress.Next {
+        .init(state: "scheduled", dueAt: now + seconds, afterSeconds: nil)
+    }
+
+    private static func remote(_ id: Int64, _ name: String, _ provider: String, _ tier: String?, running: WsModel.SyncPass? = nil,
+                               last: WsModel.SyncPass? = nil, next: WsModel.SyncRemoteProgress.Next) -> WsModel.SyncRemoteProgress {
+        .init(remoteID: id, name: name, provider: provider, storageTier: tier, bucket: "archive-\(name)", state: "active",
+              access: "full", running: running, last: last, next: next)
+    }
+
+    private static func file(_ id: Int64, _ name: String, _ size: Double, sent: Double = 0, speed: Double? = nil,
+                             state: String = "active", retry: WsModel.SyncFile.Retry? = nil, error: String? = nil) -> WsModel.SyncFile {
+        .init(fileID: id, path: "/Reels/\(name)", bytes: bytes(size), direction: "up", state: state, bytesDone: bytes(sent),
+              bytesFetched: nil, bytesPerSecond: speed.map { Int64($0 * 1_000_000) }, startedAt: now - 1800,
+              endedAt: error == nil ? nil : now - 240, partsRetried: retry == nil ? 0 : 3, error: error, retry: retry)
+    }
+
+    private static var dropped: WsModel.SyncFile {
+        file(9, "Market street.mov", 6.2, state: "failed", error: "The connection to the provider was lost")
+    }
+
+    private static func pass(done: Int64, _ doneSize: Double, moved: Double, failed: [WsModel.SyncFile], waiting: Int64, _ waitingSize: Double,
+                             speed: Double, left: WsModel.SyncTimeLeft, active: [WsModel.SyncFile]) -> WsModel.SyncPass {
+        .init(run: "preview", trigger: "schedule", scoped: false, phase: "transferring", status: "running", reason: nil,
+              startedAt: now - 11_400, endedAt: nil, total: .init(files: 412, bytes: bytes(642)),
+              done: .init(files: done, bytes: bytes(doneSize)),
+              failed: .init(files: Int64(failed.count), bytes: failed.reduce(0) { $0 + $1.bytes }),
+              waiting: .init(files: waiting, bytes: bytes(waitingSize)), bytesMoved: bytes(moved), removals: 0, removalsDone: 0,
+              bytesPerSecond: Int64(speed * 1_000_000), timeLeft: left, active: active, activeHidden: 0, failures: failed, next: [])
+    }
+
+    private static var busy: WsModel.SyncPass {
+        pass(done: 358, 362.4, moved: 407.1, failed: [dropped], waiting: 49, 187.9, speed: 52,
+             left: .init(lowSeconds: 6600, highSeconds: 10_800,
+                         alone: .init(files: 1, bytes: bytes(15), seconds: 1700, bytesPerSecond: 8_800_000)),
+             active: [file(5, "Harbour at dawn, reel 4.mov", 38.4, sent: 24.6, speed: 14),
+                      file(6, "Workshop interviews.mov", 19, sent: 7.8, speed: 13),
+                      file(7, "Garden, four seasons.mov", 12.5, sent: 10.9, speed: 12),
+                      file(8, "Night train.mov", 15.6, sent: 1.4, speed: 13)])
+    }
+
+    private static var last: WsModel.SyncPass {
+        let retry = WsModel.SyncFile.Retry(part: 306, parts: 614, attempt: 2, attempts: 6, nextTryAt: now + 7, cause: "connection")
+        return pass(done: 411, 603.6, moved: 622.7, failed: [], waiting: 0, 0, speed: 8.7,
+                    left: .init(lowSeconds: 2000, highSeconds: 2500,
+                                alone: .init(files: 1, bytes: bytes(19.3), seconds: 2200, bytesPerSecond: 8_700_000)),
+                    active: [file(5, "Harbour at dawn, reel 4.mov", 38.4, sent: 19.1, speed: 8.7, state: "retrying", retry: retry)])
+    }
+
+    private static var ended: WsModel.SyncPass {
+        var pass = busy
+        pass.status = "error"
+        pass.phase = nil
+        pass.endedAt = now - 100
+        pass.done = .init(files: 411, bytes: bytes(635.8))
+        pass.waiting = .init(files: 0, bytes: 0)
+        pass.active = []
+        pass.timeLeft = nil
+        pass.bytesPerSecond = nil
+        return pass
+    }
+
+    private static func copy(_ remote: WsModel.SyncRemoteProgress) -> WsModel.SyncRemoteParity {
+        typealias Tally = WsModel.SyncTally
+        typealias Missing = WsModel.SyncRemoteParity.MissingItem
+        let all = remote.remoteID == 5 ? Tally(files: 1204, bytes: bytes(8.4)) : Tally(files: 412, bytes: bytes(642))
+        var held = all
+        var lacks: [Missing] = []
+        if remote.remoteID == 1 {
+            switch scene {
+            case .busy:
+                held = Tally(files: 358, bytes: bytes(362.4))
+                lacks = [Missing(reason: "failed", files: 1, bytes: bytes(6.2)), Missing(reason: "sending", files: 4, bytes: bytes(85.5)),
+                         Missing(reason: "waiting", files: 49, bytes: bytes(187.9))]
+            case .last:
+                held = Tally(files: 411, bytes: bytes(603.6))
+                lacks = [Missing(reason: "sending", files: 1, bytes: bytes(38.4))]
+            case .failed:
+                held = Tally(files: 411, bytes: bytes(635.8))
+                lacks = [Missing(reason: "failed", files: 1, bytes: bytes(6.2))]
+            case .done: break
+            }
+        }
+        let own = remote.remoteID == 1 && scene != .done ? Tally(files: 31, bytes: bytes(84)) : Tally(files: 0, bytes: 0)
+        let listed = remote.remoteID == 1 ? Tally(files: 0, bytes: 0) : held
+        return .init(remoteID: remote.remoteID, name: remote.name, provider: remote.provider, storageTier: remote.storageTier,
+                     bucket: remote.bucket, state: remote.state, access: remote.access, all: all, held: held,
+                     proof: .init(listed: listed,
+                                  checksum: Tally(files: held.files - own.files - listed.files, bytes: held.bytes - own.bytes - listed.bytes),
+                                  records: own),
+                     missing: lacks, listedAt: remote.remoteID == 1 ? nil : now - 7200,
+                     lastSuccessAt: remote.remoteID == 1 && scene != .done ? now - 4 * 86_400 : now - 900, surveyedAt: now)
+    }
+
+    private static var missing: [WsModel.SyncMissingPage.File] {
+        [.init(fileID: 9, path: "/Reels/Market street.mov", bytes: bytes(6.2), bytesDone: 0, reason: "failed",
+               error: "The connection to the provider was lost"),
+         .init(fileID: 5, path: "/Reels/Harbour at dawn, reel 4.mov", bytes: bytes(38.4), bytesDone: bytes(24.6), reason: "sending", error: nil),
+         .init(fileID: 10, path: "/Reels/Lighthouse.mov", bytes: bytes(21.3), bytesDone: 0, reason: "waiting", error: nil)]
+    }
+}
+#endif
