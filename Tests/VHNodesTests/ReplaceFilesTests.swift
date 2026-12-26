@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import VHContract
 import VHCore
@@ -89,7 +90,8 @@ import VHCore
                 default: Self.check(name, free: "old (2).txt")
                 }
             }
-            return .ok(Self.json(Ws.Fs.Replace.Check.Response(files: answers, kept: "trash", keptSeconds: 86_400, lowSpace: false)))
+            return .ok(Self.json(Ws.Fs.Replace.Check.Response(files: answers, kept: "trash", keptSeconds: 86_400, lowSpace: false,
+                                                                   ask: true, asks: true, mayKeepVersions: true)))
         }
         let question = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/x", on: NodeQueries(transport: node)))
         #expect(question.taken.map(\.check.name) == ["old.txt", "same.txt", "dir"])
@@ -109,6 +111,44 @@ import VHCore
         #expect(both.allSatisfy { $0.replaces == nil })
     }
 
+    /// Worth: who said "don't ask me again" isn't asked, and what happened is said afterwards; versions keep it as well.
+    @MainActor @Test func whoIsNotAskedIsToldAfterwards() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = [try Self.file("a.txt", "a", in: folder), try Self.file("dir", "d", in: folder)]
+        let node = ScriptedNode()
+        let state = Mutex((ask: true, kept: "trash"))
+        node.answer("fs.replace.check") { payload in
+            let now = state.withLock { $0 }
+            let answers = (payload["files"]?.arrayValue ?? []).map { file in
+                file["name"]?.stringValue == "dir" ? Self.check("dir", there: "folder", may: false, free: "dir (2)")
+                    : Self.check("a.txt", older: true, free: "a (2).txt")
+            }
+            return .ok(Self.json(Ws.Fs.Replace.Check.Response(files: answers, kept: now.kept, keptSeconds: 86_400, lowSpace: false,
+                                                             ask: now.ask, asks: now.ask, mayKeepVersions: now.kept != "version")))
+        }
+        node.answer("fs.replace.ask.set") { payload in
+            state.withLock { $0.ask = payload["ask"]?.boolValue ?? true }
+            return .ok(Self.json(Ws.Fs.Replace.Ask.Set.Response(ask: false)))
+        }
+        let queries = NodeQueries(transport: node)
+        let first = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/", on: queries))
+        #expect(first.isAsked && first.offersNeverAsk && first.offersVersions)
+        #expect(await first.neverAskAgain())
+        let next = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/", on: queries))
+        #expect(!next.isAsked && !next.offersNeverAsk)
+        #expect(next.plan(.replace).map(\.relativePath) == ["a.txt", "dir (2)"])
+        #expect(next.doneNote == "Replaced 1 file, and put what was here into the trash. 1 file was older than what was here. "
+            + "1 file couldn’t replace what is here, and is beside it.")
+        // Refused: it says why, and nothing changed.
+        node.answer("vault.recovery.update") { _ in .refuse("needs vault sync.config.edit", code: "denied") }
+        await next.keepVersions()
+        #expect(next.problem?.contains("sync.config.edit") == true && next.offersVersions)
+        state.withLock { $0.kept = "version" }
+        let versions = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/", on: queries))
+        #expect(!versions.offersVersions && versions.doneNote?.contains("as earlier versions") == true)
+    }
+
     /// Worth: a server without the check is not asked twice and nothing is replaced: it refuses taken names itself.
     @MainActor @Test func nothingIsAskedWhereNothingIsKnown() async throws {
         let folder = try Self.folder()
@@ -118,7 +158,8 @@ import VHCore
         node.answer("fs.replace.check") { _ in .refuse("Unknown command", code: "unknown_command") }
         #expect(await ReplaceQuestion.ask([file], vaultID: 3, into: "/", on: NodeQueries(transport: node)) == nil)
         node.answer("fs.replace.check") { _ in
-            .ok(Self.json(Ws.Fs.Replace.Check.Response(files: [Self.check(there: "nothing")], kept: "trash", keptSeconds: 1, lowSpace: false)))
+            .ok(Self.json(Ws.Fs.Replace.Check.Response(files: [Self.check(there: "nothing")], kept: "trash", keptSeconds: 1, lowSpace: false,
+                                                             ask: true, asks: true, mayKeepVersions: true)))
         }
         #expect(await ReplaceQuestion.ask([file], vaultID: 3, into: "/", on: NodeQueries(transport: node)) == nil)
     }

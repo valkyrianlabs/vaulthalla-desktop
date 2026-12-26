@@ -24,6 +24,8 @@ nonisolated enum ReplacePreviewData {
     }
 
     static func answer(_ command: WsCommand, _ payload: some Sendable) throws(WsError) -> Any? {
+        if command == .fsReplaceAskGet { return Ws.Fs.Replace.Ask.Get.Response(ask: true) }
+        if command == .fsReplaceAskSet { return Ws.Fs.Replace.Ask.Set.Response(ask: false) }
         guard command == .fsReplaceCheck else { return nil }
         guard let p = payload as? Ws.Fs.Replace.Check.Payload else { throw .invalid("Bad payload.") }
         let now = Int64(Date.now.timeIntervalSince1970)
@@ -41,7 +43,8 @@ nonisolated enum ReplacePreviewData {
                          refusal: isFolder ? "a folder has this name" : nil, comparable: !isFolder, same: same,
                          sameSince: same == WsModel.ReplaceCheck.Same.earlier ? now - 9 * 86_400 : nil,
                          tooLarge: name.contains("large"), older: name.contains("older"), freeName: ext.isEmpty ? "\(stem) (2)" : "\(stem) (2).\(ext)")
-        }, kept: Ws.Fs.Replace.Check.Response.Kept.trash, keptSeconds: 86_400, lowSpace: false)
+        }, kept: Ws.Fs.Replace.Check.Response.Kept.trash, keptSeconds: 86_400, lowSpace: false,
+            ask: true, asks: true, mayKeepVersions: true)
     }
 }
 #endif

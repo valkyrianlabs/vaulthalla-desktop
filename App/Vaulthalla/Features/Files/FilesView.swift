@@ -72,6 +72,8 @@ private struct FilesScreen: View {
     @State private var showingTrash = false
     /// Uploads onto taken names, waiting for an answer; the first is on the screen.
     @State private var replacing: [UploadRequest] = []
+    /// The account's choice to be asked before an upload replaces a file; nil: the server has no such choice.
+    @State private var asksBeforeReplacing: Bool?
     /// What the server says of undoing it, for the question before deleting; nil: not known.
     @State private var undoText: String?
     /// Keep on Server, Stop Keeping or Free Server Space, for the chosen items.
@@ -189,10 +191,12 @@ private struct FilesScreen: View {
         .sheet(item: Binding(get: { replacing.first }, set: { _ in })) { request in
             ReplaceSheet(question: request.question) { choice in
                 replacing.removeAll { $0.id == request.id }
+                Task { asksBeforeReplacing = await ReplaceAsking.current(on: queries) }
                 guard let choice else { return }
                 send(request.question.plan(choice), vaultID: request.vaultID, into: request.folder, folderName: request.folderName)
             }
         }
+        .task { asksBeforeReplacing = await ReplaceAsking.current(on: queries) }
         .sheet(isPresented: $showingTrash) {
             if let vaultID = workspace.vaultID {
                 TrashSheet(vaultID: vaultID, vaultName: workspace.vaultName ?? "this vault", queries: queries)
@@ -938,14 +942,29 @@ private struct FilesScreen: View {
     /// Uploads at once when every name is free; otherwise the person is asked first, once for all of them.
     private func ask(_ files: [VaultLanes.UploadFile], vaultID: Int64, into folder: VaultPath, folderName: String) async {
         if let question = await ReplaceQuestion.ask(files, vaultID: vaultID, into: folder.rawValue, on: queries) {
-            replacing.append(.init(question: question, vaultID: vaultID, folder: folder, folderName: folderName))
+            if question.isAsked {
+                replacing.append(.init(question: question, vaultID: vaultID, folder: folder, folderName: folderName))
+            } else {
+                send(question.plan(.replace), vaultID: vaultID, into: folder, folderName: folderName, note: question.doneNote)
+            }
         } else {
             send(files, vaultID: vaultID, into: folder, folderName: folderName)
         }
     }
 
-    private func send(_ files: [VaultLanes.UploadFile], vaultID: Int64, into folder: VaultPath, folderName: String) {
-        workspace.transfers.upload(files, vaultID: vaultID, into: folder, folderName: folderName)
+    private func send(_ files: [VaultLanes.UploadFile], vaultID: Int64, into folder: VaultPath, folderName: String,
+                      note: String? = nil) {
+        workspace.transfers.upload(files, vaultID: vaultID, into: folder, folderName: folderName, note: note)
+    }
+
+    private func setAsksBeforeReplacing(_ ask: Bool) {
+        asksBeforeReplacing = ask
+        Task {
+            if let failure = await ReplaceAsking.set(ask, on: queries) {
+                asksBeforeReplacing = !ask
+                problem = failure
+            }
+        }
     }
 
     private func chooseUpload() {
@@ -1202,6 +1221,9 @@ private struct FilesScreen: View {
                     .disabled(selectedItems.count != 1)
                 Button("Show Trash…") { showingTrash = true }
                     .disabled(workspace.vaultID == nil || !hasTrash)
+                if let asks = asksBeforeReplacing {
+                    Toggle("Ask Before an Upload Replaces a File", isOn: Binding(get: { asks }, set: setAsksBeforeReplacing))
+                }
                 let space = serverSpaceActions(selectedItems)
                 if !space.isEmpty {
                     Divider()

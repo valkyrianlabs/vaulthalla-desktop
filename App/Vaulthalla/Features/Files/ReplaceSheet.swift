@@ -8,6 +8,7 @@ struct ReplaceSheet: View {
     var question: ReplaceQuestion
     /// nil: cancel the upload.
     var answer: (ReplaceChoice?) -> Void
+    @State private var isWorking = false
 
     var body: some View {
         let taken = question.taken
@@ -38,6 +39,22 @@ struct ReplaceSheet: View {
                     .font(.callout)
                     .foregroundStyle(.fgMuted)
             }
+            if question.offersNeverAsk || question.offersVersions {
+                HStack(spacing: 18) {
+                    if question.offersNeverAsk {
+                        Button("Replace and Don’t Ask Me Again") {
+                            work { if await question.neverAskAgain() { answer(.replace) } }
+                        }
+                    }
+                    if question.offersVersions {
+                        Button("Keep Earlier Versions in This Vault") { work { await question.keepVersions() } }
+                    }
+                }
+                .buttonStyle(.link)
+                .font(.callout)
+                .disabled(isWorking)
+            }
+            if let problem = question.problem { ReplaceLine(note: .init(isWarning: true, text: problem)) }
         } buttons: {
             Button("Cancel", role: .cancel) { answer(nil) }
                 .keyboardShortcut(.cancelAction)
@@ -54,12 +71,20 @@ struct ReplaceSheet: View {
         .interactiveDismissDisabled()
     }
 
+    private func work(_ action: @escaping () async -> Void) {
+        isWorking = true
+        Task {
+            await action()
+            isWorking = false
+        }
+    }
+
     private func description(one: Bool, isUnchanged: Bool) -> String? {
         if isUnchanged {
             return one ? "With the same content. There is nothing to upload."
                 : "With the same content. They don’t have to be uploaded again."
         }
-        return one ? nil : "One answer for all of them."
+        return one ? nil : "Your answer applies to all \(question.taken.count.formatted()) files."
     }
 }
 

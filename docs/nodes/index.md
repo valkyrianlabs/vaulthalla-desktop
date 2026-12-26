@@ -212,6 +212,12 @@ If a name is taken, Desktop asks once for the whole upload (servers from 1.44 on
 
 The window also says what is known of your file: that it holds the same content (then nothing is sent), that it is an
 earlier version of the file on the server, or that its own date is older. These are warnings; the choice is yours.
+
+**Replace and Don't Ask Me Again** is remembered for your account, on every Mac and in the web console; Transfers then says
+what was replaced. You are still asked when the trash can't keep the old content. To be asked again, turn on **More ▸ Ask
+Before an Upload Replaces a File**. **Keep Earlier Versions in This Vault** switches local versioning on, if you may change the
+vault. Vaults that keep versions never ask.
+
 Finder keeps both versions of a file as before.
 
 ### Bring back a deleted file

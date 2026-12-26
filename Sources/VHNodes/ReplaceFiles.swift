@@ -22,6 +22,11 @@ public struct TakenFile: Hashable, Sendable {
 public struct ReplaceNote: Hashable, Sendable {
     public var isWarning: Bool
     public var text: String
+
+    public init(isWarning: Bool, text: String) {
+        self.isWarning = isWarning
+        self.text = text
+    }
 }
 
 public enum ReplaceChoice: Hashable, Sendable { case replace, keepBoth }
@@ -97,6 +102,46 @@ public enum ReplaceText {
         if fixed > 0 { notes.append(.init(isWarning: true, text: "\(verb(fixed, "file", "files")) can’t replace what is here, and will be kept beside it.")) }
         return notes
     }
+
+    /// Without a question: what the upload did about names that were taken. nil: nothing.
+    public static func done(_ taken: [TakenFile], kept: String) -> String? {
+        typealias Kept = Ws.Fs.Replace.Check.Response.Kept
+        let can = taken.map(\.check).filter(\.mayReplace)
+        let older = can.count { $0.same == nil && $0.older }
+        let fixed = taken.count - can.count
+        var parts: [String] = []
+        if !can.isEmpty {
+            let place = kept == Kept.version ? ", and kept what was here as earlier versions"
+                : kept == Kept.trash ? ", and put what was here into the trash" : ""
+            parts.append("Replaced \(verb(can.count, "file", "files"))\(place).")
+        }
+        if older > 0 { parts.append("\(verb(older, "file was", "files were")) older than what was here.") }
+        if fixed > 0 {
+            parts.append("\(verb(fixed, "file", "files")) couldn’t replace what is here, and \(fixed == 1 ? "is" : "are") beside it.")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+}
+
+/// The account's own choice whether to be asked before an upload replaces a file (`fs.replace.ask.*`). The server keeps
+/// it, so it holds on every Mac and in the web console.
+@MainActor
+public enum ReplaceAsking {
+    /// nil: the server has no such choice, or didn't say.
+    public static func current(on queries: NodeQueries) async -> Bool? {
+        guard queries.supports(command: .fsReplaceAskGet) != .no,
+              case .success(let answer) = await queries.perform(Ws.Fs.Replace.Ask.Get.self, .init()) else { return nil }
+        return answer.ask
+    }
+
+    /// The reason when it failed.
+    public static func set(_ ask: Bool, on queries: NodeQueries) async -> String? {
+        switch await queries.perform(Ws.Fs.Replace.Ask.Set.self, .init(ask: ask)) {
+        case .success: nil
+        case .needsConfirmation(let request): request.message
+        case .failure(let error): error.message
+        }
+    }
 }
 
 /// One question for all taken names of an upload. Contents are compared while it is on the screen, where a digest can
@@ -104,7 +149,9 @@ public enum ReplaceText {
 @MainActor @Observable
 public final class ReplaceQuestion: Identifiable {
     public private(set) var isComparing = false
-    private let kept: Ws.Fs.Replace.Check.Response
+    private var kept: Ws.Fs.Replace.Check.Response
+    /// Why the last of ``neverAskAgain()`` and ``keepVersions()`` failed.
+    public private(set) var problem: String?
 
     private let files: [VaultLanes.UploadFile]
     private var checks: [WsModel.ReplaceCheck]
@@ -143,7 +190,9 @@ public final class ReplaceQuestion: Identifiable {
                 answer.files.count == asked.count
             else { return nil }
             checks += answer.files
+            let before = kept?.ask ?? false
             kept = answer
+            if before { kept?.ask = true }
         }
         guard let kept, checks.contains(where: { $0.there != WsModel.ReplaceCheck.There.nothing }) else { return nil }
         return ReplaceQuestion(files: files, checks: checks, dates: dates, vaultID: vaultID, folder: folder, kept: kept,
@@ -162,6 +211,35 @@ public final class ReplaceQuestion: Identifiable {
                                 digest: String? = nil) -> Ws.Fs.Replace.Check.Payload.File {
         .init(name: file.relativePath, sizeBytes: file.size, modifiedAt: date.map { .value($0) },
               digest: digest.map { .value($0) })
+    }
+
+    /// Whether to ask at all: false where versions keep what is replaced, and for who asked not to be. Then ``plan(_:)``
+    /// with `.replace` is the upload, and ``doneNote`` what it did.
+    public var isAsked: Bool { kept.ask }
+    public var doneNote: String? { ReplaceText.done(taken, kept: kept.kept) }
+
+    private var changesSomething: Bool { replaceable > 0 && !isUnchanged }
+    public var offersNeverAsk: Bool { kept.asks && changesSomething }
+    public var offersVersions: Bool { kept.mayKeepVersions && changesSomething }
+
+    /// "Replace and don’t ask me again": true when the server has it, and the answer is `.replace`.
+    public func neverAskAgain() async -> Bool {
+        problem = await ReplaceAsking.set(false, on: queries)
+        return problem == nil
+    }
+
+    /// Switches local versioning on for the vault. What is replaced from now on, this upload included, stays as a version.
+    public func keepVersions() async {
+        var payload = Ws.Vault.Recovery.Update.Payload(vaultID: vaultID)
+        payload.localVersioning = .init(enabled: true)
+        switch await queries.perform(Ws.Vault.Recovery.Update.self, payload, invalidating: ["vault.recovery"]) {
+        case .success:
+            problem = nil
+            kept.kept = Ws.Fs.Replace.Check.Response.Kept.version
+            kept.mayKeepVersions = false
+        case .needsConfirmation(let request): problem = request.message
+        case .failure(let error): problem = error.message
+        }
     }
 
     private var takenIndices: [Int] { checks.indices.filter { checks[$0].there != WsModel.ReplaceCheck.There.nothing } }
