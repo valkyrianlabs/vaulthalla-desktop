@@ -34,6 +34,7 @@ supports it, and an action only when your account may use it: the server decides
 | [Shares](#shares) | Share links. | |
 | [Lockboxes](/lockboxes) | One-time links that ask someone for a secret only this Mac can open. | Vaulthalla 1.30 or later. |
 | [Access](#access) | Users, groups and roles. | Can ask for Touch ID. |
+| [Sync](#sync) | Uploads as they run, and how complete each vault's copy at every provider is. | Vaulthalla 1.44 or later. |
 | [Sync Conflicts](#sync-conflicts) | Files whose vault and bucket copies diverged. | |
 | [Cost](#cost) | Storage and transfer cost, alerts, budgets and the pricing source. | |
 | [S3 Gateway](#s3-gateway) | The node's S3-compatible endpoint. | |
@@ -404,6 +405,32 @@ that server's people are listed too, with its name in a pill: they stand for the
 can't sign in here, and aren't offered for groups, roles or vault ownership. One the server knows only by number
 reads "User 3". Server side:
 [Users, Groups, And Roles](https://vaulthalla.io/docs/server/admin/users-groups-roles).
+
+## Sync
+
+What the node's sync is doing, live, for every vault with a bucket this account may see. While something runs, the sidebar
+shows a dot on **Sync** and how far it is, and the [menu bar icon](/menu-bar#the-icon) carries an arrow. When a file could
+not be sent, or nothing moves any more, both show an exclamation mark instead.
+
+**A running sync** has a card of its own:
+
+- files and bytes done of the total, the current speed, and each file on its way with its own progress
+- the time left, as a range. The last large file of a sync goes alone and is slower than several together. The estimate
+  counts that in, and the card says so.
+- a file that failed, as soon as it fails, with the reason, and an upload that is sending a part again, with the time it
+  goes
+- what waits, and when the next round is due
+
+**Copies** shows how much of each vault every bucket holds in its current version, the last full sync, and what says so:
+
+- solid green: the provider confirms it, by its own list or by the checksum it answered the upload with
+- hatched: only the server's records say so
+
+**Show Which** lists the files a bucket lacks and why. Looking costs no request to a provider.
+
+File names appear only where the account's vault role lets it look, and a vault behind an
+[identity check](/security#identity-checks-on-your-nodes) shows its totals without names until you pass it. Server side:
+[Sync](https://vaulthalla.io/docs/server/vaults/sync).
 
 ## Sync Conflicts
 

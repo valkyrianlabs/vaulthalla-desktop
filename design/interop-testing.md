@@ -147,6 +147,7 @@ VH_LIVE_NODE=<box address>:36982 swift test --scratch-path .build-interop --filt
 | `VH_LIVE_BENCH_REPS`, `VH_LIVE_BENCH_MIB` | `2`, `1024` | benchmark repetitions and file size |
 | `VH_LIVE_BENCH_OUT` | (none) | also write the benchmark rows as JSON lines to this file |
 | `VH_LIVE_S3` | (unset: skip) | an S3 stand-in as the daemon reaches it, for `LiveBucketAttachTests`. Never a real provider |
+| `VH_LIVE_SLOW_S3` | (unset: skip) | `<endpoint>/<bucket>` of a slow S3 stand-in that drops a connection, for `LiveSyncProgressTests`. Never a real provider |
 | `VH_LIVE_LINK_A`, `VH_LIVE_LINK_B` | (unset: skip) | the two linked-servers instances' device listeners as this Mac reaches them |
 | `VH_LIVE_LINK_RUN_A`, `VH_LIVE_LINK_RUN_B` | `/tmp/vhi_link_a`, `/tmp/vhi_link_b` | their run directories on the box |
 
@@ -157,6 +158,14 @@ versioning on in their buckets, since moto ignores `If-Match` on an upload and t
 ssh dev 'podman run -d --rm --name vhi-moto -p 127.0.0.1:36993:5000 docker.io/motoserver/moto:latest'
 VH_LIVE_NODE=<box>:36982 VH_LIVE_S3=http://127.0.0.1:36993 swift test --scratch-path .build-interop --filter LiveBucketAttachTests
 ssh dev 'podman stop vhi-moto'
+```
+
+Sync progress needs a bucket slow enough to watch, one that drops a connection in the middle of a large file. The server
+repository's drill brings one (6 MB/s for a connection; it stops when its standard input closes):
+
+```sh
+ssh dev 'cd <server-checkout>/tools/harness && python3 -m vhh.drill_sync serve --port 36994 --bucket vh-test-slow' < <(sleep 240) &
+VH_LIVE_NODE=<box>:36982 VH_LIVE_SLOW_S3=http://127.0.0.1:36994/vh-test-slow swift test --scratch-path .build-interop --filter LiveSyncProgressTests
 ```
 
 Linked servers need two instances (they may run on the same box; each dials the other's LAN address, or loopback):

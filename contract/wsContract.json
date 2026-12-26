@@ -126,6 +126,16 @@
       "since": "1.30.0"
     },
     {
+      "description": "Packages (design/sharing/packages.md): files and folders of one vault put together for one person. package.options, .list, .get, .create, .update, .pause, .resume, .end, .delete, .link and .link.replace in signed-in sessions; package.public.open, .code and .confirm for the recipient's page; GET /download/package.",
+      "name": "packages.v1",
+      "since": "1.43.0"
+    },
+    {
+      "description": "Live sync progress and parity: sync.progress.get, .subscribe and .unsubscribe with the unsolicited sync.progress.changed event, sync.parity.get and sync.parity.missing (design/sync/progress.md). Without it, vault.remote.list has each bucket's last pass and what a filling one still lacks.",
+      "name": "sync.progress",
+      "since": "1.44.0"
+    },
+    {
       "description": "A request frame without `payload` reads as {} (daemons before 1.16 refused it).",
       "name": "ws.envelope.optional_payload",
       "since": "1.16.0"
@@ -10182,6 +10192,354 @@
       "name": "OperatorEmailsConfig"
     },
     {
+      "description": "A package as the people who send it, or manage sharing in its vault, see it. Never carries its token (package.link does).",
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "recipient",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "sender",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "null for somebody who isn't its sender.",
+          "name": "message",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "enum": [
+            "draft",
+            "active",
+            "paused",
+            "expired",
+            "ended"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "ISO-8601 UTC; null: until somebody ends it.",
+          "name": "until",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Who may open it with a one-time code; none: whoever has the link.",
+          "items": "string",
+          "name": "emails",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "As in PackageForRecipient; empty for somebody who isn't its sender.",
+          "fields": [
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "enum": [
+                "file",
+                "directory"
+              ],
+              "name": "type",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Files in it; 1 for a file.",
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "size_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "items",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "size_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Packed files that can't be sent any more: deleted, or whoever packed them may no longer read them. The download goes out without them. 0 once it has ended.",
+          "minimum": 0,
+          "name": "missing",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Packed files with new content since; the new content is sent. 0 for somebody who isn't its sender.",
+          "minimum": 0,
+          "name": "changed",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Packed files that lie somewhere else in the vault now, or have another name there; they are sent as they were packed. 0 for somebody who isn't its sender.",
+          "minimum": 0,
+          "name": "moved",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "opens",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "downloads",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "last_download_at",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "ISO-8601 UTC.",
+          "name": "created_at",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "ISO-8601 UTC: when its contents were last written down.",
+          "name": "packed_at",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Name of the account that made it.",
+          "name": "owner",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "mine",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "name": "Package"
+    },
+    {
+      "description": "A package as the person it is for sees it: nothing about the vault, and nothing outside the package.",
+      "fields": [
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "recipient",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "sender",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "message",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "ISO-8601 UTC; null: no end was set.",
+          "name": "until",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "What is at the top of the package, each with everything in it that can be sent now.",
+          "fields": [
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "enum": [
+                "file",
+                "directory"
+              ],
+              "name": "type",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Files in it; 1 for a file.",
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "size_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "items",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "size_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The name of the download: a ZIP, or the file itself when the package is a single file.",
+          "name": "filename",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "/download/package?t=<token>: append to the origin. Ranges continue it.",
+          "name": "download_path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "name": "PackageForRecipient"
+    },
+    {
       "description": "One permission (rbac::permission::to_json(Permission), vl-rbac's src/rbac/permission/Permission.cpp).",
       "fields": [
         {
@@ -19192,6 +19550,845 @@
       "name": "SyncEvent"
     },
     {
+      "description": "A file a sync pass moves.",
+      "fields": [
+        {
+          "description": "null for a download of something the vault doesn't have yet.",
+          "minimum": 0,
+          "name": "file_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Vault-relative path.",
+          "name": "path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "name": "direction",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "retrying: a part failed in passing and is sent again (`retry`). failed: the next round takes it again.",
+          "enum": [
+            "waiting",
+            "active",
+            "retrying",
+            "failed"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Of `bytes`, counted inside a part too. Falls back when a part is sent again.",
+          "minimum": 0,
+          "name": "bytes_done",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Of a file that is not on this server's disk: what arrived from another of the vault's buckets, before it is sent on. null for any other.",
+          "minimum": 0,
+          "name": "bytes_fetched",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Over the last few seconds; null when nothing moved.",
+          "minimum": 0,
+          "name": "bytes_per_second",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Epoch seconds.",
+          "name": "started_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "When it failed.",
+          "name": "ended_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Parts sent again so far.",
+          "minimum": 0,
+          "name": "parts_retried",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Why it failed; without the provider's words for who doesn't see the whole vault.",
+          "name": "error",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "While state is retrying.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "part",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "parts",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "attempt",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "attempts",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Epoch seconds.",
+              "name": "next_try_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "enum": [
+                "connection",
+                "provider_busy"
+              ],
+              "name": "cause",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "name": "retry",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        }
+      ],
+      "name": "SyncFile"
+    },
+    {
+      "description": "The files a bucket lacks: ops::sync_status::toJson(MissingPage).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "remote_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "names_hidden",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "offset",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Files the bucket lacks and the caller can see.",
+          "minimum": 0,
+          "name": "total",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "file_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "While it is sent.",
+              "minimum": 0,
+              "name": "bytes_done",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "As in SyncRemoteParity.missing.",
+              "name": "reason",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Why the last try failed, as in SyncFile.",
+              "name": "error",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "SyncMissingPage"
+    },
+    {
+      "description": "One round of a bucket's sync: ops::sync_status::passJson. Of a pass that ended only the failed files are listed.",
+      "fields": [
+        {
+          "description": "The sync event's run id.",
+          "name": "run",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "schedule",
+            "manual",
+            "startup",
+            "webhook",
+            "retry"
+          ],
+          "name": "trigger",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Only the files a provider event named.",
+          "name": "scoped",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "null once it ended.",
+          "enum": [
+            "preparing",
+            "comparing",
+            "transferring",
+            "finishing"
+          ],
+          "name": "phase",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "enum": [
+            "running",
+            "success",
+            "stalled",
+            "error",
+            "cancelled",
+            "pending"
+          ],
+          "name": "status",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Why it stopped, for a caller who may view the vault's settings.",
+          "name": "reason",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Epoch seconds.",
+          "name": "started_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Epoch seconds.",
+          "name": "ended_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "model": "SyncTally",
+          "name": "total",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "model": "SyncTally",
+          "name": "done",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Shown as it happens, not when the round ends.",
+          "model": "SyncTally",
+          "name": "failed",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "model": "SyncTally",
+          "name": "waiting",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Of total.bytes: finished files, and what moved of the others so far.",
+          "minimum": 0,
+          "name": "bytes_moved",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Files to delete, in the bucket or here.",
+          "minimum": 0,
+          "name": "removals",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "removals_done",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Over the last half minute; null when nothing moves.",
+          "minimum": 0,
+          "name": "bytes_per_second",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "null until enough was measured.",
+          "model": "SyncTimeLeft",
+          "name": "time_left",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "The files moving now (at most 64).",
+          "items": "object",
+          "model": "SyncFile",
+          "name": "active",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Files moving now that the caller can't see.",
+          "minimum": 0,
+          "name": "active_hidden",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "At most 50; `failed` counts them all.",
+          "items": "object",
+          "model": "SyncFile",
+          "name": "failures",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "The first few that wait.",
+          "items": "object",
+          "model": "SyncFile",
+          "name": "next",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "SyncPass"
+    },
+    {
+      "description": "How much of the vault one bucket holds in its current content, and how the server knows. From its own records and disk: asking makes no request to the provider.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "remote_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The bucket's name in the vault.",
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The API key's provider; null when the key is gone.",
+          "name": "provider",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The storage class files are written in; null: the provider's default.",
+          "name": "storage_tier",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "null for a caller who may not view the vault's settings.",
+          "name": "bucket",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Where the bucket is in its life in the vault.",
+          "enum": [
+            "filling",
+            "active",
+            "paused",
+            "removing"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What may be done with the bucket now; nothing is sent below full.",
+          "enum": [
+            "full",
+            "read_only",
+            "none"
+          ],
+          "name": "access",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The vault's files.",
+          "model": "SyncTally",
+          "name": "all",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Up to date in the bucket.",
+          "model": "SyncTally",
+          "name": "held",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "What says so for each file of `held`, the strongest that applies.",
+          "fields": [
+            {
+              "description": "The provider's own list named the object, at listed_at or before.",
+              "model": "SyncTally",
+              "name": "listed",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "The provider's answer to the upload carried the checksum of what was sent.",
+              "model": "SyncTally",
+              "name": "checksum",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            },
+            {
+              "description": "Only this server's records of a finished upload say so.",
+              "model": "SyncTally",
+              "name": "records",
+              "required": true,
+              "types": [
+                "object"
+              ]
+            }
+          ],
+          "name": "proof",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "What is not up to date, by reason; what needs somebody first.",
+          "fields": [
+            {
+              "enum": [
+                "lost",
+                "conflict",
+                "failed",
+                "unavailable",
+                "archived",
+                "not_sent",
+                "sending",
+                "waiting",
+                "incoming",
+                "in_use"
+              ],
+              "name": "reason",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "missing",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "The last complete list from the provider that still says something.",
+          "name": "listed_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "When a round last ended without a failure.",
+          "name": "last_success_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "When this was worked out; answers are shared for a few seconds.",
+          "name": "surveyed_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "SyncRemoteParity"
+    },
+    {
+      "description": "What the sync of one bucket is doing: ops::sync_status::toJson.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "remote_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The bucket's name in the vault.",
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The API key's provider; null when the key is gone.",
+          "name": "provider",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The storage class files are written in; null: the provider's default.",
+          "name": "storage_tier",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "null for a caller who may not view the vault's settings.",
+          "name": "bucket",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Where the bucket is in its life in the vault.",
+          "enum": [
+            "filling",
+            "active",
+            "paused",
+            "removing"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What may be done with the bucket now; nothing is sent below full.",
+          "enum": [
+            "full",
+            "read_only",
+            "none"
+          ],
+          "name": "access",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "model": "SyncPass",
+          "name": "running",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "The last round that did something or didn't succeed; its failures stay until a later round settles them. Forgotten when the server restarts.",
+          "model": "SyncPass",
+          "name": "last",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "The next round. none: paused, or sync is off.",
+          "fields": [
+            {
+              "enum": [
+                "none",
+                "scheduled",
+                "after_running",
+                "starting"
+              ],
+              "name": "state",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "With scheduled.",
+              "name": "due_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "With after_running: from the end of the running round.",
+              "minimum": 0,
+              "name": "after_seconds",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            }
+          ],
+          "name": "next",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "name": "SyncRemoteProgress"
+    },
+    {
       "description": "A conflict recorded by a sync run (core/src/sync/model/Conflict.cpp to_json).",
       "fields": [
         {
@@ -19357,6 +20554,28 @@
       "name": "SyncRunConflictArtifact"
     },
     {
+      "description": "A number of files and their size.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "SyncTally"
+    },
+    {
       "description": "One metric bucket of a sync run (core/src/sync/model/Throughput.cpp to_json).",
       "fields": [
         {
@@ -19424,6 +20643,163 @@
         }
       ],
       "name": "SyncThroughput"
+    },
+    {
+      "description": "How long the running pass still takes, as a range. Made from the speeds measured for as many files at once as will be moving, so the last large file counts at the speed of one.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "low_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "high_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The end where only the last one or two large files are still moving, when that is a good part of the time.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "seconds",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes_per_second",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "alone",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        }
+      ],
+      "name": "SyncTimeLeft"
+    },
+    {
+      "description": "What each of a vault's buckets holds: ops::sync_status::toJson.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Totals are over the whole vault; false: over the files the caller can see.",
+          "name": "whole_vault",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The vault is behind an identity check this sign-in hasn't passed: no file is named.",
+          "name": "names_hidden",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SyncRemoteParity",
+          "name": "remotes",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "SyncVaultParity"
+    },
+    {
+      "description": "Live sync progress of one vault, bucket by bucket: ops::sync_status::toJson.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Totals are over the whole vault; false: over the files the caller can see.",
+          "name": "whole_vault",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The vault is behind an identity check this sign-in hasn't passed: no file is named.",
+          "name": "names_hidden",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SyncRemoteProgress",
+          "name": "remotes",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "SyncVaultProgress"
     },
     {
       "description": "Runtime services, protocols, dependencies and the database pool (core/src/stats/model/SystemHealth.cpp to_json).",
@@ -30630,6 +32006,7 @@
           ]
         },
         {
+          "description": "The largest file an upload may have, from transfer.max_file_bytes. Read-only: ignored in an update.",
           "minimum": 0,
           "name": "max_upload_size_bytes",
           "required": true,
@@ -30656,7 +32033,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "05fe15a2c824fbf75f330dcf64af837bb1ab5c4351ac59c2a7501ab03b4f357a",
+  "models_hash": "e8b3d9395a97f21543d2f173417c882f8ca66c52eaba672f4bc06e1cfac70a09",
   "protocol": {
     "min": 1,
     "version": 1
@@ -45012,6 +46389,93 @@
           ]
         }
       ]
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 30000,
+      "command": "fs.search",
+      "confirmations": [],
+      "description": "Find a vault's files and folders by name: every word of the query must be in the name, whatever the case. Finds what a walk through the folders would show the caller (Lookup on the entry, List on its folder), by name.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "One to ten words.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "a"
+            ]
+          },
+          "name": "query",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Default 200, at most 500.",
+          "minimum": 0,
+          "name": "limit",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "response": [
+        {
+          "description": "As fs.dir.list has them.",
+          "items": "object",
+          "model": "FsEntry",
+          "name": "entries",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "There is more than this.",
+          "name": "more",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
     },
     {
       "auth": "human",
@@ -65446,6 +66910,1275 @@
           "required": true,
           "types": [
             "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "package.create",
+      "confirmations": [],
+      "description": "Pack files and folders of one vault. Takes, for each of them, the right to read it and to share it.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Its title for the recipient, and the name of the download. 1 to 160 characters.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "Films"
+            ]
+          },
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "At most 2000. The nearest pick on an entry's path decides: its own, else that of the closest folder above it. What the picks come to now is written down as the package's contents, at most 50000 files and folders; what is put into a picked folder later isn't in it until picks are sent again.",
+          "fields": [
+            {
+              "generator": {
+                "attrs": [
+                  "id"
+                ],
+                "entity": "fs.entry",
+                "kind": "ref",
+                "scope": "any"
+              },
+              "minimum": 0,
+              "name": "entry_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "true: taken in, with everything in it. false: left out again.",
+              "generator": {
+                "kind": "const",
+                "values": [
+                  "true"
+                ]
+              },
+              "name": "include",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "[]"
+            ]
+          },
+          "items": "object",
+          "name": "picks",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Whom it is for, as they are greeted. At most 160 characters.",
+          "name": "recipient",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Whom it is from. At most 160 characters.",
+          "name": "sender",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Shown above the contents. At most 2000 characters.",
+          "name": "message",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "When its link stops working; null: when somebody ends it.",
+          "name": "until",
+          "one_of": [
+            {
+              "description": "Timestamp \"YYYY-MM-DD HH:MM:SS\" or ISO-8601, UTC.",
+              "name": "",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Epoch seconds.",
+              "name": "",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "required": false,
+          "types": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Who may open it, with a one-time code sent to them; none: whoever has the link. At most 50.",
+          "items": "string",
+          "name": "emails",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "true: keep it to work on; its link doesn't work yet. Default true.",
+          "name": "draft",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "share_email_unavailable",
+        "identity_check_shares_not_allowed"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "share_email_unavailable",
+        "identity_check_shares_not_allowed"
+      ],
+      "response": [
+        {
+          "model": "Package",
+          "name": "package",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "null while it is a draft, and for anybody but its sender.",
+          "fields": [
+            {
+              "description": "/gift#<token>: append to the origin its recipient opens. The token is the credential.",
+              "name": "url_path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "name": "link",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "package.delete",
+      "confirmations": [],
+      "description": "Delete a package and its link. The files it was made of are not touched.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The package's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "name": "deleted",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "package.end",
+      "confirmations": [],
+      "description": "Its link stops working for good. The package stays in the list until it is deleted.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The package's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "name": "ended",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "package.get",
+      "confirmations": [],
+      "description": "One package, with what was picked for it. Only its sender sees what is in it. A vault that needs an identity check asks its sender for it.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The package's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "Package",
+          "name": "package",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "What was picked, where it is now, with all it holds now. A file that was replaced by a new one of its name counts as picked; what was left out leaves out both, the old one and the new one.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "entry_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "include",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "enum": [
+                "file",
+                "directory"
+              ],
+              "name": "type",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "size_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "picks",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Packed files that can't be sent any more, by their path in the package: deleted, or not readable by whoever packed them. At most 100.",
+          "items": "string",
+          "name": "missing_paths",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Those with new content since. At most 100.",
+          "items": "string",
+          "name": "changed_paths",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Those that were moved or renamed in the vault. At most 100.",
+          "fields": [
+            {
+              "description": "In the package.",
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "In the vault, now.",
+              "name": "to",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "moved_paths",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Files in the picked folders that aren't in the package: packing it again takes them in.",
+          "minimum": 0,
+          "name": "added",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Where they would be in the package. At most 100.",
+          "items": "string",
+          "name": "added_paths",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "package.link",
+      "confirmations": [],
+      "description": "Its link, to copy it again. A draft's doesn't work yet.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The package's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "description": "/gift#<token>: append to the origin its recipient opens. The token is the credential.",
+          "name": "url_path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "package.link.replace",
+      "confirmations": [],
+      "description": "Give it a new link. The old one, and every session opened with it, stop working at once.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The package's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "description": "/gift#<token>: append to the origin its recipient opens. The token is the credential.",
+          "name": "url_path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "package.list",
+      "confirmations": [],
+      "description": "The caller's packages, and every package of the vaults whose sharing they manage; newest first.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "items": "object",
+          "model": "Package",
+          "name": "packages",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "package.options",
+      "confirmations": [],
+      "description": "What this server can do for a package: whether it can confirm an address by email.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "fields": [
+            {
+              "name": "available",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "Why not: no email delivery is set up (vh email), or the operator switched email-verified links off (sharing.enable_email_validated).",
+              "enum": [
+                "not_configured",
+                "disabled"
+              ],
+              "name": "reason",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "name": "email",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "package.pause",
+      "confirmations": [],
+      "description": "Its link stops working, downloads that run included, until its sender resumes it (package.resume).",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The package's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "name": "paused",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "public",
+      "client_timeout_ms": 30000,
+      "command": "package.public.code",
+      "confirmations": [],
+      "description": "Send a one-time code to an address. The answer is the same whether or not the package is for that address; only then is a code sent, by this server's own email. Rate limited per client address and token: 5 per 15 minutes.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The link's token, the fragment of its address.",
+          "generator": {
+            "attrs": [
+              "public_token"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "generator": {
+            "kind": "email"
+          },
+          "name": "email",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "invalid",
+        "conflict",
+        "package_unavailable",
+        "share_email_unavailable"
+      ],
+      "refusal_kinds": [
+        "invalid",
+        "conflict",
+        "package_unavailable",
+        "share_email_unavailable"
+      ],
+      "response": [
+        {
+          "name": "challenge_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Good for the package once the code is confirmed.",
+          "name": "session_token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "public",
+      "client_timeout_ms": 15000,
+      "command": "package.public.confirm",
+      "confirmations": [],
+      "description": "Confirm an address with the code that was sent to it. The session is then good for a week after it was last used. Rate limited per client address and token: 8 per 15 minutes.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The link's token, the fragment of its address.",
+          "generator": {
+            "attrs": [
+              "public_token"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "From package.public.code.",
+          "generator": {
+            "attrs": [
+              "session_token"
+            ],
+            "entity": "package_challenge",
+            "kind": "ref",
+            "scope": "own"
+          },
+          "name": "session_token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "package_challenge",
+            "kind": "ref",
+            "scope": "own"
+          },
+          "name": "challenge_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The six digits from the email.",
+          "generator": {
+            "kind": "pattern",
+            "pattern": "{9}{9}{9}{9}{9}{9}"
+          },
+          "name": "code",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "invalid",
+        "package_code_refused",
+        "package_unavailable"
+      ],
+      "refusal_kinds": [
+        "invalid",
+        "package_code_refused",
+        "package_unavailable"
+      ],
+      "response": [
+        {
+          "enum": [
+            "ready",
+            "email_required"
+          ],
+          "name": "status",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Once ready. Nothing is told before.",
+          "model": "PackageForRecipient",
+          "name": "package",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "public",
+      "client_timeout_ms": 15000,
+      "command": "package.public.open",
+      "confirmations": [],
+      "description": "Open a package's link. Unknown, paused, over, ended, replaced and empty are one answer: package_unavailable. Rate limited per client address and token: 30 per 5 minutes.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The link's token, the fragment of its address.",
+          "generator": {
+            "attrs": [
+              "public_token"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Of somebody who confirmed their address in this browser before.",
+          "name": "session_token",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "invalid",
+        "package_unavailable"
+      ],
+      "refusal_kinds": [
+        "invalid",
+        "package_unavailable"
+      ],
+      "response": [
+        {
+          "enum": [
+            "ready",
+            "email_required"
+          ],
+          "name": "status",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Once ready. Nothing is told before.",
+          "model": "PackageForRecipient",
+          "name": "package",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "package.resume",
+      "confirmations": [],
+      "description": "The link of a paused package works again. Its sender only, who needs the right to share the files still.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The package's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "share_email_unavailable",
+        "identity_check_shares_not_allowed"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "share_email_unavailable",
+        "identity_check_shares_not_allowed"
+      ],
+      "response": [
+        {
+          "name": "paused",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "package.update",
+      "confirmations": [],
+      "description": "Change a package: absent members are left alone. Its link stays the same. Sessions of people who may no longer open it end.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The package's id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "package",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Its title for the recipient, and the name of the download. 1 to 160 characters.",
+          "name": "name",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "At most 2000. The nearest pick on an entry's path decides: its own, else that of the closest folder above it. What the picks come to now is written down as the package's contents, at most 50000 files and folders; what is put into a picked folder later isn't in it until picks are sent again.",
+          "fields": [
+            {
+              "generator": {
+                "attrs": [
+                  "id"
+                ],
+                "entity": "fs.entry",
+                "kind": "ref",
+                "scope": "any"
+              },
+              "minimum": 0,
+              "name": "entry_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "true: taken in, with everything in it. false: left out again.",
+              "generator": {
+                "kind": "const",
+                "values": [
+                  "true"
+                ]
+              },
+              "name": "include",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "[]"
+            ]
+          },
+          "items": "object",
+          "name": "picks",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Whom it is for, as they are greeted. At most 160 characters.",
+          "name": "recipient",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Whom it is from. At most 160 characters.",
+          "name": "sender",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Shown above the contents. At most 2000 characters.",
+          "name": "message",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "When its link stops working; null: when somebody ends it.",
+          "name": "until",
+          "one_of": [
+            {
+              "description": "Timestamp \"YYYY-MM-DD HH:MM:SS\" or ISO-8601, UTC.",
+              "name": "",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Epoch seconds.",
+              "name": "",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "required": false,
+          "types": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Who may open it, with a one-time code sent to them; none: whoever has the link. At most 50.",
+          "items": "string",
+          "name": "emails",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "false: from now on its link works. A package that was sent stays sent.",
+          "name": "draft",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "share_email_unavailable",
+        "identity_check_shares_not_allowed"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "share_email_unavailable",
+        "identity_check_shares_not_allowed"
+      ],
+      "response": [
+        {
+          "model": "Package",
+          "name": "package",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "null while it is a draft, and for anybody but its sender.",
+          "fields": [
+            {
+              "description": "/gift#<token>: append to the origin its recipient opens. The token is the credential.",
+              "name": "url_path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "name": "link",
+          "required": true,
+          "types": [
+            "object",
+            "null"
           ]
         }
       ],
@@ -93278,6 +96011,442 @@
     },
     {
       "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "sync.parity.get",
+      "confirmations": [],
+      "description": "How much of a vault each of its buckets holds in its current content, what says so for each file (the provider's list, its checksum, or only this server's records), and what is missing and why.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Totals are over the whole vault; false: over the files the caller can see.",
+          "name": "whole_vault",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The vault is behind an identity check this sign-in hasn't passed: no file is named.",
+          "name": "names_hidden",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SyncRemoteParity",
+          "name": "remotes",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": "SyncVaultParity",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "sync.parity.missing",
+      "confirmations": [],
+      "description": "The files one bucket lacks, page by page: what needs somebody first, then what is on its way.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Which bucket (vault.remote.list); needed with several.",
+          "minimum": 0,
+          "name": "remote_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "offset",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Default 100.",
+          "maximum": 500,
+          "minimum": 1,
+          "name": "limit",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "remote_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "names_hidden",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "offset",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Files the bucket lacks and the caller can see.",
+          "minimum": 0,
+          "name": "total",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "file_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "While it is sent.",
+              "minimum": 0,
+              "name": "bytes_done",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "As in SyncRemoteParity.missing.",
+              "name": "reason",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Why the last try failed, as in SyncFile.",
+              "name": "error",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": "SyncMissingPage",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "sync.progress.get",
+      "confirmations": [],
+      "description": "What the sync of each bucket is doing now: the running round file by file, what failed or is retried, the time left, and when the next round is due. Files the caller can't see are never named. Reading it asks neither the provider nor the database.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "One vault; without it every cloud vault the caller may follow.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "description": "The server's clock, epoch seconds: what the times in the answer are compared with.",
+          "name": "now",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SyncVaultProgress",
+          "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "sync.progress.subscribe",
+      "confirmations": [],
+      "description": "Follow the sync by push (design/sync/progress.md): answers as sync.progress.get, then sends unsolicited frames {\"command\": \"sync.progress.changed\", \"data\": {\"now\", \"vault\": SyncVaultProgress}} (no requestId) for each followed vault when something moved, at most once a second, and every 5 seconds while a round runs without news. Each frame is complete, so a missed one costs nothing. Without vault_id every cloud vault the caller may follow, later ones included. What the caller may see is checked again every 30 seconds; a vault they lost ends with {\"vault_id\", \"subscribed\": false}. The subscription ends with the session.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "One vault; without it every cloud vault the caller may follow.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "description": "The server's clock, epoch seconds: what the times in the answer are compared with.",
+          "name": "now",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SyncVaultProgress",
+          "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "sync.progress.unsubscribe",
+      "confirmations": [],
+      "description": "Stop following the sync of one vault, or without vault_id of all of them. Harmless when not subscribed.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "One vault; without it every cloud vault the caller may follow.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "description": "Always false.",
+          "name": "subscribed",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
       "client_timeout_ms": 15000,
       "command": "upstream.admin.disable",
       "confirmations": [],
@@ -100373,5 +103542,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "985f25dce1909e6bdfe2ec2c5405c639d82e68211de0e2dff8e560bf24fdc5a1"
+  "ws_hash": "50e3b62dd98ffca8a8b81e65ded233cf9e200be717e94bb9268d984cd23dbf92"
 }

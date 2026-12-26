@@ -70,6 +70,7 @@ enum MenuBarDebug {
                     "regular-windows: \(regular.count)",
                     "status-item: \(frame.map { "\(Int($0.minX)) \(Int($0.minY)) \(Int($0.width)) \(Int($0.height))" } ?? "none")",
                     "fleet: \(model.fleet.status.level) \(model.fleet.status.headline)",
+                    "status-item-says: \(statusItem().flatMap(Self.words) ?? "none")",
                     "login-item: \(model.loginItem.status)\(model.loginItem.problem.map { " (\($0))" } ?? "")",
                     "notifications: \(NotificationHub.shared.permission)",
                 ]
@@ -84,18 +85,35 @@ enum MenuBarDebug {
         for _ in 0..<100 where model.fleet.checkedAt == nil || model.fleet.isChecking {
             try? await Task.sleep(for: .milliseconds(100))
         }
+        for node in model.nodes { _ = model.syncFeed(for: node.id) }   // the panel reads them; let them subscribe first
         try? await Task.sleep(for: .milliseconds(600))
     }
 
-    /// The app's menu bar item's frame on screen (top-left origin), from this process's own accessibility tree.
-    static func statusItemFrame() -> CGRect? {
+    /// The app's menu bar item, from this process's own accessibility tree.
+    private static func statusItem() -> AXUIElement? {
         let app = AXUIElementCreateApplication(getpid())
         var extras: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &extras) == .success,
               let bar = extras, CFGetTypeID(bar) == AXUIElementGetTypeID() else { return nil }
         var children: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(bar as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
-              let item = (children as? [AXUIElement])?.first else { return nil }
+        guard AXUIElementCopyAttributeValue(bar as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success
+        else { return nil }
+        return (children as? [AXUIElement])?.first
+    }
+
+    /// What VoiceOver reads for the item: the fleet's headline and the sync sign.
+    private static func words(_ item: AXUIElement) -> String? {
+        for attribute in [kAXDescriptionAttribute, kAXTitleAttribute] {
+            var value: CFTypeRef?
+            if AXUIElementCopyAttributeValue(item, attribute as CFString, &value) == .success,
+               let text = value as? String, !text.isEmpty { return text }
+        }
+        return nil
+    }
+
+    /// Its frame on screen (top-left origin).
+    static func statusItemFrame() -> CGRect? {
+        guard let item = statusItem() else { return nil }
         var frame = CGRect.zero
         var position: CFTypeRef?
         var size: CFTypeRef?
@@ -121,8 +139,8 @@ enum MenuBarDebug {
     /// Each level drawn the way the menu bar draws a template image: its alpha, filled with the bar's ink.
     private static func writeIcons(to directory: URL) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let levels: [(FleetStatus.Level, String)] = [(.quiet, "quiet"), (.warnings, "warnings"),
-                                                     (.attention, "attention"), (.notReporting, "not-reporting")]
+        let levels: [(FleetStatus.Level, SyncSign?)] = [(.quiet, nil), (.warnings, nil), (.attention, nil), (.notReporting, nil),
+                                                        (.quiet, .moving), (.quiet, .trouble), (.attention, .moving)]
         let bars: [(name: String, bar: NSColor, ink: NSColor)] = [
             ("light", NSColor(white: 0.93, alpha: 1), .black), ("dark", NSColor(white: 0.14, alpha: 1), .white),
         ]
@@ -134,7 +152,7 @@ enum MenuBarDebug {
             bar.bar.setFill()
             NSRect(origin: .zero, size: sheet.size).fill()
             for (index, level) in levels.enumerated() {
-                let glyph = MenuBarIcon.image(for: level.0)
+                let glyph = MenuBarIcon.image(for: level.0, sync: level.1)
                 let side = MenuBarIcon.size.width * scale
                 let tinted = NSImage(size: NSSize(width: side, height: side))
                 tinted.lockFocus()
