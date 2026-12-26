@@ -239,7 +239,7 @@ private struct SetupGuideFailureView: View {
         case .consoleOnly:
             Callout(tone: .warn, systemImage: "lock") {
                 Text("Change this one in the web console").fontWeight(.semibold)
-                Text("A paired Mac can't lower a protection of \(node.displayName). Nothing was changed.")
+                Text("\(node.displayName) asks for a confirmation that a paired Mac can't give. Nothing was changed.")
                     .foregroundStyle(.fgMuted)
             }
         case .needsApprovalKey:

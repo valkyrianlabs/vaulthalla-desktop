@@ -89,12 +89,35 @@ nonisolated enum SetupGuidePreviewData: PreviewFeature {
       {"id": "email", "text": "Without it, the server can’t send warnings, and links for named people don’t work.", "title": "Email isn’t set up"}
      ],
      "question": null,
-     "status": "started",
+     "status": "new",
      "steps": [
       {
-       "facts": [],
+       "facts": [
+        {"keys": ["trash.max_size", "trash.low_space"], "text": "How much of the disk the trash may take is under Settings. A vault can have a time of its own."}
+       ],
        "id": "deleted",
        "questions": [
+        {
+         "answer": "One day",
+         "answered": false,
+         "applies": "Works at once, also for what is in the trash already",
+         "choices": [
+          {"id": "hours_2", "text": "For a quick undo. Takes up the least room.", "title": "2 hours", "unavailable": ""},
+          {"id": "day", "text": "Enough to notice most mistakes.", "title": "One day", "unavailable": ""},
+          {"id": "week", "text": "For mistakes you notice late.", "title": "One week", "unavailable": ""},
+          {"id": "off", "text": "Nobody can bring them back, not even you.", "title": "Don’t keep them", "unavailable": ""}
+         ],
+         "current": "day",
+         "id": "trash",
+         "keep_in_mind": "When the trash is full or the disk runs low, the oldest files go first, even before their time is up. If a vault’s sync can replace files, it keeps them for at least an hour.",
+         "keys": ["trash.keep"],
+         "name": "Deleted files",
+         "preselected": "day",
+         "recommended": "day",
+         "text": "When someone deletes or replaces a file, the old one waits in the trash first. Until it’s gone from there, you can bring it back.",
+         "title": "How long should deleted files be kept?",
+         "value": null
+        },
         {
          "answer": "One day",
          "answered": false,
@@ -230,7 +253,8 @@ nonisolated enum SetupGuidePreviewData: PreviewFeature {
       {
        "facts": [
         {"keys": ["stats_snapshots.retention_days", "stats_snapshots.rollup_1h_retention_days"], "text": "Statistics are kept for up to a year."},
-        {"keys": ["auditing.audit_log.max_retained_logs_size"], "text": "Log files take 1 GB at most."}
+        {"keys": ["auditing.audit_log.max_retained_logs_size"], "text": "Log files take 1 GB at most."},
+        {"keys": ["disk.keep_free"], "text": "The server always keeps some of its disk free. When there is less, it takes no new files."}
        ],
        "id": "space",
        "questions": [
@@ -394,7 +418,7 @@ nonisolated enum SetupGuidePreviewData: PreviewFeature {
        "title": "If this server breaks"
       }
      ],
-     "total": 13,
+     "total": 14,
      "vault_id": 1
     }
     """#

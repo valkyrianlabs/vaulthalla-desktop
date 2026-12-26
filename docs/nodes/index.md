@@ -64,7 +64,7 @@ pairing again.
 ## Set up a new server
 
 The first time you open a new server (Vaulthalla 1.44 or later) as a super admin, its setup guide opens: a few questions
-about deleted vaults, who can get in, cost and disk space, the first vault, and what happens if the server breaks. It is the
+about deleted files and vaults, who can get in, cost and disk space, the first vault, and what happens if the server breaks. It is the
 same guide as in the web console, with the same answers, so you can start in one and go on in the other.
 
 - **Continue** saves that answer at once. **Later** closes the guide and keeps your place.
@@ -73,7 +73,8 @@ same guide as in the web console, with the same answers, so you can start in one
 
 This Mac saves the answers with its own pairing. Letting Vaulthalla Desktop connect from other computers asks for
 [an approval](/devices#approvals-which-prompt-appears-when) on this Mac. Lowering a protection, such as asking fewer people for a second step at sign-in, has to
-be done in the web console, and so does turning on passkeys, which belong to its address.
+be done in the web console. So do keeping deleted vaults or the history for less time, changing how long the trash keeps
+files, and turning on passkeys, which belong to the console's address.
 
 A server that was in use before the guide existed doesn't open it by itself.
 

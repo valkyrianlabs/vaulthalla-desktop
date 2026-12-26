@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "dec96a7d",
+  "server_commit": "67de6217",
   "server_branch": "claude/setup-guide",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "8bc369f17ff311671bebc76fc48d98a0c3d45400008f844b6c163a92e118b77e",
-  "models_hash": "b3cde4ed0b56a12e50211fc08fb1e78c306114076d1a78383073d59d8b3f5596",
+  "ws_hash": "ca5b1b32cf72c9aee273d27d8bdf04b0b36a5193e3f4afb0ef175542e618dfae",
+  "models_hash": "4445b988808b01b1dd2137d3ebab9147a6c12451076e78cdd1f287b5683761ca",
   "note": "the setup guide's draft branch; vendor again once it is merged"
 }

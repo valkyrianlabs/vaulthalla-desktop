@@ -149,6 +149,9 @@ public enum SetupGuideFailure: Hashable, Sendable {
             self = .cancelled
         case WsError.stepUpRequired:
             self = .consoleOnly
+        // Less time in the trash: files would go for good, and the approval after the question is the console's anyway.
+        case WsError.needsConfirmation:
+            self = .consoleOnly
         case let error as WsError:
             self = error.code == "approval_key_unavailable" ? .needsApprovalKey : .refused(error)
         default:

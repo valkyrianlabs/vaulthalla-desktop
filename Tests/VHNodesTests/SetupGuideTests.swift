@@ -92,6 +92,7 @@ import VHTransport
         let port = WsStepUp(family: "device.trust", target: "device.remote", methods: ["device_approval", "console_approval"])
         #expect(SetupGuideFailure(DeviceApprovalError.consoleApprovalRequired(settings)) == .consoleOnly)
         #expect(SetupGuideFailure(DeviceApprovalError.consoleApprovalRequired(port)) == .needsApprovalKey)
+        #expect(SetupGuideFailure(WsError.needsConfirmation(code: "trash_keep_less", message: "")) == .consoleOnly)
         #expect(SetupGuideFailure(CancellationError()) == .cancelled)
         #expect(SetupGuideFailure(WsError.denied("no")) == .refused(.denied("no")))
     }
