@@ -12,8 +12,9 @@ struct MenuBarLabel: View {
 
     var body: some View {
         let status = model.fleet.status
-        Image(nsImage: MenuBarIcon.image(for: status.level))
-            .accessibilityLabel("Vaulthalla: \(status.headline)")
+        let sync = model.syncSign
+        Image(nsImage: MenuBarIcon.image(for: status.level, sync: sync))
+            .accessibilityLabel("Vaulthalla: \(status.headline)\(sync.map { ". \($0.text)" } ?? "")")
             .task { MainWindow.open = openWindow }
     }
 }
@@ -108,9 +109,19 @@ struct MenuBarPanel: View {
             let rounds = syncing
             if !rounds.isEmpty {
                 divider
-                section("Syncing") {
+                section(rounds.contains { $0.entry.round.isRunning } ? "Syncing" : "Sync") {
                     ForEach(rounds.prefix(Self.shownRounds)) { item in
-                        PanelSyncRow(entry: item.entry) { open { model.selectNode(item.node, section: .sync) } }
+                        if item.entry.round.isRunning {
+                            PanelSyncRow(entry: item.entry, isStuck: item.isStuck) {
+                                open { model.selectNode(item.node, section: .sync) }
+                            }
+                        } else {
+                            PanelRow(systemImage: "exclamationmark.circle", tone: .warn,
+                                     title: "\(item.entry.vaultName) to \(item.entry.remote.provider ?? item.entry.remote.name)",
+                                     subtitle: "\(BucketText.files(item.entry.round.failed.files)) failed in the last round") {
+                                open { model.selectNode(item.node, section: .sync) }
+                            }
+                        }
                     }
                     if rounds.count > Self.shownRounds {
                         PanelRow(systemImage: "ellipsis", tone: nil, title: "and \(rounds.count - Self.shownRounds) more",
@@ -246,14 +257,17 @@ struct MenuBarPanel: View {
         struct ID: Hashable { var node: NodeID, entry: SyncFeed.Entry.ID }
         var node: NodeID
         var entry: SyncFeed.Entry
+        var isStuck = false
         var id: ID { ID(node: node, entry: entry.id) }
     }
 
-    /// The rounds running on any node, live while the panel is open.
+    /// The rounds running on any node, live while the panel is open, then those that left files behind: whatever the
+    /// icon's sync sign is about is said here.
     private var syncing: [Round] {
-        model.nodes.flatMap { node in
-            (model.syncFeed(for: node.id)?.running ?? []).map { Round(node: node.id, entry: $0) }
-        }
+        let feeds = model.nodes.compactMap { node in model.syncFeed(for: node.id).map { (node.id, $0) } }
+        return feeds.flatMap { id, feed in
+            feed.running.map { Round(node: id, entry: $0, isStuck: $0.round.isStuck(clock: feed.clock, now: .now)) }
+        } + feeds.flatMap { id, feed in feed.failed.map { Round(node: id, entry: $0) } }
     }
 
     // MARK: Attention
@@ -466,9 +480,16 @@ private struct PanelFigure: View {
 /// A running sync round: which vault goes where, how far it is and how long it still takes.
 private struct PanelSyncRow: View {
     var entry: SyncFeed.Entry
+    var isStuck: Bool
     var action: () -> Void
 
     @State private var hovering = false
+
+    private var trouble: String? {
+        let failed = entry.round.failed.files
+        if failed > 0 { return "\(BucketText.files(failed)) failed" }
+        return isStuck ? "nothing is moving" : nil
+    }
 
     var body: some View {
         let round = entry.round
@@ -478,8 +499,9 @@ private struct PanelSyncRow: View {
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                SyncBar(parts: [.init(round.fraction, round.isRetrying ? StatusTone.warn.color : .accentFill)], height: 5)
-                Text([round.percentText, round.timeLeftText ?? round.stateText].joined(separator: ", "))
+                SyncBar(parts: [.init(round.fraction, round.isRetrying || trouble != nil ? StatusTone.warn.color : .accentFill)], height: 5)
+                Text([round.percentText, trouble, isStuck ? nil : round.timeLeftText ?? round.stateText]
+                    .compactMap(\.self).joined(separator: ", "))
                     .font(.caption)
                     .foregroundStyle(.fgMuted)
                     .monospacedDigit()

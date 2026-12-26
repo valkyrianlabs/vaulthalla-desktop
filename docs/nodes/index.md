@@ -409,7 +409,8 @@ reads "User 3". Server side:
 ## Sync
 
 What the node's sync is doing, live, for every vault with a bucket this account may see. While something runs, the sidebar
-shows how far it is next to **Sync**, and the [menu bar panel](/menu-bar) has a line for it.
+shows a dot on **Sync** and how far it is, and the [menu bar icon](/menu-bar#the-icon) carries an arrow. When a file could
+not be sent, or nothing moves any more, both show an exclamation mark instead.
 
 **A running sync** has a card of its own:
 

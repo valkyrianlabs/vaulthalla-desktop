@@ -69,6 +69,29 @@ private func share(_ part: Int64, of whole: Int64) -> Double {
     whole > 0 ? min(1, max(0, Double(part) / Double(whole))) : 0
 }
 
+// MARK: - The sign
+
+/// What the menu bar icon and the sidebar's Sync row carry while there is something to know. Each has its own shape, so
+/// neither is told by colour alone. A round that only compares has none: it comes every few minutes.
+public enum SyncSign: Hashable, Sendable {
+    /// Files (or deletions) are on their way.
+    case moving
+    /// A file failed and waits for the next round, or a running round is stuck.
+    case trouble
+
+    /// Of several: what needs a look comes first.
+    public static func of(_ signs: some Sequence<SyncSign>) -> SyncSign? {
+        signs.reduce(nil) { $0 == .trouble ? $0 : $1 }
+    }
+
+    public var text: String {
+        switch self {
+        case .moving: "Syncing"
+        case .trouble: "A sync needs a look"
+        }
+    }
+}
+
 // MARK: - A round
 
 extension WsModel.SyncPass {
@@ -89,6 +112,13 @@ extension WsModel.SyncPass {
 
     /// "62%": rounded down, so 100 is said once it is true.
     public var percentText: String { "\(Int(fraction * 100))%" }
+
+    /// Files are on their way for more than a minute and nothing of them arrived in the last half: a connection that is
+    /// gone, or a provider that doesn't answer. A dropped part that is sent again in time isn't that.
+    public func isStuck(clock: ServerClock, now: Date) -> Bool {
+        isRunning && bytesPerSecond == nil && !active.isEmpty
+            && active.allSatisfy { $0.startedAt.map { now.timeIntervalSince(clock.date($0)) > 60 } ?? false }
+    }
 
     public var isRetrying: Bool { active.contains { $0.state == SyncMovingFile.State.retrying } }
 
@@ -174,6 +204,11 @@ extension WsModel.SyncRemoteProgress {
 
     /// The last round, when some of its files failed and no running round took them up yet.
     public var failedRound: SyncRound? { round == nil ? last.flatMap { $0.failed.files > 0 ? $0 : nil } : nil }
+
+    public func sign(clock: ServerClock, now: Date) -> SyncSign? {
+        guard let round else { return failedRound == nil ? nil : .trouble }
+        return round.failed.files > 0 || round.isStuck(clock: clock, now: now) ? .trouble : .moving
+    }
 
     public func nextText(clock: ServerClock, now: Date) -> String {
         switch next.state {

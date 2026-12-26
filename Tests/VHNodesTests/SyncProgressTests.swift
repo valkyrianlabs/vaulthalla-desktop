@@ -89,6 +89,41 @@ import VHCore
         #expect(node.count(of: "sync.progress.get") == 0)
     }
 
+    /// Worth: the sign on the menu bar icon shows for files on their way, not for the empty check every few minutes, looks
+    /// different when one failed or nothing moves, survives into the wait after a bad round, and goes with the connection.
+    @MainActor @Test func theSignTellsMovingFromTrouble() async {
+        let node = ScriptedNode()
+        node.answer("sync.progress.subscribe") { _ in Self.answer([Self.vault(3, "Photos", [Self.remote()])]) }
+        let clock = ManualClock()
+        let queries = NodeQueries(transport: HeldNode(node), clock: clock)
+        queries.protocolChanged(Self.negotiated(capable: true))
+        let feed = SyncFeed(queries: queries, now: { Date(timeIntervalSince1970: 1000) })
+        await Self.connect(feed)
+        #expect(feed.sign == nil)
+        func sign(_ remotes: SyncRemote..., now: Int64 = 1000) -> SyncSign? {
+            feed.changed(.vault(Self.vault(3, "Photos", remotes), serverNow: now))
+            return feed.sign
+        }
+        #expect(sign(Self.remote(running: Self.round(total: Self.tally(0, 0), moved: 0))) == nil, "a round that only compares")
+        #expect(sign(Self.remote(running: Self.round())) == .moving)
+        #expect(sign(Self.remote(running: Self.round(total: Self.tally(0, 0), moved: 0, removals: 3))) == .moving)
+
+        let failed = Self.round(failed: Self.tally(1, 100))
+        #expect(sign(Self.remote(running: failed)) == .trouble)
+        #expect(sign(Self.remote(running: Self.round()), Self.remote(2, running: failed)) == .trouble, "what needs a look comes first")
+        let ended = Self.round(status: "error", failed: Self.tally(1, 100))
+        #expect(sign(Self.remote(last: ended)) == .trouble)
+        #expect(sign(Self.remote(running: Self.round(run: "r2"), last: ended)) == .moving, "it is being tried again")
+
+        // On its way since 100 with nothing arriving; the server's clock counts, not this Mac's.
+        let silent = Self.round(active: [Self.file()])
+        #expect(sign(Self.remote(running: silent), now: 130) == .moving, "it has only just begun")
+        #expect(sign(Self.remote(running: silent), now: 170) == .trouble)
+
+        queries.connectionChanged(online: false)
+        #expect(feed.sign == nil, "what is on hand is old")
+    }
+
     /// Worth: a node without the capability is never asked, and one that refuses the subscription is polled by the page.
     @MainActor @Test func anOlderNodeIsNotAskedAndARefusedSubscriptionIsPolled() async throws {
         let older = ScriptedNode()

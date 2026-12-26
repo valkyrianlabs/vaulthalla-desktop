@@ -83,7 +83,9 @@ struct SyncRoundPanel: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
-                    StatusBadge(label: round.stateText, tone: round.isRetrying ? .warn : .info, pulse: true)
+                    let stuck = round.isStuck(clock: clock, now: now)
+                    StatusBadge(label: stuck ? "Nothing is moving" : round.stateText,
+                                tone: stuck || round.isRetrying ? .warn : .info, pulse: !stuck)
                 }
                 figures
                 VStack(alignment: .leading, spacing: 9) {
@@ -395,6 +397,46 @@ struct SyncFill: View {
 extension View {
     /// The sidebar's Sync row says how far the running uploads are.
     func syncBadge(section: NodeSection, node: Node) -> some View { modifier(SyncBadge(isSync: section == .sync, node: node)) }
+
+    /// The Sync row's icon carries the same sign as the menu bar item: a dot while files are on their way, an exclamation
+    /// mark when one failed or nothing moves any more.
+    func syncSign(section: NodeSection, node: Node) -> some View { modifier(SyncSignMark(isSync: section == .sync, node: node)) }
+}
+
+private struct SyncSignMark: ViewModifier {
+    var isSync: Bool
+    var node: Node
+
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        if isSync, let sign = model.syncFeed(for: node.id)?.sign {
+            content
+                .mask {   // a gap around the sign, so it reads against the symbol
+                    Rectangle()
+                        .overlay(alignment: .bottomTrailing) {
+                            Circle().frame(width: 12, height: 12).offset(x: 3, y: 4).blendMode(.destinationOut)
+                        }
+                        .compositingGroup()
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    Group {
+                        switch sign {
+                        case .moving: Circle().fill(Color.accentText).frame(width: 7, height: 7).padding(2)
+                        case .trouble:
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Color.black, StatusTone.warn.color)
+                                .frame(width: 11, height: 11)
+                        }
+                    }
+                    .offset(x: 2.5, y: 3.5)
+                }
+                .accessibilityLabel(sign.text)
+        } else {
+            content
+        }
+    }
 }
 
 private struct SyncBadge: ViewModifier {
@@ -404,6 +446,13 @@ private struct SyncBadge: ViewModifier {
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
-        content.badge(isSync ? model.syncFeed(for: node.id)?.badge.map { Text($0).monospacedDigit() } : nil)
+        if isSync {
+            let feed = model.syncFeed(for: node.id)
+            content
+                .badge(feed?.badge.map { Text($0).monospacedDigit() })
+                .help(feed?.sign?.text ?? "")
+        } else {
+            content
+        }
     }
 }

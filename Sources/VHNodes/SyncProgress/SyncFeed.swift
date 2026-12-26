@@ -103,6 +103,14 @@ public final class SyncFeed {
         return "\(Int(min(Double(moved) / Double(total), 0.99) * 100))%"
     }
 
+    /// The sign for all of it; nil while nothing moves and nothing is left behind, and while the node can't be reached
+    /// (what is on hand is old then). A running round is reported every few seconds, so a stuck one shows by itself.
+    public var sign: SyncSign? {
+        guard queries.isConnected else { return nil }
+        let now = now()
+        return SyncSign.of(vaults.values.flatMap(\.remotes).compactMap { $0.sign(clock: clock, now: now) })
+    }
+
     // MARK: The connection
 
     /// The app reports the node's connection. Online: subscribe, once per connection. Offline: what is on hand stays, and

@@ -796,6 +796,13 @@ final class AppModel {
         return made
     }
 
+    /// The menu bar icon's sync sign, over every node that isn't muted (as the rest of the icon). Reading the node's
+    /// connection first also has the icon look again when one comes online: `syncFeed(for:)` alone is not observed.
+    var syncSign: SyncSign? {
+        SyncSign.of(nodes.filter { liveStatus[$0.id] == .online && !preferences.isMuted($0.id) }
+            .compactMap { syncFeed(for: $0.id)?.sign })
+    }
+
     /// The app became active or inactive, or its window was hidden or shown: polling follows.
     func setAppActive(_ active: Bool) {
         if sessions != nil { mainThreadWatchdog.setRunning(active) }

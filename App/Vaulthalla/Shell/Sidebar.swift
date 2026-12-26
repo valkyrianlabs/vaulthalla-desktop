@@ -49,7 +49,11 @@ struct Sidebar: View {
                 ForEach(model.nodes) { node in
                     DisclosureGroup(isExpanded: expanded(node.id)) {
                         ForEach(model.sections(for: node)) { section in
-                            Label(section.title, systemImage: section.systemImage)
+                            Label {
+                                Text(section.title)
+                            } icon: {
+                                Image(systemName: section.systemImage).syncSign(section: section, node: node)
+                            }
                                 .syncBadge(section: section, node: node)
                                 .syncConflictsBadge(section: section, node: node)
                                 .healthBadge(section: section, node: node)
