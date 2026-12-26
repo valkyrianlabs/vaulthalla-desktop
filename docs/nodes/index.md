@@ -199,6 +199,20 @@ quit. An upload from an external drive that is disconnected shows "Waiting for" 
 transfers, and resumes where it stopped once the drive is back. **Recovery History…** lists a vault's snapshots and file versions: plan a restore, then run it. Server side:
 [File Recovery](https://vaulthalla.io/docs/server/vaults/recovery).
 
+### Upload over a file that is already there
+
+If a name is taken, Desktop asks once for the whole upload (servers from 1.44 on; an older server refuses the file):
+
+- **Replace** puts your file in its place, if your role may overwrite. The window says where the content that is there
+  goes: usually to the trash, for as long as the vault keeps deleted files; with local versioning on, it stays as an
+  earlier version.
+- **Keep Both** uploads yours under a free name, such as `Budget (2).xlsx`.
+- **Cancel** uploads nothing.
+
+The window also says what is known of your file: that it holds the same content (then nothing is sent), that it is an
+earlier version of the file on the server, or that its own date is older. These are warnings; the choice is yours.
+Finder keeps both versions of a file as before.
+
 ### Bring back a deleted file
 
 On servers from 1.44 on, a deleted or replaced file waits in its vault's trash, 24 hours unless the vault or the server is
@@ -208,6 +222,7 @@ file has left.
 - **Restore** puts a file back where it was. If another file has its name by now, it comes back beside it.
 - A file whose content is only in a bucket is downloaded by the server first, at the price shown. An archived one is
   back at once, but has to be fetched from the archive before it opens.
+- What a file held before it was replaced can be **Put Back** into the file, or restored beside it.
 - **Delete for Good…** and **Empty Trash…** end the wait, on the server and in every bucket.
 
 How long files stay is set in the web console or with `vh trash keep`.

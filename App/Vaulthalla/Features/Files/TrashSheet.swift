@@ -81,8 +81,8 @@ struct TrashSheet: View {
         } else {
             List(selection: $selection) {
                 ForEach(trash.items, id: \.id) { item in
-                    TrashRow(item: item, canRestore: !isManaged && !trash.isBusy) {
-                        Task { await trash.restore([item.id]) }
+                    TrashRow(item: item, canRestore: !isManaged && !trash.isBusy) { inPlace in
+                        Task { await trash.restore([item.id], inPlace: inPlace) }
                     }
                 }
                 if trash.next != nil {
@@ -124,7 +124,8 @@ struct TrashSheet: View {
 private struct TrashRow: View {
     var item: WsModel.TrashItem
     var canRestore: Bool
-    var restore: () -> Void
+    /// true: into the file it was the content of.
+    var restore: (_ inPlace: Bool) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -158,9 +159,16 @@ private struct TrashRow: View {
                     StatusBadge(label: left, tone: (item.secondsLeft ?? 0) < 3600 ? .warn : .neutralTone)
                 }
                 if canRestore {
-                    Button("Restore", action: restore)
-                        .controlSize(.small)
-                        .disabled(!TrashText.canRestore(item))
+                    if TrashText.canPutBack(item) {
+                        Button("Put Back") { restore(true) }
+                            .controlSize(.small)
+                        Button("Restore Beside It") { restore(false) }
+                            .controlSize(.small)
+                    } else {
+                        Button("Restore") { restore(false) }
+                            .controlSize(.small)
+                            .disabled(!TrashText.canRestore(item))
+                    }
                 }
             }
         }
@@ -216,14 +224,15 @@ final class VaultTrash {
         self.next = answer.next
     }
 
-    func restore(_ ids: [Int64]) async {
+    func restore(_ ids: [Int64], inPlace: Bool = false) async {
         isRestoring = true
         restoreError = nil
         outcome = []
         var files: [WsModel.TrashRestoreResult.File] = []
         var left = ids
         while !left.isEmpty {
-            let result = await queries.perform(Ws.Trash.Restore.self, .init(vaultID: vaultID, ids: Array(left.prefix(Self.most))),
+            let result = await queries.perform(Ws.Trash.Restore.self, .init(
+                vaultID: vaultID, ids: Array(left.prefix(Self.most)), inPlace: inPlace ? true : nil),
                                                invalidating: ["fs.dir", "fs.list", "trash"])
             guard case .success(let answer) = result else {
                 if case .failure(let error) = result { restoreError = error }

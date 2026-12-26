@@ -45,7 +45,7 @@ public enum TrashText {
     }
 
     public static func cause(_ item: WsModel.TrashItem) -> String {
-        if item.cause == WsModel.TrashItem.Cause.sync { return "Removed by sync" }
+        if item.cause == WsModel.TrashItem.Cause.sync { return "\(item.earlierContent ? "Replaced" : "Removed") by sync" }
         let what = item.cause == WsModel.TrashItem.Cause.replaced ? "Replaced" : "Deleted"
         return item.trashedBy.map { "\(what) by \($0)" } ?? what
     }
@@ -61,16 +61,25 @@ public enum TrashText {
         default: ["Its content is gone."]
         }
         notes += item.conditions
-        if item.nameInUse { notes.append("Another file has its name now: it comes back beside it.") }
+        if item.earlierContent {
+            notes.insert(item.file.map { "What this file held before it was replaced.\($0 == item.path ? "" : " The file is now \($0).")" }
+                ?? "What this file held before it was replaced. The file itself is gone, so it comes back as a file of its own.", at: 0)
+        } else if item.nameInUse { notes.append("Another file has its name now: it comes back beside it.") }
         return notes
     }
+
+    /// Its file is still there: the content can go back into it.
+    public static func canPutBack(_ item: WsModel.TrashItem) -> Bool { item.earlierContent && item.file != nil && canRestore(item) }
 
     public static func canRestore(_ item: WsModel.TrashItem) -> Bool { item.content != WsModel.TrashItem.Content.gone }
 
     /// What a restore did, for the person: the outcome first, then what isn't as they may expect.
     public static func outcome(_ files: [WsModel.TrashRestoreResult.File]) -> [String] {
         var lines: [String] = []
-        let back = files.filter { $0.restoredTo != nil }
+        for file in files where file.inPlace {
+            lines.append("\(file.restoredTo ?? file.path) has its earlier content again. What it held until now is in the trash.")
+        }
+        let back = files.filter { $0.restoredTo != nil && !$0.inPlace }
         if !back.isEmpty { lines.append("Restored \(Self.files(Int64(back.count))).") }
         for file in back {
             if let place = file.restoredTo, place != file.path { lines.append("\(file.path) came back as \(place), because another file has its name.") }

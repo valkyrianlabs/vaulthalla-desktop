@@ -181,6 +181,10 @@ public struct ResumableUploadRecord: Codable, Sendable, Identifiable, Hashable {
         public var mimeType: String?
         public var sourceVolume: UploadSourceVolume?
         public var precondition: UploadPrecondition
+        /// A person was asked before this replaces what is there; nil in older records.
+        public var confirmed: Bool?
+        /// The source is the person's own file, so its modification date is the content's. Not so for a copy made to send.
+        public var hasOwnDate: Bool?
         /// The source as it was when its first byte was sent; nil before.
         public var identity: SourceIdentity?
         public var state: State
@@ -199,13 +203,14 @@ public struct ResumableUploadRecord: Codable, Sendable, Identifiable, Hashable {
         }
 
         public init(source: URL, relativePath: String, path: String, size: Int64, mimeType: String?,
-                    precondition: UploadPrecondition) {
+                    precondition: UploadPrecondition, confirmed: Bool? = nil) {
             self.source = source
             self.relativePath = relativePath
             self.path = path
             self.size = size
             self.mimeType = mimeType
             self.precondition = precondition
+            self.confirmed = confirmed
             state = .pending
             stored = ByteRanges()
             restarts = 0

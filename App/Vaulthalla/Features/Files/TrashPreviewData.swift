@@ -11,16 +11,19 @@ nonisolated enum TrashPreviewData {
     private static func item(_ id: Int64, _ path: String, _ size: Int64, ago: Int64, left: Int64, by: String? = "ada",
                              cause: String = WsModel.TrashItem.Cause.deleted, inUse: Bool = false,
                              content: String = WsModel.TrashItem.Content.here, bucket: String? = nil, cost: String? = nil,
-                             conditions: [String] = []) -> WsModel.TrashItem {
+                             conditions: [String] = [], earlierOf: String? = nil) -> WsModel.TrashItem {
         .init(id: id, path: path, name: VaultPath(normalizing: path).name, sizeBytes: size,
               trashedAt: ISO8601DateFormatter().string(from: .now.addingTimeInterval(TimeInterval(-ago))), trashedBy: by,
-              cause: cause, secondsLeft: left, nameInUse: inUse, content: content, bucket: bucket, cost: cost,
+              cause: cause, secondsLeft: left, nameInUse: inUse, earlierContent: earlierOf != nil, file: earlierOf,
+              content: content, bucket: bucket, cost: cost,
               conditions: conditions)
     }
 
     private static let items = Mutex<[WsModel.TrashItem]>([
         item(131, "/Taxes/2025 (preview).xlsx", 48_200, ago: 900, left: 85_500, inUse: true),
         item(130, "/Photos/Summer/beach (preview).heic", 4_100_000, ago: 7_200, left: 79_200),
+        item(128, "/Letters/invitation (preview).pages", 198_000, ago: 14_400, left: 72_000,
+             cause: WsModel.TrashItem.Cause.replaced, inUse: true, earlierOf: "/Letters/invitation (preview).pages"),
         item(127, "/Letters/draft (preview).pages", 312_000, ago: 21_600, left: 64_800, by: nil, cause: WsModel.TrashItem.Cause.sync),
         item(124, "/Films/holiday (preview).mp4", 2_300_000_000, ago: 50_400, left: 36_000,
              content: WsModel.TrashItem.Content.bucket, bucket: "b2", cost: "$0.02"),
@@ -43,7 +46,8 @@ nonisolated enum TrashPreviewData {
             guard let p = payload as? Ws.Trash.Restore.Payload else { throw .invalid("Bad payload.") }
             let back = take { p.ids.contains($0.id) }
             return Ws.Trash.Restore.Response(result: .init(
-                files: back.map { .init(id: $0.id, path: $0.path, restoredTo: $0.nameInUse ? "\($0.path) (restored)" : $0.path) },
+                files: back.map { .init(id: $0.id, path: $0.path, restoredTo: $0.nameInUse && p.inPlace != true ? "\($0.path) (restored)" : $0.path,
+                                        inPlace: p.inPlace == true) },
                 restored: Int64(back.count), failed: 0, left: []))
         case .trashEmpty:
             guard let p = payload as? Ws.Trash.Empty.Payload else { throw .invalid("Bad payload.") }

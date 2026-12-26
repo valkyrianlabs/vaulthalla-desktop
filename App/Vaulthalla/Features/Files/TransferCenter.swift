@@ -168,8 +168,9 @@ final class TransferCenter {
             })
             for record in records where !known.contains(record.id) {
                 let files = record.files.map {
-                    VaultLanes.UploadFile(source: $0.source, relativePath: $0.relativePath, size: $0.size,
-                                          mimeType: $0.mimeType)
+                    let replaces: String? = if case .replace(let version) = $0.precondition { version } else { nil }
+                    return VaultLanes.UploadFile(source: $0.source, relativePath: $0.relativePath, size: $0.size,
+                                                 mimeType: $0.mimeType, replaces: replaces)
                 }
                 let title = files.count == 1 ? (files[0].relativePath as NSString).lastPathComponent : "\(files.count) files"
                 let folder = VaultPath(normalizing: record.directory)

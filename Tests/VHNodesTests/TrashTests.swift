@@ -6,9 +6,9 @@ import VHContract
 @Suite struct TrashTests {
     private static func item(_ path: String = "/a.txt", cause: String = "deleted", by: String? = "ada", inUse: Bool = false,
                              content: String = "here", bucket: String? = nil, cost: String? = nil,
-                             conditions: [String] = []) -> WsModel.TrashItem {
+                             conditions: [String] = [], earlier: Bool = false, file: String? = nil) -> WsModel.TrashItem {
         .init(id: 1, path: path, name: "a.txt", sizeBytes: 1, trashedAt: "2026-12-26T00:00:00Z", trashedBy: by, cause: cause,
-              secondsLeft: 60, nameInUse: inUse, content: content, bucket: bucket, cost: cost, conditions: conditions)
+              secondsLeft: 60, nameInUse: inUse, earlierContent: earlier, file: file, content: content, bucket: bucket, cost: cost, conditions: conditions)
     }
 
     private static func keep(_ seconds: Int64, managedBy: String? = nil) -> WsModel.TrashKeep {
@@ -49,9 +49,22 @@ import VHContract
     }
 
     @Test func aRestoreSaysWhatIsNotAsExpected() {
-        #expect(TrashText.outcome([.init(id: 1, path: "/a", restoredTo: "/a"), .init(id: 2, path: "/b", restoredTo: "/b (restored)"),
-                                   .init(id: 3, path: "/c", error: "no space")]) ==
+        #expect(TrashText.outcome([.init(id: 1, path: "/a", restoredTo: "/a", inPlace: false), .init(id: 2, path: "/b", restoredTo: "/b (restored)", inPlace: false),
+                                   .init(id: 3, path: "/c", inPlace: false, error: "no space")]) ==
             ["Restored 2 files.", "/b came back as /b (restored), because another file has its name.", "/c: no space"])
         #expect(TrashText.outcome([]).isEmpty)
+        #expect(TrashText.outcome([.init(id: 1, path: "/a", restoredTo: "/a", inPlace: true)]) ==
+            ["/a has its earlier content again. What it held until now is in the trash."])
+    }
+
+    @Test func earlierContentSaysWhereItsFileIs() {
+        let here = Self.item(cause: "replaced", inUse: true, earlier: true, file: "/a.txt")
+        #expect(TrashText.notes(here) == ["What this file held before it was replaced."])
+        #expect(TrashText.canPutBack(here))
+        #expect(TrashText.notes(Self.item(earlier: true, file: "/b.txt")) ==
+            ["What this file held before it was replaced. The file is now /b.txt."])
+        #expect(!TrashText.canPutBack(Self.item(earlier: true)))
+        #expect(!TrashText.canPutBack(Self.item(content: "gone", earlier: true, file: "/a.txt")))
+        #expect(!TrashText.canPutBack(Self.item()))
     }
 }

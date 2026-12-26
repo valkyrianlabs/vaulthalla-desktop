@@ -107,8 +107,10 @@ public struct ResumableUploader: Sendable {
         return ResumableUploadRecord(id: id, vaultID: vaultID, directory: target, files: files.map {
             var file = ResumableUploadRecord.File(
                 source: $0.source, relativePath: $0.relativePath, path: VaultPathString.join(target, $0.relativePath),
-                size: $0.size, mimeType: $0.mimeType, precondition: .reject)
+                size: $0.size, mimeType: $0.mimeType, precondition: $0.replaces.map { .replace($0) } ?? .reject,
+                confirmed: $0.replaces == nil ? nil : true)
             file.sourceVolume = UploadSourceVolume.of($0.source)
+            file.hasOwnDate = true
             return file
         })
     }
@@ -338,6 +340,9 @@ public struct ResumableUploader: Sendable {
                 var duplicate_policy: String?
                 var if_none_match: String?
                 var if_match: String?
+                var confirmed: Bool?
+                /// The file's own modification date, in seconds.
+                var modified_at: Int64?
             }
             var vault_id: Int64
             var files: [File]
@@ -367,8 +372,11 @@ public struct ResumableUploader: Sendable {
             switch file.precondition {
             case .reject: wire.duplicate_policy = "reject"
             case .createOnly: wire.if_none_match = "*"
-            case .replace(let version): wire.if_match = version
+            case .replace(let version):
+                wire.if_match = version
+                wire.confirmed = file.confirmed
             }
+            if file.hasOwnDate == true, identity.modifiedSeconds > 0 { wire.modified_at = identity.modifiedSeconds }
             files.append(wire)
         }
         var request = URLRequest(url: try url("/upload/sessions"))

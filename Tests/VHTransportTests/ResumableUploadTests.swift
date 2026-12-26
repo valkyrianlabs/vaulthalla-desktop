@@ -61,6 +61,23 @@ import Testing
         #expect(run.carve(stranded, partBytes: 4 * mib)?.isEmpty == true)
     }
 
+    /// Worth: nothing is replaced that no person was asked about, and a record from before this still loads.
+    @Test func onlyAnAnsweredQuestionReplaces() throws {
+        let source = URL(filePath: "/dev/null")
+        let record = ResumableUploader.plan([
+            .init(source: source, relativePath: "new.txt", size: 1),
+            .init(source: source, relativePath: "old.txt", size: 1, replaces: "\"g1-aa\""),
+        ], vaultID: 1, into: "/docs")
+        #expect(record.files.map(\.precondition) == [.reject, .replace("\"g1-aa\"")])
+        #expect(record.files.map(\.confirmed) == [nil, true])
+        #expect(record.files.allSatisfy { $0.hasOwnDate == true })
+        // A copy made to send says nothing about the file's date.
+        let copy = ResumableUploadRecord.File(source: source, relativePath: "a", path: "/a", size: 1, mimeType: nil,
+                                              precondition: .createOnly)
+        #expect(copy.hasOwnDate == nil && copy.confirmed == nil)
+        #expect(!String(decoding: try JSONEncoder().encode(copy), as: UTF8.self).contains("confirmed"))
+    }
+
     @Test func retryAfterAndDigestHeaders() {
         #expect(ResumableUploader.retryAfter("2") == .seconds(2))
         #expect(ResumableUploader.retryAfter("0.05") == .milliseconds(50))
