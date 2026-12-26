@@ -27,8 +27,8 @@ struct CreateShareSheet: View {
     @State private var preset = SharePreset.access
     @State private var access = Ws.Share.Link.Create.Payload.AccessMode.public
     @State private var label = ""
-    @State private var expires = false
-    @State private var expiry = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
+    @State private var expires = true
+    @State private var expiry = ShareLinkEnd.suggested()
     @State private var limitDownloads = false
     @State private var maxDownloads = 10
     @State private var recipients: [String] = []
@@ -448,7 +448,7 @@ struct EditShareSheet: View {
         _label = State(initialValue: label)
         _summary = State(initialValue: share.description ?? "")
         _expires = State(initialValue: expiry != nil)
-        _expiry = State(initialValue: expiry ?? Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now)
+        _expiry = State(initialValue: expiry ?? ShareLinkEnd.suggested())
         _limitDownloads = State(initialValue: share.maxDownloads != nil)
         _maxDownloads = State(initialValue: Int(share.maxDownloads ?? max(10, share.downloadCount + 1)))
         _access = State(initialValue: Payload.AccessMode(rawValue: share.accessMode))
