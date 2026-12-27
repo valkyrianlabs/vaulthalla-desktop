@@ -29,6 +29,8 @@ nonisolated enum ReplacePreviewData {
         guard command == .fsReplaceCheck else { return nil }
         guard let p = payload as? Ws.Fs.Replace.Check.Payload else { throw .invalid("Bad payload.") }
         let now = Int64(Date.now.timeIntervalSince1970)
+        // `-VHDebugReplaceLost YES`: a vault without a trash, and somebody who asked not to be asked.
+        let isLost = UserDefaults.standard.bool(forKey: "VHDebugReplaceLost")
         return Ws.Fs.Replace.Check.Response(files: p.files.map { file in
             let name = file.name
             let isFolder = name.contains("folder")
@@ -43,8 +45,8 @@ nonisolated enum ReplacePreviewData {
                          refusal: isFolder ? "a folder has this name" : nil, comparable: !isFolder, same: same,
                          sameSince: same == WsModel.ReplaceCheck.Same.earlier ? now - 9 * 86_400 : nil,
                          tooLarge: name.contains("large"), older: name.contains("older"), freeName: ext.isEmpty ? "\(stem) (2)" : "\(stem) (2).\(ext)")
-        }, kept: Ws.Fs.Replace.Check.Response.Kept.trash, keptSeconds: 86_400, lowSpace: false,
-            ask: true, asks: true, mayKeepVersions: true)
+        }, kept: isLost ? Ws.Fs.Replace.Check.Response.Kept.nothing : Ws.Fs.Replace.Check.Response.Kept.trash, keptSeconds: isLost ? 0 : 86_400,
+            lowSpace: false, ask: true, asks: !isLost, mayKeepVersions: true)
     }
 }
 #endif
