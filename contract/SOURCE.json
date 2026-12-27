@@ -1,9 +1,9 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "41bdfd91",
+  "server_commit": "9bb78d1a",
   "server_branch": "claude/only-in-the-bucket-f44f92",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "2232f5e6ad323d35d42130377111cd4b0b5db56f8893e260f623369e954d3c7a",
+  "ws_hash": "55eee8f0326734176b6521fa5568cc2484f85039e1b5125b5a91f91fc15a43f3",
   "models_hash": "74b3b549b9bde4e7b0a2091b4f8e2d334ce9f12946a0e50cd15d25830c6b2cf8"
 }

@@ -48536,6 +48536,84 @@
     },
     {
       "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "fs.replace.ask.get",
+      "confirmations": [],
+      "description": "Whether the caller is asked before an upload of theirs replaces a file (fs.replace.check `ask`).",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "unauthorized",
+        "denied"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied"
+      ],
+      "response": [
+        {
+          "name": "ask",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "fs.replace.ask.set",
+      "confirmations": [],
+      "description": "The caller's choice whether to be asked before an upload of theirs replaces a file, in every client and vault. Without the question the replaced content still goes to the trash; where it can't (the vault has none, or the file is too large for it), fs.replace.check still says to ask.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "true"
+            ]
+          },
+          "name": "ask",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "invalid"
+      ],
+      "response": [
+        {
+          "name": "ask",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
       "client_timeout_ms": 60000,
       "command": "fs.replace.check",
       "confirmations": [],
@@ -48673,6 +48751,30 @@
         {
           "description": "This server is low on disk space, so it may leave the trash early.",
           "name": "low_space",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Ask before replacing. False: replace at once, because versions keep what is replaced, or because the caller asked not to be asked and the trash can give it back.",
+          "name": "ask",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The caller's own choice (fs.replace.ask.set).",
+          "name": "asks",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Local versioning is off, and the caller may switch it on (vault.recovery.update).",
+          "name": "may_keep_versions",
           "required": true,
           "types": [
             "boolean"
@@ -108913,5 +109015,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "2232f5e6ad323d35d42130377111cd4b0b5db56f8893e260f623369e954d3c7a"
+  "ws_hash": "55eee8f0326734176b6521fa5568cc2484f85039e1b5125b5a91f91fc15a43f3"
 }
