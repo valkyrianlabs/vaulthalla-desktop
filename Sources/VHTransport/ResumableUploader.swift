@@ -376,7 +376,7 @@ public struct ResumableUploader: Sendable {
                 wire.if_match = version
                 wire.confirmed = file.confirmed
             }
-            if file.hasOwnDate == true, identity.modifiedSeconds > 0 { wire.modified_at = identity.modifiedSeconds }
+            if file.hasOwnDate == true { wire.modified_at = identity.ownDate }
             files.append(wire)
         }
         var request = URLRequest(url: try url("/upload/sessions"))

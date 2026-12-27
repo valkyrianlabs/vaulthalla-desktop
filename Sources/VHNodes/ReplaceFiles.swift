@@ -190,21 +190,66 @@ public final class ReplaceQuestion: Identifiable {
                 answer.files.count == asked.count
             else { return nil }
             checks += answer.files
-            let before = kept?.ask ?? false
-            kept = answer
-            if before { kept?.ask = true }
+            kept = kept.map { least($0, answer) } ?? answer
+        }
+        if files.count > most {
+            guard await giveOwnNames(&checks, names: files.map(\.relativePath), isFree: { name in
+                let asked = Ws.Fs.Replace.Check.Payload.File(name: name, sizeBytes: 0)
+                guard case .success(let answer) = await queries.perform(
+                    Ws.Fs.Replace.Check.self, .init(vaultID: vaultID, path: folder, files: [asked])) else { return nil }
+                return answer.files.first?.there == WsModel.ReplaceCheck.There.nothing
+            }) else { return nil }
         }
         guard let kept, checks.contains(where: { $0.there != WsModel.ReplaceCheck.There.nothing }) else { return nil }
         return ReplaceQuestion(files: files, checks: checks, dates: dates, vaultID: vaultID, folder: folder, kept: kept,
                                queries: queries)
     }
 
+    /// Of the answers for two parts of one upload: what is true of all its files.
+    static func least(_ a: Ws.Fs.Replace.Check.Response, _ b: Ws.Fs.Replace.Check.Response) -> Ws.Fs.Replace.Check.Response {
+        typealias Kept = Ws.Fs.Replace.Check.Response.Kept
+        let order = [Kept.version, Kept.trash, Kept.nothing]
+        var both = b
+        if (order.firstIndex(of: a.kept) ?? order.count) > (order.firstIndex(of: b.kept) ?? order.count) { both.kept = a.kept }
+        both.lowSpace = a.lowSpace || b.lowSpace
+        both.ask = a.ask || b.ask
+        return both
+    }
+
+    /// The free names of an upload whose files were checked in parts: the server keeps them apart within a part only.
+    /// `isFree` asks it about a name; nil: it didn't say, and the result is false.
+    static func giveOwnNames(_ checks: inout [WsModel.ReplaceCheck], names: [String],
+                             isFree: (String) async -> Bool?) async -> Bool {
+        var given = Set(names)
+        for index in checks.indices {
+            guard let first = checks[index].freeName else { continue }
+            var name = first
+            var number = 2
+            while true {
+                if !given.contains(name) {
+                    if name == first { break }
+                    guard let free = await isFree(name) else { return false }
+                    if free { break }
+                }
+                name = numbered(names[index], number)
+                number += 1
+            }
+            given.insert(name)
+            checks[index].freeName = name
+        }
+        return true
+    }
+
+    /// "a/b (2).txt", as the server names them.
+    private static func numbered(_ path: String, _ number: Int) -> String {
+        let start = path.lastIndex(of: "/").map { path.index(after: $0) } ?? path.startIndex
+        let end = path.lastIndex(of: ".").flatMap { $0 > start ? $0 : nil } ?? path.endIndex
+        return "\(path[..<end]) (\(number))\(path[end...])"
+    }
+
     @concurrent
     private static func modified(_ sources: [URL]) async -> [Int64?] {
-        sources.map { source in
-            guard let seconds = SourceIdentity.of(source)?.modifiedSeconds, seconds > 0 else { return nil }
-            return seconds
-        }
+        sources.map { SourceIdentity.of($0)?.ownDate }
     }
 
     private static func payload(_ file: VaultLanes.UploadFile, _ date: Int64?,
@@ -235,11 +280,24 @@ public final class ReplaceQuestion: Identifiable {
         switch await queries.perform(Ws.Vault.Recovery.Update.self, payload, invalidating: ["vault.recovery"]) {
         case .success:
             problem = nil
-            kept.kept = Ws.Fs.Replace.Check.Response.Kept.version
             kept.mayKeepVersions = false
+            await askWhatIsKept()
         case .needsConfirmation(let request): problem = request.message
         case .failure(let error): problem = error.message
         }
+    }
+
+    /// Versions keep only what is on the server's disk, so the server says again what becomes of these.
+    private func askWhatIsKept() async {
+        var now: Ws.Fs.Replace.Check.Response?
+        let indices = takenIndices
+        for start in stride(from: 0, to: indices.count, by: Self.most) {
+            let asked = indices[start..<min(start + Self.most, indices.count)].map { Self.payload(files[$0], dates[$0]) }
+            guard case .success(let answer) = await queries.perform(
+                Ws.Fs.Replace.Check.self, .init(vaultID: vaultID, path: folder, files: asked)) else { return }
+            now = now.map { Self.least($0, answer) } ?? answer
+        }
+        if let now { kept = now }
     }
 
     private var takenIndices: [Int] { checks.indices.filter { checks[$0].there != WsModel.ReplaceCheck.There.nothing } }

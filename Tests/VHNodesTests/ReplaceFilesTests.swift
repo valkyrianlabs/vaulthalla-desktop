@@ -147,6 +147,43 @@ import VHCore
         state.withLock { $0.kept = "version" }
         let versions = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/", on: queries))
         #expect(!versions.offersVersions && versions.doneNote?.contains("as earlier versions") == true)
+        // Switched on from the window: the server says what they keep.
+        state.withLock { $0 = (ask: true, kept: "trash") }
+        let on = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/", on: queries))
+        let status = VaultSettingsTests.statusJSON()
+        node.answer("vault.recovery.update") { _ in
+            state.withLock { $0.kept = "version" }
+            return .ok(["status": status])
+        }
+        await on.keepVersions()
+        #expect(on.problem == nil && !on.offersVersions)
+        #expect(on.keptNote?.text == "The file here stays as an earlier version.")
+    }
+
+    /// Worth: with more files than one call takes, no two files of the upload end up under one name, and the least is said.
+    @MainActor @Test func anUploadCheckedInPartsIsOne() async {
+        let names = ["x/a.jpg", "x/a (2).jpg", "b", "b", ".rc"]
+        var checks = [Self.check(names[0], free: "x/a (2).jpg"), Self.check(names[1], there: "nothing", free: nil),
+                      Self.check(names[2], free: "b (2)"), Self.check(names[3], free: "b (2)"), Self.check(names[4], free: ".rc (2)")]
+        #expect(await ReplaceQuestion.giveOwnNames(&checks, names: names) { $0 != "x/a (3).jpg" })
+        #expect(checks.map(\.freeName) == ["x/a (4).jpg", nil, "b (2)", "b (3)", ".rc (2)"])
+        #expect(await !ReplaceQuestion.giveOwnNames(&checks, names: ["x/a (4).jpg", "", "", "", ""]) { _ in nil })
+
+        let version = Ws.Fs.Replace.Check.Response(files: [], kept: "version", keptSeconds: 1, lowSpace: false, ask: false, asks: false,
+                                                   mayKeepVersions: false)
+        var trash = version
+        trash.kept = "trash"
+        trash.ask = true
+        for both in [ReplaceQuestion.least(version, trash), ReplaceQuestion.least(trash, version)] {
+            #expect(both.kept == "trash" && both.ask)
+        }
+    }
+
+    /// Worth: a file with a date from a damaged file system uploads like any other.
+    @Test func aDateNoFileCanHaveIsNotKnown() {
+        let dated = { SourceIdentity(size: 1, modifiedSeconds: $0, modifiedNanoseconds: 0, inode: 1, device: 1).ownDate }
+        #expect(dated(253_402_300_799) == 253_402_300_799)
+        #expect(dated(253_402_300_800) == nil && dated(0) == nil && dated(-5) == nil)
     }
 
     /// Worth: a server without the check is not asked twice and nothing is replaced: it refuses taken names itself.

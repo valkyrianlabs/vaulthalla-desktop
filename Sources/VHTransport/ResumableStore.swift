@@ -18,6 +18,10 @@ public struct SourceIdentity: Codable, Hashable, Sendable {
         self.device = device
     }
 
+    /// The file's own date as a server takes it, in seconds; nil, "not known", for what no file can have (before 1970, or years
+    /// after 9999 from a damaged file system). A date is never a reason to refuse a file.
+    public var ownDate: Int64? { (1...253_402_300_799).contains(modifiedSeconds) ? modifiedSeconds : nil }
+
     /// The identity of the file at `url` now (following a symlink), or nil when it can't be read.
     public static func of(_ url: URL) -> SourceIdentity? {
         try? read(url).get()
