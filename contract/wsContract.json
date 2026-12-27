@@ -15230,6 +15230,142 @@
       "name": "RemoteSyncPolicy"
     },
     {
+      "description": "What is known before a file is uploaded over a name (ops::replace::toJson).",
+      "fields": [
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "nothing",
+            "file",
+            "folder",
+            "other"
+          ],
+          "name": "there",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What a replacement has to name (if_match).",
+          "name": "content_version",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "size_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "When what is there was stored or changed here.",
+          "minimum": 0,
+          "name": "stored_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Its own modification date; null: the client that sent it didn't say.",
+          "minimum": 0,
+          "name": "modified_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "may_replace",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Why it may not be replaced.",
+          "name": "refusal",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A digest of the new content can tell more.",
+          "name": "comparable",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The new content is what is there, or was there earlier. null: not known to be.",
+          "enum": [
+            "now",
+            "earlier"
+          ],
+          "name": "same",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "earlier: when that content was stored.",
+          "minimum": 0,
+          "name": "same_since",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "It is larger than the trash may be: once replaced it can't be brought back.",
+          "name": "too_large",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The new file's own date is before the own date of what is there.",
+          "name": "older",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "To keep both: a name that isn't taken, nor given to another file of this call.",
+          "name": "free_name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "ReplaceCheck"
+    },
+    {
       "description": "sync.replicas.* (design/cloud/mirrors.md).",
       "fields": [
         {
@@ -22688,6 +22824,23 @@
           ]
         },
         {
+          "description": "Not a file, but what a file held until it was replaced.",
+          "name": "earlier_content",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "earlier_content: where that file is now, which can have it back (in_place).",
+          "name": "file",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
           "description": "Where its content is: on this server's disk, in a bucket, archived in one, or with the server in charge.",
           "enum": [
             "here",
@@ -22923,6 +23076,14 @@
               "types": [
                 "string",
                 "null"
+              ]
+            },
+            {
+              "description": "The file it was the content of has it again.",
+              "name": "in_place",
+              "required": true,
+              "types": [
+                "boolean"
               ]
             },
             {
@@ -33110,7 +33271,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "4445b988808b01b1dd2137d3ebab9147a6c12451076e78cdd1f287b5683761ca",
+  "models_hash": "dbe98a12f195f096049bcb951fb30161ec6eaf959bb73207c0e2128f5a4bef67",
   "protocol": {
     "min": 1,
     "version": 1
@@ -47466,6 +47627,257 @@
           ]
         }
       ]
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "fs.replace.ask.get",
+      "confirmations": [],
+      "description": "Whether the caller is asked before an upload of theirs replaces a file (fs.replace.check `ask`).",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "unauthorized",
+        "denied"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied"
+      ],
+      "response": [
+        {
+          "name": "ask",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "fs.replace.ask.set",
+      "confirmations": [],
+      "description": "The caller's choice whether to be asked before an upload of theirs replaces a file, in every client and vault. Without the question the replaced content still goes to the trash; where it can't (the vault has none, or the file is too large for it), fs.replace.check still says to ask.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "true"
+            ]
+          },
+          "name": "ask",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "invalid"
+      ],
+      "response": [
+        {
+          "name": "ask",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "fs.replace.check",
+      "confirmations": [],
+      "description": "Before files are uploaded into a folder: which names are taken, whether the caller may replace what is there, and what is known of both contents, so that a person can be asked once whether to replace it, keep both or leave it. Nothing changes. Where `comparable` is true, ask again with the file's digest: `same` then says that its content is what is there now, or was there earlier. Replace with if_match: content_version (and confirmed: true, when a person was asked) in POST /upload/sessions; keep both with free_name.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The folder.",
+          "generator": {
+            "kind": "path",
+            "pattern": "/{a}{a}{a}{9}"
+          },
+          "name": "path",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "At most 1000.",
+          "fields": [
+            {
+              "description": "Below the folder, with \"/\" for a folder of a dropped folder.",
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "size_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "The file's own modification date, in seconds since 1970.",
+              "minimum": 0,
+              "name": "modified_at",
+              "required": false,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "BLAKE2b-256 of its content, 64 lower-case hex digits.",
+              "name": "digest",
+              "required": false,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "[{\"name\":\"report.pdf\",\"size_bytes\":1024}]"
+            ]
+          },
+          "items": "object",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "not_found",
+        "invalid"
+      ],
+      "response": [
+        {
+          "items": "object",
+          "model": "ReplaceCheck",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "What becomes of the contents that are replaced: all kept as versions, or at least one goes to the trash, or would and the vault has none.",
+          "enum": [
+            "version",
+            "trash",
+            "nothing"
+          ],
+          "name": "kept",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "trash: for how long.",
+          "minimum": 0,
+          "name": "kept_seconds",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "This server is low on disk space, so it may leave the trash early.",
+          "name": "low_space",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Ask before replacing. False: replace at once, because versions keep what is replaced, or because the caller asked not to be asked and the trash can give it back.",
+          "name": "ask",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The caller's own choice (fs.replace.ask.set).",
+          "name": "asks",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Local versioning is off, and the caller may switch it on (vault.recovery.update).",
+          "name": "may_keep_versions",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
     },
     {
       "auth": "human",
@@ -99360,7 +99772,7 @@
       "client_timeout_ms": 1800000,
       "command": "trash.restore",
       "confirmations": [],
-      "description": "Puts files back where they were; folders that are gone are made again, and nothing is ever replaced: a file whose name is in use comes back beside it. Needs Write at each old path (Touch for the folders). Content that only a bucket has is downloaded first, except where files may stay in the bucket. What goes wrong with one file is in its line. After 20 seconds no further file is begun: ask again with the ids in `left`. Refused (read_only) on a vault held here as another server's copy.",
+      "description": "Puts files back where they were; folders that are gone are made again, and nothing is ever replaced: a file whose name is in use comes back beside it. Needs Write at each old path (Touch for the folders). Content that only a bucket has is downloaded first, except where files may stay in the bucket. What goes wrong with one file is in its line. After 20 seconds no further file is begun: ask again with the ids in `left`. Refused (read_only) on a vault held here as another server's copy. in_place puts replaced content back into its file instead (Overwrite there); what the file holds now goes to the trash.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -99397,6 +99809,13 @@
           "required": true,
           "types": [
             "array"
+          ]
+        },
+        {
+          "name": "in_place",
+          "required": false,
+          "types": [
+            "boolean"
           ]
         }
       ],
@@ -106651,5 +107070,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "ca5b1b32cf72c9aee273d27d8bdf04b0b36a5193e3f4afb0ef175542e618dfae"
+  "ws_hash": "93a722def868027fc5aad3e0458217949e7f9961cf508bfdecd946f28973e094"
 }
