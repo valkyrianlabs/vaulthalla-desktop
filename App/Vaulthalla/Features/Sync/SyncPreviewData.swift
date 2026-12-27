@@ -58,7 +58,7 @@ nonisolated enum SyncPreviewData: PreviewFeature {
         .init(id: 2, vaultID: 3, vaultName: "Photo Archive", remoteID: 2, remoteName: "b2", provider: "Backblaze B2", bucket: "archive-b2",
               startedAt: now - 4200, lastAt: now - 3900, files: 171, changed: 0, deleted: 171, both: 0, keptFiles: 171, keptBytes: bytes(248),
               notHere: 0, notFetched: 0, letGo: 0, share: 41.5, large: true, endsAt: now + 78_000, held: false, limitBytes: bytes(25),
-              canHold: true, mayDecide: true)
+              canHold: true, mayDecide: true, freeBytes: bytes(1200), trashRoomBytes: bytes(88))
     }
 
     private static var outsideFiles: [WsModel.OutsideFiles.File] {

@@ -10,11 +10,12 @@ import VHCore
 @Suite(.timeLimit(.minutes(1))) struct OutsideChangesTests {
     private static func event(files: Int64 = 14, changed: Int64 = 12, deleted: Int64 = 2, both: Int64 = 0, kept: Int64 = 14,
                               notHere: Int64 = 0, letGo: Int64 = 0, share: Double? = nil, large: Bool = false, endsAt: Int64? = nil,
-                              held: Bool = false) -> WsModel.OutsideEvent {
+                              held: Bool = false, free: Int64? = nil, trashRoom: Int64? = nil) -> WsModel.OutsideEvent {
         .init(id: 1, vaultID: 4, vaultName: "documents", remoteID: 5, remoteName: "r2", provider: "Cloudflare R2", bucket: "b",
               startedAt: 1_795_600_000, lastAt: 1_795_600_100, files: files, changed: changed, deleted: deleted, both: both,
               keptFiles: kept, keptBytes: 1_200_000_000, notHere: notHere, notFetched: 0, letGo: letGo, share: share, large: large,
-              endsAt: endsAt, held: held, limitBytes: 25_000_000_000, canHold: true, mayDecide: true)
+              endsAt: endsAt, held: held, limitBytes: 25_000_000_000, canHold: true, mayDecide: true,
+              freeBytes: free, trashRoomBytes: trashRoom)
     }
 
     private static func file(now: String = "bucket", state: String = "kept", between: Int64 = 0) -> WsModel.OutsideFiles.File {
@@ -41,6 +42,14 @@ import VHCore
         let line = try #require(OutsideText.deadline(event, clock: .init(), now: now, calendar: calendar))
         #expect(line.hasPrefix("Decide tomorrow before "))
         #expect(OutsideText.deadline(Self.event(kept: 0, endsAt: 1), clock: .init()) == nil, "nothing is kept that could end")
+    }
+
+    @Test func theRoomItTakesIsSaidBefore() {
+        #expect(OutsideText.room(Self.event()).isEmpty)
+        #expect(OutsideText.room(Self.event(endsAt: 1, free: 9_000_000_000)) == "Kept until you decide, they take 1.2 GB on this server. It has 9 GB free.")
+        #expect(OutsideText.room(Self.event(trashRoom: 400_000_000)) == "The trash can take only 400 MB of the 1.2 GB: if you keep the changes, the rest is gone.")
+        #expect(OutsideText.room(Self.event(trashRoom: 0)).hasPrefix("The trash has no room"))
+        #expect(OutsideText.room(Self.event(kept: 0, trashRoom: 0)).isEmpty)
     }
 
     @Test func whatIsMissingIsSaid() {
@@ -94,7 +103,7 @@ import VHCore
         let decider = OutsideDecider(queries: NodeQueries(transport: script))
         await decider.decide(7, .keep)
         #expect(script.sent.withLock { $0.map(\.ids) } == [nil, nil])
-        #expect(decider.outcome == ["8 files: the change stays. Your versions are in the trash now, in case you change your mind.", "/b: no"])
+        #expect(decider.outcome == ["8 files: the change stays. Your versions are in the trash now, as far as they fit there.", "/b: no"])
     }
 
     @MainActor @Test func whatWasDecidedBeforeAFailureIsStillSaid() async {

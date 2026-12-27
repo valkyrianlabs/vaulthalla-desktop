@@ -68,6 +68,20 @@ public enum OutsideText {
         return lines
     }
 
+    /// Said before anybody decides: what keeping them longer takes, and what the trash can't take after "Keep the Changes".
+    public static func room(_ event: Event) -> String {
+        guard event.keptFiles > 0 else { return "" }
+        var lines: [String] = []
+        if event.endsAt != nil, event.canHold, let free = event.freeBytes {
+            lines.append("Kept until you decide, they take \(size(event.keptBytes)) on this server. It has \(size(free)) free.")
+        }
+        if event.mayDecide, let room = event.trashRoomBytes {
+            lines.append(room == 0 ? "The trash has no room for your versions: if you keep the changes, they are gone."
+                : "The trash can take only \(size(room)) of the \(size(event.keptBytes)): if you keep the changes, the rest is gone.")
+        }
+        return lines.joined(separator: " ")
+    }
+
     public static func isPressing(_ event: Event) -> Bool { event.large || event.endsAt != nil }
 
     static let jabs = ["Going around Vaulthalla works, but it’s a bit of a tightrope.",
@@ -121,7 +135,7 @@ public enum OutsideText {
         let changed = done - same
         if changed > 0 {
             let what = switch decision {
-            case .keep: "the change stays. Your versions are in the trash now, in case you change your mind."
+            case .keep: "the change stays. Your versions are in the trash now, as far as they fit there."
             case .mine: "your version is back. What it replaced is in the trash."
             case .theirs: "now the bucket’s version. What it replaced is in the trash."
             }

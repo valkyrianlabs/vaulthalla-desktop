@@ -118,6 +118,7 @@ private struct OutsideEventRow: View {
             }
             buttons
                 .padding(.top, 6)
+            if !OutsideText.room(event).isEmpty { Text(OutsideText.room(event)).foregroundStyle(.fgMuted).padding(.top, 2) }
             if isOpen { OutsideFileList(event: event, decider: decider).padding(.top, 6) }
         }
         .fixedSize(horizontal: false, vertical: true)

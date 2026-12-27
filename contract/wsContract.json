@@ -11058,6 +11058,26 @@
           "types": [
             "boolean"
           ]
+        },
+        {
+          "description": "What this server's disk has free. null without can_hold.",
+          "minimum": 0,
+          "name": "free_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "What the trash can take of kept_bytes once somebody decides: the rest is gone then, and nothing else leaves the trash for it. null: all of it, or the caller may not decide.",
+          "minimum": 0,
+          "name": "trash_room_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
         }
       ],
       "name": "OutsideEvent"
@@ -34677,7 +34697,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "b99f9ee373ec6027a2c0d0b5cea09f131bcd1d18410d4e4211a5a026c5860c0d",
+  "models_hash": "15592950eaaa913dc39655509145045cef7f22a70add3a0da35c8c6a709dc3ef",
   "protocol": {
     "min": 1,
     "version": 1
