@@ -53,7 +53,8 @@ struct VaultTrashSettings: View {
             if let warning = keep.warning { Callout(tone: .warn, systemImage: "exclamationmark.triangle") { Text(warning) } }
         } footer: {
             SettingFooter(text: "Deleted and replaced files wait here before they are gone for good, on this server and in every bucket."
-                + (keep.leastSeconds > 0 ? " This vault keeps them for at least \(TrashText.time(keep.leastSeconds)), because syncing with its bucket can replace files too." : ""))
+                + (keep.leastSeconds > 0 ? " This vault keeps them for at least \(TrashText.time(keep.leastSeconds)), because syncing with its bucket can replace files too." : "")
+                + (keep.bucketSeconds > keep.seconds ? " What somebody replaces or deletes in the bucket itself is kept here for \(TrashText.time(keep.bucketSeconds)), whatever you choose." : ""))
         }
         Section {
             LabeledContent("Most it may take") {

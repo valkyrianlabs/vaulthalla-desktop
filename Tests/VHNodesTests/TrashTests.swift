@@ -12,7 +12,7 @@ import VHContract
     }
 
     private static func keep(_ seconds: Int64, managedBy: String? = nil) -> WsModel.TrashKeep {
-        .init(seconds: seconds, serverSeconds: 86_400, leastSeconds: 0, managedBy: managedBy)
+        .init(seconds: seconds, serverSeconds: 86_400, leastSeconds: 0, bucketSeconds: 0, managedBy: managedBy)
     }
 
     @Test func timesAreRoundedDown() {
