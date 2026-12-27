@@ -217,6 +217,43 @@ quit. An upload from an external drive that is disconnected shows "Waiting for" 
 transfers, and resumes where it stopped once the drive is back. **Recovery History…** lists a vault's snapshots and file versions: plan a restore, then run it. Server side:
 [File Recovery](https://vaulthalla.io/docs/server/vaults/recovery).
 
+### Upload over a file that is already there
+
+If a name is taken, Desktop asks once for the whole upload (servers from 1.44 on; an older server refuses the file):
+
+- **Replace** puts your file in its place, if your role may overwrite. The window says where the content that is there
+  goes: usually to the trash, for as long as the vault keeps deleted files; with local versioning on, it stays as an
+  earlier version.
+- **Keep Both** uploads yours under a free name, such as `Budget (2).xlsx`.
+- **Cancel** uploads nothing.
+
+The window also says what is known of your file: that it holds the same content (then nothing is sent), that it is an
+earlier version of the file on the server, or that its own date is older. These are warnings; the choice is yours.
+
+**Replace and Don't Ask Me Again** is remembered for your account, on every Mac and in the web console; Transfers then says
+what was replaced. You are still asked when the trash can't keep the old content. To be asked again, turn on **More ▸ Ask
+Before an Upload Replaces a File**. **Keep Earlier Versions in This Vault** switches local versioning on, if you may change the
+vault. Vaults that keep versions never ask.
+
+Finder keeps both versions of a file as before.
+
+### Bring back a deleted file
+
+On servers from 1.44 on, a deleted or replaced file waits in its vault's trash, 24 hours unless the vault or the server is
+set to another time. **More** (or a right-click in an empty place) › **Show Trash…** lists what waits, with the time each
+file has left.
+
+- **Restore** puts a file back where it was. If another file has its name by now, it comes back beside it.
+- A file whose content is only in a bucket is downloaded by the server first, at the price shown. An archived one is
+  back at once, but has to be fetched from the archive before it opens.
+- What a file held before it was replaced can be **Put Back** into the file, or restored beside it.
+- **Delete for Good…** and **Empty Trash…** end the wait, on the server and in every bucket.
+
+How long a vault's files stay, and how much of the server's disk they may take, is in the vault's settings under **Trash**. A
+vault without a time of its own follows the server's. The server's time and size, what the trash takes of its disk and
+of its buckets, and a button to empty each vault's trash are in **Overview › Storage**, under **Disk and trash**. When the
+server runs low on disk space, that page says so, and you get a notification.
+
 ### Files on the server's disk
 
 A server on 1.41.0 or later can leave files of an S3 vault in the vault's buckets and off its own disk. This is about the

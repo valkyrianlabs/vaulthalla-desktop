@@ -55,6 +55,8 @@ final class TransferCenter {
         var finishedAt: Date?
         /// Where a finished download is, for "Show in Finder".
         var destination: URL?
+        /// What an upload did about names that were taken, when nobody was asked. Shown once it is done.
+        var note: String?
 
         /// The row's detail line: the target, and while the transfer waits, why.
         var detail: String {
@@ -147,13 +149,17 @@ final class TransferCenter {
     }
 
     /// Uploads local files into `folder` of the vault (the node's upload sessions, split as the web does).
-    func upload(_ files: [VaultLanes.UploadFile], vaultID: Int64, into folder: VaultPath, folderName: String) {
+    func upload(_ files: [VaultLanes.UploadFile], vaultID: Int64, into folder: VaultPath, folderName: String,
+                note: String? = nil) {
         guard !files.isEmpty else { return }
         let total = files.reduce(Int64(0)) { $0 + $1.size }
         let title = files.count == 1 ? (files[0].relativePath as NSString).lastPathComponent : "\(files.count) files"
         let id = enqueue(.upload(files: files, vaultID: vaultID, into: folder.rawValue, upload: UUID()), kind: .upload,
                          title: title, detail: "to \(folderName)", total: total)
-        update(id) { $0.filesTotal = files.count }
+        update(id) {
+            $0.filesTotal = files.count
+            $0.note = note
+        }
         isPanelShown = true
     }
 
@@ -168,8 +174,9 @@ final class TransferCenter {
             })
             for record in records where !known.contains(record.id) {
                 let files = record.files.map {
-                    VaultLanes.UploadFile(source: $0.source, relativePath: $0.relativePath, size: $0.size,
-                                          mimeType: $0.mimeType)
+                    let replaces: String? = if case .replace(let version) = $0.precondition { version } else { nil }
+                    return VaultLanes.UploadFile(source: $0.source, relativePath: $0.relativePath, size: $0.size,
+                                                 mimeType: $0.mimeType, replaces: replaces)
                 }
                 let title = files.count == 1 ? (files[0].relativePath as NSString).lastPathComponent : "\(files.count) files"
                 let folder = VaultPath(normalizing: record.directory)

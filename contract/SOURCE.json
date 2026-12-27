@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "da3648f0",
-  "server_branch": "claude/setup-guide",
+  "server_commit": "99559983",
+  "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
   "ws_hash": "93a722def868027fc5aad3e0458217949e7f9961cf508bfdecd946f28973e094",
   "models_hash": "dbe98a12f195f096049bcb951fb30161ec6eaf959bb73207c0e2128f5a4bef67",
-  "note": "vaulthalla-server main with the setup guide (#655)"
+  "note": "the server's main, with the setup guide"
 }

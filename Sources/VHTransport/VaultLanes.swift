@@ -314,12 +314,16 @@ public struct VaultLanes: Sendable {
         public var relativePath: String
         public var size: Int64
         public var mimeType: String?
+        /// Replace this content (its `content_version`): a person was asked. nil: the name has to be free. Only for a
+        /// node with resumable uploads.
+        public var replaces: String?
 
-        public init(source: URL, relativePath: String, size: Int64, mimeType: String? = nil) {
+        public init(source: URL, relativePath: String, size: Int64, mimeType: String? = nil, replaces: String? = nil) {
             self.source = source
             self.relativePath = relativePath
             self.size = size
             self.mimeType = mimeType
+            self.replaces = replaces
         }
     }
 
