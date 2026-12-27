@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "1214d1e9",
+  "server_commit": "4b245c31",
   "server_branch": "claude/smart-versioning",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
   "ws_hash": "6e3c9fe7d285d86b41bf21e2c92d3d7d8ab92ab35cb652c23ebf3c0c29577a26",
   "models_hash": "b99f9ee373ec6027a2c0d0b5cea09f131bcd1d18410d4e4211a5a026c5860c0d",
-  "note": "the branch with smart versioning; vendor again once it is on main"
+  "note": "the server branch with smart versioning; vendor again once it is on main"
 }
