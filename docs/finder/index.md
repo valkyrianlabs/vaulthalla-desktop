@@ -140,7 +140,8 @@ is made the first time the video is shown.
 
 You can create, edit, rename, move and delete files and folders in Finder, as your permissions on the server allow.
 
-- Deleting moves the item to the server's trash and recovery, not to the Mac's Trash.
+- Deleting moves the item to the server's trash, not to the Mac's Trash. You can
+  [bring it back](/nodes#bring-back-a-deleted-file) in Desktop's **Files** until its time there is over.
 - Files larger than 8 MiB upload in resumable parts on servers that support them (1.20 or later).
 - Desktop never overwrites a newer version on the server. When the server's file changed since you started
   editing, your edit is uploaded beside it as `<name> (conflict from <Mac name> <date>)`, for example

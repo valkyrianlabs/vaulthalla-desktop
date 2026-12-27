@@ -16,7 +16,7 @@ import VHTransport
 /// A failed or declined save leaves the tab's form as the person left it and the saved values as they were.
 struct VaultSettingsSheet: View {
     enum Tab: String, CaseIterable, Identifiable {
-        case general, storage, space, sync, recovery
+        case general, storage, space, sync, trash, recovery
         var id: Self { self }
 
         var title: String {
@@ -25,6 +25,7 @@ struct VaultSettingsSheet: View {
             case .storage: "Storage"
             case .space: "Server Space"
             case .sync: "Sync"
+            case .trash: "Trash"
             case .recovery: "Recovery"
             }
         }
@@ -98,8 +99,9 @@ struct VaultSettingsSheet: View {
     private var current: WsModel.Vault { detail.value?.vault ?? vault }
     private var isS3: Bool { current.type == WsModel.Vault.TypeValue.s3 }
     private var tabs: [Tab] {
-        if isS3 { return Tab.allCases.filter { $0 != .space || space != nil } }
-        return getsFirstBucket ? [.general, .storage, .recovery] : [.general, .recovery]
+        let offered: [Tab] = isS3 ? Tab.allCases.filter { $0 != .space || space != nil }
+            : getsFirstBucket ? [.general, .storage, .trash, .recovery] : [.general, .trash, .recovery]
+        return offered.filter { $0 != .trash || queries.supports(command: .trashKeepSet) != .no }
     }
 
     /// The vault is on the server only, and the node can move it to a bucket.
@@ -150,6 +152,8 @@ struct VaultSettingsSheet: View {
                     spaceTab
                 case .sync:
                     syncTab
+                case .trash:
+                    VaultTrashSettings(vaultID: vault.id, queries: queries, editable: editAvailability)
                 case .recovery:
                     recoveryTab
                 }
