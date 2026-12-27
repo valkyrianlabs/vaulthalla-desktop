@@ -47653,6 +47653,32 @@
           "types": [
             "boolean"
           ]
+        },
+        {
+          "description": "Where the caller isn't asked even if the trash can't keep what is replaced (fs.replace.ask.set with a vault_id), of the vaults they can open, by name.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "vault_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "vault_name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
         }
       ],
       "response_model": null,
@@ -107088,5 +107114,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "01011df959b5b1bb911b5e56357bacc51adbd9d3d12cd9ac08dc8e5ad99eb5d3"
+  "ws_hash": "e1c72050931551c2502a083b5a6b9871048692d72d3bd28f475d76d2dd40af0c"
 }

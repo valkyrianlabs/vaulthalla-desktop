@@ -73,7 +73,7 @@ private struct FilesScreen: View {
     /// Uploads onto taken names, waiting for an answer; the first is on the screen.
     @State private var replacing: [UploadRequest] = []
     /// The account's choice to be asked before an upload replaces a file; nil: the server has no such choice.
-    @State private var asksBeforeReplacing: Bool?
+    @State private var replaceAsking: ReplaceAsking.Choice?
     /// What the server says of undoing it, for the question before deleting; nil: not known.
     @State private var undoText: String?
     /// Keep on Server, Stop Keeping or Free Server Space, for the chosen items.
@@ -191,12 +191,12 @@ private struct FilesScreen: View {
         .sheet(item: Binding(get: { replacing.first }, set: { _ in })) { request in
             ReplaceSheet(question: request.question) { choice in
                 replacing.removeAll { $0.id == request.id }
-                Task { asksBeforeReplacing = await ReplaceAsking.current(on: queries) }
+                Task { replaceAsking = await ReplaceAsking.current(on: queries) }
                 guard let choice else { return }
                 send(request.question.plan(choice), vaultID: request.vaultID, into: request.folder, folderName: request.folderName)
             }
         }
-        .task { asksBeforeReplacing = await ReplaceAsking.current(on: queries) }
+        .task { replaceAsking = await ReplaceAsking.current(on: queries) }
         .sheet(isPresented: $showingTrash) {
             if let vaultID = workspace.vaultID {
                 TrashSheet(vaultID: vaultID, vaultName: workspace.vaultName ?? "this vault", queries: queries)
@@ -957,13 +957,12 @@ private struct FilesScreen: View {
         workspace.transfers.upload(files, vaultID: vaultID, into: folder, folderName: folderName, note: note)
     }
 
-    private func setAsksBeforeReplacing(_ ask: Bool) {
-        asksBeforeReplacing = ask
+    /// `vaultID`: ask again there only, of the vaults where the account isn't asked even when the old content is lost.
+    private func setAsksBeforeReplacing(_ ask: Bool, in vaultID: Int64? = nil) {
+        if vaultID == nil { replaceAsking?.ask = ask }
         Task {
-            if let failure = await ReplaceAsking.set(ask, on: queries) {
-                asksBeforeReplacing = !ask
-                problem = failure
-            }
+            if let failure = await ReplaceAsking.set(ask, in: vaultID, on: queries) { problem = failure }
+            replaceAsking = await ReplaceAsking.current(on: queries)
         }
     }
 
@@ -1221,8 +1220,16 @@ private struct FilesScreen: View {
                     .disabled(selectedItems.count != 1)
                 Button("Show Trash…") { showingTrash = true }
                     .disabled(workspace.vaultID == nil || !hasTrash)
-                if let asks = asksBeforeReplacing {
-                    Toggle("Ask Before an Upload Replaces a File", isOn: Binding(get: { asks }, set: setAsksBeforeReplacing))
+                if let choice = replaceAsking {
+                    Toggle("Ask Before an Upload Replaces a File", isOn: Binding(get: { choice.ask }, set: { setAsksBeforeReplacing($0) }))
+                    if !choice.ask, !choice.vaults.isEmpty {
+                        // Not even where the old content is gone for good.
+                        Menu("Never Asked in These Vaults") {
+                            ForEach(choice.vaults, id: \.vaultID) { vault in
+                                Button("Ask Again in “\(vault.vaultName)”") { setAsksBeforeReplacing(true, in: vault.vaultID) }
+                            }
+                        }
+                    }
                 }
                 let space = serverSpaceActions(selectedItems)
                 if !space.isEmpty {

@@ -166,12 +166,15 @@ import VHCore
         defer { try? FileManager.default.removeItem(at: folder) }
         let node = ScriptedNode()
         let asked = Mutex(true)
+        node.answer("fs.replace.ask.get") { _ in
+            .ok(Self.json(Ws.Fs.Replace.Ask.Get.Response(ask: false, vaults: asked.withLock { $0 } ? [] : [.init(vaultID: 3, vaultName: "Family")])))
+        }
         node.answer("fs.replace.check") { _ in
             .ok(Self.json(Ws.Fs.Replace.Check.Response(files: [Self.check("a.txt", free: "a (2).txt")], kept: "nothing", keptSeconds: 0,
                                                        lowSpace: false, ask: asked.withLock { $0 }, asks: false, mayKeepVersions: false)))
         }
-        node.answer("fs.replace.ask.set") { _ in
-            asked.withLock { $0 = false }
+        node.answer("fs.replace.ask.set") { payload in
+            asked.withLock { $0 = payload["ask"]?.boolValue ?? true }
             return .ok(Self.json(Ws.Fs.Replace.Ask.Set.Response(ask: false)))
         }
         let queries = NodeQueries(transport: node)
@@ -184,6 +187,11 @@ import VHCore
         let next = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/", on: queries))
         #expect(!next.isAsked)
         #expect(next.doneNote == "Replaced 1 file. Its old content is gone for good.")
+        // Listed beside the general choice, and switched back on alone or with it.
+        #expect(await ReplaceAsking.current(on: queries)?.vaults.map(\.vaultName) == ["Family"])
+        #expect(await ReplaceAsking.set(true, in: 3, on: queries) == nil)
+        #expect(node.payloads(of: "fs.replace.ask.set").last?["vault_id"]?.integerValue == 3)
+        #expect(await ReplaceAsking.current(on: queries)?.vaults.isEmpty == true)
         #expect(await ReplaceAsking.set(true, on: queries) == nil)
         #expect(node.payloads(of: "fs.replace.ask.set").last?["vault_id"] == nil, "asking again is for the whole account")
     }

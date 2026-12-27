@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "6bd86494",
-  "server_branch": "claude/replace-ask-per-vault",
+  "server_commit": "9a1d3b04",
+  "server_branch": "claude/replace-ask-list",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "01011df959b5b1bb911b5e56357bacc51adbd9d3d12cd9ac08dc8e5ad99eb5d3",
+  "ws_hash": "e1c72050931551c2502a083b5a6b9871048692d72d3bd28f475d76d2dd40af0c",
   "models_hash": "dbe98a12f195f096049bcb951fb30161ec6eaf959bb73207c0e2128f5a4bef67",
-  "note": "the server branch that takes a vault_id in fs.replace.ask.set; vendor again once it is on main"
+  "note": "the server branch that lists the vaults in fs.replace.ask.get; vendor again once it is on main"
 }
