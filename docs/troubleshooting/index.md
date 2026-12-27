@@ -74,7 +74,7 @@ If an old copy is still listed, remove it with `pluginkit -r <path to its .appex
 ::docs-table[Files in the buckets only]{kind="problems"}
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| A file with a cloud mark takes long to open | The server downloads the whole file from a bucket first. | Wait; closing Quick Look doesn't stop the server. To have it at once next time, choose **Keep on Server…**. |
+| A file with a cloud mark takes long to open | The server downloads the whole file from a bucket first. | Wait; closing Quick Look doesn't stop the server. To have it at once next time, choose **Keep on Server…**, or in a hybrid vault **Store on Disk…** on the file or its folder at the top of the vault. |
 | "The server's disk has no room for it" | The vault may not store that much more on the server. | Choose **Free Server Space…** on other files, or raise the vault's quota. |
 | "The vault's cost limit stopped the server from downloading it" | The request budget of the vault leaves no room for the download. | Wait for the next period, or raise the budget. |
 | "This file is archived in cloud storage" | Every copy in the buckets is in an archive tier. | Restore it on the server first: `vh fs restore`. |

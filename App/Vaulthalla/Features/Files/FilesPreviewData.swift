@@ -49,9 +49,8 @@ nonisolated final class FilesPreviewTransport: NodeTransport {
             }
             let path = VaultPath(normalizing: list.path ?? "/")
             if vault.id == ServerSpacePreviewData.vaultID {
-                return Ws.Fs.Dir.List.Response(vault: vault.name, path: path.rawValue,
-                                               entry: Self.base(Self.folder(path.name, at: path)),
-                                               files: path.isRoot ? ServerSpacePreviewData.files : [])
+                let listing = ServerSpacePreviewData.listing(path)
+                return Ws.Fs.Dir.List.Response(vault: vault.name, path: path.rawValue, entry: listing.entry, files: listing.files)
             }
             guard let files = tree.withLock({ $0[path.rawValue] }) else { throw .notFound("No such folder (preview).") }
             return Ws.Fs.Dir.List.Response(vault: vault.name, path: path.rawValue,

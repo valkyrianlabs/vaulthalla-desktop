@@ -1,7 +1,7 @@
 public import Foundation
 public import VHContract
 
-// What the server said it would do (`fs.keep.set` and `fs.free` without `apply`) and what came of it, for one item or
+// What the server said it would do (`fs.keep.set`, `fs.free` and `fs.store.set` without `apply`) and what came of it, for one item or
 // several as one. A price the server doesn't know stays unknown: the parts it does know are never shown as the whole.
 
 private func amount(_ text: String?) -> Decimal? {
@@ -64,6 +64,11 @@ public struct ServerKeepPlan: Hashable, Sendable {
     /// The button: it names what is downloaded.
     public var actionTitle: String {
         needsDownload ? "Download \(BucketText.size(toFetch.bytes)) and Keep" : "Keep on Server"
+    }
+
+    /// The same for "Store on Disk".
+    public var storeTitle: String {
+        needsDownload ? "Download \(BucketText.size(toFetch.bytes))" : ServerSpaceAction.disk.title
     }
 
     public var headline: String {
@@ -171,6 +176,102 @@ public struct ServerStopKeepingPlan: Hashable, Sendable {
     }
 }
 
+/// What "Store in Cloud" means for what is at the top of a hybrid vault: said once, briefly, before it is done. The files
+/// leave by themselves afterwards, so there is no job to watch.
+public struct ServerCloudPlan: Hashable, Sendable {
+    struct Step: Hashable, Sendable {
+        var path: String
+        /// The bucket archives the files, so the server wants to hear that this is known.
+        var isArchived: Bool
+    }
+
+    /// The items that aren't stored in the cloud yet, or whose files wait for somebody to agree to archived copies.
+    var steps: [Step]
+    /// Of those.
+    public var files: ServerSpaceCount
+    public var buckets: [String]
+    /// Of downloading all of it once; nil: not known.
+    public var readCost: Decimal?
+    public var currency: String?
+    /// What opening an archived one takes, in the server's words.
+    public var archivedConditions: [String]
+    /// What stays until somebody changes something. What passes by itself needs no word before.
+    public var lasting: [ServerSpaceStay]
+    /// Once all of it is stored in the cloud: what is still on the server, and why.
+    public var onDisk: ServerSpaceCount
+    public var stays: [ServerSpaceStay]
+    /// Who agreed to archived copies, and when (ISO 8601), for one item that is set.
+    public var agreedBy: String?
+    public var agreedAt: String?
+
+    /// nil without a report.
+    public init?(_ reports: [WsModel.FsStoreInCloud]) {
+        guard let first = reports.first else { return nil }
+        let open = reports.filter { report in
+            report.view.store?.wrapped != WsModel.FsKeepView.Store.cloud || (report.archived && report.view.archivedOk?.wrapped == nil)
+        }
+        steps = open.map { Step(path: $0.view.path, isArchived: $0.archived) }
+        files = .sum(open.map(\.files))
+        buckets = first.buckets
+        let currencies = Set(open.compactMap(\.currency))
+        currency = currencies.count == 1 ? currencies.first : nil
+        var cost: Decimal? = currencies.count > 1 ? nil : 0
+        for report in open where report.files.files > 0 {
+            cost = cost.flatMap { sum in amount(report.readCost).map { sum + $0 } }
+        }
+        readCost = cost
+        var seen: Set<String> = []
+        archivedConditions = open.flatMap(\.archivedConditions).filter { seen.insert($0).inserted }
+        lasting = Self.merged(open) { $0.waits != true && $0.reason != "archived_not_agreed" }
+        onDisk = .sum(reports.map(\.onDisk))
+        stays = Self.merged(reports) { _ in true }
+        if reports.count == 1, let given = first.view.archivedOk?.wrapped {
+            agreedBy = given.by
+            agreedAt = given.at
+        }
+    }
+
+    private static func merged(_ reports: [WsModel.FsStoreInCloud],
+                               where keep: (WsModel.FsStoreInCloud.Stay) -> Bool) -> [ServerSpaceStay] {
+        ServerSpaceStay.merged(reports.flatMap(\.stays).filter(keep).map {
+            .init(reason: $0.reason, text: $0.text, remote: $0.remote, files: $0.files, bytes: $0.bytes, paths: $0.paths)
+        })
+    }
+
+    public var isSet: Bool { steps.isEmpty }
+    public var isArchived: Bool { steps.contains(where: \.isArchived) }
+
+    /// `folder`: a folder is among them, so files can still come.
+    public func headline(folder: Bool) -> String {
+        let names = buckets.map { "“\($0)”" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        let where_ = "the \(buckets.count == 1 ? "bucket" : "buckets") \(names) \(buckets.count == 1 ? "has" : "have")"
+        guard files.files > 0 else {
+            return folder ? "What you put into it is uploaded, and leaves the server once \(where_) it. The only copy is then at the provider."
+                : "There is nothing in it to store."
+        }
+        let one = files.files == 1
+        return "\(files.text) \(one ? "leaves" : "leave") the server once \(where_) \(one ? "it" : "them"). The only copy is then at the provider."
+    }
+
+    /// nil while there is nothing to download again. `price` puts an amount in words ("about $0.23").
+    public func costText(_ price: (Decimal, String?) -> String) -> String? {
+        guard files.files > 0 else { return nil }
+        guard let readCost else { return "What it costs to download it again isn't known." }
+        return readCost > 0 ? "Downloading all of it again costs \(price(readCost, currency))."
+            : "The provider doesn't charge for downloading it again."
+    }
+
+    public static let archivedTitle = "The files are archived there"
+    public static let archivedText = "Opening one takes a restore first, which lasts hours and is billed."
+
+    /// What is still on the server of something that is stored in the cloud already.
+    public var leftText: String {
+        guard onDisk.files > 0 else { return "None of it is on the server." }
+        let one = onDisk.files == 1
+        return "\(onDisk.text) \(one ? "is" : "are") still on the server and \(one ? "leaves by itself" : "leave by themselves")\(stays.isEmpty ? "." : ", but for now:")"
+    }
+}
+
 // MARK: - Results
 
 /// One item's end: the server's final report, or why there is none.
@@ -210,9 +311,9 @@ public struct ServerSpaceResult: Hashable, Sendable {
         stays = []
         problems = []
         switch action {
-        case .keep: keep(outcomes.compactMap(\.keep))
+        case .keep, .disk: keep(outcomes.compactMap(\.keep), again: action.title)
         case .free: free(outcomes.compactMap(\.free))
-        case .stopKeeping: break
+        case .stopKeeping, .cloud: break
         }
         let failed = outcomes.filter { $0.error != nil }
         for outcome in failed.prefix(Self.mostProblems) {
@@ -223,7 +324,7 @@ public struct ServerSpaceResult: Hashable, Sendable {
         if rest > 0 { lines.append(rest == 1 ? "One item was not started." : "\(rest.formatted()) items were not started.") }
     }
 
-    private mutating func keep(_ reports: [WsModel.FsKeepSet]) {
+    private mutating func keep(_ reports: [WsModel.FsKeepSet], again: String) {
         guard !reports.isEmpty else { return }
         let fetched = ServerSpaceCount.sum(reports.map(\.fetched))
         let left = ServerSpaceCount.sum(reports.map(\.left))
@@ -240,7 +341,7 @@ public struct ServerSpaceResult: Hashable, Sendable {
         }
         if let stopped = reports.lazy.compactMap(\.stopped).first { lines.append(Self.early(stopped)) }
         if left.files > 0 {
-            lines.append("\(left.text) still \(left.files == 1 ? "has" : "have") to be downloaded. Choose Keep on Server again to go on.")
+            lines.append("\(left.text) still \(left.files == 1 ? "has" : "have") to be downloaded. Choose \(again) again to go on.")
         }
         if failed > 0 {
             lines.append("\(BucketText.files(failed)) couldn't be downloaded.")

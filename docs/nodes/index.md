@@ -260,6 +260,18 @@ runs, the sheet shows whose it is and how far.
 Files whose other copies are all archived stay on the server unless you turn on **Also free files whose other copies are all
 archived** and type the vault's name. Opening such a file later takes a restore on the server first (`vh fs restore`).
 
+**In a hybrid vault** (servers from 1.44.0 on) you choose instead how each file and folder at the top of the vault is
+stored. Everything in a folder is stored as the folder is.
+
+| Command | What it does |
+| --- | --- |
+| **Store on Disk…** | The files are on the server's disk and in the bucket. What isn't on the server is downloaded; first you see how much, the list price and whether it fits. |
+| **Store in Cloud…** | The files leave the server by themselves once the bucket is proven to have them. The only copy is then at the provider. First you see what downloading them again costs, and whether opening one takes a restore. |
+
+A cloud marks what is stored in the cloud. **Vault Settings › Server Space** sets how new files and folders at the top are
+stored, and shows what is still to leave the server and why. A vault becomes hybrid when you create it, or later in the web
+console or with `vh vault sync hybrid`.
+
 **Opening or downloading a file that is only in the buckets** takes longer: the server downloads the whole file from a
 bucket before it sends the first byte, and the provider may charge for that. Above 100 MB Desktop asks first. While it
 waits, Quick Look and **Transfers** say so. If you close them, the server's own download goes on. Browsing a folder,
@@ -290,8 +302,8 @@ and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 | **General** | Name, description, quota, slug, FUSE folder name, and whether the vault is active. |
 | **Storage** (local vaults) | On servers from 1.42.0 on: where the files are, and **Add a Bucket…** (see [Give a local vault a bucket](#give-a-local-vault-a-bucket)). |
 | **Storage** (S3) | Storage tier and encryption before upload. Turning encryption on or off over a bucket that already holds objects asks you to accept the server's waiver. On servers from 1.41.0 on this tab also shows the vault's bucket, and with several it is called **Buckets** (see [A vault in several buckets](#a-vault-in-several-buckets)). |
-| **Server Space** (S3) | On servers from 1.41.0 on: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. See [Files on the server's disk](#files-on-the-servers-disk). |
-| **Sync** (S3) | Scheduled sync, strategy, conflict policy, interval, remote index age and request guardrails. |
+| **Server Space** (S3) | On servers from 1.41.0 on: how much of the vault is on the server's disk, how much is kept there, the job that runs now with **Stop**, and the limit: the most the vault may take. Above it, the files that weren't opened for the longest time leave the disk. When the limit can't be met, it says what has to stay and why. For a hybrid vault: how new files and folders at the top are stored, and what is still to leave the server. See [Files on the server's disk](#files-on-the-servers-disk). |
+| **Sync** (S3) | Scheduled sync, strategy, interval, remote index age and request guardrails, and what happens when a file changed on both sides. On servers from 1.44.0 on, only a vault whose bucket shows the files under their own names has that last one. |
 | **Recovery** | The mode, **Keep replaced versions for** under provider versioning, **Cancel unfinished uploads after**, the snapshot quota, local versioning and the versioning cost alert. |
 
 **Cancel unfinished uploads after** applies to S3, R2 and Backblaze B2 vaults on a bucket Vaulthalla manages or

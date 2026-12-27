@@ -52,11 +52,15 @@ import VHCore
     }
 
     private static func item(_ name: String, dir: Bool = false, size: Int64 = 0, onDisk: Bool? = nil,
-                             kept: Bool? = nil) -> FileItem {
+                             kept: Bool? = nil, store: String? = nil, leaving: Bool? = nil, in folder: String? = nil) -> FileItem {
         var entry = FileBrowsingTests.entry(name, dir: dir, size: size)
         entry.onDisk = onDisk
+        let folder = folder ?? (store == nil ? "/f" : "/")
+        entry.path = folder == "/" ? "/\(name)" : "\(folder)/\(name)"
         entry.kept = kept
-        return FileBrowsingTests.items([entry])[0]
+        entry.store = store
+        entry.leaving = leaving
+        return FileBrowsingTests.items([entry], in: VaultPath(normalizing: folder))[0]
     }
 
     private static func json<T: Encodable>(_ value: T) -> JSONValue {
@@ -97,6 +101,31 @@ import VHCore
         #expect(offered(Self.item("a.mov", onDisk: false, kept: true)) == [.keep, .stopKeeping])
         #expect(offered(Self.item("tapes", dir: true, kept: false), Self.item("a.mov", onDisk: true, kept: true))
                 == [.keep, .stopKeeping, .free])
+    }
+
+    /// Worth: only what is at the top of a hybrid vault can be moved between disk and cloud; the server refuses anything
+    /// deeper, and keeping or freeing isn't offered there.
+    @Test func aHybridVaultOffersWhereItsTopIsStored() {
+        let disk = Self.item("Movies", dir: true, kept: false, store: "disk")
+        let cloud = Self.item("a.mov", onDisk: false, kept: false, store: "cloud")
+        #expect(ServerSpaceAction.offered(for: [disk, cloud]) == [.disk, .cloud])
+        #expect(ServerSpaceAction.current(of: [disk]) == .disk && ServerSpaceAction.current(of: [cloud]) == .cloud)
+        #expect(ServerSpaceAction.current(of: [disk, cloud]) == nil && ServerSpaceAction.current(of: [Self.item("b")]) == nil)
+        #expect(ServerSpaceAction.offered(for: [Self.item("b.mov", onDisk: false, kept: false, store: "cloud", in: "/Movies")]) == [])
+        #expect(ServerSpaceAction.offered(for: [disk, Self.item("other", kept: false)]) == [])
+    }
+
+    /// Worth: one cloud at the top says it for everything in it; a file inside is still known not to be there, so opening
+    /// it asks first.
+    @Test func theCloudIsMarkedOnceAtTheTop() {
+        #expect(Self.item("Movies", dir: true, store: "cloud", leaving: false).serverMark == .storedInCloud(leaving: false))
+        #expect(Self.item("a", onDisk: true, store: "cloud", leaving: true).accessibilityName
+            == "a, Stored in the cloud, still on the server for now")
+        let inside = Self.item("b", size: 9, onDisk: false, store: "cloud", in: "/Movies")
+        #expect(inside.serverMark == nil && inside.isInBucketsOnly && BucketFetch.bytes(of: inside) == 9)
+        #expect(Self.item("c", onDisk: true, store: "disk").serverMark == nil)
+        // Being downloaded back: it is to be on disk, and isn't yet.
+        #expect(Self.item("c", onDisk: false, store: "disk").serverMark == .inBucketsOnly)
     }
 
     /// Worth: that a file isn't there is said before that it should be, and an unknown shows no mark.
@@ -140,7 +169,7 @@ import VHCore
     @Test func everyCodeAndReasonTheContractKnowsHasWords() throws {
         let commands = try #require(try Self.contract()["ws"] as? [[String: Any]])
         for name in ["fs.keep.set", "fs.keep.clear", "fs.keep.show", "fs.free", "fs.local.status", "fs.local.job.get",
-                     "fs.local.job.stop"] {
+                     "fs.local.job.stop", "fs.store.set"] {
             let command = try #require(commands.first { $0["command"] as? String == name })
             let refusals = try #require(command["refusal_kinds"] as? [String])
             let confirmations = (command["confirmations"] as? [[String: Any]] ?? []).compactMap { $0["code"] as? String }
@@ -201,6 +230,71 @@ import VHCore
             Self.keep(sources: [.init(name: "ovh", files: 1, bytes: 1, cost: "1")], currency: "EUR"),
         ]))
         #expect(mixed.currency == nil && mixed.sources.allSatisfy { $0.cost == nil })
+    }
+
+    private static func inCloud(_ path: String = "/tapes", store: String = "disk", files: WsModel.FsFileCount = count(3, 300),
+                                onDisk: Int64 = 3, cost: String? = "0.02", archived: Bool = false, agreed: Bool = false,
+                                stays: [(String, Bool)] = []) -> WsModel.FsStoreInCloud {
+        var view = view(path)
+        view.store = .value(store)
+        view.archivedOk = agreed ? .value(.init(at: "2026-12-24T10:00:00Z", by: "ada")) : .null
+        return .init(view: view, set: false, files: files, onDisk: count(onDisk), goes: count(0),
+                     stays: stays.map { .init(reason: $0.0, text: "", files: 1, bytes: 1, paths: [], waits: $0.1) },
+                     buckets: ["b2"], readCost: cost, currency: "USD", archived: archived, archivedFiles: count(0),
+                     archivedConditions: archived ? ["Takes 12 hours"] : [])
+    }
+
+    /// Worth: before the only copy is at the provider the person reads that, and what getting it back costs: never a price
+    /// that leaves a part out, and never as set while archived copies aren't agreed to.
+    @Test func storingInTheCloudSaysWhatItMeans() throws {
+        let price: (Decimal, String?) -> String = { "about \($1 ?? "?") \($0)" }
+        #expect(ServerCloudPlan([]) == nil)
+        let plan = try #require(ServerCloudPlan([
+            Self.inCloud(stays: [("not_uploaded", true), ("local_versioning", false), ("archived_not_agreed", false)]),
+            Self.inCloud("/b", files: Self.count(1, 100), cost: "0.01"), Self.inCloud("/c", store: "cloud", files: Self.count(9), cost: nil),
+        ]))
+        #expect(plan.files == .init(files: 4, bytes: 400) && !plan.isSet && !plan.isArchived)
+        #expect(plan.headline(folder: true).hasSuffix("leave the server once the bucket “b2” has them. The only copy is then at the provider."))
+        #expect(plan.costText(price) == "Downloading all of it again costs about USD 0.03.")
+        #expect(plan.lasting.map(\.reason) == ["local_versioning"])
+        #expect(ServerCloudPlan([Self.inCloud(cost: nil), Self.inCloud("/b")])?.costText(price) == "What it costs to download it again isn't known.")
+        let empty = try #require(ServerCloudPlan([Self.inCloud(files: Self.count(0), cost: nil)]))
+        #expect(empty.costText(price) == nil && empty.headline(folder: true).hasPrefix("What you put into it is uploaded"))
+
+        #expect(ServerCloudPlan([Self.inCloud(store: "cloud", archived: true)])?.isSet == false)
+        let agreed = try #require(ServerCloudPlan([Self.inCloud(store: "cloud", archived: true, agreed: true)]))
+        #expect(agreed.isSet && agreed.agreedBy == "ada" && agreed.leftText.hasSuffix("leave by themselves."))
+    }
+
+    /// Worth: only what isn't stored in the cloud yet is changed, and archived copies are agreed to only where they were said.
+    @MainActor @Test func storingInTheCloudChangesOnlyWhatWasSaid() async throws {
+        let node = ScriptedNode()
+        let queries = NodeQueries(transport: node, clock: ManualClock())
+        node.answer("fs.store.set") { payload in
+            .ok(Self.json(Ws.Fs.Store.Set.Response(cloud: Self.inCloud(
+                payload["path"] == "/set" ? "/set" : payload["path"] == "/old" ? "/old" : "/a",
+                store: payload["path"] == "/set" ? "cloud" : "disk", archived: payload["path"] == "/old"))))
+        }
+        guard case .cloud(let plan) = try await ServerSpacePlan.load(.cloud, vaultID: 7, paths: ["/a", "/set", "/old"], on: queries)
+        else { return #expect(Bool(false)) }
+        #expect(node.payloads(of: "fs.store.set").allSatisfy { $0["apply"] == nil })
+        #expect(await ServerSpaceRun.storeInCloud(plan, vaultID: 7, on: queries) == nil)
+        #expect(Array(node.payloads(of: "fs.store.set").dropFirst(3)) == [
+            ["vault_id": 7, "path": "/a", "where": "cloud", "apply": true],
+            ["vault_id": 7, "path": "/old", "where": "cloud", "apply": true, "archived_ok": true]])
+    }
+
+    /// Worth: the server's question about archived copies reaches the person, and is answered only after they agreed.
+    @MainActor @Test func newFilesGoToAnArchiveOnlyOnceAgreed() async {
+        let node = ScriptedNode()
+        let queries = NodeQueries(transport: node, clock: ManualClock())
+        node.answer("fs.store.set") { payload in
+            payload["archived_ok"] == true ? .ok(Self.json(Ws.Fs.Store.Set.Response())) : .refuse("Archived.", code: "archived_only")
+        }
+        #expect(await HybridSpace.store(newEntries: .cloud, archivedOk: false, vaultID: 7, on: queries) == .asksArchived)
+        #expect(await HybridSpace.store(newEntries: .cloud, archivedOk: true, vaultID: 7, on: queries) == .done)
+        #expect(node.payloads(of: "fs.store.set").last
+            == ["vault_id": 7, "path": "/", "where": "cloud", "apply": true, "archived_ok": true])
     }
 
     /// Worth: files whose other copies are all archived go only after the switch and the vault's exact name, and the
