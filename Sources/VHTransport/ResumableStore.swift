@@ -18,6 +18,10 @@ public struct SourceIdentity: Codable, Hashable, Sendable {
         self.device = device
     }
 
+    /// The file's own date as a server takes it, in seconds; nil, "not known", for what no file can have (before 1970, or years
+    /// after 9999 from a damaged file system). A date is never a reason to refuse a file.
+    public var ownDate: Int64? { (1...253_402_300_799).contains(modifiedSeconds) ? modifiedSeconds : nil }
+
     /// The identity of the file at `url` now (following a symlink), or nil when it can't be read.
     public static func of(_ url: URL) -> SourceIdentity? {
         try? read(url).get()
@@ -181,6 +185,10 @@ public struct ResumableUploadRecord: Codable, Sendable, Identifiable, Hashable {
         public var mimeType: String?
         public var sourceVolume: UploadSourceVolume?
         public var precondition: UploadPrecondition
+        /// A person was asked before this replaces what is there; nil in older records.
+        public var confirmed: Bool?
+        /// The source is the person's own file, so its modification date is the content's. Not so for a copy made to send.
+        public var hasOwnDate: Bool?
         /// The source as it was when its first byte was sent; nil before.
         public var identity: SourceIdentity?
         public var state: State
@@ -199,13 +207,14 @@ public struct ResumableUploadRecord: Codable, Sendable, Identifiable, Hashable {
         }
 
         public init(source: URL, relativePath: String, path: String, size: Int64, mimeType: String?,
-                    precondition: UploadPrecondition) {
+                    precondition: UploadPrecondition, confirmed: Bool? = nil) {
             self.source = source
             self.relativePath = relativePath
             self.path = path
             self.size = size
             self.mimeType = mimeType
             self.precondition = precondition
+            self.confirmed = confirmed
             state = .pending
             stored = ByteRanges()
             restarts = 0

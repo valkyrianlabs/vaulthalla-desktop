@@ -17,6 +17,7 @@ struct StorageHealthPage: View {
                                 subject: "storage backends") { response in
                 StorageBody(stats: response.stats)
             }
+            if queries.supports(command: .trashServerGet) != .no { ServerTrashPanel(queries: queries) }
             AdaptiveColumns(weights: [1.2, 1], minColumnWidth: 520, spacing: Theme.stackSpacing) {
                 HealthDetailSection(anchor: .database, title: "Database", overview: overview, query: db,
                                     subject: "database statistics") { response in

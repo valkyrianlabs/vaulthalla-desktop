@@ -20,7 +20,7 @@ import VHCore
 
     /// A recovery status; `multipart` is the provider's `abort_incomplete_multipart_days` (absent when nil: an older
     /// node).
-    nonisolated private static func statusJSON(mode: String = "provider_versioning", retention: Int64? = 90,
+    nonisolated static func statusJSON(mode: String = "provider_versioning", retention: Int64? = 90,
                                    bucketState: String = "managed", multipart: JSONValue? = 7) -> JSONValue {
         var provider: [String: JSONValue] = [
             "bucket": "photos", "bucket_state": .string(bucketState), "checked_at": .null,

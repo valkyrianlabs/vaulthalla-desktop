@@ -261,7 +261,8 @@ private struct TransferRow: View {
         case .waitingForDrive(let drive): return "Waiting for \(drive) · \(bytes)\(files) · \(item.target)"
         case .done:
             let size = item.bytesTotal.map(Format.bytes) ?? ""
-            return item.kind == .download ? "Downloaded \(size) \(item.detail)" : "Uploaded \(size) \(item.detail)"
+            if item.kind == .download { return "Downloaded \(size) \(item.detail)" }
+            return ["Uploaded \(size) \(item.detail)", item.note].compactMap(\.self).joined(separator: "\n")
         case .cancelled: return "Cancelled · \(item.detail)"
         case .failed(let message): return message
         }
