@@ -47498,7 +47498,7 @@
           ]
         },
         {
-          "description": "What becomes of content that is replaced: kept as a version, in the trash, or gone.",
+          "description": "What becomes of the contents that are replaced: all kept as versions, or at least one goes to the trash, or would and the vault has none.",
           "enum": [
             "version",
             "trash",
@@ -106423,5 +106423,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "e1edbb6304bde1997ab73b22b2ac7f9bf931d8b7db82ca658a3af0e7130c7fe1"
+  "ws_hash": "3f59a17c8b988467fb87c3cbe102d541543aeb615dec65f1a7f4eb9bb530fe5f"
 }
