@@ -9,6 +9,15 @@ import VHNodes
 import VHPreview
 import VHTransport
 
+/// An upload that waits for the person's answer (``ReplaceSheet``).
+private struct UploadRequest: Identifiable {
+    let id = UUID()
+    var question: ReplaceQuestion
+    var vaultID: Int64
+    var folder: VaultPath
+    var folderName: String
+}
+
 /// Files: a Mac file browser over the node's vaults. Listings and changes go over ws (`fs.*`); bytes go over the
 /// device listener's HTTP lanes (downloads, uploads, thumbnails, Quick Look copies), never ws.
 struct FilesView: View {
@@ -60,6 +69,13 @@ private struct FilesScreen: View {
     @State private var confirmingDelete: [FileItem] = []
     @State private var openingByID = false
     @State private var recoveryTarget: FileItem?
+    @State private var showingTrash = false
+    /// Uploads onto taken names, waiting for an answer; the first is on the screen.
+    @State private var replacing: [UploadRequest] = []
+    /// The account's choice to be asked before an upload replaces a file; nil: the server has no such choice.
+    @State private var asksBeforeReplacing: Bool?
+    /// What the server says of undoing it, for the question before deleting; nil: not known.
+    @State private var undoText: String?
     /// Keep on Server, Stop Keeping or Free Server Space, for the chosen items.
     @State private var serverSpace: ServerSpaceRequest?
     /// A download the server has to get from a bucket first, waiting for a yes.
@@ -171,6 +187,22 @@ private struct FilesScreen: View {
                 RecoveryHistorySheet(item: item, vaultID: vaultID, node: node, queries: queries)
             }
         }
+        // Only its buttons close it, each request by itself: another drop may be waiting behind it.
+        .sheet(item: Binding(get: { replacing.first }, set: { _ in })) { request in
+            ReplaceSheet(question: request.question) { choice in
+                replacing.removeAll { $0.id == request.id }
+                Task { asksBeforeReplacing = await ReplaceAsking.current(on: queries) }
+                guard let choice else { return }
+                send(request.question.plan(choice), vaultID: request.vaultID, into: request.folder, folderName: request.folderName)
+            }
+        }
+        .task { asksBeforeReplacing = await ReplaceAsking.current(on: queries) }
+        .sheet(isPresented: $showingTrash) {
+            if let vaultID = workspace.vaultID {
+                TrashSheet(vaultID: vaultID, vaultName: workspace.vaultName ?? "this vault", queries: queries)
+            }
+        }
+        .task(id: confirmingDelete.isEmpty) { await loadUndoText() }
         .sheet(item: $serverSpace) { request in
             ServerSpaceSheet(request: request, queries: queries)
                 .environment(queries)
@@ -195,9 +227,8 @@ private struct FilesScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(confirmingDelete.contains(where: \.isDirectory)
-                 ? "Folders are deleted with everything inside them. Deleted items move to the vault's trash retention."
-                 : "Deleted items move to the vault's trash retention.")
+            Text([confirmingDelete.contains(where: \.isDirectory) ? "Folders are deleted with everything inside them." : nil,
+                  undoText].compactMap(\.self).joined(separator: " "))
         }
         .alert("Couldn't finish that", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
@@ -834,6 +865,18 @@ private struct FilesScreen: View {
         }
     }
 
+    /// The server that has no `trash.*` empties its trash with every sync: nothing is promised then.
+    private var hasTrash: Bool { queries.supports(command: .trashList) != .no }
+
+    private func loadUndoText() async {
+        undoText = nil
+        let paths = confirmingDelete.map(\.path.rawValue)
+        guard !paths.isEmpty, let vaultID = workspace.vaultID, hasTrash else { return }
+        let query = queries.query(Ws.Trash.Check.self, .init(vaultID: vaultID, paths: paths))
+        await query.refresh()
+        if confirmingDelete.map(\.path.rawValue) == paths { undoText = query.value?.check.text }
+    }
+
     private func delete(_ items: [FileItem]) async {
         guard let vaultID = workspace.vaultID else { return }
         var failures: [String] = []
@@ -885,7 +928,6 @@ private struct FilesScreen: View {
 
     private func upload(_ urls: [URL], into folder: VaultPath) {
         guard let vaultID = workspace.vaultID else { return }
-        let transfers = workspace.transfers
         let folderName = folder.isRoot ? (workspace.vaultName ?? "the vault") : folder.name
         Task {
             let files = await LocalFiles.uploadItems(from: urls)
@@ -893,7 +935,35 @@ private struct FilesScreen: View {
                 problem = "Nothing to upload: the dropped items contain no files."
                 return
             }
-            transfers.upload(files, vaultID: vaultID, into: folder, folderName: folderName)
+            await ask(files, vaultID: vaultID, into: folder, folderName: folderName)
+        }
+    }
+
+    /// Uploads at once when every name is free; otherwise the person is asked first, once for all of them.
+    private func ask(_ files: [VaultLanes.UploadFile], vaultID: Int64, into folder: VaultPath, folderName: String) async {
+        if let question = await ReplaceQuestion.ask(files, vaultID: vaultID, into: folder.rawValue, on: queries) {
+            if question.isAsked {
+                replacing.append(.init(question: question, vaultID: vaultID, folder: folder, folderName: folderName))
+            } else {
+                send(question.plan(.replace), vaultID: vaultID, into: folder, folderName: folderName, note: question.doneNote)
+            }
+        } else {
+            send(files, vaultID: vaultID, into: folder, folderName: folderName)
+        }
+    }
+
+    private func send(_ files: [VaultLanes.UploadFile], vaultID: Int64, into folder: VaultPath, folderName: String,
+                      note: String? = nil) {
+        workspace.transfers.upload(files, vaultID: vaultID, into: folder, folderName: folderName, note: note)
+    }
+
+    private func setAsksBeforeReplacing(_ ask: Bool) {
+        asksBeforeReplacing = ask
+        Task {
+            if let failure = await ReplaceAsking.set(ask, on: queries) {
+                asksBeforeReplacing = !ask
+                problem = failure
+            }
         }
     }
 
@@ -963,6 +1033,7 @@ private struct FilesScreen: View {
         if items.isEmpty {
             add("New Folder", "folder.badge.plus") { Task { await newFolder() } }
             add("Upload…", "square.and.arrow.up") { chooseUpload() }
+            if hasTrash { add("Show Trash…", "trash") { showingTrash = true } }
             if let clipboard = workspace.clipboard, clipboard.vaultID == vaultID {
                 menu.addItem(.separator())
                 let count = clipboard.paths.count
@@ -1148,6 +1219,11 @@ private struct FilesScreen: View {
                     .disabled(workspace.path.isRoot)
                 Button("Recovery History…") { recoveryTarget = selectedItems.first }
                     .disabled(selectedItems.count != 1)
+                Button("Show Trash…") { showingTrash = true }
+                    .disabled(workspace.vaultID == nil || !hasTrash)
+                if let asks = asksBeforeReplacing {
+                    Toggle("Ask Before an Upload Replaces a File", isOn: Binding(get: { asks }, set: setAsksBeforeReplacing))
+                }
                 let space = serverSpaceActions(selectedItems)
                 if !space.isEmpty {
                     Divider()
@@ -1245,6 +1321,12 @@ private struct FilesScreen: View {
         if let path = defaults.string(forKey: "VHDebugFilesPath") {
             workspace.navigate(to: VaultPath(normalizing: path))
         }
+        // `-VHDebugReplace one|earlier|same|many`: an upload onto taken names (ReplacePreviewData).
+        if let scene = defaults.string(forKey: "VHDebugReplace"), let vaultID = workspace.vaultID {
+            await ask(ReplacePreviewData.files(scene), vaultID: vaultID, into: workspace.path, folderName: "Photos")
+        }
+        // `-VHDebugTrash YES`: the vault's trash.
+        if defaults.bool(forKey: "VHDebugTrash") { showingTrash = true }
         if let name = defaults.string(forKey: "VHDebugFilesSelect") {
             try? await Task.sleep(for: .milliseconds(600))
             if let item = contents.items.first(where: { $0.name.hasPrefix(name) }) {
