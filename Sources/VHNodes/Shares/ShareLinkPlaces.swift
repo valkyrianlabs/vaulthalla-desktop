@@ -90,11 +90,12 @@ public struct ShareLinkPlaces: Hashable, Sendable {
             servers.append(Server(serverID: place.serverID, name: current.name, addresses: [place.address].compactMap(\.self),
                                   unavailable: current.problem.map(Self.short), message: current.message))
         }
-    }
-
-    /// The node's own addresses only, for a link a linked server can't hand out.
-    public var own: ShareLinkPlaces {
-        .init(servers: servers.filter { $0.serverID == nil }, current: current?.serverID == nil ? current : nil)
+        // Its admin has ended this link there, so it can't be given to another address of that server either.
+        if current.problem == WsModel.ShareThrough.Problem.stopped,
+           let index = servers.firstIndex(where: { $0.serverID == place.serverID }) {
+            servers[index].unavailable = Self.short(WsModel.ShareThrough.Problem.stopped)
+            servers[index].message = current.message
+        }
     }
 
     /// Whether there is anything to choose or to say; with one address there is only that.
@@ -136,6 +137,7 @@ public struct ShareLinkPlaces: Hashable, Sendable {
         case Problem.denied: "You may not share this way"
         case Problem.addressGone: "Not its address any more"
         case Problem.away: "Not connected right now"
+        case Problem.stopped: "Stopped there"
         default: "Doesn’t open"
         }
     }
@@ -178,6 +180,8 @@ extension WsModel.ShareThrough {
         return switch problem {
         case Problem.away: "Not connected"
         case Problem.addressGone: "Old address"
+        case Problem.stopped: "Stopped by \(name)"
+        case Problem.denied: "Not allowed"
         default: "Doesn’t open"
         }
     }

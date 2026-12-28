@@ -714,6 +714,12 @@ final class AppModel {
         case .shareTransferNoticed(let noticed):
             queryStores[id]?.invalidate(prefix: "share")
             shareTransferNoticed(noticed.notice, on: id)
+        case .shareDownloadRefused(let event):
+            queryStores[id]?.invalidate(prefix: "share")
+            shareDownloadRefused(event, on: id)
+        case .proxyMirrorAsked(let asked):
+            queryStores[id]?.invalidate(prefix: "share.through")
+            proxyMirrorAsked(asked, on: id)
         }
     }
 
@@ -966,6 +972,8 @@ final class AppModel {
             selectNode(id, section: .lockboxes)
         case .shares(let id):
             selectNode(id, section: .shares)
+        case .linkedServers:
+            showAllNodes()
         case .recoveryKeys:
             showAllRecoveryKeys()
         case .update:

@@ -19891,6 +19891,116 @@
       "name": "SharePublicLink"
     },
     {
+      "description": "What a server's quota leaves for the links of linked servers it hands out (sharing.max_share_bandwidth_volume in the last period). What starts has its bytes put aside, so `left` is free for something new.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "volume",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "left",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "enum": [
+            "1d",
+            "1w",
+            "1m"
+          ],
+          "name": "period",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "name": "ShareQuota"
+    },
+    {
+      "description": "A download or an upload that never began: the linked server the link opens at (`through`) has a quota for links and gifts, and no room for it. `through.name` is whose administrator can help.",
+      "fields": [
+        {
+          "name": "at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "upload",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Bytes.",
+          "minimum": 0,
+          "name": "needs",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What there was left of volume.",
+          "minimum": 0,
+          "name": "left",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "volume",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "volume is for this long: a day, a week, a month (30 days).",
+          "enum": [
+            "1d",
+            "1w",
+            "1m"
+          ],
+          "name": "period",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "When there should be enough again. null: never, with that setting.",
+          "name": "room",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "What the visitor was shown. That server's audit trail and log have it.",
+          "name": "reference",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "name": "ShareRefusal"
+    },
+    {
       "description": "Where a share link or a package opens, and what is in the way (share::through::Standing, design/sharing/proxy-mirror.md).",
       "fields": [
         {
@@ -19928,6 +20038,7 @@
             "asked",
             "declined",
             "no_address",
+            "stopped",
             "denied",
             "address_gone",
             "away"
@@ -20195,6 +20306,16 @@
             "object",
             "null"
           ]
+        },
+        {
+          "description": "The last download or upload that a linked server refused for its quota, in the last week; null: none, or something has begun since, or the link opens elsewhere now.",
+          "model": "ShareRefusal",
+          "name": "refused",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
         }
       ],
       "name": "ShareTransfers"
@@ -20285,6 +20406,36 @@
           "required": false,
           "types": [
             "array"
+          ]
+        },
+        {
+          "description": "Whether downloads and uploads this server hands out for linked servers (Proxy Mirror) are refused once its links and gifts have taken max_share_bandwidth_volume_bytes in the period. Off by default. This server's own links are counted, never refused.",
+          "name": "enable_max_share_bandwidth",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The last 24 hours, 7 days or 30 days (1m is a month).",
+          "enum": [
+            "1d",
+            "1w",
+            "1m"
+          ],
+          "name": "max_share_bandwidth_period",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Bytes to and from visitors in the period; 0 is refused (invalid): switch it off instead.",
+          "minimum": 0,
+          "name": "max_share_bandwidth_volume_bytes",
+          "required": false,
+          "types": [
+            "integer"
           ]
         }
       ],
@@ -36107,7 +36258,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "78f7e2be71769b80ad6ecdbb40ad435cf7b09288330f5024ac0ffced3efce6bd",
+  "models_hash": "8ac41034900a111726ef0455e947d3799c87fed956d90038910fbf40612b4c07",
   "protocol": {
     "min": 1,
     "version": 1
@@ -53225,7 +53376,7 @@
           ]
         },
         {
-          "description": "https://host[:port] of the web console: email.base_url, else the first https address passkeys are used at (auth.webauthn.origins), else sharing.public_url. null: none is set, or nobody is signed in on this connection.",
+          "description": "https://host[:port] of the web console: email.base_url, else the first https address passkeys are used at (auth.webauthn.origins), else the first of sharing.public_urls. null: none is set, or nobody is signed in on this connection.",
           "name": "console_url",
           "required": true,
           "types": [
@@ -72308,18 +72459,6 @@
           "types": [
             "string"
           ]
-        },
-        {
-          "description": "What the token opens: a share link that is just a download, shown as a package of one thing. Absent: a package.",
-          "enum": [
-            "share_link"
-          ],
-          "name": "kind",
-          "required": false,
-          "types": [
-            "string",
-            "null"
-          ]
         }
       ],
       "refusal_codes": [
@@ -72433,18 +72572,6 @@
           "types": [
             "string"
           ]
-        },
-        {
-          "description": "What the token opens: a share link that is just a download, shown as a package of one thing. Absent: a package.",
-          "enum": [
-            "share_link"
-          ],
-          "name": "kind",
-          "required": false,
-          "types": [
-            "string",
-            "null"
-          ]
         }
       ],
       "refusal_codes": [
@@ -72527,18 +72654,6 @@
           "required": false,
           "types": [
             "string"
-          ]
-        },
-        {
-          "description": "What the token opens: a share link that is just a download, shown as a package of one thing. Absent: a package.",
-          "enum": [
-            "share_link"
-          ],
-          "name": "kind",
-          "required": false,
-          "types": [
-            "string",
-            "null"
           ]
         }
       ],
@@ -73250,6 +73365,16 @@
                   "required": true,
                   "types": [
                     "array"
+                  ]
+                },
+                {
+                  "description": "How fast this server sends through that one: bytes a second, for everything together. null: no limit.",
+                  "minimum": 0,
+                  "name": "speed",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
                   ]
                 }
               ],
@@ -74016,6 +74141,16 @@
                   "required": true,
                   "types": [
                     "array"
+                  ]
+                },
+                {
+                  "description": "How fast this server sends through that one: bytes a second, for everything together. null: no limit.",
+                  "minimum": 0,
+                  "name": "speed",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
                   ]
                 }
               ],
@@ -74998,6 +75133,16 @@
                   "required": true,
                   "types": [
                     "array"
+                  ]
+                },
+                {
+                  "description": "How fast this server sends through that one: bytes a second, for everything together. null: no limit.",
+                  "minimum": 0,
+                  "name": "speed",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
                   ]
                 }
               ],
@@ -83987,6 +84132,16 @@
                   "types": [
                     "array"
                   ]
+                },
+                {
+                  "description": "How fast this server sends through that one: bytes a second, for everything together. null: no limit.",
+                  "minimum": 0,
+                  "name": "speed",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
+                  ]
                 }
               ],
               "name": "proxy_mirror",
@@ -85339,10 +85494,10 @@
     },
     {
       "auth": "peer",
-      "client_timeout_ms": 600000,
+      "client_timeout_ms": 21600000,
       "command": "peer.proxy.fetch",
       "confirmations": [],
-      "description": "A visitor of the sender wants the download of a package of the receiver. The answer says what they get. When bytes belong to it, the receiver sends exactly those as PUT /peer/proxy/<request> on the sender's device listener, over a connection it opens, and lets it break where it can't go on.",
+      "description": "A visitor of the sender wants a download of the receiver's, or something the share page asks for (kind page: path is one of its own HTTP lanes, or /list and /metadata for fs.list and fs.metadata). The answer says what they get. When bytes belong to it, the receiver sends exactly those as PUT /peer/proxy/<request> on the sender's device listener, over a connection it opens, and lets it break where it can't go on. What a visitor uploads it gets there with GET, before it answers.",
       "effect": "read",
       "input": "payload",
       "operation": null,
@@ -85364,7 +85519,10 @@
         {
           "enum": [
             "GET",
-            "HEAD"
+            "HEAD",
+            "POST",
+            "PUT",
+            "DELETE"
           ],
           "generator": {
             "kind": "const",
@@ -85379,6 +85537,19 @@
           ]
         },
         {
+          "description": "share_link: the address of a link that is just a download. Absent: a package.",
+          "enum": [
+            "share_link",
+            "page"
+          ],
+          "name": "kind",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Without kind page.",
           "generator": {
             "attrs": [
               "public_token"
@@ -85388,7 +85559,55 @@
             "scope": "any"
           },
           "name": "token",
-          "required": true,
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "kind page: the visitor's share session.",
+          "name": "session",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "path",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Of the query, as strings: entry, path, size, page, kind, variant, disposition, offset.",
+          "name": "params",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "JSON, at most 256 KiB.",
+          "name": "body",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Of the part of an upload.",
+          "minimum": 0,
+          "name": "length",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Its Content-Digest.",
+          "name": "digest",
+          "required": false,
           "types": [
             "string"
           ]
@@ -85416,17 +85635,6 @@
         },
         {
           "name": "if_none_match",
-          "required": false,
-          "types": [
-            "string"
-          ]
-        },
-        {
-          "description": "What the token opens: a share link that is just a download, absent: a package.",
-          "enum": [
-            "share_link"
-          ],
-          "name": "kind",
           "required": false,
           "types": [
             "string"
@@ -85530,9 +85738,494 @@
               "types": [
                 "integer"
               ]
+            },
+            {
+              "description": "The page shows it instead of saving it.",
+              "name": "shown",
+              "required": false,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "pages",
+              "required": false,
+              "types": [
+                "integer"
+              ]
             }
           ],
           "name": "head",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "Instead of head: an answer of a few lines.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "status",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "body",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "retry_after",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "etag",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "name": "json",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
+          "description": "With a head of 200 or 206, except with kind page.",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "enum": [
+                "download",
+                "upload",
+                "access",
+                "package"
+              ],
+              "name": "kind",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "address",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "name": "expires_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            }
+          ],
+          "name": "link",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "peer",
+      "client_timeout_ms": 15000,
+      "command": "peer.proxy.links",
+      "confirmations": [],
+      "description": "Which links and gifts of the receiver the sender was given to hand out, for the sender's admins to look at. The names are to be shown, not kept.",
+      "effect": "read",
+      "input": "none",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "invalid",
+        "package_unavailable"
+      ],
+      "refusal_kinds": [
+        "invalid",
+        "package_unavailable"
+      ],
+      "response": [
+        {
+          "description": "At most 1000, the newest first.",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "enum": [
+                "download",
+                "upload",
+                "access",
+                "package"
+              ],
+              "name": "kind",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "name",
+              "required": false,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "address",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "name": "expires_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "links",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 30000,
+      "command": "peer.proxy.list",
+      "confirmations": [],
+      "description": "What this server hands out for linked ones (Proxy Mirror), for its super admins: links and gifts of other servers, which are in no vault and on no list of its own. Asks those servers for the names, so it can take some seconds. Where there is a quota, they get the unsolicited frame {\"command\": \"share.quota.noticed\", \"data\": {\"kind\": \"filling\" (80 %) | \"full\" | \"refused\", \"volume\", \"left\", \"period\"}} (no requestId); refused has peer, server (its name), link_id, upload, needs, room and reference as well.",
+      "effect": "read",
+      "input": "none",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "conflict",
+        "denied",
+        "invalid",
+        "proxy_away"
+      ],
+      "refusal_kinds": [
+        "conflict",
+        "denied",
+        "invalid",
+        "proxy_away"
+      ],
+      "response": [
+        {
+          "description": "What period_bytes covers (sharing.max_share_bandwidth_period): the last 24 hours, 7 days or 30 days.",
+          "enum": [
+            "1d",
+            "1w",
+            "1m"
+          ],
+          "name": "period",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "sharing.max_share_bandwidth_volume and what there is of it; null: switched off.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "volume",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "By links and gifts, this server's own too.",
+              "minimum": 0,
+              "name": "used",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Put aside for what is under way or broke off a moment ago.",
+              "minimum": 0,
+              "name": "reserved",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "left",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "quota",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "description": "null: it isn't linked any more, and links of it are still ended here.",
+              "name": "peer",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "name": "node_id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "connected",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "This server hands out its links.",
+              "name": "serving",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "links is what it says it has given out. false: what this server remembers of those that came by.",
+              "name": "answered",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "running",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "fields": [
+                {
+                  "description": "The other server's.",
+                  "name": "id",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "enum": [
+                    "download",
+                    "upload",
+                    "access",
+                    "package"
+                  ],
+                  "name": "kind",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "description": "What it is called there, asked just now and not kept here. null: it has none, or that server doesn't answer.",
+                  "name": "name",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "The address it was given. null: this server's first.",
+                  "name": "address",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "name": "expires_at",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "When something was last downloaded or uploaded with it.",
+                  "name": "used_at",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "Downloads and uploads under way.",
+                  "minimum": 0,
+                  "name": "running",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "An admin of this server has ended it here.",
+                  "name": "stopped_at",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                {
+                  "name": "stopped_by",
+                  "required": true,
+                  "types": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "description": "To and from visitors, in the last `period`.",
+                  "minimum": 0,
+                  "name": "period_bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "In the last 30 days.",
+                  "minimum": 0,
+                  "name": "month_bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "links",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "To and from visitors, in the last `period`.",
+              "minimum": 0,
+              "name": "period_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "In the last 30 days.",
+              "minimum": 0,
+              "name": "month_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "servers",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "This server's own links and gifts.",
+          "fields": [
+            {
+              "description": "To and from visitors, in the last `period`.",
+              "minimum": 0,
+              "name": "period_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "In the last 30 days.",
+              "minimum": 0,
+              "name": "month_bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "own",
           "required": true,
           "types": [
             "object"
@@ -85591,6 +86284,15 @@
           "types": [
             "array"
           ]
+        },
+        {
+          "description": "Ids of the receiver's links that an admin there has ended, at most 1000.",
+          "items": "string",
+          "name": "stopped",
+          "required": false,
+          "types": [
+            "array"
+          ]
         }
       ],
       "refusal_codes": [
@@ -85613,6 +86315,177 @@
           "required": true,
           "types": [
             "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "peer",
+      "client_timeout_ms": 15000,
+      "command": "peer.proxy.refused",
+      "confirmations": [],
+      "description": "The sender hands out the receiver's links, has a quota for that, and had no room for a download or an upload of this one: nothing of it began.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "00000000-0000-4000-8000-000000000000"
+            ]
+          },
+          "name": "link_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "false"
+            ]
+          },
+          "name": "upload",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "1000"
+            ]
+          },
+          "minimum": 0,
+          "name": "needs",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "0"
+            ]
+          },
+          "minimum": 0,
+          "name": "left",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "1000"
+            ]
+          },
+          "minimum": 0,
+          "name": "volume",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "enum": [
+            "1d",
+            "1w",
+            "1m"
+          ],
+          "generator": {
+            "kind": "const",
+            "values": [
+              "1d"
+            ]
+          },
+          "name": "period",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "room",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "7F3K-92QD"
+            ]
+          },
+          "name": "reference",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "invalid",
+        "package_unavailable"
+      ],
+      "refusal_kinds": [
+        "invalid",
+        "package_unavailable"
+      ],
+      "response": [
+        {
+          "name": "noted",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "peer",
+      "client_timeout_ms": 15000,
+      "command": "peer.proxy.room",
+      "confirmations": [],
+      "description": "What the receiver's quota for links leaves, asked by a server whose links it hands out.",
+      "effect": "read",
+      "input": "none",
+      "operation": null,
+      "payload": [],
+      "refusal_codes": [
+        "package_unavailable"
+      ],
+      "refusal_kinds": [
+        "package_unavailable"
+      ],
+      "response": [
+        {
+          "description": "null: it has none.",
+          "model": "ShareQuota",
+          "name": "quota",
+          "required": true,
+          "types": [
+            "object",
+            "null"
           ]
         }
       ],
@@ -85661,6 +86534,16 @@
           "required": false,
           "types": [
             "boolean",
+            "null"
+          ]
+        },
+        {
+          "description": "How fast this server sends through that one: bytes a second, for everything together, from the next bytes on. At least 16000; 0: no limit.",
+          "minimum": 0,
+          "name": "speed",
+          "required": false,
+          "types": [
+            "integer",
             "null"
           ]
         }
@@ -85876,6 +86759,16 @@
                   "types": [
                     "array"
                   ]
+                },
+                {
+                  "description": "How fast this server sends through that one: bytes a second, for everything together. null: no limit.",
+                  "minimum": 0,
+                  "name": "speed",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
+                  ]
                 }
               ],
               "name": "proxy_mirror",
@@ -85974,11 +86867,95 @@
       "variants": []
     },
     {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "peer.proxy.stop",
+      "confirmations": [],
+      "description": "End a link or a gift of a linked server at this one, or allow it again. What runs of it ends within seconds, and whoever opens it is told what they are told about any link that doesn't open. It stays so until a super admin of this server allows it again; the server it belongs to is told, and its owner can move the link. A whole server: peer.proxy.set with serve false.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "As peer; or the node id of a server that was linked.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "peer",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "server",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "proxy_link",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "link_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "generator": {
+            "kind": "const",
+            "values": [
+              "true"
+            ]
+          },
+          "name": "stopped",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "peer_forbidden"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "peer_forbidden"
+      ],
+      "response": [
+        {
+          "name": "stopped",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
       "auth": "peer",
       "client_timeout_ms": 30000,
       "command": "peer.proxy.visit",
       "confirmations": [],
-      "description": "What the page of a package of the receiver asks, for a visitor of the sender: package.public.<step> with the visitor named. Answered only where a super admin of the receiver let the sender hand out its packages, and for packages given to it; anything else is package_unavailable.",
+      "description": "What the page of a package or a share link of the receiver asks first, for a visitor of the sender: package.public.<step>, or share.session.open and share.email.challenge.*, with the visitor named. Answered only where a super admin of the receiver let the sender hand out its links, and for links given to it; anything else is package_unavailable.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -86045,9 +87022,16 @@
           ]
         },
         {
-          "description": "What the token opens: a share link that is just a download, absent: a package.",
+          "name": "session_id",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "page: a share link. Absent: a package.",
           "enum": [
-            "share_link"
+            "page"
           ],
           "name": "kind",
           "required": false,
@@ -86106,7 +87090,8 @@
         {
           "enum": [
             "ready",
-            "email_required"
+            "email_required",
+            "challenge_created"
           ],
           "name": "status",
           "required": false,
@@ -86129,6 +87114,28 @@
           ]
         },
         {
+          "name": "session_id",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "verified",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "SharePublicLink.",
+          "name": "share",
+          "required": false,
+          "types": [
+            "object"
+          ]
+        },
+        {
           "description": "PackageForRecipient without its download_path.",
           "name": "package",
           "required": false,
@@ -86142,6 +87149,51 @@
           "required": false,
           "types": [
             "string"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "enum": [
+                "download",
+                "upload",
+                "access",
+                "package"
+              ],
+              "name": "kind",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "address",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "name": "expires_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            }
+          ],
+          "name": "link",
+          "required": true,
+          "types": [
+            "object"
           ]
         }
       ],
@@ -86395,6 +87447,16 @@
                   "required": true,
                   "types": [
                     "array"
+                  ]
+                },
+                {
+                  "description": "How fast this server sends through that one: bytes a second, for everything together. null: no limit.",
+                  "minimum": 0,
+                  "name": "speed",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
                   ]
                 }
               ],
@@ -86728,6 +87790,16 @@
                   "required": true,
                   "types": [
                     "array"
+                  ]
+                },
+                {
+                  "description": "How fast this server sends through that one: bytes a second, for everything together. null: no limit.",
+                  "minimum": 0,
+                  "name": "speed",
+                  "required": true,
+                  "types": [
+                    "integer",
+                    "null"
                   ]
                 }
               ],
@@ -97274,7 +98346,7 @@
     },
     {
       "auth": "public",
-      "client_timeout_ms": 15000,
+      "client_timeout_ms": 40000,
       "command": "share.email.challenge.confirm",
       "confirmations": [],
       "description": "Confirm an email code. When verified the socket switches to share mode (status ready); session_id and session_token default to the socket's pending session.",
@@ -97324,6 +98396,24 @@
             "string",
             "null"
           ]
+        },
+        {
+          "description": "Only with via, and needed there, as the two above are.",
+          "name": "public_token",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The node id behind the token, when the link is a linked server's (Proxy Mirror): this one asks it, and so does everything the socket and its cookie ask from then on.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -97331,14 +98421,20 @@
         "denied",
         "not_found",
         "invalid",
-        "conflict"
+        "conflict",
+        "package_unavailable",
+        "proxy_away",
+        "package_code_refused"
       ],
       "refusal_kinds": [
         "unauthorized",
         "denied",
         "not_found",
         "invalid",
-        "conflict"
+        "conflict",
+        "package_unavailable",
+        "proxy_away",
+        "package_code_refused"
       ],
       "response": [
         {
@@ -97373,7 +98469,7 @@
     },
     {
       "auth": "public",
-      "client_timeout_ms": 15000,
+      "client_timeout_ms": 40000,
       "command": "share.email.challenge.start",
       "confirmations": [],
       "description": "Email-validated links: send a one-time code to a recipient email. Identifies the link by public_token (opens a pending session) or by session_token (the socket's pending session when neither is given). Refused once the session is verified.",
@@ -97392,6 +98488,7 @@
           ]
         },
         {
+          "description": "Needed with via.",
           "name": "public_token",
           "required": false,
           "types": [
@@ -97406,6 +98503,15 @@
             "string",
             "null"
           ]
+        },
+        {
+          "description": "The node id behind the token, when the link is a linked server's (Proxy Mirror): this one asks it, and so does everything the socket and its cookie ask from then on.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -97413,14 +98519,20 @@
         "denied",
         "not_found",
         "invalid",
-        "conflict"
+        "conflict",
+        "package_unavailable",
+        "proxy_away",
+        "share_email_unavailable"
       ],
       "refusal_kinds": [
         "unauthorized",
         "denied",
         "not_found",
         "invalid",
-        "conflict"
+        "conflict",
+        "package_unavailable",
+        "proxy_away",
+        "share_email_unavailable"
       ],
       "response": [
         {
@@ -99535,7 +100647,7 @@
     },
     {
       "auth": "public",
-      "client_timeout_ms": 15000,
+      "client_timeout_ms": 40000,
       "command": "share.session.open",
       "confirmations": [],
       "description": "Open a share session from a public link token. A public link is ready at once (the socket switches to share mode); an email-validated link answers email_required with a pending session to verify through share.email.challenge.*. Reopening the socket's own ready share returns its session. With the session_token of an earlier visit it goes on with that session, if it is still open and belongs to this link.",
@@ -99566,6 +100678,15 @@
             "string",
             "null"
           ]
+        },
+        {
+          "description": "The node id behind the token, when the link is a linked server's (Proxy Mirror): this one asks it, and so does everything the socket and its cookie ask from then on.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -99573,14 +100694,18 @@
         "denied",
         "not_found",
         "invalid",
-        "conflict"
+        "conflict",
+        "package_unavailable",
+        "proxy_away"
       ],
       "refusal_kinds": [
         "unauthorized",
         "denied",
         "not_found",
         "invalid",
-        "conflict"
+        "conflict",
+        "package_unavailable",
+        "proxy_away"
       ],
       "response": [
         {
@@ -99595,7 +100720,7 @@
           ]
         },
         {
-          "description": "The link's public view; effective_allowed_ops only when ready.",
+          "description": "The link's public view; effective_allowed_ops only when ready, and before that its root_path is \"/\" and its label null.",
           "model": "SharePublicLink",
           "name": "share",
           "required": true,
@@ -99748,6 +100873,61 @@
           "required": true,
           "types": [
             "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 20000,
+      "command": "share.through.room",
+      "confirmations": [],
+      "description": "What the quota for links leaves at a linked server that hands out this one's (Proxy Mirror), so that whoever is about to give it something bigger hears of it first. This server asks it. A server's own links have no quota. A download or an upload there that has no room is refused before it starts; the maker of the link is told, with the unsolicited frame {\"command\": \"share.download.refused\", \"data\": {\"share_id\", \"share_name\", \"package\", \"vault_id\", \"server\": its name, \"refused\": ShareRefusal}} (no requestId), once an hour at most for each link.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The linked server, as in share.through.options.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "0123456789abcdef"
+            ]
+          },
+          "name": "node_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized",
+        "conflict",
+        "proxy_away"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized",
+        "conflict",
+        "proxy_away"
+      ],
+      "response": [
+        {
+          "description": "null: it has none.",
+          "model": "ShareQuota",
+          "name": "quota",
+          "required": true,
+          "types": [
+            "object",
+            "null"
           ]
         }
       ],
@@ -113916,5 +115096,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "65437b72cee327f63b65bcfc734e7e65d4b2561381a70be24624f042f7c448db"
+  "ws_hash": "4ec0994f19d772cf731626f03edf68ef40772234014770083f034c7c3a6111d7"
 }

@@ -17,6 +17,13 @@ struct LinkedServersPanel: View {
     @State private var renaming: (node: Node, row: LinkedServer)?
     @State private var newName = ""
     @State private var stopping: (node: Node, row: LinkedServer, direction: ProxyMirror.Direction)?
+    @State private var limiting: Limiting?
+
+    private struct Limiting: Identifiable {
+        var node: Node
+        var row: LinkedServer
+        var id: String { "\(node.id.rawValue)#\(row.id)" }
+    }
 
     private var linked: LinkedServersModel { model.linkedServers }
 
@@ -82,6 +89,11 @@ struct LinkedServersPanel: View {
                 ? "Links and gifts of \(target.node.displayName) that open at \(target.row.name) stop opening at once, and downloads that are running end."
                 : "Links and gifts of \(target.row.name) stop opening at \(target.node.displayName) at once, and downloads that are running end.")
         }
+        .sheet(item: $limiting) { target in
+            ProxySpeedSheet(node: target.node, row: target.row) { speed in
+                Task { await linked.setProxySpeed(target.row, to: speed, on: target.node.id) }
+            }
+        }
         .alert("Rename \(renaming?.row.name ?? "")", isPresented: Binding(get: { renaming != nil },
                                                                            set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
@@ -132,8 +144,13 @@ struct LinkedServersPanel: View {
                     .foregroundStyle(.fgSubtle)
             case .on(let rows)?:
                 ForEach(rows) { row in
-                    ForEach(row.proxy?.asks ?? []) { ask in question(ask, of: row, on: node) }
+                    ForEach(row.proxy?.asks ?? []) { ask in
+                        ProxyMirrorQuestion(ask: ask, row: row, node: node, isWorking: linked.isWorking(row, on: node.id)) { yes in
+                            Task { await linked.setProxy(row, ask, to: yes, on: node.id) }
+                        }
+                    }
                     LinkedServerRow(row: row, known: linked.node(for: row), working: linked.isWorking(row, on: node.id),
+                                    console: model.nodeProtocol(for: node.id)?.consolePage("/linked-servers"),
                                     rename: {
                                         newName = row.name
                                         renaming = (node, row)
@@ -142,29 +159,12 @@ struct LinkedServersPanel: View {
                                         guard yes else { return stopping = (node, row, direction) }
                                         Task { await linked.setProxy(row, direction, to: true, on: node.id) }
                                     },
+                                    limit: { limiting = Limiting(node: node, row: row) },
                                     unlink: { unlinking = (node, row) })
                 }
             default:
                 EmptyView()
             }
-        }
-    }
-
-    /// The other server's admin switched the Proxy Mirror on and waits for this one's answer.
-    private func question(_ ask: ProxyMirror.Direction, of row: LinkedServer, on node: Node) -> some View {
-        let hosts = (row.proxy?.addresses ?? []).map(ShareLinkPlaces.host).joined(separator: " or ")
-        return Callout(tone: .info, systemImage: "arrow.triangle.turn.up.right.circle") {
-            Text(ask.question(from: row.name)).fontWeight(.semibold)
-            Text(ask == .allow
-                ? "Links and gifts you give to it open at \(hosts.isEmpty ? "its public address" : hosts), also for people who can’t reach \(node.displayName). The files stay on \(node.displayName) and pass through it. Whoever runs \(row.name) could read what passes, and nothing else."
-                : "Links and gifts from \(row.name) would open at \(node.displayName)’s public address. The files pass through \(node.displayName), which keeps nothing of them, so it takes part of its bandwidth.")
-                .foregroundStyle(.fgMuted)
-            HStack(spacing: 8) {
-                Button("Allow") { Task { await linked.setProxy(row, ask, to: true, on: node.id) } }
-                Button("Not Now") { Task { await linked.setProxy(row, ask, to: false, on: node.id) } }
-            }
-            .controlSize(.small)
-            .disabled(linked.isWorking(row, on: node.id))
         }
     }
 }
@@ -175,8 +175,11 @@ private struct LinkedServerRow: View {
     /// The node this Mac knows by that key, if any.
     var known: Node?
     var working: Bool
+    /// The node's Linked servers page in its web console.
+    var console: URL?
     var rename: () -> Void
     var setProxy: (ProxyMirror.Direction, Bool) -> Void
+    var limit: () -> Void
     var unlink: () -> Void
 
     var body: some View {
@@ -199,9 +202,15 @@ private struct LinkedServerRow: View {
                     .lineLimit(2)
                 ForEach(ProxyMirror.Direction.allCases) { direction in
                     if let status = row.proxy?.status(direction, with: row.name) {
-                        Text("Proxy Mirror: \(status)")
-                            .font(.caption)
-                            .foregroundStyle(.fgSubtle)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("Proxy Mirror: \(status)")
+                                .foregroundStyle(.fgSubtle)
+                            if direction == .serve, let console {
+                                Link("Open in Web Console", destination: console)
+                                    .help("What goes through this server for \(row.name), stopping one of those links, and the quota")
+                            }
+                        }
+                        .font(.caption)
                     }
                 }
             }
@@ -217,6 +226,8 @@ private struct LinkedServerRow: View {
                             Toggle(direction.title(with: row.name), isOn: Binding(get: { proxy.isAllowed(direction) },
                                                                                  set: { setProxy(direction, $0) }))
                         }
+                        Button("Speed Limit…", action: limit)
+                            .disabled(!proxy.isAllowed(.allow))
                     }
                 }
                 Button("Unlink…", role: .destructive, action: unlink)

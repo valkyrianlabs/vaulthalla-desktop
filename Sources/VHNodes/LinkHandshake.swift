@@ -201,7 +201,7 @@ public enum LinkRequest {
         do {
             let link = try await from.transport.send(Ws.Peer.Link.Start.self, payload: .init(
                 endpoints: [.init(host: endpoint.host, port: Int64(endpoint.port), kind: nil)],
-                expectSpki: expect.map { .value(Hex.encode($0)) })).link
+                expectSpki: expect.map { .value(Hex.encode($0)) }, proxy: from.proxy.start)).link
             return .success(link.linkID)
         } catch {
             return .failure(.precondition(error, name: from.node.displayName))
@@ -331,7 +331,8 @@ public enum LinkAcceptance {
     {
         do {
             let peer = try await side.transport.send(Ws.Peer.Pairing.Approve.self, payload: .init(
-                requestID: request.id, code: ServerLinking.digits(code), expectSpki: .value(request.keyHex))).peer
+                requestID: request.id, code: ServerLinking.digits(code), expectSpki: .value(request.keyHex),
+                proxy: side.proxy.approve)).peer
             return .success(.linked(name: peer.name))
         } catch {
             switch error {

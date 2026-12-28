@@ -36,13 +36,14 @@ struct ShareTargetBrowser: View {
                             .padding(8)
                     case .loaded(let value, _):
                         let here = ShareLinkDraft.Item(vaultID: vaultID, entryID: value.entry.id, path: value.path,
-                                                       name: folder == "/" ? value.vault : value.entry.name, isDirectory: true)
+                                                       name: folder == "/" ? value.vault : value.entry.name, isDirectory: true,
+                                                       size: value.entry.sizeBytes)
                         row(here, title: folder == "/" ? "The whole vault" : "This folder", icon: "folder.fill",
                             emphasized: true)
                         ForEach(value.files.filter { !$0.isSystem }.sorted(by: Self.order), id: \.id) { entry in
                             let isDirectory = entry.type == WsModel.FsEntry.TypeValue.directory
                             row(ShareLinkDraft.Item(vaultID: vaultID, entryID: entry.id, path: entry.path, name: entry.name,
-                                                    isDirectory: isDirectory),
+                                                    isDirectory: isDirectory, size: entry.sizeBytes),
                                 title: entry.name, icon: isDirectory ? "folder" : "doc")
                                 .onTapGesture(count: 2) {
                                     if isDirectory { folder = entry.path }

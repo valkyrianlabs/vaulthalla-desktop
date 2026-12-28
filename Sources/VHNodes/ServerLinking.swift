@@ -34,10 +34,13 @@ public struct ServerLinking: Sendable {
     public struct Side: Sendable {
         public var node: Node
         public var transport: any NodeTransport
+        /// What this server agrees to about the Proxy Mirror as it is linked.
+        public var proxy: ProxyMirror.Choice
 
-        public init(node: Node, transport: any NodeTransport) {
+        public init(node: Node, transport: any NodeTransport, proxy: ProxyMirror.Choice = .init()) {
             self.node = node
             self.transport = transport
+            self.proxy = proxy
         }
 
         var name: String { node.displayName }
@@ -359,7 +362,7 @@ public struct ServerLinking: Sendable {
         let link: Ws.Peer.Link.Start.Response.Link
         do {
             link = try await dialler.transport.send(Ws.Peer.Link.Start.self, payload: .init(
-                endpoints: endpoints, expectSpki: .value(Hex.encode(acceptorPin)))).link
+                endpoints: endpoints, expectSpki: .value(Hex.encode(acceptorPin)), proxy: dialler.proxy.start)).link
             state.update { $0.link = (dialler.node.id, link.linkID) }
         } catch {
             return .done(.failure(Self.failure(error, on: dialler.name)))
@@ -411,7 +414,8 @@ public struct ServerLinking: Sendable {
         let row: Ws.Peer.Pairing.Approve.Response.Peer
         do {
             row = try await acceptor.transport.send(Ws.Peer.Pairing.Approve.self, payload: .init(
-                requestID: request.requestID, code: code, expectSpki: .value(Hex.encode(diallerPin)))).peer
+                requestID: request.requestID, code: code, expectSpki: .value(Hex.encode(diallerPin)),
+                proxy: acceptor.proxy.approve)).peer
             state.update { $0.approved = (acceptor.node.id, row.id, row.name) }
         } catch {
             // The node denies the request itself on a wrong code or key.

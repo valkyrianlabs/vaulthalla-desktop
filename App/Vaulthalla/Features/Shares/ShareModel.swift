@@ -214,6 +214,9 @@ nonisolated struct ShareRow: Identifiable, Hashable {
     /// What is wrong with where it opens, in a few words. An ended link doesn't open anyway.
     var trouble: String? { state == .active ? share.through?.state : nil }
     var opensNowhere: Bool { state == .active && share.through?.opensNowhere == true }
+    /// The last download that the linked server it opens at had no room for (its quota for links).
+    var refused: WsModel.ShareRefusal? { share.transfers?.refused }
+    var serverName: String { share.through.flatMap { $0.nodeID == nil ? nil : $0.name } ?? "the server it opens at" }
     var isDownloading: Bool { share.transfers.map { $0.running > 0 } ?? false }
 
     var downloads: String {

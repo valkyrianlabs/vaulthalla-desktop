@@ -100,11 +100,13 @@ nonisolated enum SharesPreviewData: PreviewFeature {
         case .packageOptions:
             return Ws.Package.Options.Response(email: .init(available: true))
         case .shareThroughOptions:
-            return Ws.Share.Through.Options.Response(servers: [.init(name: "home", addresses: [origin])] + (full ? [
+            return Ws.Share.Through.Options.Response(servers: [.init(name: "home", addresses: full ? [origin] : [])] + (full ? [
                 .init(nodeID: relay.id, peer: 1, name: relay.name, addresses: relay.addresses),
                 .init(nodeID: "preview-attic", peer: 2, name: "Attic (preview)", addresses: ["https://attic.example.net"],
                       problem: "off", message: "Attic (preview) may not hand out this server's links yet.", fix: "allow"),
             ] : []))
+        case .shareThroughRoom:
+            return Ws.Share.Through.Room.Response(quota: .init(volume: 3_000_000_000_000, left: 412_000_000_000, period: "1d"))
         case .shareAddressCheck:
             let address = (payload as? Ws.Share.Address.Check.Payload)?.address?.wrapped
             return Ws.Share.Address.Check.Response(state: "opens", origin: address ?? origin, message: "Links open there.")
@@ -201,7 +203,27 @@ nonisolated enum SharesPreviewData: PreviewFeature {
              lastAccess: iso(-21 * day), opens: 112, downloads: 64),
         link("preview-f6", vault: 4, path: "/Projects/Spring promo", label: "Spring promo review (preview)",
              directory: true, type: "access", access: "public", ops: 7, creator: 14, created: -4 * day, opens: 0),
+        stopped, refused,
     ]
+
+    /// An admin of the linked server it opened at has ended it there.
+    private static var stopped: WsModel.ShareLink {
+        var share = link("preview-g7", vault: 1, path: "/Albums/Portraits", label: "Portraits (preview)", directory: true,
+                         type: "access", access: "public", ops: 15, through: true, created: -3 * day, lastAccess: iso(-day), opens: 4)
+        share.through?.problem = "stopped"
+        share.through?.message = "An admin of \(relay.name) has ended this link there, so it doesn't open. Let it open at another server, or ask them."
+        return share
+    }
+
+    /// The linked server it opens at had no room for its last download.
+    private static var refused: WsModel.ShareLink {
+        var share = link("preview-h8", vault: 4, path: "/Projects/interview.mov", label: "Interview, uncut (preview)", directory: false,
+                         type: "download", access: "public", ops: 9, through: true, created: -2 * day, lastAccess: iso(-hour), opens: 3)
+        share.transfers?.refused = .init(at: Int64(now.addingTimeInterval(-hour).timeIntervalSince1970), upload: false,
+                                         needs: 677_000_000_000, left: 412_000_000_000, volume: 3_000_000_000_000, period: "1d",
+                                         room: Int64(now.addingTimeInterval(9 * hour).timeIntervalSince1970), reference: "7F3K-92QD")
+        return share
+    }
 
     private static func link(
         _ id: String, vault: Int64, path: String, label: String, directory: Bool, type: String, access: String,
@@ -265,7 +287,7 @@ nonisolated enum SharesPreviewData: PreviewFeature {
             "/": [("Albums", true, 0), ("Incoming", true, 0), ("Projects", true, 0), ("Taxes", true, 0),
                   ("README.md", false, 2_400), ("budget-2026.numbers", false, 380_000)],
             "/Albums": [("2026 Summer", true, 0), ("Wedding", true, 0), ("cover.jpg", false, 4_100_000)],
-            "/Projects": [("Spring promo", true, 0), ("brief.pdf", false, 820_000)],
+            "/Projects": [("Spring promo", true, 0), ("brief.pdf", false, 820_000), ("interview.mov", false, 677_000_000_000)],
         ]
         let base = WsModel.FsEntryBase(
             id: 1000 + vaultID, name: path == "/" ? vault.name : String(path.split(separator: "/").last ?? ""),

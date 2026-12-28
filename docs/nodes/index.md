@@ -473,9 +473,11 @@ one form that asks:
 | **Who can open it?** | **Anyone with the link**, or **Only people I name**. Type or paste one address or many. Each of them gets a one-time code by email. |
 | **Expires** | 30 days from now. Move the date, or turn it off for a link that works until you revoke it. |
 | **Limit the number of downloads** | After that many the link gives nothing more. |
-| **Share through** | The address the link has: one of this node's own, or one of a [linked server](/linked-servers#let-one-server-hand-out-the-others-links) that hands out its links, for example when only that one can be reached from the internet. It works for **Just the download**. The files still come from this node, so it has to be on. |
+| **Share through** | The address the link has: one of this node's own, or one of a [linked server](/linked-servers#let-one-server-hand-out-the-others-links) that hands out its links, for example when only that one can be reached from the internet. The files still come from this node, or go to it when people upload, so it has to be on. |
 
-Under the address you read whether links open there, as the node checked it. The last line of the form says what happens when
+Under the address you read whether links open there, as the node checked it. A linked server may have a quota for what it passes
+on: when a download is bigger than what is left of it, the form says so with the numbers. You can make the link all the same.
+The last line of the form says what happens when
 somebody opens the link. **Open It as They Do** shows you once it's made. Copy the link then: its address isn't shown again.
 
 **Change…** opens the same form for a link that exists. It stays the same link, unless you let it open at another address:
@@ -485,6 +487,11 @@ then it gets a new one, and the one people have stops working. **Replace Link…
 Select a link to see its downloads: who, how far, how fast, and why one stopped. **Complete** means that every byte was sent.
 Whoever made the link is [notified](/menu-bar#notifications) when somebody has all of it, or when a download stopped half an
 hour ago and hasn't gone on.
+
+When the server that hands a link out has no room for a download, it refuses it before it starts. The link then shows **Refused:
+no room**, and its inspector says how much was needed, how much was left, from when there should be room, and the reference that
+helps that server's admin find it. You are notified, too. **Stopped by *server*** means that an admin there ended the link: it
+opens again when they allow it, or when you let it open somewhere else with **Change…**.
 
 Addresses, linked servers and downloads need Vaulthalla 1.44 or later on the node. An older one makes the same links; Desktop
 asks once for its web address if nothing else says it. Server side:

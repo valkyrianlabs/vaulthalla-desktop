@@ -88,6 +88,7 @@ struct NotificationsSettingsView: View {
         case .healthWarning: "For older nodes, which don't say: off by default, since they raise one during every upload."
         case .lockboxSealed: "Only lockboxes this Mac can open, and not while that node's Lockboxes page is in front."
         case .shareDownloads: "For links and gifts you made. Each has a switch of its own, too, and nothing is said while that node's Shares page is in front."
+        case .proxyMirror: "On nodes where you are a super admin: another server offers to hand out links, or asks for it. You answer on All Nodes."
         case .healthError, .nodeReachable, .nodeRevoked, .nodeIncompatible, .healthCleared, .syncConflicts: nil
         }
     }

@@ -77,6 +77,10 @@ public actor NodeSession {
         case lockboxChanged(LockboxChange)
         /// The node pushed `share.transfer.noticed`: a download of a link or gift of this account is complete, or stopped.
         case shareTransferNoticed(ShareTransferNoticed)
+        /// The node pushed `share.download.refused`: a linked server had no room for a download of a link of this account.
+        case shareDownloadRefused(ShareDownloadRefused)
+        /// The node pushed `peer.proxy.asked`: another server waits for an answer about the Proxy Mirror. Super admins only.
+        case proxyMirrorAsked(ProxyMirrorAsked)
     }
 
     public struct Configuration: Sendable {
@@ -407,6 +411,10 @@ public actor NodeSession {
                     eventSink.yield(.lockboxChanged(change))
                 } else if let noticed = ShareTransferNoticed(message) {
                     eventSink.yield(.shareTransferNoticed(noticed))
+                } else if let refused = ShareDownloadRefused(message) {
+                    eventSink.yield(.shareDownloadRefused(refused))
+                } else if let asked = ProxyMirrorAsked(message) {
+                    eventSink.yield(.proxyMirrorAsked(asked))
                 }
             }
         }

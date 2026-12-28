@@ -264,8 +264,10 @@ private struct SharesScreen: View {
             TableColumn("State", value: \.sortState) { row in
                 HStack(spacing: 6) {
                     StatusDot(tone: row.trouble == nil ? row.state.tone : .warn, size: 7)
+                    // "Stopped by" and the server's name take two lines.
                     Text(row.trouble ?? row.state.label)
                         .foregroundStyle(.fgMuted)
+                        .lineLimit(2)
                 }
                 .help(row.trouble == nil ? "" : row.share.through?.message ?? "")
             }
@@ -283,7 +285,11 @@ private struct SharesScreen: View {
                     Text(row.downloads)
                         .foregroundStyle(row.downloadsAtLimit ? StatusTone.warn.color : Color.fgMuted)
                         .monospacedDigit()
-                    if let latest = row.share.transfers?.latest {
+                    if row.refused != nil {
+                        Text("Refused: no room")
+                            .font(.caption)
+                            .foregroundStyle(StatusTone.warn.color)
+                    } else if let latest = row.share.transfers?.latest {
                         Text(ShareTransferText.brief(latest))
                             .font(.caption)
                             .foregroundStyle(latest.tone.color)
@@ -291,8 +297,9 @@ private struct SharesScreen: View {
                     }
                 }
                 .lineLimit(1)
-                .help(row.downloadsAtLimit ? "The download limit is reached: further downloads are refused."
-                      : ShareTransferText.line(row.share.transfers) ?? "")
+                .help(row.refused.map { "\(ShareQuotaText.title($0, server: row.serverName)). \(ShareQuotaText.text($0))" }
+                      ?? (row.downloadsAtLimit ? "The download limit is reached: further downloads are refused."
+                          : ShareTransferText.line(row.share.transfers) ?? ""))
             }
             .width(min: 90, ideal: 130)
 

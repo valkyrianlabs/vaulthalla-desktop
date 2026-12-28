@@ -261,7 +261,7 @@ struct ShareLinkSheet: View {
 
         // Nothing is claimed about the address while the node hasn't said.
         if abilities.addresses, let places {
-            ShareThroughSection(places: places, place: draft.place, gives: value.gives, isDirectory: isDirectory,
+            ShareThroughSection(places: places, place: draft.place, gives: value.gives, bytes: value.bytes(of: item),
                                 moves: readyDraft?.moves == true,
                                 problem: readyDraft?.moves == true ? nil : row?.share.through?.message, queries: queries)
         }
@@ -331,7 +331,7 @@ struct ShareLinkSheet: View {
     /// The draft with the address still being typed, at the place the form shows as selected.
     private var readyDraft: ShareLinkDraft? {
         guard var draft else { return nil }
-        if let places { draft.place = (draft.gives == .download ? places : places.own).resolved(draft.place) }
+        if let places { draft.place = places.resolved(draft.place) }
         if draft.named { draft.emails = ShareRecipients.adding(ShareRecipients.read(typing).emails, to: draft.emails) }
         return draft
     }
@@ -354,7 +354,7 @@ struct ShareLinkSheet: View {
             return
         }
         guard let item, let response = await create.run(draft.creating(item, roles: roles, on: abilities)) else { return }
-        if draft.gives == .download, places?.hasChoice == true { SharePlaceMemory.remember(draft.place, on: node.id) }
+        if places?.hasChoice == true { SharePlaceMemory.remember(draft.place, on: node.id) }
         let link = await queries.issuedLink(response, on: node.id)
         created = (response.share, link)
         onCreated(response.share, link)
@@ -457,7 +457,8 @@ struct ShareThroughSection: View {
     var places: ShareLinkPlaces
     @Binding var place: ShareLinkPlaces.Place
     var gives: ShareGives
-    var isDirectory: Bool
+    /// What one download of it takes, where that is known.
+    var bytes: Int64?
     /// An existing link that opens somewhere else from now on, which makes it a new one.
     var moves: Bool
     /// Why an existing link doesn't open where it is, in the node's words.
@@ -466,36 +467,47 @@ struct ShareThroughSection: View {
 
     @State private var allow: NodeMutation<Ws.Peer.Proxy.Set>
 
-    init(places: ShareLinkPlaces, place: Binding<ShareLinkPlaces.Place>, gives: ShareGives, isDirectory: Bool, moves: Bool,
+    init(places: ShareLinkPlaces, place: Binding<ShareLinkPlaces.Place>, gives: ShareGives, bytes: Int64?, moves: Bool,
          problem: String?, queries: NodeQueries) {
         self.places = places
         _place = place
         self.gives = gives
-        self.isDirectory = isDirectory
+        self.bytes = bytes
         self.moves = moves
         self.problem = problem
         self.queries = queries
         _allow = State(initialValue: NodeMutation(Ws.Peer.Proxy.Set.self, on: queries, invalidating: ["share.through", "share.link"]))
     }
 
-    /// Where this kind of link can open.
-    private var offered: ShareLinkPlaces { gives == .download ? places : places.own }
-    private var selected: ShareLinkPlaces.Place { offered.resolved(place) }
+    private var selected: ShareLinkPlaces.Place { places.resolved(place) }
+
+    /// The room for links at the linked server that is picked, where a download can be too big for it.
+    private var room: NodeQuery<Ws.Share.Through.Room>? {
+        guard bytes != nil, let serverID = selected.serverID else { return nil }
+        return queries.query(Ws.Share.Through.Room.self, .init(nodeID: serverID))
+    }
+
+    /// Only a warning: a quota can be raised, and room comes back. Without an answer nothing is said: that server may be away.
+    private var noRoom: String? {
+        guard let bytes, let room, let server = places.server(of: selected) else { return nil }
+        return ShareQuotaText.warning(bytes: bytes, quota: room.value?.quota, server: server.name)
+    }
 
     var body: some View {
         Section {
-            if offered.hasChoice {
+            if places.hasChoice {
                 Picker("Share through", selection: Binding(get: { selected }, set: { place = $0 })) {
-                    ForEach(offered.servers) { server in
+                    ForEach(places.servers) { server in
                         Section(server.name) {
                             ForEach(server.places, id: \.self) { place in
                                 Text(line(place, of: server))
                                     .tag(place)
-                                    .selectionDisabled(!offered.isOpen(place))
+                                    .selectionDisabled(!places.isOpen(place))
                             }
                         }
                     }
                 }
+                .task(id: room.map(ObjectIdentifier.init)) { await room?.observe() }
             } else {
                 LabeledContent("Opens at", value: ShareLinkPlaces.title(selected))
             }
@@ -512,24 +524,27 @@ struct ShareThroughSection: View {
             } else {
                 ShareAddressCheck(place: selected, queries: queries)
             }
-            if gives == .download {
-                ForEach(places.servers.filter(\.canAllow)) { server in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(server.message ?? "\(server.name) may not hand out this node’s links yet.")
-                            .font(.caption)
-                            .foregroundStyle(.fgMuted)
-                        Spacer(minLength: 0)
-                        Button("Allow It") {
-                            guard let peer = server.peerID else { return }
-                            Task { await allow.run(.init(peer: String(peer), allow: .value(true))) }
-                        }
-                        .controlSize(.small)
-                        .disabled(allow.isRunning)
-                        .help("\(server.name) may hand out the links that are given to it. Whoever runs it could read what passes. It has to agree, too.")
-                    }
-                }
-                MutationError(error: allow.error)
+            if let noRoom {
+                Label(noRoom, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(StatusTone.warn.color)
             }
+            ForEach(places.servers.filter(\.canAllow)) { server in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(server.message ?? "\(server.name) may not hand out this node’s links yet.")
+                        .font(.caption)
+                        .foregroundStyle(.fgMuted)
+                    Spacer(minLength: 0)
+                    Button("Allow It") {
+                        guard let peer = server.peerID else { return }
+                        Task { await allow.run(.init(peer: String(peer), allow: .value(true))) }
+                    }
+                    .controlSize(.small)
+                    .disabled(allow.isRunning)
+                    .help("\(server.name) may hand out the links that are given to it. Whoever runs it could read what passes. It has to agree, too.")
+                }
+            }
+            MutationError(error: allow.error)
         } footer: {
             if let note {
                 Text(note)
@@ -545,13 +560,9 @@ struct ShareThroughSection: View {
     }
 
     private var note: String? {
-        if let server = offered.server(of: selected), server.serverID != nil {
-            return "\(server.name) hands the link out and keeps nothing. The files come from here while they are downloaded, so this node has to be on, and whoever runs \(server.name) could read them."
-        }
-        if gives != .download, places.servers.count > 1 {
-            return "Another server can only hand out “\(ShareGives.download.title(isDirectory: isDirectory))”, so this link opens at this node."
-        }
-        return nil
+        guard let server = places.server(of: selected), server.serverID != nil else { return nil }
+        let files = gives == .upload ? "The files come to this node as they are sent" : "The files come from here while they are downloaded"
+        return "\(server.name) hands the link out and keeps nothing. \(files), so this node has to be on, and whoever runs \(server.name) could read them."
     }
 }
 

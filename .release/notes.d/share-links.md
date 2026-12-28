@@ -14,8 +14,16 @@ address or many. (#210)
 ### Share through any of your servers
 
 **Share through** lists every address a link can have: the node's own, and those of linked servers that hand out its links, a
-**Proxy Mirror**. The form says whether links open there. Allow it for a linked server right there, or in its **…** menu on
-All Nodes, where you also answer when another server asks. Needs Vaulthalla 1.44 or later on the servers. (#210)
+**Proxy Mirror**. Every kind of link can go there: a download, a folder to look through, or one for uploads. The form says
+whether links open there, and warns when a download is bigger than what that server's quota has left. Allow it for a linked
+server right there, in its **…** menu on All Nodes, or while you link two servers. You are notified when another server asks, and
+answer on All Nodes. **Speed Limit…** keeps the rest of your connection free. Needs Vaulthalla 1.44 or later on the servers.
+(#210, #214)
+
+### Know why a download was refused
+
+When a server that hands out your links has no room left in its quota, or its admin has ended a link there, Shares says so: how
+much was needed, how much was left, when there should be room, and the reference to give to that admin. (#214)
 
 ### See whether it arrived
 

@@ -176,6 +176,11 @@ public enum LinkedServers {
             allow: direction == .allow ? .value(yes) : nil))
     }
 
+    /// Limits how fast the node sends through `peerID`, in bytes a second for all downloads together; nil takes the limit off.
+    public static func setProxySpeed(_ peerID: Int64, to speed: Int64?, on transport: any NodeTransport) async throws(WsError) {
+        _ = try await transport.send(Ws.Peer.Proxy.Set.self, payload: .init(peer: String(peerID), speed: .value(speed ?? 0)))
+    }
+
     /// Links that only one side records: `node` lists a live link to a server this Mac knows as another of its nodes,
     /// whose own list (known) has no live link back to `node`'s key. The server documents how this can happen (the
     /// dialling side failing after the other approved); unlinking the leftover row is the fix.

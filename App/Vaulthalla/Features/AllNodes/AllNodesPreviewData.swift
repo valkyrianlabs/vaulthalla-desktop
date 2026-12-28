@@ -30,6 +30,7 @@ nonisolated enum AllNodesPreviewData: PreviewFeature {
             proxy.withLock {
                 if let yes = set.allow { $0.allow = yes.wrapped }
                 if let yes = set.serve { $0.serve = yes.wrapped }
+                if let speed = set.speed?.wrapped { $0.speed = speed > 0 ? speed : nil }
             }
             return try decode(Ws.Peer.Proxy.Set.Response.self, #"{"peer": \#(offsite)}"#)
         case .rolesVaultList where transport.scenario == .restricted && both:
@@ -67,13 +68,14 @@ nonisolated enum AllNodesPreviewData: PreviewFeature {
 
     private static let lab = Mutex(Lab())
     /// What was answered here about the Proxy Mirror with "Offsite", which hands out links and asks for the other way, too.
-    private static let proxy = Mutex((allow: Bool?.some(true), serve: Bool?.none))
+    private static let proxy = Mutex((allow: Bool?.some(true), serve: Bool?.none, speed: Int64?.some(20_000_000)))
     private static var offsite: String {
         let now = proxy.withLock { $0 }
         func text(_ answer: Bool?) -> String { answer.map { String($0) } ?? "null" }
         return row(1, name: "Offsite (preview)", key: String(repeating: "ef", count: 32), health: true, proxy: """
             {"serve": \(text(now.serve)), "allow": \(text(now.allow)), "peer_serves": true, "peer_allows": true,
-             "addresses": ["https://files.example.com", "https://files.example.org"], "asks": [\(now.serve == nil ? "\"serve\"" : "")]}
+             "addresses": ["https://files.example.com", "https://files.example.org"], "asks": [\(now.serve == nil ? "\"serve\"" : "")],
+             "speed": \(now.speed.map(String.init) ?? "null")}
             """)
     }
     private static let code = "418207"

@@ -167,9 +167,19 @@ Open the **…** menu of the linked server and switch on one direction or both:
 | ***Server* may hand out this server's links** | Whoever shares can pick that server's addresses under **Share through**. Whoever runs it could read what passes. |
 | **This server hands out *server*'s links** | They open at this server's public address and take part of its bandwidth. |
 
-The other server has to agree. Its admins find the question on All Nodes and in the web console, and answer with **Allow** or
-**Not Now**. Switching a direction off ends the links that go that way, and the downloads that are running. Needs Vaulthalla
-1.44 or later on both.
+The other server has to agree. Its super admins are [notified](/menu-bar#notifications), find the question on All Nodes and in
+the web console, and answer with **Allow** or **Not Now**. Switching a direction off ends the links that go that way, and the
+downloads that are running. A server that hands out links needs a public address; where it has none, Desktop says so and opens
+the page in its web console where you set one. Needs Vaulthalla 1.44 or later on both.
+
+You can also tick it while you link two servers, under **Proxy Mirror: let one of them hand out the other's links**, in **Link
+Servers…** and in **Accept a Link Request…**. Where this Mac is a super admin on both, the tick answers for both.
+
+**Speed Limit…** in the same menu sets how fast this server sends through the other one, for all downloads together, so that the
+rest of its connection stays free.
+
+What goes through a server for others, stopping one of those links, and the quota for them are in that server's web console:
+**Open in Web Console** beside its Proxy Mirror line opens it.
 
 ## If linking doesn't work
 
