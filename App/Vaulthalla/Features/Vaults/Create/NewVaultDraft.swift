@@ -58,6 +58,8 @@ struct NewVaultDraft {
     var conflict = Conflict.ask
     var strategyChosen = false
     var conflictChosen = false
+    /// The node has hybrid vaults and the one rule for a vault and its bucket (server 1.44).
+    var hasOneRule = false
     var intervalSeconds: Int64 = 300
     var maxIndexAge = "86400"
     var guardrails = GuardrailPreset.balanced
@@ -149,8 +151,8 @@ struct NewVaultDraft {
         if !storageTier.isEmpty { payload.storageTierID = .value(storageTier) }
         payload.encryptUpstream = encryptUpstream
         payload.sync = Payload.Sync(
-            interval: .integer(max(1, intervalSeconds)), enabled: syncEnabled, strategy: strategy,
-            conflictPolicy: conflict, maxRemoteIndexAgeSeconds: (indexAge ?? nil).map { .value($0) } ?? .null,
+            interval: .integer(max(1, intervalSeconds)), enabled: syncEnabled, strategy: usedStrategy,
+            conflictPolicy: hasConflictSetting ? conflict : nil, maxRemoteIndexAgeSeconds: (indexAge ?? nil).map { .value($0) } ?? .null,
             s3RequestBudget: Self.budget(guardrails))
         if mode != .existing { payload.provision = .value(provision(mode)) }
         payload.pricingSource = PricingSourceQuestion.answer(asked: askedPricing, choice: pricingChoice)
@@ -176,7 +178,21 @@ struct NewVaultDraft {
         return provision
     }
 
+    /// A hybrid vault stores some files in the cloud only, so its bucket has to hold them encrypted.
+    var strategies: [Strategy] { Self.strategies(hybrid: hasOneRule && encryptUpstream, oneRule: hasOneRule) }
+
+    /// The chosen one, or what stands in for a hybrid vault where there can't be one.
+    var usedStrategy: Strategy { strategies.contains(strategy) ? strategy : .cache }
+
+    /// Only a bucket that holds the files under their own names can be changed by hand. Older servers want one of every vault.
+    var hasConflictSetting: Bool { !hasOneRule || !encryptUpstream }
+
     // MARK: Options
+
+    /// Since server 1.44 (`oneRule`) `sync` is only an old name for `mirror`. Before that the two weren't the same.
+    static func strategies(hybrid: Bool, oneRule: Bool) -> [Strategy] {
+        (hybrid ? [.hybrid] : []) + [.cache] + (oneRule ? [] : [.sync]) + [.mirror]
+    }
 
     static func budget(_ preset: GuardrailPreset) -> Payload.Sync.S3RequestBudget {
         let gib: Int64 = 1_073_741_824
@@ -216,6 +232,7 @@ struct NewVaultDraft {
 
     static func strategyTitle(_ strategy: Strategy) -> String {
         switch strategy {
+        case .hybrid: "Hybrid"
         case .cache: "Cache"
         case .sync: "Sync"
         case .mirror: "Mirror"
@@ -224,17 +241,21 @@ struct NewVaultDraft {
 
     static func strategyHint(_ strategy: Strategy) -> String {
         switch strategy {
+        case .hybrid: "You choose what is stored on disk and in the bucket, and what in the cloud only."
         case .cache: "Fetch from the bucket on demand and keep a local cache."
-        case .sync: "Two-way: keep the vault and the bucket in step."
-        case .mirror: "One-way: make the bucket match the vault."
+        case .sync: "Everything is on the server and in the bucket, and each follows the other."
+        case .mirror: "Everything is on the server and in the bucket."
         }
     }
 
-    /// The conflict policies an S3 vault takes.
-    static let s3Conflicts: [Conflict] = [.keepLocal, .keepRemote, .keepNewest, .ask]
+    /// The conflict settings of an S3 vault. A server before 1.44 calls the automatic one "keep newest".
+    static func s3Conflicts(oneRule: Bool) -> [Conflict] {
+        [oneRule ? .auto : .keepNewest, .keepLocal, .keepRemote, .ask]
+    }
 
     static func conflictTitle(_ conflict: Conflict) -> String {
         switch conflict {
+        case .auto: "Automatic"
         case .keepLocal: "Keep local"
         case .keepRemote: "Keep remote"
         case .keepNewest: "Keep newest"
@@ -246,6 +267,7 @@ struct NewVaultDraft {
 
     static func conflictHint(_ conflict: Conflict) -> String {
         switch conflict {
+        case .auto: "Where a file changed here and in the bucket, the newer one wins."
         case .keepLocal: "The vault's copy wins: it is uploaded over the bucket's."
         case .keepRemote: "The bucket's copy wins: it is downloaded over the vault's."
         case .keepNewest: "The most recently modified copy wins."

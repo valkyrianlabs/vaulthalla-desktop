@@ -37,6 +37,8 @@ final class HTTPTestServer: Sendable {
         var delay: Duration? = nil
         /// Closes the connection instead of answering (an answer lost after the request was handled).
         var dropInsteadOfAnswering = false
+        /// Never answers, so the request's own time runs out. ``MemoryNode`` only, which says so at once.
+        var staysSilent = false
     }
 
     typealias Handler = @Sendable (Request) -> Response
@@ -233,6 +235,7 @@ final class HTTPTestServer: Sendable {
     }
 
     private func send(_ connection: NWConnection, _ response: Response, then rest: Data?) {
+        precondition(!response.staysSilent, "MemoryNode only")
         if response.dropInsteadOfAnswering {
             connection.cancel()
             return

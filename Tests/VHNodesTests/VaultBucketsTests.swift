@@ -291,6 +291,8 @@ import VHCore
         #expect(BucketRefusal.knownBeforeAdding(try Self.vault(), buckets: 4)?.text.contains("4 buckets") == true)
         #expect(BucketRefusal.knownBeforeAdding(try Self.vault(sync: ("mirror", "keep_remote")), buckets: 1)?.place == .sync)
         #expect(BucketRefusal.knownBeforeAdding(try Self.vault(sync: ("mirror", "keep_local")), buckets: 1) == nil)
+        // Servers from 1.44 on have one rule for every vault and its bucket.
+        #expect(BucketRefusal.knownBeforeAdding(try Self.vault(sync: ("mirror", "ask")), buckets: 1, oneRule: true) == nil)
         #expect(!MirrorPolicyRule.isRefused(strategy: "sync", conflict: "keep_newest"))
     }
 

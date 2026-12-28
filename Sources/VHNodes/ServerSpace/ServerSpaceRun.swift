@@ -46,10 +46,18 @@ public struct ServerSpaceJob: Identifiable, Hashable, Sendable {
 public final class ServerSpaceRun {
     public enum Work: Hashable, Sendable {
         case keep
+        /// In a hybrid vault: download what isn't there and store it on disk.
+        case disk
         /// With the vault's name once copies that are only left archived may go too.
         case free(archivedConfirmed: String? = nil)
 
-        public var action: ServerSpaceAction { self == .keep ? .keep : .free }
+        public var action: ServerSpaceAction {
+            switch self {
+            case .keep: .keep
+            case .disk: .disk
+            case .free: .free
+            }
+        }
     }
 
     static let gone = "The server was restarted meanwhile. What was done stays done. Start it again for the rest."
@@ -122,6 +130,11 @@ public final class ServerSpaceRun {
                                                               payload: .init(vaultID: vaultID, path: path, apply: .value(true)))
                 guard let job = answer.job else { return .init(path: path, keep: answer.report) }
                 begun = job
+            case .disk:
+                let answer = try await queries.transport.send(
+                    Ws.Fs.Store.Set.self, payload: .init(vaultID: vaultID, path: path, where: .disk, apply: .value(true)))
+                guard let job = answer.job else { return .init(path: path, keep: answer.disk) }
+                begun = job
             case .free(let name):
                 var payload = Ws.Fs.Free.Payload(vaultID: vaultID, path: path, apply: .value(true))
                 if let name {
@@ -159,6 +172,24 @@ public final class ServerSpaceRun {
             job = ServerSpaceJob(answer)
         }
         return .init(path: path, keep: latest.keep, free: latest.free, error: latest.error)
+    }
+
+    // MARK: Store in the cloud
+
+    /// Stores each item in the cloud, for the ones the plan asks about. The server takes the files away by itself, later.
+    /// The server's sentence when it refuses one.
+    public static func storeInCloud(_ plan: ServerCloudPlan, vaultID: Int64, on queries: NodeQueries) async -> String? {
+        defer { queries.refreshServerSpace() }
+        do throws(WsError) {
+            for step in plan.steps {
+                _ = try await queries.transport.send(Ws.Fs.Store.Set.self, payload: .init(
+                    vaultID: vaultID, path: step.path, where: .cloud, apply: .value(true),
+                    archivedOk: step.isArchived ? .value(true) : nil))
+            }
+            return nil
+        } catch {
+            return ServerSpaceRefusal.text(error)
+        }
     }
 
     // MARK: Stop keeping

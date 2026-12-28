@@ -39,7 +39,7 @@ struct AddBucketSheet: View {
         session = queries.query(Ws.Auth.IsAuthenticated.self)
     }
 
-    private var refused: BucketRefusal? { .knownBeforeAdding(vault, buckets: buckets.count) }
+    private var refused: BucketRefusal? { .knownBeforeAdding(vault, buckets: buckets.count, oneRule: queries.hasHybridVaults) }
     private var taken: [String] { buckets.map(\.name) }
     private var payload: NewBucketDraft.Payload? { draft.estimatePayload(vaultID: vault.id, taken: taken) }
 

@@ -236,6 +236,7 @@ struct FileListView: NSViewRepresentable {
             case .name:
                 cell.textField?.stringValue = item.name
                 cell.imageView?.image = fileImage(for: item)
+                cell.mark?.show(item.serverMark)
                 cell.alphaValue = item.entry.isHidden || item.name.hasPrefix(".") ? 0.6 : 1
             case .modified: cell.textField?.stringValue = BrowserFormat.modified(item)
             case .size: cell.textField?.stringValue = BrowserFormat.size(item)

@@ -6,8 +6,8 @@ import VHCore
 /// The device listener's HTTP routes in memory, behind the lanes' own URLSessions as a local `URLProtocol`: the
 /// clients' real request building, delegates, file writing and error mapping, with no socket and no TLS (the trust
 /// path is `LaneTrustTests`' integration test). Requests go to `handler` (``HTTPTestServer``'s request and answer
-/// types) and are recorded. `dropInsteadOfAnswering` drops the connection at once, and any `delay` holds the answer
-/// until the request is cancelled. A drop mid-body (`truncateAfter`) can't be shown this way: URLSession discards the
+/// types) and are recorded. `dropInsteadOfAnswering` drops the connection at once, `staysSilent` ends the request as one
+/// whose time ran out, without waiting for it, and any `delay` holds the answer until the request is cancelled. A drop mid-body (`truncateAfter`) can't be shown this way: URLSession discards the
 /// bytes a URLProtocol delivered when it then fails, so that case is `VaultLanesTests`' integration test.
 final class MemoryNode: Sendable {
     typealias Request = HTTPTestServer.Request
@@ -128,6 +128,10 @@ final class MemoryNodeProtocol: URLProtocol, @unchecked Sendable {
         }
         let response = node.handler(received)
         if response.delay != nil { return }  // held until the request is cancelled (stopLoading)
+        if response.staysSilent {
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
         if response.dropInsteadOfAnswering {
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
             return

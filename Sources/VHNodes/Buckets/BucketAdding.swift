@@ -166,20 +166,22 @@ public struct BucketEstimate: Hashable, Sendable {
 
 extension BucketRefusal {
     /// Why this vault can't get another bucket, from what its own row says; nil: ask the server, which decides.
-    public static func knownBeforeAdding(_ vault: WsModel.Vault, buckets: Int) -> BucketRefusal? {
+    /// `oneRule`: the server has the one rule for a vault and its bucket, so a mirror may have any conflict setting.
+    public static func knownBeforeAdding(_ vault: WsModel.Vault, buckets: Int, oneRule: Bool = false) -> BucketRefusal? {
         if vault.storageLayout == "transparent" { return .notEncrypted }
         if let layout = vault.storageLayout, !layout.isEmpty, layout != "opaque_v1" {
             return BucketRefusal(code: "layout_not_opaque", vaultID: vault.id)
         }
         if buckets >= BucketText.maxBuckets { return BucketRefusal(code: "too_many_remotes", vaultID: vault.id) }
-        if let sync = vault.sync, MirrorPolicyRule.isRefused(strategy: sync.strategy, conflict: sync.conflictPolicy) {
+        if !oneRule, let sync = vault.sync, MirrorPolicyRule.isRefused(strategy: sync.strategy, conflict: sync.conflictPolicy) {
             return BucketRefusal(code: "mirror_not_local", vaultID: vault.id)
         }
         return nil
     }
 }
 
-/// A vault that mirrors to several buckets must keep the local copy on a conflict: the server refuses anything else.
+/// A vault that mirrors to several buckets must keep the local copy on a conflict: a server before 1.44 refuses
+/// anything else.
 public enum MirrorPolicyRule {
     public static let text = "A vault that mirrors to several buckets must keep the local copy when a file conflicts. Set On conflict to Keep local."
 
