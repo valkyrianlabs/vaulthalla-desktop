@@ -146,6 +146,11 @@
       "since": "1.44.0"
     },
     {
+      "description": "Smart versioning (.claude/context/outside-changes.md): what was changed in a bucket without Vaulthalla, and the versions the server kept of it. sync.outside.list, .files, .decide and .hold.",
+      "name": "sync.outside",
+      "since": "1.44.0"
+    },
+    {
       "description": "Live sync progress and parity: sync.progress.get, .subscribe and .unsubscribe with the unsolicited sync.progress.changed event, sync.parity.get and sync.parity.missing (design/sync/progress.md). Without it, vault.remote.list has each bucket's last pass and what a filling one still lacks.",
       "name": "sync.progress",
       "since": "1.44.0"
@@ -10847,6 +10852,463 @@
         }
       ],
       "name": "OperatorEmailsConfig"
+    },
+    {
+      "description": "What somebody changed in a vault's bucket without Vaulthalla, together: ops::outside::toJson. The figures are of the files nobody has decided about and that the caller may see.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "null: the bucket was removed.",
+          "minimum": 0,
+          "name": "remote_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "remote_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "provider",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "null for a caller who may not view the vault's settings.",
+          "name": "bucket",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Epoch seconds.",
+          "name": "started_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Epoch seconds.",
+          "name": "last_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "changed",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "deleted",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Changed here as well; the later version won.",
+          "minimum": 0,
+          "name": "both",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Those whose other version this server has.",
+          "minimum": 0,
+          "name": "kept_files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "What that takes of its disk. It counts as free space everywhere else: it goes when the room is needed.",
+          "minimum": 0,
+          "name": "kept_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Only the bucket had their content, so there was nothing to keep.",
+          "minimum": 0,
+          "name": "not_here",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The bucket's version was replaced by the server's and could not be kept.",
+          "minimum": 0,
+          "name": "not_fetched",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Kept once, until the room was needed.",
+          "minimum": 0,
+          "name": "let_go",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Of the vault's files, in percent.",
+          "name": "share",
+          "required": true,
+          "types": [
+            "number",
+            "null"
+          ]
+        },
+        {
+          "description": "More than a tenth of the vault, and at least 20 files.",
+          "name": "large",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "What is kept goes then, as it is more than limit_bytes. null: it stays until somebody decides, or the room is needed.",
+          "name": "ends_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Somebody asked to keep it until they decide (sync.outside.hold).",
+          "name": "held",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "What this server keeps of such versions in all vaults together (vaults.smart_versioning.limit_gb).",
+          "minimum": 0,
+          "name": "limit_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "can_hold",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "name": "may_decide",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "What this server's disk has free. null without can_hold.",
+          "minimum": 0,
+          "name": "free_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "What the trash can take of kept_bytes once somebody decides: the rest is gone then, and nothing else leaves the trash for it. null: all of it, or the caller may not decide.",
+          "minimum": 0,
+          "name": "trash_room_bytes",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "name": "OutsideEvent"
+    },
+    {
+      "description": "A page of an event's files: ops::outside::toJson(Files).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "total",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "offset",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "enum": [
+                "changed",
+                "deleted",
+                "both"
+              ],
+              "name": "what",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Whose version the file has.",
+              "enum": [
+                "bucket",
+                "server"
+              ],
+              "name": "now",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The last version made through Vaulthalla.",
+              "fields": [
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Epoch seconds.",
+                  "name": "modified_at",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "name": "mine",
+              "required": true,
+              "types": [
+                "object",
+                "null"
+              ]
+            },
+            {
+              "description": "The bucket's; null when it was deleted there.",
+              "fields": [
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Epoch seconds.",
+                  "name": "modified_at",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "name": "theirs",
+              "required": true,
+              "types": [
+                "object",
+                "null"
+              ]
+            },
+            {
+              "description": "Of the version the file doesn't have: OutsideEvent has what they mean.",
+              "enum": [
+                "kept",
+                "not_here",
+                "not_fetched",
+                "let_go"
+              ],
+              "name": "state",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Further versions from the bucket that are kept as well.",
+              "minimum": 0,
+              "name": "in_between",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "OutsideFiles"
+    },
+    {
+      "description": "What sync.outside.decide did: ops::outside::toJson(Report).",
+      "fields": [
+        {
+          "description": "Decided.",
+          "minimum": 0,
+          "name": "files",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Of them, those that have another content than before.",
+          "minimum": 0,
+          "name": "back",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Of them, those that stay as they are, as this server has no other version.",
+          "minimum": 0,
+          "name": "no_version",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "failed",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "The first 100.",
+          "fields": [
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "error",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "errors",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Not begun, for lack of time: send it again, with only the last so many of ids.",
+          "minimum": 0,
+          "name": "left",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "name": "OutsideResult"
     },
     {
       "description": "A package as the people who send it, or manage sharing in its vault, see it. Never carries its token (package.link does).",
@@ -23959,6 +24421,15 @@
           "types": [
             "integer"
           ]
+        },
+        {
+          "description": "With all: files that stay, as nobody has decided about them. Absent before 1.44.",
+          "minimum": 0,
+          "name": "undecided",
+          "required": false,
+          "types": [
+            "integer"
+          ]
         }
       ],
       "name": "TrashEmptyResult"
@@ -24026,13 +24497,21 @@
           ]
         },
         {
-          "description": "null: another server ends its time.",
+          "description": "null: another server ends its time, or it is undecided.",
           "minimum": 0,
           "name": "seconds_left",
           "required": true,
           "types": [
             "integer",
             "null"
+          ]
+        },
+        {
+          "description": "It was changed in the bucket without Vaulthalla, and is kept until somebody decides (sync.outside.*) or the room is needed. Absent before 1.44.",
+          "name": "undecided",
+          "required": false,
+          "types": [
+            "boolean"
           ]
         },
         {
@@ -24226,6 +24705,15 @@
           "minimum": 0,
           "name": "here_bytes",
           "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Of here_bytes, that of undecided files. Absent before 1.44.",
+          "minimum": 0,
+          "name": "undecided_bytes",
+          "required": false,
           "types": [
             "integer"
           ]
@@ -24511,6 +24999,15 @@
           "minimum": 0,
           "name": "here_bytes",
           "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Of here_bytes, that of undecided files (TrashItem), which is freed as soon as the room is needed. Absent before 1.44.",
+          "minimum": 0,
+          "name": "undecided_bytes",
+          "required": false,
           "types": [
             "integer"
           ]
@@ -29387,7 +29884,60 @@
           ]
         },
         {
-          "description": "This server has not taken in everything the bucket's head says: an apply in progress, skipped or stopped, entries waiting for an open file, or a writers change not published yet.",
+          "description": "The bucket holds a newer state than this server remembers, written under its own name: nothing is written there until someone decides (vault.remote.catch_up). null: it doesn't.",
+          "fields": [
+            {
+              "description": "Of the bucket's newest root; null: sealed with a key this server doesn't have.",
+              "minimum": 0,
+              "name": "epoch",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "name": "published_at",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "Unix seconds.",
+              "name": "found_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "The bucket changed while this server only watched: another server writes to it.",
+              "name": "moved",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            },
+            {
+              "description": "Someone decided to take it in; the next pass does.",
+              "name": "accepted",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "name": "ahead",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "This server has not taken in everything the bucket's head says: an apply in progress, skipped or stopped, entries waiting for an open file, a bucket that is ahead, or a writers change not published yet.",
           "name": "behind",
           "required": true,
           "types": [
@@ -31581,6 +32131,328 @@
         }
       ],
       "name": "VaultRemoteAttach"
+    },
+    {
+      "description": "ops::vault_remote::toJson(CatchUpResult): the vault's buckets that hold a newer state than this server remembers, what taking it in would change here, and whether it was started.",
+      "fields": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "started",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Empty: no bucket is ahead of this server.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "remote_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Its name.",
+              "name": "remote",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "bucket",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Of the bucket's newest manifest root; null: it is sealed with a key this server doesn't have (the blocker manifest_key_missing).",
+              "minimum": 0,
+              "name": "epoch",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "ISO-8601 UTC, as that root says.",
+              "name": "published_at",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "The last root this server remembers; null: none.",
+              "minimum": 0,
+              "name": "known_epoch",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "ISO-8601 UTC: when it recorded that one.",
+              "name": "known_at",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "Unix seconds: when the server first found the bucket ahead.",
+              "name": "found_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Unix seconds: the bucket changed while this server only watched, so another server writes to it.",
+              "name": "moved_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "What is in the way of the request as it was made; empty: it can start.",
+              "fields": [
+                {
+                  "enum": [
+                    "bucket_still_changing",
+                    "manifest_key_missing",
+                    "manifest_key_mismatch",
+                    "manifest_head_incomplete",
+                    "manifest_writer_floor",
+                    "remote_access_limited",
+                    "sync_disabled"
+                  ],
+                  "name": "code",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "message",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "blockers",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "null: the state can't be taken in as it is (blockers says why).",
+              "fields": [
+                {
+                  "description": "Only in the bucket: they come in.",
+                  "minimum": 0,
+                  "name": "files_new",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "bytes_new",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Newer in the bucket: replaced here.",
+                  "minimum": 0,
+                  "name": "files_changed",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Gone in the bucket's state: they go to the trash here.",
+                  "minimum": 0,
+                  "name": "files_deleted",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Under another name or in another folder there.",
+                  "minimum": 0,
+                  "name": "moved",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "folders_new",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "folders_deleted",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Changed there and here.",
+                  "minimum": 0,
+                  "name": "conflicts",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "This server can't tell what the bucket held at the time of its last root, so nothing is deleted here.",
+                  "name": "nothing_deleted",
+                  "required": true,
+                  "types": [
+                    "boolean"
+                  ]
+                }
+              ],
+              "name": "plan",
+              "required": true,
+              "types": [
+                "object",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "buckets",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "VaultRemoteCatchUp"
+    },
+    {
+      "description": "ops::vault_remote::toJson(CatchUpAllResult): the same for the whole server.",
+      "fields": [
+        {
+          "description": "At least one vault takes its buckets' state in now (its own started says which).",
+          "name": "started",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "A bucket changed while this server only watched, so another server runs with a copy of its database; confirm then needs other_server_off. That bucket may be one of a vault that could not be asked now.",
+          "name": "second_server",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Those with a bucket ahead of this server.",
+          "items": "object",
+          "model": "VaultRemoteCatchUp",
+          "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Vaults whose buckets could not be asked now, or changed since: nothing is known about them.",
+          "fields": [
+            {
+              "description": "Vault id.",
+              "generator": {
+                "attrs": [
+                  "id"
+                ],
+                "entity": "vault",
+                "kind": "ref",
+                "scope": "any"
+              },
+              "minimum": 0,
+              "name": "vault_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "vault_name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "message",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "unasked",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "VaultRemoteCatchUpAll"
     },
     {
       "description": "A vault's remote detach, or the removal of one of its buckets (vault_remote_detach).",
@@ -34373,6 +35245,15 @@
           "types": [
             "object"
           ]
+        },
+        {
+          "description": "Absent from older clients' settings updates: unchanged.",
+          "model": "VaultsSmartVersioningConfig",
+          "name": "smart_versioning",
+          "required": false,
+          "types": [
+            "object"
+          ]
         }
       ],
       "name": "VaultsConfig"
@@ -34406,6 +35287,20 @@
         }
       ],
       "name": "VaultsS3Config"
+    },
+    {
+      "description": "vaults.smart_versioning.*: what the server keeps of files changed in their buckets without Vaulthalla, until somebody decides (Config.cpp to_json(VaultsConfig)).",
+      "fields": [
+        {
+          "description": "Of all vaults together, in GiB. 0: nothing is kept for a decision.",
+          "name": "limit_gb",
+          "required": true,
+          "types": [
+            "number"
+          ]
+        }
+      ],
+      "name": "VaultsSmartVersioningConfig"
     },
     {
       "description": "auth.webauthn.* (Config.cpp to_json(WebAuthnConfig), #355): the passkey relying party, explicit configuration only (never derived from request headers). An empty rp_id means passkeys are unavailable.",
@@ -34500,7 +35395,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "facfcc5ef5caee4b86bb697f45d006593d079bb15cd3e043cff36af14a0b5e12",
+  "models_hash": "078805edb858dd948e7fa01bd667c9dedb5bc38fc7673517cfe640fbb7ab7e0b",
   "protocol": {
     "min": 1,
     "version": 1
@@ -101530,6 +102425,472 @@
     },
     {
       "auth": "human",
+      "client_timeout_ms": 120000,
+      "command": "sync.outside.decide",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "outside_upload",
+          "description": "Bringing the versions back sends 1 GiB or 1000 files and more to the bucket again. The message has the amount and its list price."
+        }
+      ],
+      "description": "Decide which version of an event's files stays. What a decision replaces, and what was kept and isn't needed any more, goes to the trash. Needs Overwrite on each file; the result has what went wrong per file, and those stay open. Works for about 20 seconds and in the order of ids: while result.left isn't 0, send it again, with only the last so many of ids. Audited sync.outside.decide.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "An event (sync.outside.list).",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "sync.outside",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "event_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Some of its files (OutsideFiles.files[].id); without it all. All leaves out what was saved here again since.",
+          "items": "integer",
+          "name": "ids",
+          "required": false,
+          "types": [
+            "array",
+            "null"
+          ]
+        },
+        {
+          "description": "keep: as it is now; mine: the last version made through Vaulthalla; theirs: the bucket's, where this server's version won.",
+          "enum": [
+            "keep",
+            "mine",
+            "theirs"
+          ],
+          "name": "decision",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "conflict",
+        "denied",
+        "invalid",
+        "not_found",
+        "outside_no_room",
+        "outside_not_kept",
+        "unauthorized",
+        "outside_upload"
+      ],
+      "refusal_kinds": [
+        "conflict",
+        "denied",
+        "invalid",
+        "not_found",
+        "outside_no_room",
+        "outside_not_kept",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "OutsideResult",
+          "name": "result",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "sync.outside.files",
+      "confirmations": [],
+      "description": "The files of one event that nobody has decided about, by path.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "An event (sync.outside.list).",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "sync.outside",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "event_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "offset",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "At most 200, the default.",
+          "minimum": 0,
+          "name": "limit",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "total",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "offset",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "path",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "enum": [
+                "changed",
+                "deleted",
+                "both"
+              ],
+              "name": "what",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Whose version the file has.",
+              "enum": [
+                "bucket",
+                "server"
+              ],
+              "name": "now",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The last version made through Vaulthalla.",
+              "fields": [
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Epoch seconds.",
+                  "name": "modified_at",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "name": "mine",
+              "required": true,
+              "types": [
+                "object",
+                "null"
+              ]
+            },
+            {
+              "description": "The bucket's; null when it was deleted there.",
+              "fields": [
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Epoch seconds.",
+                  "name": "modified_at",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "name": "theirs",
+              "required": true,
+              "types": [
+                "object",
+                "null"
+              ]
+            },
+            {
+              "description": "Of the version the file doesn't have: OutsideEvent has what they mean.",
+              "enum": [
+                "kept",
+                "not_here",
+                "not_fetched",
+                "let_go"
+              ],
+              "name": "state",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Further versions from the bucket that are kept as well.",
+              "minimum": 0,
+              "name": "in_between",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "files",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": "OutsideFiles",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "sync.outside.hold",
+      "confirmations": [],
+      "description": "Keep what doesn't fit into this server's limit for such versions (OutsideEvent.ends_at) all the same, until somebody decides or the room is needed. Refused with outside_no_room while the disk is low. Audited sync.outside.hold.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "An event (sync.outside.list).",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "sync.outside",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "event_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "conflict",
+        "denied",
+        "invalid",
+        "not_found",
+        "outside_no_room",
+        "outside_not_kept",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "conflict",
+        "denied",
+        "invalid",
+        "not_found",
+        "outside_no_room",
+        "outside_not_kept",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "minimum": 0,
+          "name": "event_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
+      "command": "sync.outside.list",
+      "confirmations": [],
+      "description": "What was changed in buckets without Vaulthalla and waits for somebody's decision, the newest first, with what this server kept of it (smart versioning: vaults whose conflict policy is auto and that keep no versions). Of every vault, or one; files the caller may not see are left out.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "description": "The server's clock, epoch seconds.",
+          "name": "now",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "OutsideEvent",
+          "name": "events",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Vaults on auto with three such events or more in 30 days, for a caller who may change their conflict policy: keep_local or keep_remote may fit better.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "vault_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "vault_name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "events",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "often",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
       "client_timeout_ms": 60000,
       "command": "sync.parity.get",
       "confirmations": [],
@@ -108479,6 +109840,484 @@
     {
       "auth": "human",
       "client_timeout_ms": 60000,
+      "command": "vault.remote.catch_up",
+      "confirmations": [],
+      "description": "Buckets that hold a newer state of the vault than this server remembers, written under its own name (design/sync/restored-server.md): the server was restored from an older backup, or another one runs with a copy of its database. A state that this server can prove to have published itself is taken in by the next pass without a question; for any other one nothing is written to the bucket until someone decides. Asks the buckets now. Without confirm it only reports what was found and what taking it in would change here. With confirm (the vault's name) exactly the reported state is taken in by the vault's next sync pass, which is started: what changed there comes in, what is gone there goes to the trash here, and what changed here since is kept and sent. Refused (bucket_still_changing) once the bucket changed while this server only watched, unless other_server_off says that the other server is switched off. With a keys step-up bound to the vault (#359) to start. The permissions of vault.remote.detach.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Only this bucket; without it every one that is ahead.",
+          "minimum": 0,
+          "name": "remote_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The vault's name: takes the state in. Absent: only the report.",
+          "generator": {
+            "attrs": [
+              "name"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The other server that wrote to the bucket is switched off.",
+          "name": "other_server_off",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "bucket_not_ahead",
+        "bucket_still_changing",
+        "manifest_key_missing",
+        "manifest_key_mismatch",
+        "manifest_head_incomplete",
+        "manifest_writer_floor",
+        "remote_access_limited",
+        "remote_not_found",
+        "sync_disabled",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "bucket_not_ahead",
+        "bucket_still_changing",
+        "manifest_key_missing",
+        "manifest_key_mismatch",
+        "manifest_head_incomplete",
+        "manifest_writer_floor",
+        "remote_access_limited",
+        "remote_not_found",
+        "sync_disabled",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "response": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "started",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Empty: no bucket is ahead of this server.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "remote_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Its name.",
+              "name": "remote",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "bucket",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "Of the bucket's newest manifest root; null: it is sealed with a key this server doesn't have (the blocker manifest_key_missing).",
+              "minimum": 0,
+              "name": "epoch",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "ISO-8601 UTC, as that root says.",
+              "name": "published_at",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "The last root this server remembers; null: none.",
+              "minimum": 0,
+              "name": "known_epoch",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "ISO-8601 UTC: when it recorded that one.",
+              "name": "known_at",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "Unix seconds: when the server first found the bucket ahead.",
+              "name": "found_at",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Unix seconds: the bucket changed while this server only watched, so another server writes to it.",
+              "name": "moved_at",
+              "required": true,
+              "types": [
+                "integer",
+                "null"
+              ]
+            },
+            {
+              "description": "What is in the way of the request as it was made; empty: it can start.",
+              "fields": [
+                {
+                  "enum": [
+                    "bucket_still_changing",
+                    "manifest_key_missing",
+                    "manifest_key_mismatch",
+                    "manifest_head_incomplete",
+                    "manifest_writer_floor",
+                    "remote_access_limited",
+                    "sync_disabled"
+                  ],
+                  "name": "code",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "name": "message",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "blockers",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            },
+            {
+              "description": "null: the state can't be taken in as it is (blockers says why).",
+              "fields": [
+                {
+                  "description": "Only in the bucket: they come in.",
+                  "minimum": 0,
+                  "name": "files_new",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "bytes_new",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Newer in the bucket: replaced here.",
+                  "minimum": 0,
+                  "name": "files_changed",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Gone in the bucket's state: they go to the trash here.",
+                  "minimum": 0,
+                  "name": "files_deleted",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Under another name or in another folder there.",
+                  "minimum": 0,
+                  "name": "moved",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "folders_new",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "folders_deleted",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "Changed there and here.",
+                  "minimum": 0,
+                  "name": "conflicts",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                },
+                {
+                  "description": "This server can't tell what the bucket held at the time of its last root, so nothing is deleted here.",
+                  "name": "nothing_deleted",
+                  "required": true,
+                  "types": [
+                    "boolean"
+                  ]
+                }
+              ],
+              "name": "plan",
+              "required": true,
+              "types": [
+                "object",
+                "null"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "buckets",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": "VaultRemoteCatchUp",
+      "step_up": "keys",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 120000,
+      "command": "vault.remote.catch_up_all",
+      "confirmations": [],
+      "description": "vault.remote.catch_up for the whole server, which was restored as a whole: asks the buckets of every encrypted vault the user may decide about, and one confirm takes them all in. A vault with a blocker is left out (its started stays false), and the others start. Refused as a whole (bucket_still_changing) when one of the buckets shows that another server is running, unless other_server_off says that it is switched off. With a keys step-up to start.",
+      "effect": "destructive",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Takes the reported states in. Absent or false: only the report.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "The other server that wrote to a bucket is switched off.",
+          "name": "other_server_off",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "bucket_not_ahead",
+        "bucket_still_changing",
+        "denied",
+        "manifest_head_incomplete",
+        "manifest_key_mismatch",
+        "manifest_key_missing",
+        "manifest_writer_floor",
+        "remote_access_limited",
+        "step_up_required",
+        "sync_disabled",
+        "unauthorized",
+        "recovery_cooldown"
+      ],
+      "refusal_kinds": [
+        "bucket_not_ahead",
+        "bucket_still_changing",
+        "denied",
+        "manifest_head_incomplete",
+        "manifest_key_mismatch",
+        "manifest_key_missing",
+        "manifest_writer_floor",
+        "remote_access_limited",
+        "step_up_required",
+        "sync_disabled",
+        "unauthorized",
+        "recovery_cooldown"
+      ],
+      "response": [
+        {
+          "description": "At least one vault takes its buckets' state in now (its own started says which).",
+          "name": "started",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "A bucket changed while this server only watched, so another server runs with a copy of its database; confirm then needs other_server_off. That bucket may be one of a vault that could not be asked now.",
+          "name": "second_server",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Those with a bucket ahead of this server.",
+          "items": "object",
+          "model": "VaultRemoteCatchUp",
+          "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Vaults whose buckets could not be asked now, or changed since: nothing is known about them.",
+          "fields": [
+            {
+              "description": "Vault id.",
+              "generator": {
+                "attrs": [
+                  "id"
+                ],
+                "entity": "vault",
+                "kind": "ref",
+                "scope": "any"
+              },
+              "minimum": 0,
+              "name": "vault_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "name": "vault_name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "message",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "unasked",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": "VaultRemoteCatchUpAll",
+      "step_up": "keys",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 60000,
       "command": "vault.remote.detach",
       "confirmations": [],
       "description": "Detach the remote of an S3 vault (design/storage/attach-remote.md, \"The reverse\"): the vault keeps its id, keys, permissions, shares and files and becomes a local vault in place. Checks the preconditions now (an S3 vault with its keys loaded, no attach, layout migration, key rotation or salvage running, no content in a legacy format, every key version its files use held, no event-driven sync, no open sync conflict); then in the background every file without a local copy is fetched, every local copy is authenticated, and every recovery envelope is copied from the bucket into the database, before the vault switches in one transaction. The bucket and its objects are left in place. vault.remote.status follows it; a failed detach started again resumes. confirm must be the vault's name. A vault with several buckets is refused until all but one are removed (vault.remote.remove). With a keys step-up bound to the vault (#359); the vault's admin Edit and sync config Edit permissions and the encryption-key Rotate permission.",
@@ -109680,5 +111519,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "841e1608f967cdfc088eaa5c8ed7da16c4a4720bdb98fe2c364123e053491c78"
+  "ws_hash": "a1fabbb69c786e9b9c0e1e4b0cd9424c3258bf7fabcfc09fa66fbce95b367b05"
 }

@@ -136,7 +136,7 @@ import VHCore
         #expect(first.isAsked && first.offersNeverAsk && first.offersVersions)
         #expect(await first.neverAskAgain())
         let next = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/", on: queries))
-        #expect(!next.isAsked && !next.offersNeverAsk)
+        #expect(!next.isAsked)
         #expect(next.plan(.replace).map(\.relativePath) == ["a.txt", "dir (2)"])
         #expect(next.doneNote == "Replaced 1 file, and put what was here into the trash. 1 file was older than what was here. "
             + "1 file couldn’t replace what is here, and is beside it.")
@@ -158,6 +158,34 @@ import VHCore
         await on.keepVersions()
         #expect(on.problem == nil && !on.offersVersions)
         #expect(on.keptNote?.text == "The file here stays as an earlier version.")
+    }
+
+    /// Worth: "don't ask me again" means it, also where the old content is gone for good: asked once more, then never there.
+    @MainActor @Test func whereTheOldContentIsLostItIsSaidForTheVault() async throws {
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let node = ScriptedNode()
+        let asked = Mutex(true)
+        node.answer("fs.replace.check") { _ in
+            .ok(Self.json(Ws.Fs.Replace.Check.Response(files: [Self.check("a.txt", free: "a (2).txt")], kept: "nothing", keptSeconds: 0,
+                                                       lowSpace: false, ask: asked.withLock { $0 }, asks: false, mayKeepVersions: false)))
+        }
+        node.answer("fs.replace.ask.set") { _ in
+            asked.withLock { $0 = false }
+            return .ok(Self.json(Ws.Fs.Replace.Ask.Set.Response(ask: false)))
+        }
+        let queries = NodeQueries(transport: node)
+        let files = [try Self.file("a.txt", "a", in: folder)]
+        let question = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/", on: queries))
+        #expect(question.isAsked && question.offersNeverAsk && question.neverAskIsForThisVault)
+        #expect(question.keptNote?.text.contains("gone for good") == true)
+        #expect(await question.neverAskAgain())
+        #expect(node.payloads(of: "fs.replace.ask.set").first?["vault_id"]?.integerValue == 3)
+        let next = try #require(await ReplaceQuestion.ask(files, vaultID: 3, into: "/", on: queries))
+        #expect(!next.isAsked)
+        #expect(next.doneNote == "Replaced 1 file. Its old content is gone for good.")
+        #expect(await ReplaceAsking.set(true, on: queries) == nil)
+        #expect(node.payloads(of: "fs.replace.ask.set").last?["vault_id"] == nil, "asking again is for the whole account")
     }
 
     /// Worth: with more files than one call takes, no two files of the upload end up under one name, and the least is said.
