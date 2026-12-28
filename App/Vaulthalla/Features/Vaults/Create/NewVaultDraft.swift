@@ -1,5 +1,6 @@
 import Foundation
 import VHContract
+import VHCore
 import VHNodes
 
 /// What the New Vault sheet holds while the person fills it in, and the `storage.vault.add` payload it becomes
@@ -10,18 +11,6 @@ struct NewVaultDraft {
     typealias Conflict = Payload.Sync.ConflictPolicy
     typealias BucketMode = Payload.Provision.Mode
 
-    enum QuotaUnit: String, CaseIterable, Identifiable {
-        case mib = "MiB", gib = "GiB", tib = "TiB"
-        var id: Self { self }
-        var bytes: Double {
-            switch self {
-            case .mib: 1_048_576
-            case .gib: 1_073_741_824
-            case .tib: 1_099_511_627_776
-            }
-        }
-    }
-
     enum GuardrailPreset: String, CaseIterable, Identifiable {
         case conservative, balanced, bulk, unlimited
         var id: Self { self }
@@ -30,8 +19,7 @@ struct NewVaultDraft {
     var type: Payload.TypeValue = .local
     var name = ""
     var summary = ""
-    var quotaAmount = ""
-    var quotaUnit = QuotaUnit.gib
+    var quota = SizeEntry()
     /// nil: the daemon's default (the account this Mac acts for).
     var ownerID: Int64?
     var slug = ""
@@ -70,13 +58,6 @@ struct NewVaultDraft {
 
     var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     var trimmedBucket: String { bucket.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var quotaBytes: Int64? {
-        let text = quotaAmount.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return 0 }
-        guard let amount = Double(text), amount >= 0, amount.isFinite else { return nil }
-        return Int64((amount * quotaUnit.bytes).rounded())
-    }
 
     var slugProblem: String? {
         let text = slug.trimmingCharacters(in: .whitespaces)
@@ -123,7 +104,7 @@ struct NewVaultDraft {
     }
 
     var isValid: Bool {
-        guard !trimmedName.isEmpty, quotaBytes != nil, slugProblem == nil, fuseProblem == nil else { return false }
+        guard !trimmedName.isEmpty, quota.bytes != nil, slugProblem == nil, fuseProblem == nil else { return false }
         guard isS3 else { return true }
         return apiKeyID != nil && bucketProblem == nil && (bucketMode != .create || abortDays != nil) && indexAge != nil
     }
@@ -137,7 +118,7 @@ struct NewVaultDraft {
         var payload = Payload(name: trimmedName, type: type)
         let description = summary.trimmingCharacters(in: .whitespacesAndNewlines)
         if !description.isEmpty { payload.description = description }
-        if let quota = quotaBytes, quota > 0 { payload.quota = quota }
+        if let quota = quota.bytes, quota > 0 { payload.quota = quota }
         if let ownerID { payload.ownerID = .value(ownerID) }
         let slug = slug.trimmingCharacters(in: .whitespaces)
         if !slug.isEmpty { payload.slug = slug }
@@ -223,9 +204,9 @@ struct NewVaultDraft {
 
     static func presetHint(_ preset: GuardrailPreset) -> String {
         switch preset {
-        case .conservative: "Small, cheap runs: 10 LIST, 100 GET/PUT/HEAD/DELETE, 20 COPY and 1 GiB downloaded per run."
-        case .balanced: "The default: 100 LIST, 1,000 GET/PUT/HEAD/DELETE, 100 COPY and 10 GiB downloaded per run."
-        case .bulk: "Large migrations: 1,000 LIST, 10,000 GET/PUT/HEAD/DELETE, 1,000 COPY and 100 GiB per run."
+        case .conservative: "Small, cheap runs: 10 LIST, 100 GET/PUT/HEAD/DELETE, 20 COPY and 1 GB downloaded per run."
+        case .balanced: "The default: 100 LIST, 1,000 GET/PUT/HEAD/DELETE, 100 COPY and 10 GB downloaded per run."
+        case .bulk: "Large migrations: 1,000 LIST, 10,000 GET/PUT/HEAD/DELETE, 1,000 COPY and 100 GB downloaded per run."
         case .unlimited: "No per-run request limits. Price budgets still apply."
         }
     }

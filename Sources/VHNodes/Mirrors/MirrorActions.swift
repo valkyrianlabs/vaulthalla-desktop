@@ -1,5 +1,6 @@
 public import Foundation
 public import VHContract
+public import VHCore
 public import VHTransport
 
 /// The pure side of a mirrored vault's actions, ported from the web console's action dialogs
@@ -204,18 +205,19 @@ public enum MirrorActions {
     }
 
     /// `mirror.versions.set`: off sends only `enabled`; on sends the three limits (blank as null: the defaults). nil
-    /// while a limit is not a whole number.
+    /// while a limit is not a whole number or the space not a size.
     public static func versionsPayload(_ row: MirroredVault, enabled: Bool, keepLast: String, maxAge: String,
-                                       quota: String) -> Ws.Mirror.Versions.Set.Payload? {
+                                       quota: SizeEntry) -> Ws.Mirror.Versions.Set.Payload? {
         guard enabled else { return .init(vaultID: row.vaultID, enabled: false) }
-        let limits = [Limit(keepLast), Limit(maxAge), Limit(quota)]
+        guard let bytes = quota.bytes else { return nil }
+        let limits = [Limit(keepLast), Limit(maxAge)]
         var values: [Nullable<Int64>] = []
         for limit in limits {
             guard case .value(let v) = limit else { return nil }
             values.append(v.map { .value($0) } ?? .null)
         }
         return .init(vaultID: row.vaultID, enabled: true, keepLast: values[0], maxAgeDays: values[1],
-                     quotaBytes: values[2])
+                     quotaBytes: quota.isEmpty ? .null : .value(bytes))
     }
 
     public static func versionsText(_ versions: Ws.Mirror.Versions.Set.Response.Versions,

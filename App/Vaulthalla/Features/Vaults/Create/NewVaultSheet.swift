@@ -320,19 +320,7 @@ struct NewVaultSheet: View {
             TextField("Name", text: $draft.name)
             TextField("Description", text: $draft.summary, axis: .vertical)
                 .lineLimit(2...4)
-            LabeledContent("Quota") {
-                HStack(spacing: 6) {
-                    TextField("Quota", text: $draft.quotaAmount, prompt: Text("Unlimited"))
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 140)
-                    Picker("Unit", selection: $draft.quotaUnit) {
-                        ForEach(NewVaultDraft.QuotaUnit.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-            }
+            SizeField(title: "Quota", size: $draft.quota, prompt: "Unlimited")
             if let others = otherOwners, !others.isEmpty {
                 Picker("Owner", selection: $draft.ownerID) {
                     Text("This Mac's account").tag(Int64?.none)
@@ -342,8 +330,8 @@ struct NewVaultSheet: View {
         } header: {
             Text("Details")
         } footer: {
-            Text(draft.quotaBytes == nil ? "Enter a size, or leave the quota empty for none." : "An empty quota means no quota.")
-                .foregroundStyle(draft.quotaBytes == nil ? StatusTone.danger.color : Color.fgSubtle)
+            Text(draft.quota.bytes == nil ? "Enter a size, or leave the quota empty for none." : "An empty quota means no quota.")
+                .foregroundStyle(draft.quota.bytes == nil ? StatusTone.danger.color : Color.fgSubtle)
         }
     }
 

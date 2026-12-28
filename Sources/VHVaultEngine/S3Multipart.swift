@@ -64,7 +64,7 @@ extension S3Store {
             guard !ended else { throw .failed("the upload is closed") }
             do throws(StoreError) {
                 let nextSize = size + UInt64(bytes.count)
-                guard nextSize <= S3Store.maxObject else { throw .failed("a file over 5 TiB can't be sent") }
+                guard nextSize <= S3Store.maxObject else { throw .failed("a file over 5.5 TB can't be sent") }
                 if let expected, nextSize > expected { throw .failed("the sealed stream exceeded its declared length") }
                 if store.immutableContent { sealedDigest.update(bufferPointer: bytes) }
                 size = nextSize

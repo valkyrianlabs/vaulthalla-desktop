@@ -57,18 +57,7 @@ struct VaultTrashSettings: View {
                 + (keep.bucketSeconds > keep.seconds ? " What somebody replaces or deletes in the bucket itself is kept here for \(TrashText.time(keep.bucketSeconds)), whatever you choose." : ""))
         }
         Section {
-            LabeledContent("Most it may take") {
-                HStack(spacing: 6) {
-                    TextField("Most it may take", text: $draft.amount, prompt: Text("The server's limit"))
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 140)
-                    Picker("Unit", selection: $draft.unit) { ForEach(ByteUnit.allCases) { Text($0.rawValue).tag($0) } }
-                        .labelsHidden()
-                        .fixedSize()
-                        .accessibilityLabel("Unit of the limit")
-                }
-            }
+            SizeField(title: "Most it may take", size: $draft.size, prompt: "The server's limit")
             .disabled(!editable.isAvailable || update.isRunning)
             if draft.isChanged || draft.hasLimit {
                 HStack {
@@ -76,7 +65,7 @@ struct VaultTrashSettings: View {
                     Spacer()
                     if draft.hasLimit { Button("Remove Limit") { save(.init(vaultID: vaultID, maxBytes: .null)) } }
                     Button("Set Limit") {
-                        if let bytes = SettingsText.bytes(draft.amount, unit: draft.unit) { save(.init(vaultID: vaultID, maxBytes: .value(bytes))) }
+                        if let bytes = draft.size.bytes { save(.init(vaultID: vaultID, maxBytes: .value(bytes))) }
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!draft.isChanged || draft.problem != nil)

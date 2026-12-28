@@ -13,7 +13,7 @@ struct MirrorVersionsSheet: View {
     @State private var enabled: Bool
     @State private var keepLast: String
     @State private var maxAge: String
-    @State private var quota: String
+    @State private var quota: SizeEntry
     @State private var saved: Ws.Mirror.Versions.Set.Response.Versions?
     @State private var save: NodeMutation<Ws.Mirror.Versions.Set>
 
@@ -24,7 +24,9 @@ struct MirrorVersionsSheet: View {
         _enabled = State(initialValue: current?.enabled ?? false)
         _keepLast = State(initialValue: text(current?.keepLast))
         _maxAge = State(initialValue: text(current?.maxAgeDays))
-        _quota = State(initialValue: text(current?.quotaBytes))
+        var quota = SizeEntry(bytes: current?.quotaBytes)
+        if current?.quotaBytes == 0 { quota.amount = "0" }   // no limit, and not the default
+        _quota = State(initialValue: quota)
         _save = State(initialValue: NodeMutation(Ws.Mirror.Versions.Set.self, on: queries,
                                                  invalidating: MirrorActions.invalidating))
     }
@@ -47,6 +49,10 @@ struct MirrorVersionsSheet: View {
                 .foregroundStyle(.fg)
             if enabled {
                 limits
+                SizeField(title: MirrorCopy.versionsQuota, size: $quota, prompt: "0", width: 120)
+                if quota.bytes == nil {
+                    Text("Enter a size, or leave it empty for the default.").font(.caption).foregroundStyle(StatusTone.danger.color)
+                }
                 Text(MirrorCopy.versionsLimitHint)
                     .font(.caption)
                     .foregroundStyle(.fgSubtle)
@@ -68,13 +74,12 @@ struct MirrorVersionsSheet: View {
         .mirrorDebugConfirm { await submit() }
     }
 
-    /// The three limits side by side: labels on one row (bottom-aligned, as one may wrap), fields on the next, each
+    /// The two limits in numbers side by side: labels on one row (bottom-aligned, as one may wrap), fields on the next, each
     /// field's error under it.
     private var limits: some View {
         let fields: [(String, Binding<String>, String)] = [
             (MirrorCopy.versionsKeepLast, $keepLast, "10"),
             (MirrorCopy.versionsMaxAge, $maxAge, "30"),
-            (MirrorCopy.versionsQuota, $quota, "0"),
         ]
         return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
             GridRow(alignment: .bottom) {

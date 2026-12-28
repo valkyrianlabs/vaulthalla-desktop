@@ -76,9 +76,9 @@ nonisolated enum SetupGuidePreviewData: PreviewFeature {
       {"keys": ["lockbox.enabled"], "text": "Lockboxes let people here ask somebody for a password through a one-time link. An answer nobody has opened is lost when the server restarts."},
       {"keys": ["s3_gateway.enabled"], "text": "Other programs can use your vaults like an S3 bucket. That is off."},
       {"keys": ["mount.mode"], "text": "On a Linux server, vaults also appear as folders under /mnt/vaulthalla."},
-      {"keys": ["transfer.max_file_bytes"], "text": "One file can be 64 GB at most."},
+      {"keys": ["transfer.max_file_bytes"], "text": "One file can be 68.7 GB at most."},
       {"keys": ["transfer.session_idle_ttl_hours"], "text": "An interrupted upload can go on for 24 hours."},
-      {"keys": ["transfer.http.max_part_bytes"], "text": "Behind Cloudflare, uploads travel in pieces of 64 MB. Keep them under 95 MB there."},
+      {"keys": ["transfer.http.max_part_bytes"], "text": "Behind Cloudflare, uploads travel in pieces of 67.1 MB. Keep them under 95 MB there."},
       {"keys": ["preview.media.transcode"], "text": "Videos, camera RAW and CAD files need extra packages for previews."},
       {"keys": ["logging.file_paths"], "text": "Logs name files by number, not by name. Only in config.yaml, needs a restart."},
       {"keys": ["cloud.endpoint"], "text": "Vaulthalla Cloud isn’t contacted unless you link this server or choose its price list."}
@@ -89,7 +89,7 @@ nonisolated enum SetupGuidePreviewData: PreviewFeature {
       {"id": "email", "text": "Without it, the server can’t send warnings, and links for named people don’t work.", "title": "Email isn’t set up"}
      ],
      "question": null,
-     "status": "new",
+     "status": "started",
      "steps": [
       {
        "facts": [

@@ -546,14 +546,14 @@ import VHCore
     /// form sends nothing.
     @Test func aLimitIsAlwaysASize() {
         var draft = ServerSpaceLimitDraft(limit: 700 << 30)
-        #expect(draft.amount == "700" && draft.unit == .gib && !draft.isChanged && draft.payload(vaultID: 7) == nil)
+        #expect(draft.size.amount == "700" && draft.size.unit == .gib && !draft.isChanged && draft.payload(vaultID: 7) == nil)
         for text in ["", "0", "-1", "lots"] {
-            draft.amount = text
+            draft.size.amount = text
             #expect(draft.problem != nil && draft.payload(vaultID: 7) == nil)
         }
-        draft.amount = "1.5"
-        draft.unit = .tib
-        #expect(Self.json(draft.payload(vaultID: 7)) == ["id": 7, "local_limit_bytes": .integer(3 << 39)])
+        draft.size.amount = "1.5"
+        draft.size.unit = .tb
+        #expect(Self.json(draft.payload(vaultID: 7)) == ["id": 7, "local_limit_bytes": 1_500_000_000_000])
         #expect(Self.json(ServerSpaceLimitDraft.removal(vaultID: 7)) == ["id": 7, "local_limit_bytes": .null])
         #expect(!ServerSpaceLimitDraft(limit: nil).isChanged)
     }

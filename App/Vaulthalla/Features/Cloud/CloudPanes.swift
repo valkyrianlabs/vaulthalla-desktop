@@ -664,7 +664,7 @@ private struct CloudStoragePane: View {
                     }
                     Text(usage).font(.callout)
                 }
-                Text("\(ByteCountFormatter.string(fromByteCount: s.managedLocalBytes, countStyle: .decimal)) of it is also held on \(node.displayName). Usage is updated daily.")
+                Text("\(Format.bytes(s.managedLocalBytes)) of it is also held on \(node.displayName). Usage is updated daily.")
                     .font(.caption).foregroundStyle(.fgSubtle)
                 if s.available, s.newVaultsRequest?.state != "pending" {
                     Toggle("Keep new vaults in Vaulthalla Cloud", isOn: .init(get: { s.newVaults },
@@ -687,7 +687,7 @@ private struct CloudStoragePane: View {
                         HStack {
                             Text(v.vaultName)
                             Spacer()
-                            Text(ByteCountFormatter.string(fromByteCount: v.localBytes, countStyle: .decimal)).foregroundStyle(.fgMuted)
+                            Text(Format.bytes(v.localBytes)).foregroundStyle(.fgMuted)
                         }
                     }
                     HStack {

@@ -235,10 +235,9 @@ public enum ConnectionTests {
         }
     }
 
-    /// "Uploads would start with 64 MiB parts, 2 at a time (RTT 1.2 ms)."
+    /// "Uploads would start with 67.1 MB parts, 2 at a time (RTT 1.2 ms)."
     static func note(for measured: TransferCalibrator.Result) -> String {
-        let part = String(format: "%.0f MiB", Double(measured.suggestedPartBytes) / Double(1 << 20))
-        var text = "Uploads would start with \(part) parts, \(measured.suggestedConcurrency) at a time"
+        var text = "Uploads would start with \(ByteSize.text(measured.suggestedPartBytes)) parts, \(measured.suggestedConcurrency) at a time"
         if let rtt = measured.rtt { text += String(format: " (RTT %.1f ms)", rtt * 1000) }
         return text + "."
     }

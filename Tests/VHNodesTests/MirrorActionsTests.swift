@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VHContract
+import VHCore
 import VHTransport
 @testable import VHNodes
 
@@ -142,15 +143,24 @@ struct MirrorActionsTests {
     @Test("versions: off sends only enabled; on sends the limits, blank as the defaults; a bad limit sends nothing")
     func versions() throws {
         let off = try Self.json(try #require(MirrorActions.versionsPayload(Self.row(), enabled: false, keepLast: "x",
-                                                                           maxAge: "", quota: "")))
+                                                                           maxAge: "", quota: SizeEntry())))
         #expect(NSDictionary(dictionary: off) == ["vault_id": 5, "enabled": false])
+        var zero = SizeEntry()
+        zero.amount = " 0 "
         let on = try Self.json(try #require(MirrorActions.versionsPayload(Self.row(), enabled: true, keepLast: "5",
-                                                                          maxAge: "", quota: " 0 ")))
+                                                                          maxAge: "", quota: zero)))
         #expect(on["keep_last"] as? Int == 5)
         #expect(on["max_age_days"] is NSNull)
         #expect(on["quota_bytes"] as? Int == 0)
-        #expect(MirrorActions.versionsPayload(Self.row(), enabled: true, keepLast: "-1", maxAge: "", quota: "") == nil)
-        #expect(MirrorActions.versionsPayload(Self.row(), enabled: true, keepLast: "1.5", maxAge: "", quota: "") == nil)
+        #expect(MirrorActions.versionsPayload(Self.row(), enabled: true, keepLast: "-1", maxAge: "", quota: zero) == nil)
+        #expect(MirrorActions.versionsPayload(Self.row(), enabled: true, keepLast: "1.5", maxAge: "", quota: zero) == nil)
+        let space = { (size: SizeEntry) in
+            MirrorActions.versionsPayload(Self.row(), enabled: true, keepLast: "", maxAge: "", quota: size)?.quotaBytes
+        }
+        #expect(space(SizeEntry()) == .null && space(SizeEntry(bytes: 20_000_000_000)) == .value(20_000_000_000))
+        var wrong = SizeEntry()
+        wrong.amount = "a lot"
+        #expect(space(wrong) == nil)
         #expect(MirrorActions.Limit("１２").error == "A whole number, 0 or more.")
         #expect(MirrorActions.Limit("1234567890123456").error != nil)
         #expect(MirrorActions.Limit("") == .value(nil))

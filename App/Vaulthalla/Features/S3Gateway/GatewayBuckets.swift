@@ -281,7 +281,7 @@ private struct LocalBucketSheet: View {
     var queries: NodeQueries
 
     @State private var name = ""
-    @State private var quotaGB = ""
+    @State private var quota = SizeEntry()
     @State private var create: NodeMutation<Ws.S3.Gateway.Buckets.CreateLocal>
     @Environment(\.dismiss) private var dismiss
 
@@ -291,28 +291,16 @@ private struct LocalBucketSheet: View {
                                                    invalidating: ["s3.gateway.buckets", "storage.vault"]))
     }
 
-    private var quotaBytes: Int64? {
-        let text = quotaGB.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty, let value = Double(text), value > 0 else { return nil }
-        return Int64(value * 1_000_000_000)
-    }
-
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let quotaValid = quotaGB.trimmingCharacters(in: .whitespaces).isEmpty || quotaBytes != nil
         BucketSheet(title: "New Local Bucket", footer: "Creates a new vault on this server and binds it as a bucket.",
                     action: "Create Bucket",
-                    ready: !trimmed.isEmpty && GatewayFormat.bucketNameProblem(trimmed) == nil && quotaValid,
+                    ready: !trimmed.isEmpty && GatewayFormat.bucketNameProblem(trimmed) == nil && quota.bytes != nil,
                     running: create.isRunning, error: create.error) {
-            if await create.run(.init(bucketName: trimmed, quotaBytes: quotaBytes)) != nil { dismiss() }
+            if await create.run(.init(bucketName: trimmed, quotaBytes: quota.bytes.flatMap { $0 > 0 ? $0 : nil })) != nil { dismiss() }
         } fields: {
             BucketNameField(name: $name, hint: nil)
-            TextField("Quota (GB)", text: $quotaGB, prompt: Text("Empty: no quota"))
-            if let quotaBytes {
-                Text(Format.bytes(quotaBytes))
-                    .font(.caption)
-                    .foregroundStyle(.fgSubtle)
-            }
+            SizeField(title: "Quota", size: $quota, prompt: "No quota")
         }
         .serverConfirmation(create, title: "Create the bucket?", confirmLabel: "Create")
     }

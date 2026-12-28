@@ -29,7 +29,7 @@ struct ConnectionPanel: View {
                 Toggle(isOn: tuning) {
                     Text("Automatic tuning")
                     Text("Adapts the part size and the parts sent at once to the measured link. Off, uploads send "
-                         + "64 MiB parts, two at a time.")
+                         + "\(ByteSize.text(64 << 20)) parts, two at a time.")
                 }
                 .toggleStyle(.switch)
                 .controlSize(.small)
@@ -109,7 +109,7 @@ struct ConnectionPanel: View {
 
     private var transferItems: [(term: String, value: String)] {
         var items: [(term: String, value: String)] = [
-            ("Part size", stats?.partBytes.map(ConnectionWords.partSize) ?? "—"),
+            ("Part size", stats?.partBytes.map(Format.bytes) ?? "—"),
             ("Parts in flight", ConnectionWords.parts(inFlight: stats?.partsInFlight, allowed: stats?.concurrency)),
         ]
         if let stats {
@@ -215,11 +215,6 @@ enum ConnectionWords {
         return ms < 10 ? String(format: "%.1f ms", ms) : String(format: "%.0f ms", ms)
     }
 
-    /// "64 MiB" (parts are whole MiB).
-    static func partSize(_ bytes: Int64) -> String {
-        String(format: "%.0f MiB", Double(bytes) / Double(1 << 20))
-    }
-
     /// "2 of 4 allowed", "2", or "—".
     static func parts(inFlight: Int?, allowed: Int?) -> String {
         guard let inFlight else { return "—" }
@@ -239,7 +234,7 @@ enum ConnectionWords {
     /// "12.4 MB/s", or "—" when nothing reported it.
     static func rate(_ bytesPerSecond: Double?) -> String {
         guard let bytesPerSecond, bytesPerSecond.isFinite, bytesPerSecond >= 0 else { return "—" }
-        return ByteCountFormatter.string(fromByteCount: Int64(bytesPerSecond), countStyle: .decimal) + "/s"
+        return ByteSize.rate(bytesPerSecond)
     }
 
     static func plain(_ outcome: EndpointSelection.Outcome) -> String {

@@ -1,5 +1,6 @@
 public import Foundation
 public import VHContract
+import VHCore
 
 // Live sync progress and parity (the server's design/sync/progress.md; the web console's features/vaults/progress/model.ts
 // is the reference): what a running round, a file on its way, a time left and a copy read as. Pure: every number is the
@@ -14,16 +15,8 @@ public typealias SyncCopy = WsModel.SyncRemoteParity
 public enum SyncText {
     public static func size(_ bytes: Int64) -> String { BucketText.size(bytes) }
 
-    /// "14 MB/s", "8.7 MB/s": a speed that keeps moving needs no more digits than that.
-    public static func speed(_ bytesPerSecond: Int64) -> String {
-        let units: [(Double, String)] = [(1e9, "GB/s"), (1e6, "MB/s"), (1e3, "KB/s")]
-        let value = Double(bytesPerSecond)
-        for (size, unit) in units where value >= size {
-            let scaled = value / size
-            return "\(scaled.formatted(.number.precision(.fractionLength(scaled < 9.95 ? 1 : 0)))) \(unit)"
-        }
-        return "\(bytesPerSecond.formatted()) B/s"
-    }
+    /// "14.2 MB/s".
+    public static func speed(_ bytesPerSecond: Int64) -> String { ByteSize.rate(Double(bytesPerSecond)) }
 
     /// A length of time as one would say it: no more precise than it can be known.
     public static func roughly(_ seconds: Int64) -> String {

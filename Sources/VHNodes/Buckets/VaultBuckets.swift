@@ -1,5 +1,6 @@
 import Foundation
 public import VHContract
+import VHCore
 
 // The buckets of one vault on a server (the server's design/storage/several-buckets.md; the web console's bucketRules.ts
 // is the reference): what `vault.remote.list` answers, in words and figures. Pure: every number and every decision is
@@ -16,7 +17,7 @@ public enum BucketText {
     /// "188 files (16 GB)".
     public static func files(_ count: Int64, _ bytes: Int64) -> String { "\(files(count)) (\(size(bytes)))" }
 
-    public static func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
+    public static func size(_ bytes: Int64) -> String { ByteSize.text(bytes) }
 
     /// How many buckets a vault may have (the server's kMaxRemotes; it decides).
     public static let maxBuckets = 4
@@ -371,7 +372,7 @@ public struct BucketTier: Identifiable, Hashable, Sendable {
              cold("standard_ia", "Standard-IA", 30),
              cold("onezone_ia", "One Zone-IA", 30, " Kept in one Availability Zone: not for the only copy of a file."),
              BucketTier(id: "intelligent_tiering", title: "Intelligent-Tiering",
-                        hint: "AWS bills a monthly monitoring fee for every file of 128 KB or more."),
+                        hint: "AWS bills a monthly monitoring fee for every file of \(ByteSize.text(128 << 10)) or more."),
              cold("glacier_ir", "Glacier Instant Retrieval", 90),
              archive("glacier", "Glacier Flexible Retrieval", "3 to 12 hours", 90),
              archive("deep_archive", "Glacier Deep Archive", "12 to 48 hours", 180)]

@@ -294,7 +294,7 @@ struct RecoverySettingsForm: View {
     private var snapshotSection: some View {
         Section {
             LabeledContent("Stored", value: "\(saved.snapshots.count.formatted()) snapshot\(saved.snapshots.count == 1 ? "" : "s") · \(Format.bytes(saved.snapshots.storedBytes))")
-            gibField("Snapshot quota", text: $state.draft.snapshotQuota, prompt: "No snapshot quota")
+            SizeField(title: "Snapshot quota", size: $state.draft.snapshotQuota, prompt: "No snapshot quota", width: 160)
         } header: {
             Text("Snapshots")
         } footer: {
@@ -309,7 +309,7 @@ struct RecoverySettingsForm: View {
                 .multilineTextAlignment(.trailing)
             TextField("Maximum age (days)", text: $state.draft.maxAgeDays, prompt: Text("No limit"))
                 .multilineTextAlignment(.trailing)
-            gibField("Quota", text: $state.draft.localQuota, prompt: "No limit")
+            SizeField(title: "Quota", size: $state.draft.localQuota, prompt: "No limit", width: 160)
             LabeledContent("Kept", value: "\(saved.versions.count.formatted()) version\(saved.versions.count == 1 ? "" : "s") · \(Format.bytes(saved.versions.storedBytes))")
         } header: {
             Text("Local versioning")
@@ -329,18 +329,6 @@ struct RecoverySettingsForm: View {
         } footer: {
             SettingFooter(problem: draft.costAlertProblem,
                           text: "Notifies operators when the estimated monthly versioning cost goes over this amount. Alerts never block writes or turn versioning off. Empty clears it.")
-        }
-    }
-
-    private func gibField(_ title: String, text: Binding<String>, prompt: String) -> some View {
-        LabeledContent(title) {
-            HStack(spacing: 6) {
-                TextField(title, text: text, prompt: Text(prompt))
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 160)
-                Text("GiB").foregroundStyle(.fgSubtle)
-            }
         }
     }
 
