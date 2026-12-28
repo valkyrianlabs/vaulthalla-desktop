@@ -11,8 +11,8 @@ import VHContract
               secondsLeft: 60, nameInUse: inUse, earlierContent: earlier, file: file, content: content, bucket: bucket, cost: cost, conditions: conditions)
     }
 
-    private static func keep(_ seconds: Int64, managedBy: String? = nil) -> WsModel.TrashKeep {
-        .init(seconds: seconds, serverSeconds: 86_400, leastSeconds: 0, bucketSeconds: 0, managedBy: managedBy)
+    private static func keep(_ seconds: Int64, bucket: Int64 = 0, managedBy: String? = nil) -> WsModel.TrashKeep {
+        .init(seconds: seconds, serverSeconds: 86_400, leastSeconds: 0, bucketSeconds: bucket, managedBy: managedBy)
     }
 
     @Test func timesAreRoundedDown() {
@@ -34,6 +34,8 @@ import VHContract
         #expect(TrashText.choices(now: 86_400).count == TrashText.choices(now: nil).count)
         #expect([0, 5_400, 7_200, 86_400, 7 * 86_400].map(TrashText.setting) == ["off", "90m", "2h", "24h", "7d"])
         #expect(TrashText.about(Self.keep(0, managedBy: "Home is in charge")) == "Home is in charge.")
+        #expect(TrashText.about(Self.keep(0, bucket: 86_400)).hasSuffix("in the bucket itself is kept for 24 hours, whatever you choose."))
+        #expect(!TrashText.about(Self.keep(86_400, bucket: 86_400)).contains("bucket"))
     }
 
     @Test func aRowSaysWhoDidItAndWhatARestoreTakes() {

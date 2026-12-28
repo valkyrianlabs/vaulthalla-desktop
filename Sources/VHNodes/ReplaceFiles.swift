@@ -109,11 +109,17 @@ public enum ReplaceText {
         let can = taken.map(\.check).filter(\.mayReplace)
         let older = can.count { $0.same == nil && $0.older }
         let fixed = taken.count - can.count
+        let lost = kept == Kept.nothing ? can.count { $0.same != WsModel.ReplaceCheck.Same.now }
+            : kept == Kept.trash ? can.count { $0.tooLarge && $0.same != WsModel.ReplaceCheck.Same.now } : 0
         var parts: [String] = []
         if !can.isEmpty {
-            let place = kept == Kept.version ? ", and kept what was here as earlier versions"
+            let place = lost == can.count ? "" : kept == Kept.version ? ", and kept what was here as earlier versions"
                 : kept == Kept.trash ? ", and put what was here into the trash" : ""
             parts.append("Replaced \(verb(can.count, "file", "files"))\(place).")
+        }
+        if lost > 0 {
+            let whose = lost < can.count ? "The old content of \(verb(lost, "file", "files"))" : lost == 1 ? "Its old content" : "Their old content"
+            parts.append("\(whose) is gone for good.")
         }
         if older > 0 { parts.append("\(verb(older, "file was", "files were")) older than what was here.") }
         if fixed > 0 {
@@ -134,9 +140,10 @@ public enum ReplaceAsking {
         return answer.ask
     }
 
-    /// The reason when it failed.
-    public static func set(_ ask: Bool, on queries: NodeQueries) async -> String? {
-        switch await queries.perform(Ws.Fs.Replace.Ask.Set.self, .init(ask: ask)) {
+    /// The reason when it failed. `vaultID`: only there, where the trash can't keep what is replaced. Without one, asking again
+    /// ends that for every vault.
+    public static func set(_ ask: Bool, in vaultID: Int64? = nil, on queries: NodeQueries) async -> String? {
+        switch await queries.perform(Ws.Fs.Replace.Ask.Set.self, .init(ask: ask, vaultID: vaultID.map { .value($0) })) {
         case .success: nil
         case .needsConfirmation(let request): request.message
         case .failure(let error): error.message
@@ -264,12 +271,15 @@ public final class ReplaceQuestion: Identifiable {
     public var doneNote: String? { ReplaceText.done(taken, kept: kept.kept) }
 
     private var changesSomething: Bool { replaceable > 0 && !isUnchanged }
-    public var offersNeverAsk: Bool { kept.asks && changesSomething }
+    public var offersNeverAsk: Bool { changesSomething }
+    /// The person said it for their account, and this is where the trash can't keep the old content: they can say it for this
+    /// vault, too.
+    public var neverAskIsForThisVault: Bool { !kept.asks }
     public var offersVersions: Bool { kept.mayKeepVersions && changesSomething }
 
     /// "Replace and don’t ask me again": true when the server has it, and the answer is `.replace`.
     public func neverAskAgain() async -> Bool {
-        problem = await ReplaceAsking.set(false, on: queries)
+        problem = await ReplaceAsking.set(false, in: neverAskIsForThisVault ? vaultID : nil, on: queries)
         return problem == nil
     }
 

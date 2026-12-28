@@ -618,8 +618,9 @@ private struct SyncSettingsForm: View {
             Section {
                 Toggle("Scheduled sync", isOn: $state.draft.enabled)
                 Picker("Strategy", selection: $state.draft.strategy) {
-                    ForEach(NewVaultDraft.strategies(hybrid: state.saved.strategy == Strategy.hybrid.rawValue), id: \.self) { Text(NewVaultDraft.strategyTitle($0)).tag($0.rawValue) }
-                    if Strategy(rawValue: draft.strategy) == nil { Text(Format.words(draft.strategy)).tag(draft.strategy) }
+                    let choices = NewVaultDraft.strategies(hybrid: state.saved.strategy == Strategy.hybrid.rawValue, oneRule: oneRule)
+                    ForEach(choices, id: \.self) { Text(NewVaultDraft.strategyTitle($0)).tag($0.rawValue) }
+                    if !choices.map(\.rawValue).contains(draft.strategy) { Text(Format.words(draft.strategy)).tag(draft.strategy) }
                 }
                 if hasConflictSetting {
                     Picker("On conflict", selection: $state.draft.conflict) {

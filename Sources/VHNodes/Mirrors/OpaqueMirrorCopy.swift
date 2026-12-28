@@ -197,7 +197,7 @@ public enum OpaqueMirrorCopy {
         "legacy_content":
             "The vault still holds files in an older format. An opaque copy holds only the current format: let the format conversion finish first.",
         "opaque_bucket_only_files":
-            "The vault keeps its files in its bucket and only caches them here. Switch its sync strategy to sync or mirror first.",
+            "The vault keeps its files in its bucket and only caches them here. Change its sync strategy to Mirror first.",
         "peer_not_linked": "That server is no longer linked. Link it again first.",
         "peer_link_down": "The link to that server is down. Offer the copy once it is connected again.",
         "opaque_not_supported": "That server runs a version that can’t hold opaque copies. Upgrade it first.",

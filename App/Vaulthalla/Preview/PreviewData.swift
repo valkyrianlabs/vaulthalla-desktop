@@ -232,7 +232,7 @@ nonisolated enum PreviewData {
         WsModel.RemoteSyncPolicy(
             id: id, vaultID: id, interval: "15m 0s", enabled: true, lastSyncAt: "2026-10-20T08:45:00Z",
             lastSuccessAt: "2026-10-20T08:45:00Z", createdAt: "2026-03-13T09:30:00Z",
-            updatedAt: "2026-10-01T10:00:00Z", strategy: "sync", conflictPolicy: "keep_newest",
+            updatedAt: "2026-10-01T10:00:00Z", strategy: "mirror", conflictPolicy: "auto",
             s3RequestBudget: .init())
     }
 

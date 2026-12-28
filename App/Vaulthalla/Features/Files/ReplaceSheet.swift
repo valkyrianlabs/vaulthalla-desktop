@@ -42,7 +42,7 @@ struct ReplaceSheet: View {
             if question.offersNeverAsk || question.offersVersions {
                 HStack(spacing: 18) {
                     if question.offersNeverAsk {
-                        Button("Replace and Don’t Ask Me Again") {
+                        Button(question.neverAskIsForThisVault ? "Replace and Don’t Ask Me Again in This Vault" : "Replace and Don’t Ask Me Again") {
                             work { if await question.neverAskAgain() { answer(.replace) } }
                         }
                     }
