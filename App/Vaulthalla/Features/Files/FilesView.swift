@@ -529,6 +529,7 @@ private struct FilesScreen: View {
         }
         Divider().opacity(0.5)
         VaultUnlockedBar(node: node, state: lock)
+        if problem == nil, listing.value?.entry.store == WsModel.FsEntryBase.Store.cloud { CloudFolderLine() }
         if problem == nil, let error = listing.refreshError ?? (queries.isConnected ? nil : WsError.disconnected),
            let at = listing.updatedAt {
             StaleBanner(node: node, updatedAt: at, refreshError: error, connected: queries.isConnected)
@@ -1060,7 +1061,11 @@ private struct FilesScreen: View {
         let space = serverSpaceActions(items)
         if !space.isEmpty {
             menu.addItem(.separator())
-            for action in space { add("\(action.title)…", action.symbol) { ask(action, items) } }
+            let current = ServerSpaceAction.current(of: items)
+            for action in space {
+                add("\(action.title)…", action.symbol) { ask(action, items) }
+                menu.items.last?.state = action == current ? .on : .off
+            }
         }
         if let single {
             menu.addItem(.separator())
@@ -1233,9 +1238,15 @@ private struct FilesScreen: View {
                 }
                 let space = serverSpaceActions(selectedItems)
                 if !space.isEmpty {
+                    let current = ServerSpaceAction.current(of: selectedItems)
                     Divider()
                     ForEach(space) { action in
-                        Button("\(action.title)…", systemImage: action.symbol) { ask(action, selectedItems) }
+                        if let current {
+                            Toggle("\(action.title)…", systemImage: action.symbol,
+                                   isOn: Binding(get: { action == current }, set: { _ in ask(action, selectedItems) }))
+                        } else {
+                            Button("\(action.title)…", systemImage: action.symbol) { ask(action, selectedItems) }
+                        }
                     }
                 }
                 Divider()
@@ -1339,7 +1350,7 @@ private struct FilesScreen: View {
             if let item = contents.items.first(where: { $0.name.hasPrefix(name) }) {
                 workspace.selection = [item.id]
                 if defaults.bool(forKey: "VHDebugRecovery") { recoveryTarget = item }
-                // `-VHDebugServerSpaceSheet keep|stopKeeping|free` (with `-VHDebugFilesVault 3`): that sheet for it.
+                // `-VHDebugServerSpaceSheet keep|stopKeeping|free|disk|cloud` (with `-VHDebugFilesVault 3`): that sheet for it.
                 if let action = defaults.string(forKey: "VHDebugServerSpaceSheet").flatMap(ServerSpaceAction.init) {
                     ask(action, [item])
                 }
@@ -1360,6 +1371,19 @@ private struct FilesScreen: View {
         }
     }
     #endif
+}
+
+/// Above the files of a folder that is stored in the cloud, instead of a mark on each of them.
+private struct CloudFolderLine: View {
+    var body: some View {
+        Label("Stored in the cloud. Opening a file downloads it first, and the provider may charge for that.", systemImage: "icloud")
+            .font(.callout)
+            .foregroundStyle(.fgMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
+        Divider().opacity(0.5)
+    }
 }
 
 /// Menu items that run a closure (the browser's context menus are built per click).

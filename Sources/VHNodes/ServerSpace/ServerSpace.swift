@@ -11,11 +11,16 @@ extension NodeQueries {
     /// Whether the node can keep and free files of an S3 vault as background jobs. Any other node (and one that hasn't
     /// said what it has) shows nothing of it.
     public var managesServerSpace: Bool { supports(command: .fsLocalJobGet) == .yes }
+
+    /// Whether the node has hybrid vaults, and with them the one rule for a vault and its bucket (server 1.44).
+    public var hasHybridVaults: Bool { supports(command: .fsStoreSet) == .yes }
 }
 
 /// What a person can do about files and the server's disk.
 public enum ServerSpaceAction: String, CaseIterable, Identifiable, Hashable, Sendable {
     case keep, stopKeeping, free
+    /// Where a hybrid vault stores what is at its top.
+    case disk, cloud
 
     public var id: Self { self }
 
@@ -25,6 +30,8 @@ public enum ServerSpaceAction: String, CaseIterable, Identifiable, Hashable, Sen
         case .keep: "Keep on Server"
         case .stopKeeping: "Stop Keeping on Server"
         case .free: "Free Server Space"
+        case .disk: "Store on Disk"
+        case .cloud: "Store in Cloud"
         }
     }
 
@@ -33,6 +40,8 @@ public enum ServerSpaceAction: String, CaseIterable, Identifiable, Hashable, Sen
         case .keep: ServerMark.kept.symbol
         case .stopKeeping: "internaldrive"
         case .free: "externaldrive.badge.minus"
+        case .disk: "internaldrive"
+        case .cloud: ServerMark.inBucketsOnly.symbol
         }
     }
 
@@ -41,15 +50,25 @@ public enum ServerSpaceAction: String, CaseIterable, Identifiable, Hashable, Sen
     public static let tooMany = "Choose at most \(mostItems) items at a time, or the folder they are in."
     static let nothingChosen = "Choose a file or folder first."
 
-    /// What `items` offer. The server says `kept` of every item of a vault that can keep and free files, so an item
+    /// How all of `items` are stored, for the check mark in the menu; nil where they differ.
+    public static func current(of items: [FileItem]) -> ServerSpaceAction? {
+        guard let store = items.first?.entry.store, items.allSatisfy({ $0.entry.store == store }) else { return nil }
+        return store == WsModel.FsEntry.Store.cloud ? .cloud : .disk
+    }
+
+    /// What `items` offer. In a hybrid vault, what is at its top can be stored on disk or in the cloud, and everything in
+    /// it follows. Any other vault: the server says `kept` of every item of a vault that can keep and free files, so an item
     /// without it (another vault, an older server, a link) offers nothing.
     public static func offered(for items: [FileItem]) -> [ServerSpaceAction] {
+        if items.contains(where: { $0.entry.store != nil }) {
+            return items.allSatisfy({ $0.entry.store != nil && $0.isAtTop }) ? [.disk, .cloud] : []
+        }
         guard !items.isEmpty, items.allSatisfy({ $0.entry.kept != nil && !$0.isSymlink }) else { return [] }
         var actions: [ServerSpaceAction] = []
         // Kept, but not there: keeping it again downloads it.
-        if items.contains(where: { $0.entry.kept == false || $0.serverMark == .inBucketsOnly }) { actions.append(.keep) }
+        if items.contains(where: { $0.entry.kept == false || $0.isInBucketsOnly }) { actions.append(.keep) }
         if items.contains(where: { $0.entry.kept == true }) { actions.append(.stopKeeping) }
-        if items.contains(where: { $0.entry.kept == false && $0.serverMark != .inBucketsOnly }) { actions.append(.free) }
+        if items.contains(where: { $0.entry.kept == false && !$0.isInBucketsOnly }) { actions.append(.free) }
         return actions
     }
 
@@ -59,6 +78,8 @@ public enum ServerSpaceAction: String, CaseIterable, Identifiable, Hashable, Sen
         case .keep: "Keep \(what) on the server?"
         case .stopKeeping: "Stop keeping \(what) on the server?"
         case .free: "Free the server's disk of \(what)?"
+        case .disk: "Store \(what) on disk?"
+        case .cloud: "Store \(what) in the cloud?"
         }
     }
 
@@ -67,6 +88,8 @@ public enum ServerSpaceAction: String, CaseIterable, Identifiable, Hashable, Sen
         case .keep: "Kept files are always on the server's disk, so they open at once. They stay in the vault's buckets as well. Nothing changes on this Mac."
         case .stopKeeping: "Nothing is deleted now. The files may leave the server's disk when you free space there, or when the vault's limit needs it. They stay in the vault's buckets."
         case .free: "The files stay in the vault and in its buckets. Opening one later downloads it to the server again. Nothing changes on this Mac."
+        case .disk: "The files are on the server's disk and in the vault's bucket. Nothing changes on this Mac."
+        case .cloud: "Opening a file then downloads it to the server first. Nothing changes on this Mac."
         }
     }
 }
@@ -77,10 +100,13 @@ public enum ServerMark: Hashable, Sendable {
     case inBucketsOnly
     /// A setting keeps it on the server's disk.
     case kept
+    /// At the top of a hybrid vault: it is stored in the cloud, with everything in it. `leaving`: some of it is still on
+    /// the server.
+    case storedInCloud(leaving: Bool)
 
     public var symbol: String {
         switch self {
-        case .inBucketsOnly: "icloud"
+        case .inBucketsOnly, .storedInCloud: "icloud"
         case .kept: "internaldrive.fill"
         }
     }
@@ -89,19 +115,25 @@ public enum ServerMark: Hashable, Sendable {
         switch self {
         case .inBucketsOnly: "In the buckets only, not on the server"
         case .kept: "Kept on the server"
+        case .storedInCloud(let leaving):
+            leaving ? "Stored in the cloud, still on the server for now" : "Stored in the cloud"
         }
     }
 }
 
 extension FileItem {
-    /// That it isn't there matters more than that it should be: opening it takes a download.
+    /// That it isn't there matters more than that it should be: opening it takes a download. In a folder that is stored
+    /// in the cloud nothing is marked: the line above the files says it for all of them.
     public var serverMark: ServerMark? {
-        if !isDirectory, entry.onDisk == false { return .inBucketsOnly }
+        if entry.store == WsModel.FsEntry.Store.cloud { return isAtTop ? .storedInCloud(leaving: entry.leaving == true) : nil }
+        if isInBucketsOnly { return .inBucketsOnly }
         return entry.kept == true ? .kept : nil
     }
 
     /// A file whose content the server would have to download from a bucket first.
-    public var isInBucketsOnly: Bool { serverMark == .inBucketsOnly }
+    public var isInBucketsOnly: Bool { !isDirectory && entry.onDisk == false }
+
+    var isAtTop: Bool { !path.isRoot && path.parent.isRoot }
 
     /// What a screen reader says: the name, then the mark.
     public var accessibilityName: String { serverMark.map { "\(name), \($0.label)" } ?? name }
@@ -149,6 +181,10 @@ public enum ServerSpaceReason {
         case "buckets_changing": "A bucket of this vault is being added, removed or converted"
         case "key_rotation": "The vault's key is being changed"
         case "kept": "Kept on the server by a setting"
+        case "stored_on_disk": "Stored on disk"
+        case "archived_not_agreed": "Every copy in the buckets is archived, and nobody agreed to that yet. Choose Store in Cloud again to do so"
+        case "opened_lately": "Opened or downloaded lately, so it stays a while"
+        case "previews": "Its preview is still being made"
         case "unfinished_upload": "Still being uploaded"
         case "open": "Open right now"
         case "conflict": "A sync conflict is waiting for a decision"
@@ -232,7 +268,7 @@ public enum ServerSpaceRefusal {
 
     public static func text(_ error: WsError) -> String {
         guard let code = error.code, let words = words(code) else { return error.message }
-        return code == "not_releasable" ? "\(words) \(error.message)" : words
+        return code == "not_releasable" || code == "cloud_unavailable" ? "\(words) \(error.message)" : words
     }
 
     static func words(_ code: String) -> String? {
@@ -245,6 +281,8 @@ public enum ServerSpaceRefusal {
             "That has ended already."
         case "not_releasable":
             "Nothing here can leave the server's disk now."
+        case "cloud_unavailable":
+            "The files of this vault have to stay on the server now."
         case "archived_only":
             "The other copies of some files are all archived. Check the report again and say whether these may go too."
         default: nil

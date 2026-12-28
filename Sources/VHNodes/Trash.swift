@@ -32,8 +32,10 @@ public enum TrashText {
     /// Under the window's title.
     public static func about(_ keep: WsModel.TrashKeep) -> String {
         if let managed = keep.managedBy { return "\(managed)." }
-        if keep.seconds <= 0 { return "This vault has no trash: a deleted file is gone with the next sync." }
-        return "A deleted or replaced file stays here for \(time(keep.seconds)), then it is gone for good."
+        let bucket = keep.bucketSeconds > keep.seconds
+            ? " What somebody replaces or deletes in the bucket itself is kept for \(time(keep.bucketSeconds)), whatever you choose." : ""
+        if keep.seconds <= 0 { return "This vault has no trash: a deleted file is gone with the next sync." + bucket }
+        return "A deleted or replaced file stays here for \(time(keep.seconds)), then it is gone for good." + bucket
     }
 
     /// How long files may stay: what the settings offer, and what is set now (with `vh`, to something else) among it.
