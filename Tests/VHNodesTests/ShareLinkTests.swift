@@ -18,13 +18,13 @@ import VHCore
     }
 
     static func link(type: String = "download", access: String = "public", people: [String?]? = [],
-                     via: WsModel.ShareLink.Via? = nil, expires: String? = nil) -> WsModel.ShareLink {
+                     through: WsModel.ShareThrough? = nil, expires: String? = nil) -> WsModel.ShareLink {
         .init(id: "s-1", vaultID: 4, rootEntryID: 10, rootPath: "/Films", targetType: "directory", linkType: type,
               accessMode: access, recipients: people?.map { .init(email: $0, vaultRoleID: 22) }, vaultRoleID: 22,
               allowedOps: 11, name: "Films", publicLabel: "Films", createdBy: 1, createdAt: "2026-12-01T10:00:00Z",
               updatedAt: "2026-12-01T10:00:00Z", expiresAt: expires, accessCount: 0, downloadCount: 0, uploadCount: 0,
               duplicatePolicy: "reject", allowedMimeTypes: [], blockedMimeTypes: [], allowedExtensions: [],
-              blockedExtensions: [], via: via, viaDenied: false, notify: true, metadata: [:])
+              blockedExtensions: [], through: through, notify: true, metadata: [:])
     }
 
     // MARK: A new link
@@ -44,26 +44,27 @@ import VHCore
         #expect(sent.publicRoleAssignment?.wrapped?.vaultRoleID == .value(22))
         #expect(sent.recipientRoleAssignments?.wrapped?.map(\.email) == draft.emails)
         #expect(sent.recipientRoleAssignments?.wrapped?.allSatisfy { $0.roleAssignment?.vaultRoleID == .value(22) } == true)
-        #expect(sent.expiresAt == .value(.string("2027-01-15T08:00:00Z")) && sent.via == .null && sent.notify == true)
+        #expect(sent.expiresAt == .value(.string("2027-01-15T08:00:00Z")) && sent.notify == true)
+        #expect(sent.through == .value(.init(nodeID: .null, address: .null)))
     }
 
     /// Worth: an older server refuses a whole link over one member it doesn't know.
     @Test func anOlderServerGetsNothingItDoesNotKnow() throws {
         let sent = Draft(for: Self.file, expires: nil).creating(Self.file, roles: nil, on: .init())
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(sent)) as? [String: Any]
-        #expect(json?["via"] == nil && json?["notify"] == nil)
+        #expect(json?["through"] == nil && json?["notify"] == nil)
         #expect(sent.publicRoleAssignment?.wrapped?.vaultRoleName == .value("share_download_only"))  // the roles can't be read
         #expect(sent.expiresAt == .null)
     }
 
-    /// Worth: a linked server hands out downloads only, so nothing else may be sent to one.
-    @Test func onlyADownloadGoesThroughAnotherServer() {
+    /// Worth: every kind of link can be given to a linked server, and what was picked is what is sent.
+    @Test(arguments: ShareGives.allCases) func everyKindGoesThrough(gives: ShareGives) {
         let relay = ShareLinkPlaces.Place(serverID: "relay", address: "https://files.example.com")
         var draft = Draft(for: Self.folder, starting: relay, expires: nil)
-        #expect(draft.gives == .download)
-        #expect(draft.creating(Self.folder, roles: nil, on: Self.current).via == .value("relay"))
-        draft.gives = .upload
-        #expect(draft.creating(Self.folder, roles: nil, on: Self.current).via == .null)
+        #expect(draft.gives == .access)
+        draft.gives = gives
+        #expect(draft.creating(Self.folder, roles: Self.roles, on: Self.current).through
+            == .value(.init(nodeID: .value("relay"), address: .value("https://files.example.com"))))
     }
 
     // MARK: Changing one
@@ -91,17 +92,22 @@ import VHCore
         }
     }
 
-    /// Worth: taking a link back from a linked server, and letting everybody in, say so and change nothing else.
-    @Test func itMovesHomeAndOpensToEverybody() {
+    /// Worth: a move ends the link people have, so it is sent only when somebody picked another address, and is known before.
+    @Test func itMovesAndOpensToEverybody() {
         let link = Self.link(access: "email_validated", people: ["alex@example.com"],
-                             via: .init(nodeID: "relay", name: "Relay", url: "https://files.example.com"))
+                             through: .init(nodeID: "relay", name: "Relay", address: "https://files.example.com"))
         var draft = Draft(changing: link)
-        draft.place = .init()
-        #expect(draft.changing(roles: Self.roles, on: Self.current) == .init(id: "s-1", via: .null))
-        draft.place = .init(serverID: "relay", address: "https://files.example.com")
+        #expect(!draft.moves)
+        draft.place.address = "https://files.example.org"
+        #expect(draft.moves && draft.changing(roles: Self.roles, on: Self.current)
+            == .init(id: "s-1", through: .value(.init(nodeID: .value("relay"), address: .value("https://files.example.org")))))
+        draft.place = .init(link.through)
+        draft.gives = .upload
+        #expect(!draft.moves)  // what people get is changed at the same address
+        draft.gives = .download
         draft.named = false
         let sent = draft.changing(roles: Self.roles, on: Self.current)
-        #expect(sent?.accessMode == .value(.public) && sent?.recipientRoleAssignments == .value([]) && sent?.via == nil)
+        #expect(sent?.accessMode == .value(.public) && sent?.recipientRoleAssignments == .value([]) && sent?.through == nil)
     }
 
     // MARK: Addresses
@@ -113,21 +119,134 @@ import VHCore
         #expect(rest == ["nobody"])
     }
 
-    /// Worth: the choice shows every address of every server, starts at the last one, and never at one that is away.
-    @Test func placesAreGroupedByServer() {
-        let home = ShareLinkPlaces.Server(serverID: nil, name: "Home", addresses: [])
-        let relay = ShareLinkPlaces.Server(serverID: "relay", name: "Relay",
-                                           addresses: ["https://files.example.com", "https://files.example.org"])
-        var places = ShareLinkPlaces(servers: [home, relay])
+    static let options = Ws.Share.Through.Options.Response(servers: [
+        .init(name: "home", addresses: []),
+        .init(nodeID: "relay", peer: 3, name: "Relay", addresses: ["https://files.example.com", "https://files.example.org"]),
+        .init(nodeID: "attic", peer: 4, name: "Attic", addresses: ["https://attic.example.net"], problem: "off",
+              message: "Attic may not hand out this server's links yet.", fix: "allow"),
+    ])
+
+    /// Worth: a new link starts at the last address that still takes one, else at the first that people can reach, and
+    /// never at a server that can't hand it out.
+    @Test func whereANewLinkStarts() {
+        let places = ShareLinkPlaces(Self.options, nodeName: "Home")
         let second = ShareLinkPlaces.Place(serverID: "relay", address: "https://files.example.org")
-        #expect(places.hasChoice && places.servers.flatMap(\.places).count == 3)
-        #expect(places.start(last: nil) == relay.places[0])  // home has no address that others reach
-        #expect(places.start(last: .init()) == .init())      // but it was wanted
+        #expect(places.hasChoice && places.servers.map(\.name) == ["Home", "Relay", "Attic"])
+        #expect(places.start(last: nil) == places.servers[1].places[0])  // home has no address that others reach
+        #expect(places.start(last: .init()) == .init())                 // but it was wanted
         #expect(places.start(last: .init(stored: second.stored)) == second)
-        #expect(places.resolved(.init(serverID: "relay", address: "https://old.example.com")) == relay.places[0])
-        places.servers[1].unavailable = "Not available at the moment"
-        #expect(places.start(last: second) == .init())
-        #expect(!ShareLinkPlaces(servers: [home]).hasChoice)
+        #expect(places.start(last: places.servers[2].places[0]) == places.servers[1].places[0])
+        #expect(places.servers[2].unavailable == "Not allowed yet" && places.servers[2].canAllow && !places.servers[1].canAllow)
+        #expect(places.resolved(.init(serverID: "relay", address: "https://old.example.com")) == places.servers[1].places[0])
+        #expect(!ShareLinkPlaces(nil, nodeName: "Home").hasChoice)
+    }
+
+    /// Worth: opening the form of a link whose address is gone must not move it, which would end it for everybody.
+    @Test(arguments: [("relay", "https://old.example.com", "address_gone"), ("gone", "https://gone.example.com", "unlinked"),
+                      ("attic", "https://attic.example.net", "declined"), ("relay", "https://files.example.com", "a_newer_one")])
+    func aLinkStaysWhereItIs(server: String, address: String, problem: String) {
+        let through = WsModel.ShareThrough(nodeID: server, name: "Relay", address: address, problem: problem, message: "Why.")
+        let places = ShareLinkPlaces(Self.options, nodeName: "Home", current: through)
+        var draft = Draft(changing: Self.link(through: through))
+        draft.place = places.resolved(draft.place)
+        #expect(!draft.moves && draft.changing(roles: Self.roles, on: Self.current) == nil)
+        #expect(through.opensNowhere == (problem != "address_gone"))
+        #expect(through.state == (problem == "address_gone" ? "Old address" : "Doesn’t open"))
+    }
+
+    /// Worth: a link that the other server's admin ended says by whom, stays put, and isn't offered to that server again,
+    /// which would only be refused.
+    @Test func aStoppedLinkGoesSomewhereElse() {
+        let through = WsModel.ShareThrough(nodeID: "relay", name: "Relay", address: "https://files.example.com",
+                                           problem: "stopped", message: "An admin of Relay has ended this link there.")
+        let places = ShareLinkPlaces(Self.options, nodeName: "Home", current: through)
+        #expect(through.opensNowhere && through.state == "Stopped by Relay")
+        #expect(places.resolved(.init(through)) == .init(through))
+        #expect(!places.isOpen(.init(serverID: "relay", address: "https://files.example.org")))
+        #expect(places.servers[1].unavailable == "Stopped there" && places.isOpen(.init()))
+    }
+
+    /// Worth: a server is said to hand out links only once both have agreed, and the row says what it waits for.
+    @Test func theProxyMirrorTakesTwo() {
+        var pair = ProxyMirror(allow: true, serve: false, peerServes: nil, peerAllows: true, asks: [])
+        #expect(!pair.isOn(.allow) && pair.status(.allow, with: "Relay")?.hasSuffix("waiting for an answer there") == true)
+        #expect(pair.status(.serve, with: "Relay") == nil)
+        pair.peerServes = true
+        pair.addresses = ["https://files.example.com", "https://files.example.org:8443"]
+        #expect(pair.status(.allow, with: "Relay")
+            == "Relay hands out this server’s links at files.example.com and files.example.org:8443")
+        pair.speed = 5_000_000
+        #expect(pair.status(.allow, with: "Relay")?.hasSuffix(", at 5 MB/s at most") == true)
+    }
+
+    // MARK: The quota of a linked server
+
+    static let us = Locale(identifier: "en_US")
+
+    /// Worth: whoever shares hears before that a link won't fit, in the console's words, and nothing when it does.
+    @Test func whatDoesNotFitIsSaidBefore() {
+        let quota = WsModel.ShareQuota(volume: 3_000_000_000_000, left: 412_000_000_000, period: "1d")
+        #expect(ShareQuotaText.warning(bytes: 677_000_000_000, quota: quota, server: "Relay", locale: Self.us)
+            == "Relay has 412 GB of 3 TB per day left for links now, and this is 677 GB. Downloads are refused there until there is room again.")
+        #expect(ShareQuotaText.warning(bytes: 677_000_000_000, quota: .init(volume: 500_000_000_000, left: 0, period: "1m"),
+                                       server: "Relay", locale: Self.us)
+            == "Nobody can download this through Relay: it is 677 GB, and the quota there is 500 GB per month. Whoever runs it can raise that.")
+        #expect(ShareQuotaText.warning(bytes: 412_000_000_000, quota: quota, server: "Relay") == nil)
+        #expect(ShareQuotaText.warning(bytes: .max, quota: nil, server: "Relay") == nil)
+    }
+
+    /// Worth: only a size that a download really has is held against the quota: not an upload's, nor a folder's to look through.
+    @Test func whatOneDownloadTakes() {
+        let folder = Draft.Item(vaultID: 4, entryID: 10, path: "/Films", name: "Films", isDirectory: true, size: 900)
+        let file = Draft.Item(vaultID: 4, entryID: 30, path: "/a.mov", name: "a.mov", isDirectory: false, size: 700)
+        var draft = Draft(for: folder, expires: nil)
+        #expect(draft.bytes(of: folder) == nil)
+        draft.gives = .download
+        #expect(draft.bytes(of: folder) == 900 && draft.bytes(of: Self.folder) == nil)
+        draft.gives = .upload
+        #expect(draft.bytes(of: folder) == nil)
+        draft = Draft(for: file, expires: nil)
+        draft.gives = .access
+        #expect(draft.bytes(of: file) == 700)
+        var link = Self.link()
+        #expect(Draft(changing: link).bytes(of: nil) == nil)
+        link.transfers = .init(running: 0, interrupted: 0, complete: 0, refused: Self.refused)
+        #expect(Draft(changing: link).bytes(of: nil) == 677_000_000_000)
+    }
+
+    static let refused = WsModel.ShareRefusal(at: 1_798_000_000, upload: false, needs: 677_000_000_000, left: 412_000_000_000,
+                                              volume: 3_000_000_000_000, period: "1d", room: 1_798_300_000, reference: "7F3K-92QD")
+
+    /// Worth: the person who shared can pass on the numbers and the reference, and hears when it can never work.
+    @Test func aRefusalHasItsNumbers() throws {
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        let text = ShareQuotaText.text(Self.refused, locale: Self.us, timeZone: utc)
+        #expect(text.hasPrefix("It needed 677 GB, and the share quota there had 412 GB of 3 TB per day left. There is room from about "))
+        #expect(text.contains("December") && text.hasSuffix("Reference: 7F3K-92QD."))
+        var never = Self.refused
+        (never.room, never.upload) = (nil, true)
+        #expect(ShareQuotaText.text(never, locale: Self.us).contains("With that quota it can never start."))
+        #expect(ShareQuotaText.title(never, server: "Relay") == "An upload was refused at Relay")
+    }
+
+    private static func push(_ command: String, _ json: String) throws -> UnsolicitedMessage {
+        UnsolicitedMessage(command: command, status: nil, requestId: nil,
+                           data: try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)), message: nil, frame: .null)
+    }
+
+    /// Worth: both new pushes are read, each only as what it is, and one that asks nothing this version knows says nothing.
+    @Test func theNewPushesAreRead() throws {
+        let refused = try Self.push(ShareDownloadRefused.command, """
+            {"share_id": "s-1", "share_name": "Films", "package": false, "vault_id": 4, "server": "Relay",
+             "refused": {"at": 5, "upload": false, "needs": 677000000000, "left": 412000000000, "volume": 3000000000000,
+                         "period": "1d", "room": null, "reference": "7F3K-92QD"}}
+            """)
+        let event = try #require(ShareDownloadRefused(refused))
+        #expect(ShareTransferNotification(event, node: NodeID(rawValue: "n")).title == "“Films”: a download was refused at Relay")
+        #expect(ShareTransferNoticed(refused) == nil && ProxyMirrorAsked(refused) == nil)
+        let asked = try Self.push(ProxyMirrorAsked.command, #"{"peer": 3, "name": "Relay", "asks": ["allow", "something_new"]}"#)
+        #expect(ProxyMirrorAsked(asked)?.asks == [.allow] && ShareDownloadRefused(asked) == nil)
+        #expect(ProxyMirrorAsked(try Self.push(ProxyMirrorAsked.command, #"{"peer": 3, "name": "Relay", "asks": []}"#)) == nil)
     }
 
     // MARK: Downloads

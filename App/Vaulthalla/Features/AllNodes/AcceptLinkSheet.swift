@@ -11,6 +11,8 @@ struct AcceptLinkSheet: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// What this server answers about the Proxy Mirror, by request.
+    @State private var proxies: [String: ProxyMirror.Choice] = [:]
 
     private var linked: LinkedServersModel { model.linkedServers }
     private var name: String { model.node(withID: node)?.displayName ?? "This server" }
@@ -181,13 +183,17 @@ struct AcceptLinkSheet: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if model.knowsProxyMirror(node) {
+                ProxyWhileLinking(on: node, named: name, with: request.name, choice: Binding(
+                    get: { proxies[request.id] ?? .init() }, set: { proxies[request.id] = $0 }))
+            }
             Text("Which code does the other server show?")
                 .font(.callout)
                 .foregroundStyle(.fgMuted)
             HStack(spacing: 8) {
                 ForEach(request.codeChoices, id: \.self) { code in
                     Button {
-                        linked.approve(request, code: code)
+                        linked.approve(request, code: code, proxy: proxies[request.id] ?? .init())
                     } label: {
                         Text(LinkRequest.spaced(code))
                             .font(.system(.title3, design: .monospaced).weight(.semibold))

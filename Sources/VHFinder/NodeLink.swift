@@ -196,7 +196,7 @@ public actor NodeLink: ReplicaLink {
             let reason = if case .offline(let why) = status { why } else { "Pair this Mac with the node again." }
             _ = fail(.notAuthenticated(reason))
         case .identity, .recordChanged, .protocolNegotiated, .route, .endpointsChanged, .healthChanged, .syncProgress, .lockboxChanged,
-             .shareTransferNoticed:
+             .shareTransferNoticed, .shareDownloadRefused, .proxyMirrorAsked:
             // A consumer: routes are the session's to choose and never saved from here. It never subscribes to health,
             // and lockboxes are the app's.
             // ws calls on an incompatible node are refused by the session itself; lanes check it in `withLanes`.

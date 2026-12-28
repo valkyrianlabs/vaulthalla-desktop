@@ -154,6 +154,33 @@ Each row's menu has:
 - **Unlink…**: this server stops trusting the other's key and closes the connection; the other server is told and
   unlinks too. To link them again, make a new link.
 
+### Let one server hand out the other's links
+
+A server at home often can't be reached from the internet, while one you link it with can. With the **Proxy Mirror**, the
+second hands out share links and gifts of the first at its own public address. It passes the files on and keeps nothing, and
+no vault appears on it. That is what sets it apart from a [mirrored vault](/mirrors), which is a second copy.
+
+Open the **…** menu of the linked server and switch on one direction or both:
+
+| Switch | Meaning |
+| --- | --- |
+| ***Server* may hand out this server's links** | Whoever shares can pick that server's addresses under **Share through**. Whoever runs it could read what passes. |
+| **This server hands out *server*'s links** | They open at this server's public address and take part of its bandwidth. |
+
+The other server has to agree. Its super admins are [notified](/menu-bar#notifications), find the question on All Nodes and in
+the web console, and answer with **Allow** or **Not Now**. Switching a direction off ends the links that go that way, and the
+downloads that are running. A server that hands out links needs a public address; where it has none, Desktop says so and opens
+the page in its web console where you set one. Needs Vaulthalla 1.44 or later on both.
+
+You can also tick it while you link two servers, under **Proxy Mirror: let one of them hand out the other's links**, in **Link
+Servers…** and in **Accept a Link Request…**. Where this Mac is a super admin on both, the tick answers for both.
+
+**Speed Limit…** in the same menu sets how fast this server sends through the other one, for all downloads together, so that the
+rest of its connection stays free.
+
+What goes through a server for others, stopping one of those links, and the quota for them are in that server's web console:
+**Open in Web Console** beside its Proxy Mirror line opens it.
+
 ## If linking doesn't work
 
 ::docs-table[Linking problems]{kind="problems"}

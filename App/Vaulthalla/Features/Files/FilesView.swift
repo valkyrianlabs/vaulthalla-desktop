@@ -1064,7 +1064,7 @@ private struct FilesScreen: View {
             menu.addItem(.separator())
             add("Share Link…", "link") {
                 sharing = ShareLinkDraft.Item(vaultID: vaultID, entryID: single.entry.id, path: single.path.rawValue,
-                                              name: single.name, isDirectory: single.isDirectory)
+                                              name: single.name, isDirectory: single.isDirectory, size: single.entry.sizeBytes)
             }
         }
         let space = serverSpaceActions(items)
@@ -1278,7 +1278,7 @@ private struct FilesScreen: View {
         if defaults.bool(forKey: "VHDebugFilesInfo") { workspace.preferences.setInfoShown(true) }
         // `-VHDebugShareSheet file|folder`: what Share Link… opens for one.
         if let kind = defaults.string(forKey: "VHDebugShareSheet"), let vaultID = workspace.vaultID {
-            sharing = kind == "file" ? .init(vaultID: vaultID, entryID: 1, path: "/brief.pdf", name: "brief.pdf", isDirectory: false)
+            sharing = kind == "file" ? .init(vaultID: vaultID, entryID: 1, path: "/interview.mov", name: "interview.mov", isDirectory: false, size: 677_000_000_000)
                 : .init(vaultID: vaultID, entryID: 2, path: "/Projects", name: "Projects", isDirectory: true)
         }
         if let path = defaults.string(forKey: "VHDebugFilesPath") {

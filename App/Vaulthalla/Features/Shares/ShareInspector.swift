@@ -24,9 +24,18 @@ struct ShareInspector: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
 
-                if row.opensNowhere {
-                    Callout(tone: .warn, systemImage: "link.badge.plus") {
-                        Text("\(share.throughServer?.name ?? "The linked server") doesn’t hand this link out at the moment, so nobody can open it. Choose “Change…” to share it another way.")
+                if row.trouble != nil {
+                    Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                        Text(share.through?.message ?? "This link doesn’t open at the moment.")
+                        if row.opensNowhere { Text("Choose “Change…” to let it open somewhere else.") }
+                    }
+                }
+                if let refused = row.refused {
+                    Callout(tone: .warn, systemImage: "gauge.with.dots.needle.100percent") {
+                        Text(ShareQuotaText.title(refused, server: row.serverName)).fontWeight(.semibold)
+                        Text(ShareQuotaText.text(refused))
+                            .foregroundStyle(.fgMuted)
+                            .textSelection(.enabled)
                     }
                 }
 
@@ -87,7 +96,7 @@ struct ShareInspector: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.fg)
                         .lineLimit(2)
-                    StatusBadge(label: row.state.label, tone: row.state.tone)
+                    StatusBadge(label: row.trouble ?? row.state.label, tone: row.trouble == nil ? row.state.tone : .warn)
                 }
             }
             if let description = share.description, !description.isEmpty {
@@ -127,7 +136,7 @@ struct ShareInspector: View {
         var items: [(term: String, value: String)] = [
             ("They get", row.kindTitle),
             ("Who", known.count > 1 ? known.joined(separator: ", ") : row.accessTitle),
-            ("Opens at", share.opensAt ?? node.displayName),
+            ("Opens at", share.through?.title ?? node.displayName),
             ("Allows", row.operations.capitalizedFirst),
         ]
         if let gives = row.gives {

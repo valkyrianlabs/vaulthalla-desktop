@@ -32,6 +32,8 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
         case lockboxes(NodeID)
         /// The node's Shares section (somebody downloaded what was shared).
         case shares(NodeID)
+        /// All Nodes, where the node's linked servers are (another server waits for an answer there).
+        case linkedServers(NodeID)
         case recoveryKeys
         case update
     }
@@ -144,7 +146,7 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
     private static func thread(for route: Route) -> String {
         switch route {
         case .node(let id), .pairAgain(let id), .finding(let id, _), .syncConflicts(let id), .lockboxes(let id),
-             .shares(let id):
+             .shares(let id), .linkedServers(let id):
             id.rawValue
         case .recoveryKeys: "recovery-keys"
         case .update: "update"
@@ -158,6 +160,7 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
         case .syncConflicts(let id): ["route": "conflicts", "node": id.rawValue]
         case .lockboxes(let id): ["route": "lockboxes", "node": id.rawValue]
         case .shares(let id): ["route": "shares", "node": id.rawValue]
+        case .linkedServers(let id): ["route": "linked", "node": id.rawValue]
         case .recoveryKeys: ["route": "keys"]
         case .update: ["route": "update"]
         case .finding(let id, let alert):
@@ -175,6 +178,7 @@ final class NotificationHub: NSObject, UNUserNotificationCenterDelegate {
         case ("conflicts", let id?): return .syncConflicts(id)
         case ("lockboxes", let id?): return .lockboxes(id)
         case ("shares", let id?): return .shares(id)
+        case ("linked", let id?): return .linkedServers(id)
         case ("keys", _): return .recoveryKeys
         case ("update", _): return .update
         case ("finding", let id?):

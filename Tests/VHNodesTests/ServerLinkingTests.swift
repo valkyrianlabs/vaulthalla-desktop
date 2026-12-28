@@ -354,6 +354,16 @@ final class FakeLinkLab: Sendable {
 
     // MARK: - Happy paths
 
+    /// Worth: what was ticked about the Proxy Mirror reaches the server it was ticked for, and the rest stays unanswered.
+    @Test func eachServerGetsItsOwnAnswerAboutTheProxyMirror() async throws {
+        var (a, b) = (lab.side(0), lab.side(1))
+        a.proxy.serve = true
+        b.proxy.allow = true
+        _ = try await linking.link(a, b).get()
+        #expect(lab.sessions[0].payloads(of: "peer.link.start").first?["proxy"] == ["serve": true])
+        #expect(lab.sessions[1].payloads(of: "peer.pairing.approve").first?["proxy"] == ["allow": true])
+    }
+
     /// Worth: the whole brokered protocol: pinned dial, code in the choices, approval naming the dialler's key, rows both
     /// sides, nothing left open.
     @Test func linksWithTheFirstDialling() async throws {
@@ -378,6 +388,7 @@ final class FakeLinkLab: Sendable {
         #expect(approve["expect_spki"]?.stringValue == Hex.encode(vps.pin))
         #expect(approve["code"]?.stringValue == vps.attempts.first?.code)
         #expect(lab.sessions[0].count(of: "peer.pairing.open") == 0)
+        #expect(start["proxy"] == nil && approve["proxy"] == nil)  // an older server would refuse a member it doesn't know
         #expect(steps.withLock { $0 }.first == .checking)
         #expect(steps.withLock { $0 }.contains(.approving(dialler: "vps", acceptor: "Mac Studio")))
     }

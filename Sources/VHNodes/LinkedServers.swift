@@ -20,6 +20,8 @@ public struct LinkedServer: Identifiable, Hashable, Sendable {
     public var productVersion: String
     public var revoked: Bool
     public var health: Health
+    /// Whether one of the two hands out the other's links; nil: the node doesn't have that, or the link is for API calls only.
+    public var proxy: ProxyMirror?
 
     public struct Health: Hashable, Sendable {
         public var connected: Bool
@@ -67,7 +69,8 @@ public struct LinkedServer: Identifiable, Hashable, Sendable {
     }
 
     public init(id: Int64, serverNodeID: String, name: String, serverSPKISHA256: Data?, comparedBy: String,
-                linkedAt: Date, productVersion: String, revoked: Bool = false, health: Health = Health()) {
+                linkedAt: Date, productVersion: String, revoked: Bool = false, health: Health = Health(),
+                proxy: ProxyMirror? = nil) {
         self.id = id
         self.serverNodeID = serverNodeID
         self.name = name
@@ -77,6 +80,7 @@ public struct LinkedServer: Identifiable, Hashable, Sendable {
         self.productVersion = productVersion
         self.revoked = revoked
         self.health = health
+        self.proxy = proxy
     }
 
     init(_ row: Ws.Peer.List.Response.Peer) {
@@ -89,7 +93,8 @@ public struct LinkedServer: Identifiable, Hashable, Sendable {
                                  dialedBy: Dialer(health.dialedBy), address: health.address,
                                  roundTrip: health.rttMs.map { .milliseconds($0) }, peerVersion: health.peerVersion,
                                  protocolCompatible: health.protocolCompatible, lastError: health.lastError,
-                                 nextAttemptAt: health.nextAttemptAt.map(Self.date)))
+                                 nextAttemptAt: health.nextAttemptAt.map(Self.date)),
+                  proxy: row.apiOnly == true ? nil : row.proxyMirror.map(ProxyMirror.init))
     }
 
     private static func date(_ seconds: Int64) -> Date { Date(timeIntervalSince1970: TimeInterval(seconds)) }
@@ -160,6 +165,20 @@ public enum LinkedServers {
     /// Renames `peerID` on the node only (`peer.rename`, 1-64 characters).
     public static func rename(_ peerID: Int64, to name: String, on transport: any NodeTransport) async throws(WsError) {
         _ = try await transport.send(Ws.Peer.Rename.self, payload: .init(peer: String(peerID), name: name))
+    }
+
+    /// Answers one direction of the Proxy Mirror with `peerID` on the node (`peer.proxy.set`). A yes asks the other server
+    /// when nobody there has agreed; a no ends what runs that way.
+    public static func setProxy(_ peerID: Int64, _ direction: ProxyMirror.Direction, to yes: Bool,
+                                on transport: any NodeTransport) async throws(WsError) {
+        _ = try await transport.send(Ws.Peer.Proxy.Set.self, payload: .init(
+            peer: String(peerID), serve: direction == .serve ? .value(yes) : nil,
+            allow: direction == .allow ? .value(yes) : nil))
+    }
+
+    /// Limits how fast the node sends through `peerID`, in bytes a second for all downloads together; nil takes the limit off.
+    public static func setProxySpeed(_ peerID: Int64, to speed: Int64?, on transport: any NodeTransport) async throws(WsError) {
+        _ = try await transport.send(Ws.Peer.Proxy.Set.self, payload: .init(peer: String(peerID), speed: .value(speed ?? 0)))
     }
 
     /// Links that only one side records: `node` lists a live link to a server this Mac knows as another of its nodes,

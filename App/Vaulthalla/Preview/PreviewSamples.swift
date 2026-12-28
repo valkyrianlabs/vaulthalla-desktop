@@ -125,7 +125,8 @@ enum PreviewSamples {
         // `-VHDebugFindingsOlder YES`: "Home lab" as a Vaulthalla without the findings commands (before 1.28).
         let homeLab = UserDefaults.standard.bool(forKey: "VHDebugFindingsOlder") ? withoutFindings : negotiated
         model.usePreviewData(for: nodes[1].id, transport: PreviewTransport(.full), negotiated: homeLab)
-        model.usePreviewData(for: nodes[3].id, transport: PreviewTransport(.restricted), negotiated: .legacy)
+        model.usePreviewData(for: nodes[3].id, transport: PreviewTransport(.restricted),
+                             negotiated: UserDefaults.standard.bool(forKey: "VHDebugLinkBoth") ? negotiated : .legacy)
         model.usePreviewRoute(homeLabRoute, stats: TransferStats(
             throughputUp: 41_200_000, throughputDown: 87_500_000, partBytes: 64 << 20, partsInFlight: 3, tuning: true,
             concurrency: 4, serverBound: false, source: .measured),

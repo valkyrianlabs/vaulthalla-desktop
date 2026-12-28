@@ -158,9 +158,9 @@ import VHTransport
 
     // MARK: - Linking
 
-    private func side(_ id: NodeID) -> ServerLinking.Side? {
+    private func side(_ id: NodeID, proxy: ProxyMirror.Choice = .init()) -> ServerLinking.Side? {
         guard let app, let node = app.node(withID: id), let transport = app.transport(for: id) else { return nil }
-        return ServerLinking.Side(node: node, transport: transport)
+        return ServerLinking.Side(node: node, transport: transport, proxy: proxy)
     }
 
     /// Reads the node's vault roles for its default-role picker, once per sheet.
@@ -171,8 +171,10 @@ import VHTransport
 
     /// Links `first` and `second`, then gives each the role chosen for the other there (`roles`, per node; "No role"
     /// sends nothing). A refused role leaves the link as it is.
-    func startLinking(_ first: NodeID, _ second: NodeID, roles: [NodeID: LinkRoles.Option] = [:]) {
-        guard let a = side(first), let b = side(second) else {
+    /// `proxies`: what each of the two answers about the Proxy Mirror with the other.
+    func startLinking(_ first: NodeID, _ second: NodeID, roles: [NodeID: LinkRoles.Option] = [:],
+                      proxies: [NodeID: ProxyMirror.Choice] = [:]) {
+        guard let a = side(first, proxy: proxies[first] ?? .init()), let b = side(second, proxy: proxies[second] ?? .init()) else {
             attempt = Attempt(first: first, second: second, outcome: .failure(.offline("A node")))
             return
         }
@@ -218,8 +220,8 @@ import VHTransport
 
     /// `from` dials `endpoint` and asks; the other server's admin approves it there. `expect`: this Mac's pin for the
     /// other server when it is paired here, so only that key completes the handshake.
-    func startRequest(from: NodeID, otherName: String, endpoint: NodeEndpoint, expect: Data?) {
-        guard let side = side(from) else {
+    func startRequest(from: NodeID, otherName: String, endpoint: NodeEndpoint, expect: Data?, proxy: ProxyMirror.Choice = .init()) {
+        guard let side = side(from, proxy: proxy) else {
             request = RequestAttempt(from: from, otherName: otherName, endpoint: endpoint,
                                      failure: ServerLinking.Failure.offline(app?.node(withID: from)?.displayName ?? "The node").description)
             return
@@ -318,8 +320,12 @@ import VHTransport
         }
     }
 
-    func approve(_ request: LinkAcceptance.Request, code: String) {
-        decide(request) { side in await LinkAcceptance.approve(request, code: code, on: side) }
+    func approve(_ request: LinkAcceptance.Request, code: String, proxy: ProxyMirror.Choice = .init()) {
+        decide(request) { side in
+            var side = side
+            side.proxy = proxy
+            return await LinkAcceptance.approve(request, code: code, on: side)
+        }
     }
 
     func deny(_ request: LinkAcceptance.Request) {
@@ -391,6 +397,15 @@ import VHTransport
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != row.name else { return }
         await change(row, on: id) { transport in try await LinkedServers.rename(row.id, to: trimmed, on: transport) }
+    }
+
+    func setProxy(_ row: LinkedServer, _ direction: ProxyMirror.Direction, to yes: Bool, on id: NodeID) async {
+        await change(row, on: id) { transport in try await LinkedServers.setProxy(row.id, direction, to: yes, on: transport) }
+        for command in ["share.through", "share.link"] { app?.queries(for: id)?.invalidate(prefix: command) }
+    }
+
+    func setProxySpeed(_ row: LinkedServer, to speed: Int64?, on id: NodeID) async {
+        await change(row, on: id) { transport in try await LinkedServers.setProxySpeed(row.id, to: speed, on: transport) }
     }
 
     func isWorking(_ row: LinkedServer, on id: NodeID) -> Bool { working.contains("\(id.rawValue)#\(row.id)") }

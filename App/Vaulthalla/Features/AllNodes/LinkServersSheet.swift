@@ -29,6 +29,8 @@ struct LinkServersSheet: View {
     @State private var address = ""
     /// The role each node gives the other, by node.
     @State private var roles: [NodeID: LinkRoles.Option] = [:]
+    /// What each node answers about the Proxy Mirror with the other.
+    @State private var proxies: [NodeID: ProxyMirror.Choice] = [:]
 
     /// The second pick: one of this Mac's nodes, or a server given by its address.
     enum Pick: Hashable {
@@ -99,6 +101,7 @@ struct LinkServersSheet: View {
         }
         .onDisappear { linked.clearRequest() }
         .task(id: plan) { await loadRoles() }
+        .onChange(of: plan) { proxies = [:] }
         #if DEBUG
         .task { await debugStart() }
         #endif
@@ -197,11 +200,25 @@ struct LinkServersSheet: View {
                 serverCard(b, other: a)
             }
             .fixedSize(horizontal: false, vertical: true)
+            if model.knowsProxyMirror(a), model.knowsProxyMirror(b) {
+                ProxyWhileLinking(lines: [handsOut(a, of: b), handsOut(b, of: a)],
+                                  note: "The one that hands links out passes the files on and keeps nothing, but whoever runs it could read them. This answers for both servers. You can also change it later.")
+            }
             Text("Both servers check each other against the keys above, which this Mac already trusts, and Desktop compares the pairing code for you. A third server gains nothing. One of the two must be able to reach the other.")
                 .font(.callout)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// `server` hands out the links of `other`: a yes for both, as this Mac is a super admin on each.
+    private func handsOut(_ server: NodeID, of other: NodeID) -> ProxyWhileLinking.Line {
+        .init(title: "\(name(server)) hands out \(name(other))’s links", serving: server, isOn: Binding(
+            get: { proxies[server]?.serve == true && proxies[other]?.allow == true },
+            set: { yes in
+                proxies[server, default: .init()].serve = yes
+                proxies[other, default: .init()].allow = yes
+            }))
     }
 
     /// One server: who it is, and what the other server will hold on it.
@@ -334,6 +351,10 @@ struct LinkServersSheet: View {
             }
             .font(.callout)
             .foregroundStyle(.fgMuted)
+            if model.knowsProxyMirror(from) {
+                ProxyWhileLinking(on: from, named: name(from), with: to.map(name) ?? "The other server", choice: Binding(
+                    get: { proxies[from] ?? .init() }, set: { proxies[from] = $0 }))
+            }
             Text("Once linked, each server shares its accounts with the other as identities only, mirrors no vault until one side offers and the other accepts, and gives the other no role on mirrored vaults until a super admin sets one.")
                 .font(.callout)
                 .foregroundStyle(.fgSubtle)
@@ -367,7 +388,7 @@ struct LinkServersSheet: View {
     private func startRequest() {
         guard let target = requestTarget else { return }
         linked.startRequest(from: target.from, otherName: target.otherName, endpoint: target.endpoint,
-                            expect: target.expect)
+                            expect: target.expect, proxy: proxies[target.from] ?? .init())
     }
 
     @ViewBuilder
@@ -564,7 +585,7 @@ struct LinkServersSheet: View {
                     .disabled(requestTarget == nil)
             default:
                 Button("Link") {
-                    if let first, let second = secondNode { linked.startLinking(first, second, roles: roles) }
+                    if let first, let second = secondNode { linked.startLinking(first, second, roles: roles, proxies: proxies) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)

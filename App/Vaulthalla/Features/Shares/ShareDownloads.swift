@@ -96,6 +96,11 @@ extension AppModel {
         post([ShareTransferNotification(notice, node: id)], on: id)
     }
 
+    /// A linked server had no room for a download or an upload of a link or gift made with this account.
+    func shareDownloadRefused(_ event: ShareDownloadRefused, on id: NodeID) {
+        post([ShareTransferNotification(event, node: id)], on: id)
+    }
+
     /// What was missed while this Mac was away. The first time on a node, nothing: what was before that is no news.
     func catchUpOnDownloads(of id: NodeID) async {
         guard nodeProtocol(for: id)?.capabilities?.contains(WsCapability.shareTransfers.rawValue) == true,

@@ -79,7 +79,8 @@ Settings › Notifications has a master switch, **Notify me about my nodes**, an
 | A node's errors have cleared | On |
 | New sync conflicts | On |
 | A lockbox is ready to open | On, only for lockboxes this Mac can open (see [Lockboxes](/lockboxes#notifications)) |
-| Somebody downloaded what I shared, or their download stopped | On, for links and gifts you made; each link has its own switch, too (nodes on Vaulthalla 1.44 or later) |
+| Somebody downloaded what I shared, or their download stopped or was refused | On, for links and gifts you made; each link has its own switch, too (nodes on Vaulthalla 1.44 or later) |
+| A linked server asks about the Proxy Mirror | On, on nodes where you are a super admin (nodes on Vaulthalla 1.44 or later) |
 
 A notification about vault keys that need backup is switched on separately, in
 [Settings › 1Password](/recovery-keys#set-it-up).

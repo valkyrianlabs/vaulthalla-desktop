@@ -13,19 +13,22 @@ public struct ShareLinkDraft: Hashable, Sendable {
         public var path: String
         public var name: String
         public var isDirectory: Bool
+        /// Bytes, a folder with all that is in it; nil where the node didn't say.
+        public var size: Int64?
 
-        public init(vaultID: Int64, entryID: Int64, path: String, name: String, isDirectory: Bool) {
+        public init(vaultID: Int64, entryID: Int64, path: String, name: String, isDirectory: Bool, size: Int64? = nil) {
             self.vaultID = vaultID
             self.entryID = entryID
             self.path = path
             self.name = name
             self.isDirectory = isDirectory
+            self.size = size
         }
     }
 
     /// What the node takes: an older one refuses members it doesn't know, so they are left out there.
     public struct Abilities: Hashable, Sendable {
-        /// Links have an address, their own or a linked server's (`via`).
+        /// Links have an address, the node's or a linked server's (`through`).
         public var addresses: Bool
         /// It keeps account of downloads and tells about them (`notify`).
         public var downloads: Bool
@@ -36,7 +39,7 @@ public struct ShareLinkDraft: Hashable, Sendable {
         }
 
         public init(_ node: NodeProtocol?) {
-            addresses = node?.commands?.contains(WsCommand.shareAddressCheck.rawValue) == true
+            addresses = node?.commands?.contains(WsCommand.shareThroughOptions.rawValue) == true
             downloads = node?.capabilities?.contains(WsCapability.shareTransfers.rawValue) == true
         }
     }
@@ -58,10 +61,9 @@ public struct ShareLinkDraft: Hashable, Sendable {
     /// The link that is changed; nil for a new one.
     public private(set) var link: WsModel.ShareLink?
 
-    /// A new link: just the download for a file, a folder to look through. A linked server hands out downloads and
-    /// nothing else, so that is what a link there starts as.
+    /// A new link: just the download for a file, a folder to look through.
     public init(for item: Item, starting place: ShareLinkPlaces.Place = .init(), named: Bool = false, expires: Date?) {
-        gives = item.isDirectory && place.serverID == nil ? .access : .download
+        gives = item.isDirectory ? .access : .download
         self.named = named
         emails = []
         label = item.name
@@ -82,7 +84,7 @@ public struct ShareLinkDraft: Hashable, Sendable {
         note = link.description ?? ""
         expires = Self.date(link.expiresAt)
         maxDownloads = link.maxDownloads
-        place = .init(serverID: link.via?.nodeID, address: link.via?.url)
+        place = .init(link.through)
         tellMe = link.notify ?? true
         roleID = nil
         self.link = link
@@ -92,8 +94,16 @@ public struct ShareLinkDraft: Hashable, Sendable {
 
     public var trimmedLabel: String { label.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// The place that counts: only a plain download can be given to a linked server.
-    public var effectivePlace: ShareLinkPlaces.Place { gives == .download ? place : .init(address: nil) }
+    /// It opens somewhere else than until now. That makes a new link: the one that is out stops working.
+    public var moves: Bool { link.map { place != .init($0.through) } ?? false }
+
+    /// What one download of it takes, where that is known before anybody comes: a file, or a folder that is only given as its ZIP.
+    /// nil for uploads and for a folder to look through. For a link that exists it is what its last download was, or needed.
+    public func bytes(of item: Item?) -> Int64? {
+        let isDirectory = link.map { $0.targetType == WsModel.ShareLink.TargetType.directory } ?? item?.isDirectory ?? true
+        guard gives == .download || (gives == .access && !isDirectory) else { return nil }
+        return item?.size ?? link?.transfers?.latest?.sizeBytes ?? link?.transfers?.refused?.needs
+    }
 
     /// How many people are on an older link without their addresses, which the node didn't keep then. nil: it doesn't
     /// say who is on it at all.
@@ -145,7 +155,8 @@ public struct ShareLinkDraft: Hashable, Sendable {
             name: .value(trimmedLabel), publicLabel: .value(trimmedLabel), description: note.isEmpty ? nil : .value(note),
             expiresAt: expires.map { .value(.string($0.formatted(.iso8601))) } ?? .null,
             maxDownloads: limit.map { .value($0) }, duplicatePolicy: .value(.reject),
-            via: node.addresses ? effectivePlace.serverID.map { .value($0) } ?? .null : nil,
+            through: node.addresses ? .value(.init(nodeID: Self.nullable(place.serverID),
+                                                   address: Self.nullable(place.address))) : nil,
             notify: node.downloads ? tellMe : nil,
             publicRoleAssignment: .value(.init(vaultRoleID: id, vaultRoleName: name)),
             recipientRoleAssignments: .value(named ? emails.map {
@@ -183,14 +194,16 @@ public struct ShareLinkDraft: Hashable, Sendable {
         } else if !named, wasNamed {
             payload.recipientRoleAssignments = .value([])
         }
-        if node.addresses, effectivePlace.serverID != link.via?.nodeID {
-            payload.via = effectivePlace.serverID.map { .value($0) } ?? .null
+        if node.addresses, moves {
+            payload.through = .value(.init(nodeID: Self.nullable(place.serverID), address: Self.nullable(place.address)))
         }
         if node.downloads, tellMe != link.notify ?? true { payload.notify = tellMe }
         return payload == Payload(id: link.id) ? nil : payload
     }
 
     private var limit: Int64? { gives == .upload ? nil : maxDownloads }
+
+    private static func nullable(_ text: String?) -> Nullable<String> { text.map { .value($0) } ?? .null }
 
     private static func date(_ iso: String?) -> Date? { iso.flatMap { try? Date($0, strategy: .iso8601) } }
 }
