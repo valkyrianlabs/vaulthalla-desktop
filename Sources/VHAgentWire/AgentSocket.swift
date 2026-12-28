@@ -29,8 +29,8 @@ public struct AgentSocketLocation: Sendable, Hashable {
     public var socketPath: String { socketURL.path(percentEncoded: false) }
 }
 
-/// The plain socket calls both sides use: blocking descriptors with deadlines by `poll`, never a signal (SIGPIPE is
-/// off on each socket). Nothing here logs.
+/// The plain socket calls both sides use: blocking descriptors with deadlines by `poll`, never a signal (``writeAll(_:_:until:)``).
+/// Nothing here logs.
 enum AgentSocket {
     /// A Unix socket address for `path`; refused when it doesn't fit.
     static func address(_ path: String) throws(AgentWireError) -> sockaddr_un {
@@ -50,8 +50,6 @@ enum AgentSocket {
     static func newSocket() throws(AgentWireError) -> Int32 {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw .system("socket", errno) }
-        var on: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         return fd
     }
@@ -166,11 +164,13 @@ enum AgentSocket {
         return out
     }
 
+    /// A peer that is gone is ``AgentWireError/closed``, never SIGPIPE, which would end the whole process. The flag goes with
+    /// every write, whoever made the socket: macOS refuses the socket's own option (SO_NOSIGPIPE) once the peer has hung up.
     static func writeAll(_ fd: Int32, _ data: Data, until deadline: ContinuousClock.Instant) throws(AgentWireError) {
         var sent = 0
         while sent < data.count {
             try wait(fd, Int16(POLLOUT), until: deadline)
-            let n = data.withUnsafeBytes { write(fd, $0.baseAddress! + sent, data.count - sent) }
+            let n = data.withUnsafeBytes { send(fd, $0.baseAddress! + sent, data.count - sent, MSG_NOSIGNAL) }
             if n < 0 {
                 if errno == EINTR || errno == EAGAIN { continue }
                 throw errno == EPIPE ? .closed : .system("write", errno)
