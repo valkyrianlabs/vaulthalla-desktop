@@ -153,6 +153,76 @@ func frame(_ request: AgentRequest) -> Data { try! AgentFrame.encode(request) }
         }
     }
 
+    /// SIGPIPE would end the whole process, so this fails by ending the test run.
+    @Test func writingToAPeerThatIsGoneIsAnErrorLikeAnyOther() {
+        let (a, b) = socketPair()
+        defer { close(a) }
+        close(b)
+        #expect(throws: AgentWireError.closed) { try AgentSocket.writeAll(a, Data([1]), until: .now + .seconds(5)) }
+    }
+
+    /// An AI app can quit at any moment: before it is accepted, while its request is read, and while it is answered.
+    @Test func aPeerThatHangsUpAtAnyMomentEndsOnlyItsOwnConnection() async throws {
+        let location = temporaryLocation()
+        defer { cleanUp(location) }
+        var limits = AgentServer.Limits()
+        limits.connections = 2  // so that some are told "busy", which is written before anything is read
+        let server = AgentServer(location: location, peerCheck: Accept(), limits: limits) { _ in
+            AgentAnswer(result: ["text": .string(String(repeating: "x", count: 200_000))])
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let request = frame(AgentRequest(client: .codex, method: .list))
+        let deadline = ContinuousClock.now + .seconds(30)
+        for round in 0..<200 {
+            guard let fd = try? AgentSocket.connect(to: location) else { continue }
+            switch round % 4 {
+            case 0: break
+            case 1: try? AgentSocket.writeAll(fd, request.prefix(3), until: deadline)
+            case 2: try? AgentSocket.writeAll(fd, request, until: deadline)
+            default:
+                try? AgentSocket.writeAll(fd, request, until: deadline)
+                usleep(UInt32(round % 40) * 25)
+            }
+            close(fd)
+        }
+
+        // It still answers.
+        let client = AppSocketClient(location: location, peerCheck: Accept(), timeout: .seconds(10))
+        var answered = false
+        for _ in 0..<50 where !answered {
+            answered = (try? await client.send(AgentRequest(client: .codex, method: .list)))?.refused == nil
+            if !answered { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        #expect(answered)
+    }
+
+    /// A socket's number is free again once it is closed, and the next listener gets it. A server stopped just as somebody
+    /// connects may not go on to take that one's connections.
+    @Test func aStoppedServerTakesNoConnectionMeantForTheNext() async throws {
+        let first = temporaryLocation(), second = temporaryLocation()
+        defer { cleanUp(first); cleanUp(second) }
+        let old = AgentServer(location: first, peerCheck: Accept()) { _ in AgentAnswer(result: ["from": "old"]) }
+        let new = AgentServer(location: second, peerCheck: Accept()) { _ in AgentAnswer(result: ["from": "new"]) }
+        let (arrivals, arrived) = AsyncStream<Void>.makeStream()
+        let goOn = DispatchSemaphore(value: 0)
+        old.connectionArrived.withLock { $0 = { arrived.yield(); goOn.wait() } }
+
+        try old.start()
+        let waiting = try AgentSocket.connect(to: first)
+        defer { close(waiting) }
+        for await _ in arrivals { break }
+        old.stop()
+        try new.start()
+        defer { new.stop() }
+        goOn.signal()
+        try await Task.sleep(for: .milliseconds(20))  // the old loop goes on first
+
+        let client = AppSocketClient(location: second, peerCheck: Accept(), timeout: .seconds(10))
+        #expect(try await client.send(AgentRequest(client: .codex, method: .list)).result == ["from": "new"])
+    }
+
     @Test func aSquatterOnTheSocketGetsNothingFromTheBridge() async throws {
         let location = temporaryLocation()
         defer { cleanUp(location) }

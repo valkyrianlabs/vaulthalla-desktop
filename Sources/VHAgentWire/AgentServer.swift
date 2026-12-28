@@ -39,6 +39,8 @@ public final class AgentServer: Sendable {
     }
 
     private let state = Mutex(State())
+    /// Tests hold the accept loop here: somebody has connected and isn't accepted yet.
+    let connectionArrived = Mutex<(@Sendable () -> Void)?>(nil)
     private static let io = DispatchQueue(label: "sh.vaulthalla.agent-wire.io", qos: .userInitiated, attributes: .concurrent)
 
     public init(location: AgentSocketLocation?, peerCheck: any PeerCheck, limits: Limits = Limits(),
@@ -79,19 +81,22 @@ public final class AgentServer: Sendable {
         }
         guard fd >= 0 else { return }
         if let location { unlink(location.socketPath) }
-        close(fd)
         log("stopped listening for AI apps")
     }
 
+    /// Accepts until ``stop()``, then closes `listener`. Only the loop closes it: closed under the loop, its number could
+    /// already be another socket's when the loop goes on to accept.
     private func acceptLoop(_ listener: Int32) {
-        while state.withLock({ $0.running && $0.listener == listener }) {
+        defer { close(listener) }
+        func isRunning() -> Bool { state.withLock { $0.running && $0.listener == listener } }
+        while isRunning() {
             var p = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
             let n = poll(&p, 1, 250)
             if n <= 0 { continue }
+            connectionArrived.withLock { $0 }?()
+            guard isRunning() else { return }
             let fd = accept(listener, nil, nil)
             if fd < 0 { continue }
-            var on: Int32 = 1
-            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
             Task.detached { [self] in await serve(fd) }
         }
     }
