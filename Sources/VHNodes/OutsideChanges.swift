@@ -1,6 +1,7 @@
 public import Foundation
 public import Observation
 public import VHContract
+import VHCore
 public import VHTransport
 
 /// What somebody changed in a vault's bucket without Vaulthalla, and what the server kept of it (`sync.outside.*`), in
@@ -13,7 +14,7 @@ public enum OutsideText {
 
     static func files(_ number: Int64) -> String { TrashText.files(number) }
     static func were(_ number: Int64) -> String { number == 1 ? "was" : "were" }
-    static func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .decimal)) }
+    static func size(_ bytes: Int64) -> String { ByteSize.text(bytes) }
 
     static func list(_ parts: [String]) -> String {
         parts.count < 2 ? parts.first ?? "" : parts.dropLast().joined(separator: ", ") + " and " + (parts.last ?? "")

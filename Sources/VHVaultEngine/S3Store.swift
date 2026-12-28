@@ -478,7 +478,7 @@ public final class S3Store: VaultStore, @unchecked Sendable {
 
     public func beginContent(_ key: String, size: UInt64?) throws(StoreError) -> any ContentUpload {
         if immutableContent { try requireObject(key) }
-        if let size, size > Self.maxObject { throw .failed("a file over 5 TiB can't be sent") }
+        if let size, size > Self.maxObject { throw .failed("a file over 5.5 TB can't be sent") }
         return Upload(store: self, key: key, expected: size)
     }
 

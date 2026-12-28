@@ -116,7 +116,7 @@ The node's health and what Desktop knows about it:
   in [Health findings](/health).
 - **Connection**: how this Mac reaches the node, the round trip and live throughput, and why a better route wasn't
   used. **Test Connection** checks every address again. **Automatic tuning** adapts upload part sizes to the link;
-  off, uploads send 64 MiB parts, two at a time.
+  off, uploads send 67.1 MB parts, two at a time.
 - **Node**: its address, server key, Vaulthalla version and how this Mac is paired. **Rename…** changes the name
   shown here only.
 - **Devices**: how many devices are paired with your account, and **Pair Another Device…**. See

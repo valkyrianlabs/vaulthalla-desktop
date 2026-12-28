@@ -110,7 +110,7 @@ The web console's other behavior is unchanged.
 
 ```
 Package.swift           VaulthallaKit: the app's logic as Swift packages (unit-testable with `swift test`)
-  Sources/VHCore        node and endpoint models, typed errors, redaction, logging
+  Sources/VHCore        node and endpoint models, typed errors, redaction, logging, sizes as text (ByteSize, the only place)
   Sources/VHContract    Swift generated from contract/wsContract.json (never hand-edited)
   Sources/VHTransport   ws client over Network.framework: TLS 1.3 + client identity, SPKI pinning, request map,
                         per-command timeouts, reconnect with backoff, unsolicited-frame stream

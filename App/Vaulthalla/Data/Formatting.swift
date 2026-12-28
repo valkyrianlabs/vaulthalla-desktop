@@ -1,10 +1,11 @@
 import Foundation
 import VHContract
+import VHCore
 
 /// Display helpers shared by the screens. They format what the daemon sent; none of them invents a value.
 nonisolated enum Format {
     static func bytes(_ value: Int64) -> String {
-        value.formatted(.byteCount(style: .file))
+        ByteSize.text(value)
     }
 
     /// "1,284,113".

@@ -90,8 +90,8 @@ row from Settings into a Finder window also creates an alias.
 ## Files on demand
 
 - A file downloads when you open it. Large files are read in ranges, so an app that reads only part of a file
-  doesn't wait for all of it. A small read downloads about what it reads, in pieces of at least 256 KiB. A file read
-  from start to end (copying it with `cat`, playing a video) downloads in growing pieces of up to 64 MiB, the next
+  doesn't wait for all of it. A small read downloads about what it reads, in pieces of at least 262 kB. A file read
+  from start to end (copying it with `cat`, playing a video) downloads in growing pieces of up to 67 MB, the next
   one already on its way, so it arrives about as fast as a download in the app.
 - macOS removes downloaded copies when it needs the space. They download again when you next open them.
 - Finder shows its own cloud status icons.
@@ -142,7 +142,7 @@ You can create, edit, rename, move and delete files and folders in Finder, as yo
 
 - Deleting moves the item to the server's trash, not to the Mac's Trash. You can
   [bring it back](/nodes#bring-back-a-deleted-file) in Desktop's **Files** until its time there is over.
-- Files larger than 8 MiB upload in resumable parts on servers that support them (1.20 or later).
+- Files larger than 8.4 MB upload in resumable parts on servers that support them (1.20 or later).
 - Desktop never overwrites a newer version on the server. When the server's file changed since you started
   editing, your edit is uploaded beside it as `<name> (conflict from <Mac name> <date>)`, for example
   `Budget (conflict from Studio 2026-11-28 1430).xlsx`, and the server's version stays in place. Both are then in the

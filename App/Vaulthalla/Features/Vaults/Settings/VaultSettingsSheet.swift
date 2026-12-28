@@ -458,19 +458,7 @@ private struct GeneralSettingsForm: View {
                     TextField("Name", text: $state.draft.name)
                     TextField("Description", text: $state.draft.summary, axis: .vertical)
                         .lineLimit(2...4)
-                    LabeledContent("Quota") {
-                        HStack(spacing: 6) {
-                            TextField("Quota", text: $state.draft.quotaAmount, prompt: Text("Unlimited"))
-                                .labelsHidden()
-                                .multilineTextAlignment(.trailing)
-                                .frame(maxWidth: 140)
-                            Picker("Unit", selection: $state.draft.quotaUnit) {
-                                ForEach(ByteUnit.allCases) { Text($0.rawValue).tag($0) }
-                            }
-                            .labelsHidden()
-                            .fixedSize()
-                        }
-                    }
+                    SizeField(title: "Quota", size: $state.draft.quota, prompt: "Unlimited")
                 } header: {
                     Text("Details")
                 } footer: {
@@ -656,7 +644,7 @@ private struct SyncSettingsForm: View {
             } header: {
                 Text("Request guardrails")
             } footer: {
-                SettingFooter(text: guardrailHint(draft.guardrails))
+                SettingFooter(text: guardrailHint(draft.guardrails, saved: state.saved.s3RequestBudget))
             }
         }
     }
@@ -684,11 +672,15 @@ private struct SyncSettingsForm: View {
         }
     }
 
-    private func guardrailHint(_ preset: VaultSyncDraft.Guardrails) -> String {
-        switch preset {
-        case .custom: "Per-run limits set elsewhere. They stay as they are unless you pick a preset; set each limit in the web console."
-        default: NewVaultDraft.presetHint(NewVaultDraft.GuardrailPreset(rawValue: preset.rawValue) ?? .balanced)
+    private func guardrailHint(_ preset: VaultSyncDraft.Guardrails, saved: WsModel.RemoteSyncPolicy.S3RequestBudget) -> String {
+        guard preset != .custom else {
+            return "Per-run limits set elsewhere. They stay as they are unless you pick a preset; set each limit in the web console."
         }
+        let hint = NewVaultDraft.presetHint(NewVaultDraft.GuardrailPreset(rawValue: preset.rawValue) ?? .balanced)
+        // The presets capped 1, 10 and 100 GiB once; a vault keeps the cap it has.
+        guard preset == VaultSyncDraft.preset(saved), let cap = saved.downloadedBytes,
+              VaultSyncDraft.budget(preset)?.downloadedBytes != .value(cap) else { return hint }
+        return hint + " This vault keeps the \(ByteSize.text(cap)) it has."
     }
 
     private func save() async {

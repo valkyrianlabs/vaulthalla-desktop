@@ -193,7 +193,7 @@ extension MirrorCopy {
     public static let versionsKeep = "Keep versions of what the core replaces or deletes"
     public static let versionsKeepLast = "Versions per file"
     public static let versionsMaxAge = "Days kept"
-    public static let versionsQuota = "Space they may take (bytes)"
+    public static let versionsQuota = "Space they may take"
     public static let versionsLimitHint = "Blank: the default (10 versions, 30 days). 0: no limit of this kind."
     public static let versionsSave = "Save"
     public static func versionsSaved(_ on: Bool) -> String {

@@ -62,7 +62,7 @@ import VHCore
     @Test func generalPatchCarriesOnlyChanges() throws {
         let saved = try Self.vault(["quota": .integer(1_610_612_736), "fuse_name": "pics"])   // 1.5 GiB
         var draft = VaultGeneralDraft(saved)
-        #expect(draft.quotaAmount == "1536" && draft.quotaUnit == .mib)
+        #expect(draft.quota.amount == "1536" && draft.quota.unit == .mib)
         #expect(draft.payload(saved: saved) == nil)
 
         draft.name = "  Pictures "
@@ -73,8 +73,10 @@ import VHCore
         #expect(sent == ["id": 7, "name": "Pictures", "fuse_name": .null, "is_active": false])
 
         draft = VaultGeneralDraft(saved)
-        draft.quotaAmount = ""
+        draft.quota.amount = ""
         #expect(try Self.json(try #require(draft.payload(saved: saved))) == ["id": 7, "quota": 0])
+        draft.quota = SizeEntry(bytes: 2_000_000_000_000)
+        #expect(try Self.json(try #require(draft.payload(saved: saved))) == ["id": 7, "quota": 2_000_000_000_000])
         draft.slug = "No Caps"
         #expect(draft.problem != nil)
     }
@@ -101,6 +103,28 @@ import VHCore
         draft.guardrails = .unlimited
         let budget = try Self.json(try #require(draft.patch(saved: policy)?.s3RequestBudget))
         #expect(budget["list_requests"] == .null && budget["downloaded_bytes"] == .null)
+    }
+
+    /// Worth: the presets capped downloads at 1, 10 and 100 GiB before sizes counted in 1000. Such a vault still shows its
+    /// preset and keeps its cap to the byte; a preset somebody picks caps at 1, 10 or 100 GB.
+    @Test func anEarlierDownloadCapIsStillItsPreset() throws {
+        func policy(_ bytes: Int64) throws -> WsModel.RemoteSyncPolicy {
+            try Self.decode([
+                "id": 1, "vault_id": 7, "interval": "5m 0s", "enabled": true, "last_sync_at": "", "last_success_at": "",
+                "created_at": "", "updated_at": "", "strategy": "cache", "conflict_policy": "ask",
+                "s3_request_budget": ["list_requests": 100, "head_requests": 1000, "get_requests": 1000, "put_requests": 1000,
+                                      "copy_requests": 100, "delete_requests": 1000, "downloaded_bytes": .integer(bytes)],
+                "max_remote_index_age_seconds": .null,
+            ])
+        }
+        for bytes in [10 << 30, 10_000_000_000] as [Int64] {
+            let saved = try policy(bytes)
+            var draft = VaultSyncDraft(saved)
+            #expect(draft.guardrails == .balanced && draft.patch(saved: saved) == nil)
+            draft.guardrails = .bulk
+            #expect(draft.patch(saved: saved)?.s3RequestBudget?.downloadedBytes == .value(100_000_000_000))
+        }
+        #expect(VaultSyncDraft.preset(try policy(11_000_000_000).s3RequestBudget) == .custom)
     }
 
     // MARK: Unfinished-upload cleanup

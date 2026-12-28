@@ -1,4 +1,5 @@
 public import Foundation
+import VHCore
 
 /// A managed vault's line and the storage pane's sentences in plain words (design/cloud-storage.md, "The Vaulthalla
 /// Cloud section"), from what a server's `cloud.storage.status` reports. Pure, so every state and reason is a table
@@ -116,10 +117,8 @@ public enum ManagedStorageWording {
     /// "1.2 TB of 2 TB, as of 2026-11-14", or nil without a figure.
     public static func usage(used: Int64?, quota: Int64?, day: String?) -> String? {
         guard let used else { return nil }
-        let f = ByteCountFormatter()
-        f.countStyle = .decimal
-        let of = quota.map { " of \(f.string(fromByteCount: $0))" } ?? ""
-        return "\(f.string(fromByteCount: used))\(of)" + (day.map { ", as of \($0)" } ?? "")
+        let of = quota.map { " of \(ByteSize.text($0))" } ?? ""
+        return "\(ByteSize.text(used))\(of)" + (day.map { ", as of \($0)" } ?? "")
     }
 
     /// Why storage isn't available on a server, from `cloud.storage.status`.

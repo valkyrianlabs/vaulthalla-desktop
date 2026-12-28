@@ -45,7 +45,7 @@ nonisolated enum MirrorOffersPreviewData: PreviewFeature {
         case .mirrorHeldGet:
             try superAdmin(transport)
             let id = (payload as? Ws.Mirror.Held.Get.Payload)?.id ?? 0
-            guard id == 7 else { throw .refused(code: "too_large", message: "That version is larger than 8 MiB.") }
+            guard id == 7 else { throw .refused(code: "too_large", message: "That version is larger than 8.39 MB.") }
             let bytes = Data("Estimated payments, 2026 (preview)\n".utf8).base64EncodedString()
             return try decode(Ws.Mirror.Held.Get.Response.self,
                               #"{"held": \#(documentsHeld[0]), "name": "2026-estimates.pdf", "size": 35, "content_b64": "\#(bytes)"}"#)

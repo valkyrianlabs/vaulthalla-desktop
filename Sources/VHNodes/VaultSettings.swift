@@ -1,5 +1,6 @@
 public import Foundation
 public import VHContract
+public import VHCore
 
 // Vault Settings (#131): what the sheet's forms hold while a person edits them, and the patches they become. The web
 // console's VaultSettings, VaultSync and RecoveryPanel are the reference for which settings exist and how they read;
@@ -19,48 +20,8 @@ public enum SettingAvailability: Hashable, Sendable {
     }
 }
 
-/// A size unit for quotas.
-public enum ByteUnit: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case mib = "MiB", gib = "GiB", tib = "TiB"
-
-    public var id: Self { self }
-
-    public var bytes: Int64 {
-        switch self {
-        case .mib: 1 << 20
-        case .gib: 1 << 30
-        case .tib: 1 << 40
-        }
-    }
-}
-
 /// Text helpers shared by the forms.
 public enum SettingsText {
-    /// A size as an amount in the largest unit that holds it whole, or GiB to two decimals ("" for none).
-    public static func amount(bytes: Int64) -> (amount: String, unit: ByteUnit) {
-        guard bytes > 0 else { return ("", .gib) }
-        for unit in [ByteUnit.tib, .gib, .mib] where bytes % unit.bytes == 0 {
-            return (String(bytes / unit.bytes), unit)
-        }
-        return (gib(bytes), .gib)
-    }
-
-    /// Bytes as GiB to two decimals ("" for none), the way the console shows recovery quotas.
-    public static func gib(_ bytes: Int64?) -> String {
-        guard let bytes, bytes > 0 else { return "" }
-        let value = (Double(bytes) / Double(ByteUnit.gib.bytes) * 100).rounded() / 100
-        return value == value.rounded() ? String(Int64(value)) : String(value)
-    }
-
-    /// An amount typed in `unit`: 0 for empty, nil when it isn't a non-negative number.
-    public static func bytes(_ text: String, unit: ByteUnit = .gib) -> Int64? {
-        let text = text.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return 0 }
-        guard let amount = Double(text), amount.isFinite, amount >= 0 else { return nil }
-        let bytes = (amount * Double(unit.bytes)).rounded()
-        return bytes < Double(Int64.max) ? Int64(bytes) : nil
-    }
-
     /// A whole number typed: nil for empty, `.some(nil)` when it isn't one in `range`.
     public static func whole(_ text: String, in range: ClosedRange<Int64>) -> Int64?? {
         let text = text.trimmingCharacters(in: .whitespaces)
@@ -100,8 +61,7 @@ public struct VaultGeneralDraft: Hashable, Sendable {
 
     public var name: String
     public var summary: String
-    public var quotaAmount: String
-    public var quotaUnit: ByteUnit
+    public var quota: SizeEntry
     public var slug: String
     public var fuseName: String
     public var isActive: Bool
@@ -109,7 +69,7 @@ public struct VaultGeneralDraft: Hashable, Sendable {
     public init(_ vault: WsModel.Vault) {
         name = vault.name
         summary = vault.description
-        (quotaAmount, quotaUnit) = SettingsText.amount(bytes: vault.quota)
+        quota = SizeEntry(bytes: vault.quota)
         slug = vault.slug
         fuseName = vault.fuseName ?? ""
         isActive = vault.isActive
@@ -120,7 +80,7 @@ public struct VaultGeneralDraft: Hashable, Sendable {
     public var nameProblem: String? { trimmedName.isEmpty ? "A vault needs a name." : nil }
 
     public var quotaProblem: String? {
-        SettingsText.bytes(quotaAmount, unit: quotaUnit) == nil ? "Enter a size, or leave it empty for no quota." : nil
+        quota.bytes == nil ? "Enter a size, or leave it empty for no quota." : nil
     }
 
     public var slugProblem: String? {
@@ -146,9 +106,7 @@ public struct VaultGeneralDraft: Hashable, Sendable {
         let description = summary.trimmingCharacters(in: .whitespacesAndNewlines)
         if description != saved.description { payload.description = .value(description); changed = true }
         // A quota the person didn't touch is never re-sent (its text may round).
-        let original = SettingsText.amount(bytes: saved.quota)
-        if quotaAmount.trimmingCharacters(in: .whitespaces) != original.amount || quotaUnit != original.unit,
-           let bytes = SettingsText.bytes(quotaAmount, unit: quotaUnit), bytes != saved.quota {
+        if quota.differs(from: SizeEntry(bytes: saved.quota)), let bytes = quota.bytes, bytes != saved.quota {
             payload.quota = .value(bytes)
             changed = true
         }
@@ -270,13 +228,12 @@ public struct VaultSyncDraft: Hashable, Sendable {
         return changed ? sync : nil
     }
 
-    private static let gib: Int64 = 1 << 30
-
-    private static func limits(_ preset: Guardrails) -> [Int64?]? {
+    /// `unit`: what the download caps count in. They were 1, 10 and 100 GiB before sizes counted in 1000.
+    private static func limits(_ preset: Guardrails, unit: ByteUnit = .gb) -> [Int64?]? {
         switch preset {
-        case .conservative: [10, 100, 100, 100, 20, 100, gib]
-        case .balanced: [100, 1000, 1000, 1000, 100, 1000, 10 * gib]
-        case .bulk: [1000, 10_000, 10_000, 10_000, 1000, 10_000, 100 * gib]
+        case .conservative: [10, 100, 100, 100, 20, 100, unit.bytes]
+        case .balanced: [100, 1000, 1000, 1000, 100, 1000, 10 * unit.bytes]
+        case .bulk: [1000, 10_000, 10_000, 10_000, 1000, 10_000, 100 * unit.bytes]
         case .unlimited: [nil, nil, nil, nil, nil, nil, nil]
         case .custom: nil
         }
@@ -285,7 +242,7 @@ public struct VaultSyncDraft: Hashable, Sendable {
     public static func preset(_ budget: WsModel.RemoteSyncPolicy.S3RequestBudget) -> Guardrails {
         let saved: [Int64?] = [budget.listRequests, budget.headRequests, budget.getRequests, budget.putRequests,
                                budget.copyRequests, budget.deleteRequests, budget.downloadedBytes]
-        return Guardrails.allCases.first { limits($0) == saved } ?? .custom
+        return Guardrails.allCases.first { limits($0) == saved || limits($0, unit: .gib) == saved } ?? .custom
     }
 
     public static func budget(_ preset: Guardrails) -> Sync.S3RequestBudget? {
@@ -419,11 +376,11 @@ public struct VaultRecoveryDraft: Hashable, Sendable {
     public var retention: String
     public var multipartOn: Bool
     public var multipartDays: String
-    public var snapshotQuota: String
+    public var snapshotQuota: SizeEntry
     public var localEnabled: Bool
     public var keepLast: String
     public var maxAgeDays: String
-    public var localQuota: String
+    public var localQuota: SizeEntry
     public var costAlert: String
     /// The mode the draft was made from: a retention must be chosen only when turning provider versioning on.
     private let savedMode: String
@@ -435,12 +392,12 @@ public struct VaultRecoveryDraft: Hashable, Sendable {
         let days = Self.savedMultipartDays(status)
         multipartOn = (days ?? MultipartCleanupState.defaultDays) > 0
         multipartDays = String(days.flatMap { $0 > 0 ? $0 : nil } ?? MultipartCleanupState.defaultDays)
-        snapshotQuota = SettingsText.gib(status.snapshotQuotaBytes)
+        snapshotQuota = SizeEntry(bytes: status.snapshotQuotaBytes)
         let local = status.localVersioning
         localEnabled = local.enabled
         keepLast = local.keepLast.flatMap { $0 > 0 ? String($0) : nil } ?? ""
         maxAgeDays = local.maxAgeDays.flatMap { $0 > 0 ? String($0) : nil } ?? ""
-        localQuota = SettingsText.gib(local.quotaBytes)
+        localQuota = SizeEntry(bytes: local.quotaBytes)
         costAlert = status.costAlertMonthly?.amount ?? ""
     }
 
@@ -491,13 +448,13 @@ public struct VaultRecoveryDraft: Hashable, Sendable {
     }
 
     public var snapshotQuotaProblem: String? {
-        SettingsText.bytes(snapshotQuota) == nil ? "A size in GiB, or empty for no snapshot quota." : nil
+        snapshotQuota.bytes == nil ? "Enter a size, or leave it empty for no snapshot quota." : nil
     }
 
     public var keepLastProblem: String? { limitProblem(keepLast, max: 10_000) }
     public var maxAgeProblem: String? { limitProblem(maxAgeDays, max: 36_500) }
     public var localQuotaProblem: String? {
-        SettingsText.bytes(localQuota) == nil ? "A size in GiB, or empty for no limit." : nil
+        localQuota.bytes == nil ? "Enter a size, or leave it empty for no limit." : nil
     }
 
     public var costAlertProblem: String? {
@@ -542,8 +499,7 @@ public struct VaultRecoveryDraft: Hashable, Sendable {
             payload.abortIncompleteMultipartDays = days
             changed = true
         }
-        if snapshotQuota.trimmingCharacters(in: .whitespaces) != base.snapshotQuota,
-           let bytes = SettingsText.bytes(snapshotQuota), bytes != (saved.snapshotQuotaBytes ?? 0) {
+        if snapshotQuota.differs(from: base.snapshotQuota), let bytes = snapshotQuota.bytes, bytes != (saved.snapshotQuotaBytes ?? 0) {
             payload.snapshotQuotaBytes = bytes
             changed = true
         }
@@ -572,8 +528,7 @@ public struct VaultRecoveryDraft: Hashable, Sendable {
             patch.maxAgeDays = limit(maxAgeDays)
             changed = true
         }
-        if localQuota.trimmingCharacters(in: .whitespaces) != base.localQuota,
-           let bytes = SettingsText.bytes(localQuota), bytes != (saved.quotaBytes ?? 0) {
+        if localQuota.differs(from: base.localQuota), let bytes = localQuota.bytes, bytes != (saved.quotaBytes ?? 0) {
             patch.quotaBytes = bytes > 0 ? .value(bytes) : .null
             changed = true
         }

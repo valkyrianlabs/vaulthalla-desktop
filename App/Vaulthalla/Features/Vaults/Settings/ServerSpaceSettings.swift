@@ -126,21 +126,7 @@ struct ServerSpaceSettings: View {
             if let reason = editable.reason {
                 Callout(tone: .info, systemImage: "lock") { Text(reason) }
             }
-            LabeledContent("Most it may take") {
-                HStack(spacing: 6) {
-                    TextField("Most it may take", text: $draft.amount, prompt: Text("No limit"))
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 120)
-                        .onSubmit(save)
-                    Picker("Unit", selection: $draft.unit) {
-                        ForEach(ByteUnit.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    .accessibilityLabel("Unit of the limit")
-                }
-            }
+            SizeField(title: "Most it may take", size: $draft.size, prompt: "No limit", width: 120, onSubmit: save)
             .disabled(!editable.isAvailable || update.isRunning || freesNothing)
             if editable.isAvailable {
                 HStack(spacing: 8) {

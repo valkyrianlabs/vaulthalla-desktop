@@ -1,5 +1,6 @@
 import Foundation
 public import VHContract
+public import VHCore
 import VHTransport
 
 /// How the vault stands to its limit (`local_limit_bytes`), from the server's last check.
@@ -140,26 +141,21 @@ public struct HybridSpace: Hashable, Sendable {
 public struct ServerSpaceLimitDraft: Hashable, Sendable {
     public typealias Payload = Ws.Storage.Vault.Update.Payload
 
-    public var amount: String
-    public var unit: ByteUnit
+    public var size: SizeEntry
     private let saved: Int64?
-    private let savedAmount: String
-    private let savedUnit: ByteUnit
 
     public init(limit: Int64?) {
         saved = limit
-        (savedAmount, savedUnit) = SettingsText.amount(bytes: limit ?? 0)
-        (amount, unit) = (savedAmount, savedUnit)
+        size = SizeEntry(bytes: limit)
     }
 
     public var hasLimit: Bool { saved != nil }
-    private var trimmed: String { amount.trimmingCharacters(in: .whitespaces) }
 
-    public var isChanged: Bool { trimmed != savedAmount || (!trimmed.isEmpty && unit != savedUnit) }
+    public var isChanged: Bool { size.differs(from: SizeEntry(bytes: saved)) }
 
     /// nil for a size above nothing. A limit of 0 would free everything, so it is never taken for "no limit".
     public var problem: String? {
-        guard let bytes = SettingsText.bytes(amount, unit: unit), bytes > 0 else {
+        guard let bytes = size.bytes, bytes > 0 else {
             return hasLimit ? "Enter a size above 0, or remove the limit." : "Enter a size above 0."
         }
         return nil
@@ -167,7 +163,7 @@ public struct ServerSpaceLimitDraft: Hashable, Sendable {
 
     /// nil until there is a changed, usable size.
     public func payload(vaultID: Int64) -> Payload? {
-        guard isChanged, problem == nil, let bytes = SettingsText.bytes(amount, unit: unit) else { return nil }
+        guard isChanged, problem == nil, let bytes = size.bytes else { return nil }
         return Payload(id: vaultID, localLimitBytes: .value(bytes))
     }
 

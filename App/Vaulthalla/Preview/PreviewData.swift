@@ -164,7 +164,7 @@ nonisolated enum PreviewData {
     /// Documents and Offsite Backup are mirrored from "Offsite (preview)": their owner is its `admin`, a remote
     /// account here (user 21, `AccessPreviewData`), next to this node's own `admin` (user 13).
     static let vaults: [WsModel.Vault] = [
-        vault(1, "Family Photos (preview)", "Phone backups and the shared albums.", quota: 200_000_000_000,
+        vault(1, "Family Photos (preview)", "Phone backups and the shared albums.", quota: 200 << 30,
               owner: "cooper", ownerID: 11, identity: identityPreview ? .init(
                   required: true, by: WsModel.VaultIdentityCheck.By.vault, allowS3: false, allowShares: false,
                   verified: true, expiresIn: 480) : nil),
