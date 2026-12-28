@@ -312,6 +312,9 @@ Sovereignty** (preselected) or **Sovereignty with Cloud Fallback** (see [Cost](#
 vault is created either way. Server side: [Vaults](https://vaulthalla.io/docs/server/vaults)
 and [S3 And R2 Vaults](https://vaulthalla.io/docs/server/vaults/s3-r2-vaults).
 
+**Open in Web Console**, in a vault's inspector and context menu, opens the vault there in your browser, on nodes that say
+where their web console is (Vaulthalla 1.44 or later).
+
 **Settings…** in a vault's inspector (or **Vault Settings…** in its context menu) opens the vault's settings:
 
 | Tab | Settings |
@@ -461,9 +464,29 @@ side: [AWS With IAM Roles Anywhere](https://vaulthalla.io/docs/server/vaults/aws
 
 ## Shares
 
-The node's share links. **New Share Link…** works like the web console: choose what to share, who can open it, what
-people can do, a label and when it stops working. That starts at 30 days from now; turn **Expires** off for a link that
-works until you revoke it. **Rotate Link…** and **Revoke…** manage existing ones. Server side:
+The node's share links. **New Share Link…** here, or **Share Link…** in the context menu of a file or folder in Files, opens
+one form that asks:
+
+| | |
+| --- | --- |
+| **What do they get?** | **Just the download**: the file, or the whole folder as one ZIP file, with no list of what is in it. **Browse and download**: they look through the folder and take what they like. **Let people upload**: they put files into the folder and don't see what is in it. |
+| **Who can open it?** | **Anyone with the link**, or **Only people I name**. Type or paste one address or many. Each of them gets a one-time code by email. |
+| **Expires** | 30 days from now. Move the date, or turn it off for a link that works until you revoke it. |
+| **Limit the number of downloads** | After that many the link gives nothing more. |
+| **Share through** | The address the link has. A server [linked](/linked-servers) to this one can hand out its downloads, for example when only that one can be reached from the internet. The files still come from this node, so it has to be on. |
+
+Under the address you read whether links open there, as the node checked it. The last line of the form says what happens when
+somebody opens the link. **Open It as They Do** shows you once it's made. Copy the link then: its address isn't shown again.
+
+**Change…** opens the same form for a link that exists. Its address stays the same. **Replace Link…** makes a new address and
+ends the old one, and **Revoke…** ends the link.
+
+Select a link to see its downloads: who, how far, how fast, and why one stopped. **Complete** means that every byte was sent.
+Whoever made the link is [notified](/menu-bar#notifications) when somebody has all of it, or when a download stopped half an
+hour ago and hasn't gone on.
+
+Addresses, linked servers and downloads need Vaulthalla 1.44 or later on the node. An older one makes the same links; Desktop
+asks once for its web address if nothing else says it. Server side:
 [Sharing](https://vaulthalla.io/docs/server/sharing).
 
 ## Access

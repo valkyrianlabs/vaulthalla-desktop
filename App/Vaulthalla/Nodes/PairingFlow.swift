@@ -260,11 +260,11 @@ enum DebugPairing {
         guard let name = UserDefaults.standard.string(forKey: "VHDebugPairing") else { return nil }
         switch name {
         case "connecting": return .connecting
-        case "approved": return .approved(serverName: "vh-storage")
+        case "approved": return .approved(serverName: "Vault")
         case "denied": return .denied
         case "expired": return .expired
         case "noWindow": return .failed(.noPairingWindow)
-        case "unreachable": return .failed(.unreachable(endpoint: "vh-storage.local:36972"))
+        case "unreachable": return .failed(.unreachable(endpoint: "vault.local:36972"))
         case "changed": return .failed(.serverIdentityChanged)
         case "unexpected": return .failed(.unexpectedServerIdentity)
         case "incompatible":

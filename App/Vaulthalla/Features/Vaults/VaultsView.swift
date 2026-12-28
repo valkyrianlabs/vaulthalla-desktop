@@ -257,6 +257,9 @@ private struct VaultsScreen: View {
                         Button("Lock Now") { model.identityChecks.lockNow(on: node.id) }
                     }
                 }
+                if let page = queries.nodeProtocol?.vaultPage(row.id) {
+                    Button("Open in Web Console") { NSWorkspace.shared.open(page) }
+                }
                 Divider()
                 Button("Delete…", role: .destructive) { deleting = row }
             }

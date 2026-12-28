@@ -99,7 +99,7 @@ struct AddNodeSheet: View {
                 }
 
                 Section {
-                    TextField("Address", text: $address, prompt: Text("vh-storage.local or 10.0.0.33"))
+                    TextField("Address", text: $address, prompt: Text("vault.local or 192.168.1.20"))
                         .autocorrectionDisabled()
                         .onSubmit(continueIfValid)
                     TextField("Name", text: $name, prompt: Text(namePlaceholder))
@@ -187,7 +187,7 @@ struct AddNodeSheet: View {
         let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return (nil, nil) }
         guard let endpoint = NodeEndpoint(parsing: text), !endpoint.host.contains(where: \.isWhitespace) else {
-            return (nil, "Enter a host name or IP address, optionally with a port, like vh-storage.local:36972.")
+            return (nil, "Enter a host name or IP address, optionally with a port, like vault.local:36972.")
         }
         if let existing = model.existingNode(at: endpoint, serverNodeID: pickedServer?.nodeID ?? link?.nodeID) {
             return (nil, "This Mac already has \(endpoint.description) as “\(existing.displayName)”.")

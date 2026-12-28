@@ -83,12 +83,17 @@ public struct WsCapability: RawRepresentable, Hashable, Sendable, ExpressibleByS
     /// The setup guide (`setup.guide.*`), and that a full-access device saves its answers on its own session.
     public static let setupGuide: WsCapability = "setup.guide"
 
+    /// What became of the downloads of share links and gifts (the server's design/sharing/transfers.md):
+    /// `share.transfer.list`/`.notices`, the `share.transfer.noticed` push, and `transfers` and `notify` on a link. A node
+    /// without it is sent no `notify` (it refuses members it doesn't know).
+    public static let shareTransfers: WsCapability = "share.transfers"
+
     /// The capabilities this build looks for (each one is in the vendored contract's `WsContract.capabilities`, except
     /// those in ``awaitingContract``).
     public static let used: [WsCapability] = [
         .unknownCommandCode, .fsEntryMetadataVersion, .previewLane, .downloadLane, .uploadLane, .deviceMCP,
         .serverIdentity, .deviceEndpoints, .transferLane, .resumableUpload, .deviceScope, .lockbox,
-        .identityCheck, .emailSettings, .syncProgress,
+        .identityCheck, .emailSettings, .syncProgress, .shareTransfers,
     ]
 
     /// Capabilities the vendored contract doesn't declare yet: this build is ready for a server that announces one. Remove

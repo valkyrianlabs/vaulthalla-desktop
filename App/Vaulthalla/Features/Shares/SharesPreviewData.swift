@@ -2,6 +2,7 @@
 import Foundation
 import Synchronization
 import VHContract
+import VHNodes
 import VHTransport
 
 /// PREVIEW DATA, DEBUG only: share links for `#Preview`s and `DebugSnapshot`. "Home lab (preview)" has links in its
@@ -43,12 +44,18 @@ nonisolated enum SharesPreviewData: PreviewFeature {
             case nil: nil
             }
             let id = "preview-\(UUID().uuidString.prefix(8).lowercased())"
-            let share = link(id, vault: create.vaultID, path: create.rootPath, label: create.publicLabel?.wrapped ?? "Shared",
+            var share = link(id, vault: create.vaultID, path: create.rootPath, label: create.publicLabel?.wrapped ?? "Shared",
                              directory: create.targetType == .directory, type: create.linkType.rawValue,
                              access: create.accessMode.rawValue, ops: mask, created: 0,
                              expires: expires, maxDownloads: create.maxDownloads?.wrapped)
+            share.recipients = create.recipientRoleAssignments?.wrapped?.map { .init(email: $0.email, vaultRoleID: 22) } ?? []
+            share.via = via(create.via?.wrapped)
+            share.notify = create.notify ?? true
+            share.transfers = .init(running: 0, interrupted: 0, complete: 0)
             links.withLock { $0.insert(share, at: 0) }
-            return Ws.Share.Link.Create.Response(share: share, publicToken: token(), publicURLPath: "/share/\(token())")
+            let token = token()
+            return Ws.Share.Link.Create.Response(share: share, publicToken: token, origin: share.via?.url ?? origin,
+                                                 urlPath: urlPath(share, token), publicURLPath: "/share#\(token)", warnings: [])
         case .shareLinkUpdate:
             guard let update = payload as? Ws.Share.Link.Update.Payload else { throw .invalid("Bad payload.") }
             var share = try find(update.id)
@@ -64,6 +71,10 @@ nonisolated enum SharesPreviewData: PreviewFeature {
             }
             if let limit = update.maxDownloads { share.maxDownloads = limit.wrapped }
             if let access = update.accessMode?.wrapped { share.accessMode = access.rawValue }
+            if let type = update.linkType?.wrapped { share.linkType = type.rawValue }
+            if let people = update.recipientRoleAssignments { share.recipients = people.wrapped?.map { .init(email: $0.email, vaultRoleID: 22) } }
+            if let through = update.via { share.via = via(through.wrapped) }
+            if let notify = update.notify { share.notify = notify }
             share.updatedAt = Date.now.formatted(.iso8601)
             share.updatedBy = 11
             store(share)
@@ -72,7 +83,8 @@ nonisolated enum SharesPreviewData: PreviewFeature {
             guard let id = (payload as? Ws.Share.Link.RotateToken.Payload)?.id else { throw .invalid("Bad payload.") }
             let share = try find(id)
             let token = token()
-            return Ws.Share.Link.RotateToken.Response(share: share, publicToken: token, publicURLPath: "/share/\(token)")
+            return Ws.Share.Link.RotateToken.Response(share: share, publicToken: token, origin: share.via?.url ?? origin,
+                                                      urlPath: urlPath(share, token), publicURLPath: "/share#\(token)")
         case .shareLinkRevoke:
             guard let id = (payload as? Ws.Share.Link.Revoke.Payload)?.id else { throw .invalid("Bad payload.") }
             var share = try find(id)
@@ -80,6 +92,21 @@ nonisolated enum SharesPreviewData: PreviewFeature {
             share.revokedBy = 11
             store(share)
             return Ws.Share.Link.Revoke.Response(revoked: true)
+
+        case .packageOptions:
+            return Ws.Package.Options.Response(
+                email: .init(available: true), origin: origin,
+                servers: full ? [.init(nodeID: relay.id, name: relay.name, url: relay.url, shareLinks: true)] : [],
+                serverVaults: [1, 2, 4])
+        case .shareAddressCheck:
+            let through = (payload as? Ws.Share.Address.Check.Payload)?.via?.wrapped
+            return Ws.Share.Address.Check.Response(state: "opens", origin: through == nil ? origin : relay.url,
+                                                   message: "Links open there.")
+        case .shareTransferList:
+            guard let id = (payload as? Ws.Share.Transfer.List.Payload)?.shareID else { throw .invalid("Bad payload.") }
+            return Ws.Share.Transfer.List.Response(transfers: transfers.filter { $0.shareID == id }, notify: true)
+        case .shareTransferNotices:
+            return Ws.Share.Transfer.Notices.Response(notices: [], now: Int64(now.timeIntervalSince1970))
 
         // Fallbacks for reads other features may answer first.
         case .settingsPolicyGet:
@@ -107,6 +134,36 @@ nonisolated enum SharesPreviewData: PreviewFeature {
 
     // MARK: Links
 
+    private static let origin = "https://vault.example.com"
+    private static let relay = (id: "preview-relay", name: "Relay (preview)", url: "https://files.example.com")
+
+    private static func via(_ id: String?) -> WsModel.ShareLink.Via? {
+        id.map { .init(nodeID: $0, name: relay.name, url: relay.url) }
+    }
+
+    private static func urlPath(_ share: WsModel.ShareLink, _ token: String) -> String {
+        share.linkType == "download" && share.accessMode == "public" ? "/download/link?t=\(token)" : "/share#\(token)"
+    }
+
+    private static func transfer(_ id: Int64, of share: String, name: String, email: String? = nil, agent: String? = nil,
+                                 size: Int64, sent: Int64, speed: Int64? = nil, state: String, reason: String? = nil,
+                                 resumes: Int64 = 0, ago: TimeInterval) -> WsModel.ShareTransfer {
+        let ended = Int64(now.addingTimeInterval(-ago).timeIntervalSince1970)
+        return .init(id: id, shareID: share, name: name, email: email, userAgent: agent, sizeBytes: size, sentBytes: sent,
+                     speed: speed, state: state, reason: reason, resumes: resumes, startedAt: ended - 7_000, movedAt: ended,
+                     endedAt: state == "running" ? nil : ended)
+    }
+
+    private static let safari = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1 Version/18.2 Safari/605.1"
+    private static let transfers = [
+        transfer(3, of: "preview-a1", name: "2026 Summer.zip", agent: safari, size: 48_300_000_000, sent: 20_800_000_000,
+                 speed: 18_900_000, state: "running", resumes: 1, ago: 0),
+        transfer(2, of: "preview-a1", name: "2026 Summer.zip", agent: "Mozilla/5.0 (Windows NT 10.0; Win64) Chrome/131.0 Safari/537",
+                 size: 48_300_000_000, sent: 25_100_000_000, state: "interrupted", reason: "stalled", ago: 5 * hour),
+        transfer(1, of: "preview-b2", name: "2025 return.pdf", email: "alex@example.com", size: 1_800_000, sent: 1_800_000,
+                 state: "complete", ago: day),
+    ]
+
     private static let now = Date.now
 
     private static func iso(_ offset: TimeInterval) -> String {
@@ -118,10 +175,11 @@ nonisolated enum SharesPreviewData: PreviewFeature {
 
     private static let seed: [WsModel.ShareLink] = [
         link("preview-a1", vault: 1, path: "/Albums/2026 Summer", label: "Summer album (preview)", directory: true,
-             type: "access", access: "public", ops: 15, created: -12 * day, expires: iso(10 * day),
+             type: "download", access: "public", ops: 11, created: -12 * day, expires: iso(10 * day),
              lastAccess: iso(-2 * hour), opens: 41, downloads: 12),
         link("preview-b2", vault: 2, path: "/Taxes/2025 return.pdf", label: "2025 tax return (preview)",
-             directory: false, type: "download", access: "email_validated", ops: 9, created: -6 * day,
+             directory: false, type: "download", access: "email_validated", ops: 9,
+             people: ["alex@example.com", "sam@example.com"], through: true, created: -6 * day,
              expires: iso(3 * day), maxDownloads: 5, lastAccess: iso(-1 * day), opens: 7, downloads: 5),
         link("preview-c3", vault: 4, path: "/Incoming/Client uploads", label: "Client uploads (preview)",
              directory: true, type: "upload", access: "public", ops: 16, created: -30 * day,
@@ -139,20 +197,26 @@ nonisolated enum SharesPreviewData: PreviewFeature {
 
     private static func link(
         _ id: String, vault: Int64, path: String, label: String, directory: Bool, type: String, access: String,
-        ops: Int64, creator: Int64 = 11, created: TimeInterval, expires: String? = nil, maxDownloads: Int64? = nil,
+        ops: Int64, people: [String] = [], through: Bool = false, creator: Int64 = 11, created: TimeInterval, expires: String? = nil, maxDownloads: Int64? = nil,
         lastAccess: String? = nil, opens: Int64 = 0, downloads: Int64 = 0, uploads: Int64 = 0,
         maxUploadSize: Int64? = nil, allowedExtensions: [String] = [], description: String? = nil,
         revoked: String? = nil
     ) -> WsModel.ShareLink {
-        WsModel.ShareLink(
+        let own = transfers.filter { $0.shareID == id }
+        func count(_ state: String) -> Int64 { Int64(own.count { $0.state == state }) }
+        return WsModel.ShareLink(
             id: id, vaultID: vault, rootEntryID: Int64(abs(path.hashValue % 10_000)), rootPath: path,
-            targetType: directory ? "directory" : "file", linkType: type, accessMode: access, allowedOps: ops,
+            targetType: directory ? "directory" : "file", linkType: type, accessMode: access,
+            recipients: people.map { .init(email: $0, vaultRoleID: 22) }, vaultRoleID: 21, allowedOps: ops,
             name: label, publicLabel: label, description: description, createdBy: creator,
             revokedBy: revoked == nil ? nil : creator, createdAt: iso(created), updatedAt: iso(created),
             expiresAt: expires, revokedAt: revoked, lastAccessedAt: lastAccess, accessCount: opens,
             downloadCount: downloads, uploadCount: uploads, maxDownloads: maxDownloads,
             maxUploadSizeBytes: maxUploadSize, duplicatePolicy: "reject", allowedMimeTypes: [], blockedMimeTypes: [],
-            allowedExtensions: allowedExtensions, blockedExtensions: [], metadata: [:])
+            allowedExtensions: allowedExtensions, blockedExtensions: [],
+            via: through ? via(relay.id) : nil, viaDenied: false, notify: true,
+            transfers: .init(running: count("running"), interrupted: count("interrupted"), complete: count("complete"), latest: own.first),
+            metadata: [:])
     }
 
     private static func find(_ id: String) throws(WsError) -> WsModel.ShareLink {

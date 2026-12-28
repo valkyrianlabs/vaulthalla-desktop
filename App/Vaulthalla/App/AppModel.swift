@@ -647,7 +647,10 @@ final class AppModel {
             case .online:
                 let cameOnline = liveStatus[id] != .online
                 setConnectionStatus(.online, for: id)
-                if cameOnline { Task { await recoveryKeys.pollNodes() } }
+                if cameOnline {
+                    Task { await recoveryKeys.pollNodes() }
+                    Task { await catchUpOnDownloads(of: id) }
+                }
             case .offline(let reason):
                 offlineReasons[id] = reason
                 setConnectionStatus(.offline, for: id)
@@ -708,6 +711,9 @@ final class AppModel {
             // The Lockboxes table refetches if it's on screen; the notification decides on its own (LockboxParts).
             queryStores[id]?.invalidate(prefix: "lockbox")
             lockboxChanged(change, on: id)
+        case .shareTransferNoticed(let noticed):
+            queryStores[id]?.invalidate(prefix: "share")
+            shareTransferNoticed(noticed.notice, on: id)
         }
     }
 
@@ -958,6 +964,8 @@ final class AppModel {
             selectNode(id, section: .syncConflicts)
         case .lockboxes(let id):
             selectNode(id, section: .lockboxes)
+        case .shares(let id):
+            selectNode(id, section: .shares)
         case .recoveryKeys:
             showAllRecoveryKeys()
         case .update:

@@ -75,6 +75,8 @@ public actor NodeSession {
         /// The node pushed `lockbox.changed`: a lockbox of this account changed state (the node sends it to every
         /// signed-in session of the owner, with no subscription). Relayed as it arrives.
         case lockboxChanged(LockboxChange)
+        /// The node pushed `share.transfer.noticed`: a download of a link or gift of this account is complete, or stopped.
+        case shareTransferNoticed(ShareTransferNoticed)
     }
 
     public struct Configuration: Sendable {
@@ -403,6 +405,8 @@ public actor NodeSession {
                     eventSink.yield(.syncProgress(change))
                 } else if let change = LockboxChange(message) {
                     eventSink.yield(.lockboxChanged(change))
+                } else if let noticed = ShareTransferNoticed(message) {
+                    eventSink.yield(.shareTransferNoticed(noticed))
                 }
             }
         }

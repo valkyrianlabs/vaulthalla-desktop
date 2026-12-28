@@ -1,0 +1,31 @@
+## Share links
+
+### One form for every link
+
+**Share Link…** on a file or folder in Files, and **New Share Link…** in Shares, open the same form. It asks what people get
+(just the download, browse and download, or let people upload), who can open it, until when and how many downloads, and says
+what happens when somebody opens it. It replaces **Copy Download Link**. (#210)
+
+### A plain download for people you name
+
+"Just the download" works for named people too: they confirm their address with a code, and the download starts. Paste one
+address or many. (#210)
+
+### Links have an address that works
+
+The form says at which address the link opens and whether it does. If a linked server can hand out this node's links, you
+can choose it. Needs Vaulthalla 1.44 or later on the server. (#210)
+
+### See whether it arrived
+
+Shares shows each download: how far it is, how fast, why it stopped, and when all of it was sent. Vaulthalla tells you when
+somebody has everything, or when a download has stopped for half an hour. Needs Vaulthalla 1.44 or later on the server. (#210)
+
+### Change a link
+
+**Change…** has everything the form has, so a link can become a plain download, get other people or move to another address.
+What you don't touch stays as it is. (#210)
+
+### Open a vault in the web console
+
+A vault's inspector and context menu open it in the web console. Needs Vaulthalla 1.44 or later on the server. (#35)

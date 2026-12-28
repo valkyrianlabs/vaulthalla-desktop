@@ -136,8 +136,18 @@
       "since": "1.43.0"
     },
     {
+      "description": "Changing one setting step by step: settings.change.get, .question, .review, .save and .undo, for the whole server (the setup guide's questions) or one vault. Rights and confirmations are those of the setting that changes. Scoped devices are refused.",
+      "name": "settings.change",
+      "since": "1.44.0"
+    },
+    {
       "description": "The first-time setup guide: setup.guide.get, .state, .answer, .recommended and .update. A full-access paired device connected directly saves its answers on its own session, with no approval; an answer that weakens the sign-in policy, changes passkeys or opens the device port still answers step_up_required. Scoped devices are refused.",
       "name": "setup.guide",
+      "since": "1.44.0"
+    },
+    {
+      "description": "What became of downloads through share links and packages (design/sharing/transfers.md): share.transfer.list, share.transfer.notices with the unsolicited share.transfer.noticed event, `transfers` and `notify` of ShareLink and Package.",
+      "name": "share.transfers",
       "since": "1.44.0"
     },
     {
@@ -985,7 +995,7 @@
       "name": "AuditEvent"
     },
     {
-      "description": "auditing.audit_log.* (Config.cpp to_json(AuditLogConfig)). Sizes are \"<n>MB\"/\"<n>GB\", the interval \"<n>h\"/\"<n>d\".",
+      "description": "auditing.audit_log.* (Config.cpp to_json(AuditLogConfig)). The sizes are there as text (50MB, 1GiB) for older clients, and in bytes, which count when both are sent. The interval is \"<n>h\"/\"<n>d\".",
       "fields": [
         {
           "minimum": 0,
@@ -1000,6 +1010,14 @@
           "required": true,
           "types": [
             "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "rotate_max_size_bytes",
+          "required": false,
+          "types": [
+            "integer"
           ]
         },
         {
@@ -1026,6 +1044,14 @@
           "required": true,
           "types": [
             "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "max_retained_logs_size_bytes",
+          "required": false,
+          "types": [
+            "integer"
           ]
         },
         {
@@ -1473,9 +1499,18 @@
           ]
         },
         {
+          "description": "max_size_bytes in units of 1024 * 1024, for older clients. The bytes count when both are sent.",
           "minimum": 0,
           "name": "max_size_mb",
           "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "max_size_bytes",
+          "required": false,
           "types": [
             "integer"
           ]
@@ -11575,6 +11610,22 @@
           "types": [
             "boolean"
           ]
+        },
+        {
+          "description": "Whether its sender is told when a download is complete or stays interrupted.",
+          "name": "notify",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "model": "ShareTransfers",
+          "name": "transfers",
+          "required": true,
+          "types": [
+            "object"
+          ]
         }
       ],
       "name": "Package"
@@ -11884,6 +11935,14 @@
         },
         {
           "minimum": 0,
+          "name": "max_ram_bytes",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
           "name": "max_cpu_seconds",
           "required": true,
           "types": [
@@ -11902,6 +11961,14 @@
           "minimum": 0,
           "name": "max_output_mb",
           "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "max_output_bytes",
+          "required": false,
           "types": [
             "integer"
           ]
@@ -17570,6 +17637,14 @@
         },
         {
           "minimum": 0,
+          "name": "min_part_size_bytes",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
           "name": "abort_after_days",
           "required": true,
           "types": [
@@ -18781,6 +18856,206 @@
       "name": "Settings"
     },
     {
+      "description": "One setting, for the whole server, for one vault, or both.",
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Empty: only under one vault.",
+          "name": "topic",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "say",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What people type for it, beside its name.",
+          "name": "words",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "server",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "name": "vault",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "What is in force on the whole server, in words; empty without one.",
+          "name": "answer",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "name": "SettingsChangePart"
+    },
+    {
+      "description": "What somebody can want to change; the first list.",
+      "fields": [
+        {
+          "description": "\"vault\" begins with the vault, and offers what that vault has of its own.",
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "title",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "text",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Its words in the sentence \"I'd like to change …\".",
+          "name": "say",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "name": "SettingsChangeTopic"
+    },
+    {
+      "description": "A vault, and what it has set of its own.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "What is in force there, in words.",
+              "name": "answer",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "False: it follows the server.",
+              "name": "own",
+              "required": true,
+              "types": [
+                "boolean"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "parts",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "SettingsChangeVault"
+    },
+    {
+      "description": "A setting that was changed.",
+      "fields": [
+        {
+          "name": "part",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "from",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "to",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "For settings.change.undo; null where nothing can take it back, such as files that are gone for good.",
+          "name": "undo",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "SettingsChanged"
+    },
+    {
       "description": "The first-time setup guide (setup.guide.get).",
       "fields": [
         {
@@ -19267,6 +19542,44 @@
           ]
         },
         {
+          "description": "Who may open an email-validated link.",
+          "fields": [
+            {
+              "description": "Null: added before the server kept addresses, and not used since.",
+              "name": "email",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "vault_role_id",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "items": "object",
+          "name": "recipients",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "The role a public link's visitors get.",
+          "minimum": 0,
+          "name": "vault_role_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
           "description": "Bitmask of operations, bit i = the i-th of: metadata, list, preview, download, upload, mkdir, overwrite.",
           "minimum": 0,
           "name": "allowed_ops",
@@ -19480,6 +19793,64 @@
           ]
         },
         {
+          "description": "The linked server whose address it has; null: this server's own.",
+          "fields": [
+            {
+              "name": "node_id",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "name": "name",
+              "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "null: it doesn't hand it out at the moment.",
+              "name": "url",
+              "required": true,
+              "types": [
+                "string",
+                "null"
+              ]
+            }
+          ],
+          "name": "via",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "true: its maker may not send files of the vault through a linked server any more, so it doesn't open.",
+          "name": "via_denied",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Whether its maker is told when a download is complete or stays interrupted.",
+          "name": "notify",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "model": "ShareTransfers",
+          "name": "transfers",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        },
+        {
           "description": "The link's free-form JSON metadata (the creator's; {} when none or unparsable).",
           "name": "metadata",
           "required": true,
@@ -19588,6 +19959,254 @@
       "name": "SharePublicLink"
     },
     {
+      "description": "One download through a share link or a package, over however many connections and visits it takes.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "share_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What it is called where it arrives.",
+          "name": "name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The address they confirmed; null: a link that anybody may open.",
+          "name": "email",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "user_agent",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "size_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "How much of it was sent. What was sent twice counts once.",
+          "minimum": 0,
+          "name": "sent_bytes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Bytes a second; null unless it runs.",
+          "minimum": 0,
+          "name": "speed",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "complete: every byte was sent. interrupted: it stopped, and may still go on where it did.",
+          "enum": [
+            "running",
+            "interrupted",
+            "complete"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Why it is interrupted. left: the other end closed the connection, or it broke off. stalled: nothing was taken for too long. link_closed: the link was paused, ended or changed. unreadable: a file couldn't be read.",
+          "enum": [
+            "left",
+            "stalled",
+            "link_closed",
+            "server_stopped",
+            "unreadable"
+          ],
+          "name": "reason",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "How often it went on after an interruption.",
+          "minimum": 0,
+          "name": "resumes",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Epoch seconds, as all times here.",
+          "name": "started_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "When the last byte went out.",
+          "name": "moved_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "When it was complete, or stopped.",
+          "name": "ended_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "name": "ShareTransfer"
+    },
+    {
+      "description": "What whoever made a link is told about a download of it.",
+      "fields": [
+        {
+          "description": "The download's; it can be told about twice, interrupted and then complete.",
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "enum": [
+            "complete",
+            "interrupted"
+          ],
+          "name": "kind",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "When they were told, epoch seconds.",
+          "name": "at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "share_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The link's or package's name; may be empty.",
+          "name": "share_name",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "package",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "model": "ShareTransfer",
+          "name": "transfer",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "name": "ShareTransferNotice"
+    },
+    {
+      "description": "What became of the downloads of a share link or a package, in short (design/sharing/transfers.md). A download that was interrupted and went on is one.",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "running",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "interrupted",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "complete",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "One that runs now, else the one that moved last; null: nobody downloaded it since the server keeps this record (1.44).",
+          "model": "ShareTransfer",
+          "name": "latest",
+          "required": true,
+          "types": [
+            "object",
+            "null"
+          ]
+        }
+      ],
+      "name": "ShareTransfers"
+    },
+    {
       "description": "The file a finished share upload created, as the share sees it: protocols::ws::handler::share::Upload::uploadedFileJson.",
       "fields": [
         {
@@ -19664,6 +20283,15 @@
           "required": true,
           "types": [
             "boolean"
+          ]
+        },
+        {
+          "description": "https://host[:port] where other people reach this server: the address of its links. null: links have the address their maker uses. Absent from older clients' settings updates: unchanged.",
+          "name": "public_url",
+          "required": false,
+          "types": [
+            "string",
+            "null"
           ]
         }
       ],
@@ -35383,7 +36011,7 @@
       "description": "vaults.smart_versioning.*: what the server keeps of files changed in their buckets without Vaulthalla, until somebody decides (Config.cpp to_json(VaultsConfig)).",
       "fields": [
         {
-          "description": "Of all vaults together, in GiB. 0: nothing is kept for a decision.",
+          "description": "Of all vaults together, in GB. 0: nothing is kept for a decision.",
           "name": "limit_gb",
           "required": true,
           "types": [
@@ -35486,7 +36114,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "bc8848ca6db4696c3350c48a2bb92084e628906c2531ef7036978ef94ee03251",
+  "models_hash": "7735368c9a8910c22bd6f0d5fa11c9d5e738bf327e2c654816c0f0290d1a83c4",
   "protocol": {
     "min": 1,
     "version": 1
@@ -52601,6 +53229,15 @@
           "required": true,
           "types": [
             "object"
+          ]
+        },
+        {
+          "description": "https://host[:port] of the web console: email.base_url, else the first https address passkeys are used at (auth.webauthn.origins), else sharing.public_url. null: none is set, or nobody is signed in on this connection.",
+          "name": "console_url",
+          "required": true,
+          "types": [
+            "string",
+            "null"
           ]
         }
       ],
@@ -70954,6 +71591,14 @@
           ]
         },
         {
+          "description": "Whether you are told when a download is complete, or stays interrupted for half an hour. Default true.",
+          "name": "notify",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
           "description": "true: keep it to work on; its link doesn't work yet. Default true.",
           "name": "draft",
           "required": false,
@@ -70997,7 +71642,7 @@
           "description": "null while it is a draft or its server is away, and for anybody but its sender.",
           "fields": [
             {
-              "description": "https://… of the linked server that hands it out; null: this server's own address.",
+              "description": "https://… of the linked server that hands it out, else this server's sharing.public_url; null: this server has no public address, so it is whatever the client is using.",
               "name": "origin",
               "required": true,
               "types": [
@@ -71366,7 +72011,7 @@
       ],
       "response": [
         {
-          "description": "https://… of the linked server that hands it out; null: this server's own address.",
+          "description": "https://… of the linked server that hands it out, else this server's sharing.public_url; null: this server has no public address, so it is whatever the client is using.",
           "name": "origin",
           "required": true,
           "types": [
@@ -71434,7 +72079,7 @@
       ],
       "response": [
         {
-          "description": "https://… of the linked server that hands it out; null: this server's own address.",
+          "description": "https://… of the linked server that hands it out, else this server's sharing.public_url; null: this server has no public address, so it is whatever the client is using.",
           "name": "origin",
           "required": true,
           "types": [
@@ -71549,6 +72194,15 @@
           ]
         },
         {
+          "description": "This server's own public address (sharing.public_url).",
+          "name": "origin",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
           "description": "Linked servers a package can be given to: switched on on both (peer.packages.set).",
           "fields": [
             {
@@ -71571,6 +72225,14 @@
               "types": [
                 "string",
                 "null"
+              ]
+            },
+            {
+              "description": "Share links that are just a download too (share.link.create via).",
+              "name": "share_links",
+              "required": true,
+              "types": [
+                "boolean"
               ]
             }
           ],
@@ -71692,6 +72354,18 @@
           "types": [
             "string"
           ]
+        },
+        {
+          "description": "What the token opens: a share link that is just a download, shown as a package of one thing. Absent: a package.",
+          "enum": [
+            "share_link"
+          ],
+          "name": "kind",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -71805,6 +72479,18 @@
           "types": [
             "string"
           ]
+        },
+        {
+          "description": "What the token opens: a share link that is just a download, shown as a package of one thing. Absent: a package.",
+          "enum": [
+            "share_link"
+          ],
+          "name": "kind",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -71887,6 +72573,18 @@
           "required": false,
           "types": [
             "string"
+          ]
+        },
+        {
+          "description": "What the token opens: a share link that is just a download, shown as a package of one thing. Absent: a package.",
+          "enum": [
+            "share_link"
+          ],
+          "name": "kind",
+          "required": false,
+          "types": [
+            "string",
+            "null"
           ]
         }
       ],
@@ -72140,6 +72838,14 @@
           ]
         },
         {
+          "description": "Whether you are told when a download is complete, or stays interrupted for half an hour. Default true.",
+          "name": "notify",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
           "description": "false: from now on its link works. A package that was sent stays sent.",
           "name": "draft",
           "required": false,
@@ -72183,7 +72889,7 @@
           "description": "null while it is a draft or its server is away, and for anybody but its sender.",
           "fields": [
             {
-              "description": "https://… of the linked server that hands it out; null: this server's own address.",
+              "description": "https://… of the linked server that hands it out, else this server's sharing.public_url; null: this server has no public address, so it is whatever the client is using.",
               "name": "origin",
               "required": true,
               "types": [
@@ -82572,6 +83278,17 @@
           ]
         },
         {
+          "description": "What the token opens: a share link that is just a download, asked only of a server whose peer.hello names the feature share_links. Absent: a package.",
+          "enum": [
+            "share_link"
+          ],
+          "name": "kind",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
           "description": "Who came to the sender, in its words: for limits and the audit trail.",
           "fields": [
             {
@@ -82616,7 +83333,7 @@
         {
           "fields": [
             {
-              "description": "200, 206, 304, 404, 409 (archived), 412, 416, 429 or 503.",
+              "description": "200, 206, 303 (a share link whose page asks for an address first), 304, 404, 409 (archived), 412, 416, 429 or 503.",
               "minimum": 0,
               "name": "status",
               "required": true,
@@ -82800,6 +83517,17 @@
         },
         {
           "name": "code",
+          "required": false,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What the token opens: a share link that is just a download, asked only of a server whose peer.hello names the feature share_links. Absent: a package.",
+          "enum": [
+            "share_link"
+          ],
+          "name": "kind",
           "required": false,
           "types": [
             "string"
@@ -94688,6 +95416,536 @@
     {
       "auth": "human",
       "client_timeout_ms": 15000,
+      "command": "settings.change.get",
+      "confirmations": [],
+      "description": "What can be changed step by step: topics, settings with what is set, and the vaults with their own. Super admins only.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The console's own address (\"https://files.example.com\"); passkeys need it. Other clients leave it out.",
+          "name": "origin",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "items": "object",
+          "model": "SettingsChangeTopic",
+          "name": "topics",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SettingsChangePart",
+          "name": "parts",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SettingsChangeVault",
+          "name": "vaults",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "settings.change.question",
+      "confirmations": [],
+      "description": "The question about one setting, with its choices and what is set. Super admins only.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "A part's id (settings.change.get).",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "idle"
+            ]
+          },
+          "name": "part",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Only for this vault; absent for the whole server.",
+          "minimum": 0,
+          "name": "vault_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The console's own address (\"https://files.example.com\"); passkeys need it. Other clients leave it out.",
+          "name": "origin",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "model": "SetupGuideQuestion",
+          "name": "question",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "settings.change.review",
+      "confirmations": [],
+      "description": "What a change would do, before it is saved. Changes nothing. Super admins only.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "A part's id (settings.change.get).",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "idle"
+            ]
+          },
+          "name": "part",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Only for this vault; absent for the whole server.",
+          "minimum": 0,
+          "name": "vault_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The console's own address (\"https://files.example.com\"); passkeys need it. Other clients leave it out.",
+          "name": "origin",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "One of the question's choices' ids.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "minutes_30"
+            ]
+          },
+          "name": "choice",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "cost_warning: the amount a month in US dollars (\"10\").",
+          "name": "value",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "name": "part",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "from",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "to",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "It is set already.",
+          "name": "same",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Less time in the trash: what that means for the files in it, in words. Whoever has read it saves with settings.change.save's confirm.",
+          "name": "gone",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "What else happens because of it, in words.",
+          "items": "string",
+          "name": "effects",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "settings.change.save",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "trash_keep_less",
+          "description": "Files in the trash would go sooner: says how many, and how much that is."
+        }
+      ],
+      "description": "Save one change. The same rights and confirmations as changing it on the Settings page or in the vault's settings. Super admins only.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "A part's id (settings.change.get).",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "idle"
+            ]
+          },
+          "name": "part",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Only for this vault; absent for the whole server.",
+          "minimum": 0,
+          "name": "vault_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The console's own address (\"https://files.example.com\"); passkeys need it. Other clients leave it out.",
+          "name": "origin",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "One of the question's choices' ids.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "minutes_30"
+            ]
+          },
+          "name": "choice",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "cost_warning: the amount a month in US dollars (\"10\").",
+          "name": "value",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The person has read what goes for good.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown",
+        "trash_keep_less"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "response": [
+        {
+          "name": "part",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "from",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "to",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "For settings.change.undo; null where nothing can take it back, such as files that are gone for good.",
+          "name": "undo",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "response_model": "SettingsChanged",
+      "step_up": "settings",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "settings.change.undo",
+      "confirmations": [
+        {
+          "accept_field": "confirm",
+          "code": "trash_keep_less",
+          "description": "Files in the trash would go sooner: says how many, and how much that is."
+        }
+      ],
+      "description": "Set again what was set before a save: only by whoever saved it, and only while nobody has changed it since. Super admins only.",
+      "effect": "write",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "What settings.change.save returned.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "00000000000000000000000000000000"
+            ]
+          },
+          "name": "undo",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The person has read what goes for good.",
+          "name": "confirm",
+          "required": false,
+          "types": [
+            "boolean",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown",
+        "trash_keep_less"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "not_found",
+        "conflict",
+        "unauthorized",
+        "step_up_required",
+        "recovery_cooldown"
+      ],
+      "response": [
+        {
+          "name": "part",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "from",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "to",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "For settings.change.undo; null where nothing can take it back, such as files that are gone for good.",
+          "name": "undo",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "response_model": "SettingsChanged",
+      "step_up": "settings",
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
       "command": "settings.get",
       "confirmations": [],
       "description": "The daemon's whole settings document (config.yaml as JSON, without secrets). Super admins only.",
@@ -95331,6 +96589,80 @@
           "types": [
             "string",
             "null"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 30000,
+      "command": "share.address.check",
+      "confirmations": [],
+      "description": "Whether links open at their address: this server asks it over the internet for a number only it can answer. For share links and packages alike. An answer holds for half a minute.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The node id of a linked server (package.options servers); null: this server's own address.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized",
+        "conflict",
+        "package_server_away"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized",
+        "conflict",
+        "package_server_away"
+      ],
+      "response": [
+        {
+          "description": "opens: it leads here, over a public address. opens_inside: it does, but from here that is a private address, so outside is another matter. no_address: none is set (sharing.public_url). no_name: the name isn't known. no_answer: nothing answers, which many home routers do to their own address. certificate: browsers warn. elsewhere: something else answers. away: the linked server doesn't reach this one now.",
+          "enum": [
+            "opens",
+            "opens_inside",
+            "no_address",
+            "no_name",
+            "no_answer",
+            "certificate",
+            "elsewhere",
+            "away"
+          ],
+          "name": "state",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "origin",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "For whoever is about to send a link.",
+          "name": "message",
+          "required": true,
+          "types": [
+            "string"
           ]
         }
       ],
@@ -96266,6 +97598,23 @@
           ]
         },
         {
+          "description": "The node id of a linked server whose address the link has (package.options servers with share_links). Only for link_type download. null: this server's own.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Whether you are told when a download is complete, or stays interrupted for half an hour. Default true.",
+          "name": "notify",
+          "required": false,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
           "description": "The vault role every share session gets.",
           "fields": [
             {
@@ -96625,7 +97974,9 @@
         "not_found",
         "conflict",
         "unauthorized",
-        "identity_check_shares_not_allowed"
+        "identity_check_shares_not_allowed",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "refusal_kinds": [
         "denied",
@@ -96633,7 +97984,9 @@
         "not_found",
         "conflict",
         "unauthorized",
-        "identity_check_shares_not_allowed"
+        "identity_check_shares_not_allowed",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "response": [
         {
@@ -96646,6 +97999,23 @@
         },
         {
           "name": "public_token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "https://… the link opens at: the linked server's that hands it out, else this server's sharing.public_url. null: this server has no public address, so it is whatever the client is using.",
+          "name": "origin",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The address to send, behind `origin`: /download/link?t=<token> for a public download (it starts at once), else the link's page, /share#<token>. At a linked server it names this one (&via=<node id>, .<node id>). Returned once, like the token.",
+          "name": "url_path",
           "required": true,
           "types": [
             "string"
@@ -96938,13 +98308,17 @@
         "denied",
         "not_found",
         "invalid",
-        "unauthorized"
+        "unauthorized",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "refusal_kinds": [
         "denied",
         "not_found",
         "invalid",
-        "unauthorized"
+        "unauthorized",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "response": [
         {
@@ -96957,6 +98331,23 @@
         },
         {
           "name": "public_token",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "https://… the link opens at: the linked server's that hands it out, else this server's sharing.public_url. null: this server has no public address, so it is whatever the client is using.",
+          "name": "origin",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "The address to send, behind `origin`: /download/link?t=<token> for a public download (it starts at once), else the link's page, /share#<token>. At a linked server it names this one (&via=<node id>, .<node id>). Returned once, like the token.",
+          "name": "url_path",
           "required": true,
           "types": [
             "string"
@@ -97242,6 +98633,23 @@
           "types": [
             "object",
             "string"
+          ]
+        },
+        {
+          "description": "The node id of a linked server whose address the link has (package.options servers with share_links). Only for link_type download. null: this server's own.",
+          "name": "via",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Whether you are told when a download is complete, or stays interrupted for half an hour. Default true.",
+          "name": "notify",
+          "required": false,
+          "types": [
+            "boolean"
           ]
         },
         {
@@ -97602,13 +99010,17 @@
         "denied",
         "not_found",
         "invalid",
-        "unauthorized"
+        "unauthorized",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "refusal_kinds": [
         "denied",
         "not_found",
         "invalid",
-        "unauthorized"
+        "unauthorized",
+        "package_server_unavailable",
+        "package_server_denied"
       ],
       "response": [
         {
@@ -97725,7 +99137,7 @@
       "client_timeout_ms": 15000,
       "command": "share.session.open",
       "confirmations": [],
-      "description": "Open a share session from a public link token. A public link is ready at once (the socket switches to share mode); an email-validated link answers email_required with a pending session to verify through share.email.challenge.*. Reopening the socket's own ready share returns its session.",
+      "description": "Open a share session from a public link token. A public link is ready at once (the socket switches to share mode); an email-validated link answers email_required with a pending session to verify through share.email.challenge.*. Reopening the socket's own ready share returns its session. With the session_token of an earlier visit it goes on with that session, if it is still open and belongs to this link.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -97744,6 +99156,14 @@
           "required": true,
           "types": [
             "string"
+          ]
+        },
+        {
+          "name": "session_token",
+          "required": false,
+          "types": [
+            "string",
+            "null"
           ]
         }
       ],
@@ -97795,6 +99215,142 @@
           "required": true,
           "types": [
             "string"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "share.transfer.list",
+      "confirmations": [],
+      "description": "The downloads of a share link or a package: those that run, then the latest first. For whoever may see the link.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "The link's id, or the package's.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "share",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "name": "share_id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "At most 500. Default 100. The server keeps the latest 500 of a link.",
+          "minimum": 0,
+          "name": "limit",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "not_found",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "not_found",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "items": "object",
+          "model": "ShareTransfer",
+          "name": "transfers",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "name": "notify",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
+      "command": "share.transfer.notices",
+      "confirmations": [],
+      "description": "What you were told about downloads of your own links and packages since a point in time, oldest first: that one is complete, or has been interrupted for half an hour. A session that is signed in when it happens gets the unsolicited frame {\"command\": \"share.transfer.noticed\", \"data\": {\"notice\": ShareTransferNotice}} (no requestId). Links whose `notify` is off say nothing, and no link more than 20 times a day.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Epoch seconds: the `now` of the last answer.",
+          "generator": {
+            "kind": "const",
+            "values": [
+              "0"
+            ]
+          },
+          "name": "since",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "At most 500. Default 100.",
+          "minimum": 0,
+          "name": "limit",
+          "required": false,
+          "types": [
+            "integer"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "items": "object",
+          "model": "ShareTransferNotice",
+          "name": "notices",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "name": "now",
+          "required": true,
+          "types": [
+            "integer"
           ]
         }
       ],
@@ -102737,7 +104293,7 @@
         {
           "accept_field": "confirm",
           "code": "outside_upload",
-          "description": "Bringing the versions back sends 1 GiB or 1000 files and more to the bucket again. The message has the amount and its list price."
+          "description": "Bringing the versions back sends 1 GB or 1000 files and more to the bucket again. The message has the amount and its list price."
         }
       ],
       "description": "Decide which version of an event's files stays. What a decision replaces, and what was kept and isn't needed any more, goes to the trash. Needs Overwrite on each file; the result has what went wrong per file, and those stay open. Works for about 20 seconds and in the order of ids: while result.left isn't 0, send it again, with only the last so many of ids. Audited sync.outside.decide.",
@@ -111827,5 +113383,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "97523e401c0180ebecf8fd5a510ced0afaaf3c3106f5280d7e8d299aced68ec1"
+  "ws_hash": "3bf14ccda48b9ea3d23dd06100dafc1ea1574871c3c18d052d51cef69846be8c"
 }
