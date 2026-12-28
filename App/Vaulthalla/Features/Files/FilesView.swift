@@ -960,10 +960,15 @@ private struct FilesScreen: View {
 
     /// `vaultID`: ask again there only, of the vaults where the account isn't asked even when the old content is lost.
     private func setAsksBeforeReplacing(_ ask: Bool, in vaultID: Int64? = nil) {
+        let before = replaceAsking
         if vaultID == nil { replaceAsking?.ask = ask }
         Task {
-            if let failure = await ReplaceAsking.set(ask, in: vaultID, on: queries) { problem = failure }
-            replaceAsking = await ReplaceAsking.current(on: queries)
+            if let failure = await ReplaceAsking.set(ask, in: vaultID, on: queries) {
+                replaceAsking = before
+                problem = failure
+            } else if let now = await ReplaceAsking.current(on: queries) {
+                replaceAsking = now
+            }
         }
     }
 
