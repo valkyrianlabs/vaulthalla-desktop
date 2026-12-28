@@ -11,6 +11,7 @@ struct DetailView: View {
             if let node = model.selectedNode, model.nodePage != .allNodes {
                 nodePage(node)
                     .navigationSubtitle(node.displayName)
+                    .offersSetupGuide(for: node)
                     .id(node.id)
             } else if model.allNodesPage == .home {
                 HomeView()

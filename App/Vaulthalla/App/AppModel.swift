@@ -80,6 +80,8 @@ final class AppModel {
     var mirrorFocus: MirrorFocus?
 
     var sheet: Sheet?
+    /// The server whose setup guide is open (``SetupGuideSheet``).
+    var setupGuideNode: NodeID?
     /// The Pair Another Device sheets open on this Mac, by node: while one's window is open, its pending requests are
     /// listed in the menu bar panel too (issue #96). Registered by the sheet, removed when it closes.
     private(set) var openPairings: [NodeID: PairAnotherDevice] = [:]

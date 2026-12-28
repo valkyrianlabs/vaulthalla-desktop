@@ -17,6 +17,9 @@ struct NodeOverviewView: View {
         let queries = model.liveQueries(for: node)
         NodePage(node: node, section: .overview, title: page == .summary ? nil : page.title,
                  subtitle: page == .summary ? nil : page.subtitle) {
+            if page == .summary, node.pairing.isPaired, let queries {
+                SetupGuidePanel(node: node, queries: queries, place: .first)
+            }
             if let queries {
                 HealthPages(node: node, queries: queries, page: page)
                     .environment(queries)
@@ -34,9 +37,13 @@ struct NodeOverviewView: View {
                     }
                 }
                 if node.pairing.isPaired, let queries {
+                    SetupGuidePanel(node: node, queries: queries, place: .last)
                     KeyBackupPanel(node: node, queries: queries)
                 }
             }
+        }
+        .background {
+            if node.pairing.isPaired, let queries { SetupGuideRefresher(queries: queries) }
         }
         // An All Nodes alert names the card it's about (`healthFocus`): open its panel and mark what's behind it.
         .task(id: model.healthFocus) {

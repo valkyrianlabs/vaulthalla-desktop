@@ -32,6 +32,8 @@ import VHCore
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
 /// `-VHDebugServerSpaceSheet keep|stopKeeping|free|disk|cloud` opens that sheet for the item, and
 /// `-VHDebugFilesMenu YES` writes its menu (as icons) to `<name>.menu.txt`;
+/// `-VHDebugSetupGuide <question id>|summary` opens a new server's setup guide there, `-VHDebugSetupGuideAnswered YES` with
+/// the recommended answers given (`SetupGuidePreviewData`);
 /// `-VHDebugVaultTrash YES`, with `-VHDebugVault <id>`, opens its settings on its trash;
 /// `-VHDebugRecoveryKeys sync|restore|restore-result|restore-salvage|settings` opens a Recovery Keys sheet;
 /// with `1:mirroredVaults`, `-VHDebugMirror <vault id>` opens a mirror's detail and `-VHDebugMirrorsEmpty YES` empties

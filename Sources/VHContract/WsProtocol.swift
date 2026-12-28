@@ -80,6 +80,8 @@ public struct WsCapability: RawRepresentable, Hashable, Sendable, ExpressibleByS
     /// `sync.progress.*` with the `sync.progress.changed` push, and `sync.parity.*`. Desktop has no Sync page for a node
     /// without it.
     public static let syncProgress: WsCapability = "sync.progress"
+    /// The setup guide (`setup.guide.*`), and that a full-access device saves its answers on its own session.
+    public static let setupGuide: WsCapability = "setup.guide"
 
     /// The capabilities this build looks for (each one is in the vendored contract's `WsContract.capabilities`, except
     /// those in ``awaitingContract``).
