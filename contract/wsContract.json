@@ -20373,6 +20373,7 @@
           ]
         },
         {
+          "description": "Of several: the first that is stopped, else the first. The rest is about this one.",
           "name": "bucket",
           "required": true,
           "types": [
@@ -20426,6 +20427,86 @@
           "required": true,
           "types": [
             "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "While stopped: what sync.bucket.resend sends at the most. Absent before 1.44.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "to_send",
+          "required": false,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "While stopped: files that are not on this server's disk and were in this bucket alone. Nothing here can send them again: say so before sync.bucket.resend. Absent before 1.44.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Up to 100 of them, by path.",
+              "fields": [
+                {
+                  "name": "path",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "first",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "lost",
+          "required": false,
+          "types": [
+            "object",
             "null"
           ]
         },
@@ -20609,7 +20690,7 @@
           ]
         },
         {
-          "description": "not_taken.first is left out: the caller may not be told the vault's names.",
+          "description": "not_taken.first and lost.first are left out: the caller may not be told the vault's names.",
           "name": "names_hidden",
           "required": true,
           "types": [
@@ -32485,7 +32566,7 @@
           ]
         },
         {
-          "description": "hydrate: every file is fetched and verified first; in_place (managed storage, the bucket out of reach): no request to the bucket, files held only there are listed in lost.",
+          "description": "hydrate: every file is fetched and verified first; in_place (the bucket isn't the one the vault knew, or managed storage out of reach): no request to the bucket, files held only there are listed in lost.",
           "enum": [
             "hydrate",
             "in_place"
@@ -35405,7 +35486,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "af97ccc94315f3128122f4b0acaba22aa24d8e016c51408b2c2aa7e89a12d7c0",
+  "models_hash": "bc8848ca6db4696c3350c48a2bb92084e628906c2531ef7036978ef94ee03251",
   "protocol": {
     "min": 1,
     "version": 1
@@ -101037,6 +101118,7 @@
           ]
         },
         {
+          "description": "Of several: the first that is stopped, else the first. The rest is about this one.",
           "name": "bucket",
           "required": true,
           "types": [
@@ -101090,6 +101172,86 @@
           "required": true,
           "types": [
             "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "While stopped: what sync.bucket.resend sends at the most. Absent before 1.44.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "to_send",
+          "required": false,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "While stopped: files that are not on this server's disk and were in this bucket alone. Nothing here can send them again: say so before sync.bucket.resend. Absent before 1.44.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Up to 100 of them, by path.",
+              "fields": [
+                {
+                  "name": "path",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "first",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "lost",
+          "required": false,
+          "types": [
+            "object",
             "null"
           ]
         },
@@ -101273,7 +101435,7 @@
           ]
         },
         {
-          "description": "not_taken.first is left out: the caller may not be told the vault's names.",
+          "description": "not_taken.first and lost.first are left out: the caller may not be told the vault's names.",
           "name": "names_hidden",
           "required": true,
           "types": [
@@ -101311,6 +101473,15 @@
           "types": [
             "integer"
           ]
+        },
+        {
+          "description": "SyncBucketStatus.bucket as the person saw it: refused when that one isn't stopped.",
+          "name": "bucket",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
         }
       ],
       "refusal_codes": [
@@ -101346,6 +101517,7 @@
           ]
         },
         {
+          "description": "Of several: the first that is stopped, else the first. The rest is about this one.",
           "name": "bucket",
           "required": true,
           "types": [
@@ -101399,6 +101571,86 @@
           "required": true,
           "types": [
             "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "While stopped: what sync.bucket.resend sends at the most. Absent before 1.44.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            }
+          ],
+          "name": "to_send",
+          "required": false,
+          "types": [
+            "object",
+            "null"
+          ]
+        },
+        {
+          "description": "While stopped: files that are not on this server's disk and were in this bucket alone. Nothing here can send them again: say so before sync.bucket.resend. Absent before 1.44.",
+          "fields": [
+            {
+              "minimum": 0,
+              "name": "files",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "minimum": 0,
+              "name": "bytes",
+              "required": true,
+              "types": [
+                "integer"
+              ]
+            },
+            {
+              "description": "Up to 100 of them, by path.",
+              "fields": [
+                {
+                  "name": "path",
+                  "required": true,
+                  "types": [
+                    "string"
+                  ]
+                },
+                {
+                  "minimum": 0,
+                  "name": "bytes",
+                  "required": true,
+                  "types": [
+                    "integer"
+                  ]
+                }
+              ],
+              "items": "object",
+              "name": "first",
+              "required": true,
+              "types": [
+                "array"
+              ]
+            }
+          ],
+          "name": "lost",
+          "required": false,
+          "types": [
+            "object",
             "null"
           ]
         },
@@ -101582,7 +101834,7 @@
           ]
         },
         {
-          "description": "not_taken.first is left out: the caller may not be told the vault's names.",
+          "description": "not_taken.first and lost.first are left out: the caller may not be told the vault's names.",
           "name": "names_hidden",
           "required": true,
           "types": [
@@ -110401,6 +110653,7 @@
         "key_version_missing",
         "event_sync_active",
         "sync_conflicts_open",
+        "files_in_bucket",
         "several_remotes_unsupported",
         "step_up_required",
         "recovery_cooldown"
@@ -110419,6 +110672,7 @@
         "key_version_missing",
         "event_sync_active",
         "sync_conflicts_open",
+        "files_in_bucket",
         "several_remotes_unsupported",
         "step_up_required",
         "recovery_cooldown"
@@ -111547,5 +111801,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "1a41bdb8b08d7900a1420283e59ccf8a71f5081fb1dc223b1cadde54f141b2b4"
+  "ws_hash": "51d2e1bcc7fe56d729d660a76b0f4825dc15cf0c698d53f7671395610955e527"
 }

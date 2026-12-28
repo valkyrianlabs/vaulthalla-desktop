@@ -35,8 +35,42 @@ nonisolated enum SyncPreviewData: PreviewFeature {
         case .syncParityMissing:
             return WsModel.SyncMissingPage(vaultID: 3, remoteID: 1, namesHidden: false, offset: 0, total: Int64(missing.count),
                                            files: missing)
+        case .syncOutsideList:
+            let scene = UserDefaults.standard.string(forKey: "VHDebugOutside") ?? ""
+            let events = scene == "small" ? [small] : scene == "large" ? [large] : scene == "both" ? [large, small] : []
+            return Ws.Sync.Outside.List.Response(now: now, events: full ? events : [], often: full && scene == "advice"
+                ? [.init(vaultID: 4, vaultName: "Documents", events: 4)] : [])
+        case .syncOutsideFiles: return WsModel.OutsideFiles(total: Int64(outsideFiles.count), offset: 0, files: outsideFiles)
         default: return nil
         }
+    }
+
+    // MARK: Changed outside Vaulthalla (`-VHDebugOutside small|large|both|advice`, `-VHDebugOutsideFiles YES`)
+
+    private static var small: WsModel.OutsideEvent {
+        .init(id: 1, vaultID: 4, vaultName: "Documents", remoteID: 5, remoteName: "r2", provider: "Cloudflare R2", bucket: "archive-r2",
+              startedAt: now - 9000, lastAt: now - 8400, files: 14, changed: 11, deleted: 2, both: 1, keptFiles: 13, keptBytes: bytes(1.2),
+              notHere: 1, notFetched: 0, letGo: 0, share: 1.2, large: false, endsAt: nil, held: false, limitBytes: bytes(25),
+              canHold: false, mayDecide: true)
+    }
+
+    private static var large: WsModel.OutsideEvent {
+        .init(id: 2, vaultID: 3, vaultName: "Photo Archive", remoteID: 2, remoteName: "b2", provider: "Backblaze B2", bucket: "archive-b2",
+              startedAt: now - 4200, lastAt: now - 3900, files: 171, changed: 0, deleted: 171, both: 0, keptFiles: 171, keptBytes: bytes(248),
+              notHere: 0, notFetched: 0, letGo: 0, share: 41.5, large: true, endsAt: now + 78_000, held: false, limitBytes: bytes(25),
+              canHold: true, mayDecide: true, freeBytes: bytes(1200), trashRoomBytes: bytes(88))
+    }
+
+    private static var outsideFiles: [WsModel.OutsideFiles.File] {
+        typealias File = WsModel.OutsideFiles.File
+        return [File(id: 1, path: "/Plans/Budget.xlsx", what: "changed", now: "bucket", mine: .init(bytes: 48_200, modifiedAt: now - 260_000),
+                     theirs: .init(bytes: 51_900, modifiedAt: now - 9000), state: "kept", inBetween: 0),
+                File(id: 2, path: "/Plans/Seating.pdf", what: "deleted", now: "bucket", mine: .init(bytes: 2_310_000, modifiedAt: now - 900_000),
+                     theirs: nil, state: "kept", inBetween: 0),
+                File(id: 3, path: "/Notes/Crew.md", what: "both", now: "server", mine: .init(bytes: 6200, modifiedAt: now - 8300),
+                     theirs: .init(bytes: 5900, modifiedAt: now - 8700), state: "kept", inBetween: 0),
+                File(id: 4, path: "/Scans/Lease 2019.pdf", what: "changed", now: "bucket", mine: .init(bytes: 8_400_000, modifiedAt: now - 5_000_000),
+                     theirs: .init(bytes: 8_100_000, modifiedAt: now - 8500), state: "not_here", inBetween: 0)]
     }
 
     // MARK: Samples
