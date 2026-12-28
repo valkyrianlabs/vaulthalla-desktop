@@ -1,10 +1,13 @@
 import SwiftUI
 import VHContract
+import VHCore
+import VHNodes
 
-/// The selected link: what it shares and how, its limits and filters, how it has been used, and its history.
-/// The contract has no per-link access log, so usage is the link's own counters and last access.
+/// The selected link: what people get and who they are, its limits and filters, its downloads, and its history.
 struct ShareInspector: View {
     var row: ShareRow
+    var node: Node
+    var queries: NodeQueries
     /// The address issued for it while the screen was open; nil once the token can't be shown again.
     var link: IssuedLink?
     var updaterName: (Int64) -> String
@@ -21,6 +24,12 @@ struct ShareInspector: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
 
+                if row.opensNowhere {
+                    Callout(tone: .warn, systemImage: "link.badge.plus") {
+                        Text("\(share.throughServer?.name ?? "The linked server") doesn’t hand this link out at the moment, so nobody can open it. Choose “Change…” to share it another way.")
+                    }
+                }
+
                 ShareInspectorSection("Shares") {
                     DefinitionList(items: [
                         ("Vault", row.vaultName),
@@ -29,7 +38,7 @@ struct ShareInspector: View {
                     ], monospacedValues: ["Path"], termWidth: Self.termWidth)
                 }
 
-                ShareInspectorSection("Access") {
+                ShareInspectorSection("Who gets what") {
                     DefinitionList(items: access, termWidth: Self.termWidth)
                 }
 
@@ -40,6 +49,12 @@ struct ShareInspector: View {
                 if !filters.isEmpty {
                     ShareInspectorSection("File filters") {
                         DefinitionList(items: filters, termWidth: Self.termWidth)
+                    }
+                }
+
+                if share.transfers != nil {
+                    ShareInspectorSection("Downloads") {
+                        ShareDownloadsList(shareID: share.id, queries: queries)
                     }
                 }
 
@@ -88,11 +103,11 @@ struct ShareInspector: View {
                 Button("Copy Link", systemImage: "doc.on.doc", action: onCopy)
                     .disabled(link == nil)
                     .help(link == nil
-                          ? "The full link is only shown when it's created or rotated. Rotate it to get a new one."
+                          ? "A link’s address is only shown when it is made. Replace the link to get a new one."
                           : "Copy the link")
                 if row.state != .revoked {
-                    Button("Edit…", action: onEdit)
-                    Button("Rotate…", action: onRotate)
+                    Button("Change…", action: onEdit)
+                    Button("Replace Link…", action: onRotate)
                     Button("Revoke…", role: .destructive, action: onRevoke)
                 }
             }
@@ -107,11 +122,17 @@ struct ShareInspector: View {
 
     private var access: [(term: String, value: String)] {
         let share = row.share
+        let named = share.accessMode == WsModel.ShareLink.AccessMode.emailValidated
+        let known = share.recipients?.compactMap(\.email) ?? []
         var items: [(term: String, value: String)] = [
-            ("Kind", row.kindTitle),
-            ("Who", row.accessTitle),
+            ("They get", row.kindTitle),
+            ("Who", known.count > 1 ? known.joined(separator: ", ") : row.accessTitle),
+            ("Opens at", share.opensAt ?? node.displayName),
             ("Allows", row.operations.capitalizedFirst),
         ]
+        if let gives = row.gives {
+            items.append(("They see", gives.whatTheySee(named: named, isDirectory: row.isDirectory)))
+        }
         if ShareOperation.decode(share.allowedOps).contains(.upload) {
             items.append(("Duplicates", Self.duplicatePolicy(share.duplicatePolicy)))
         }

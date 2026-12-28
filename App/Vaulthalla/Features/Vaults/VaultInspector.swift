@@ -129,6 +129,11 @@ struct VaultInspector: View {
                 Button("Delete…", role: .destructive, action: onDelete)
             }
             .controlSize(.small)
+            if let page = queries.nodeProtocol?.vaultPage(vault.id) {
+                Link("Open in Web Console", destination: page)
+                    .font(.callout)
+                    .help("This vault on \(page.host() ?? node.displayName), in your browser")
+            }
         }
     }
 

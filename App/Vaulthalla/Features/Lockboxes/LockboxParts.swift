@@ -17,7 +17,7 @@ extension AppModel {
         guard let node = node(withID: id), let flows = lockboxCoordinator(for: id) else { return }
         let facts = LockboxNotice.Facts(
             state: change.state, holdsKey: flows.holdsKey(for: change.lockboxID), muted: preferences.isMuted(id),
-            sectionOnScreen: isShowingLockboxes(of: id), enabled: fleet.settings.allows(.lockboxSealed))
+            sectionOnScreen: isShowing(.lockboxes, of: id), enabled: fleet.settings.allows(.lockboxSealed))
         guard LockboxNotice.shouldPost(facts) else { return }
         Task { [weak self] in
             // The title from the node (the push carries only the id and the state); a lockbox it can't name now is
@@ -32,9 +32,9 @@ extension AppModel {
         }
     }
 
-    /// The window is frontmost and showing this node's Lockboxes section: the screen already says it.
-    func isShowingLockboxes(of id: NodeID) -> Bool {
-        NSApp.isActive && MainWindow.isVisible && !showsAllNodes && selectedNodeID == id && selectedSection == .lockboxes
+    /// The window is frontmost and showing this section of the node: the screen already says it.
+    func isShowing(_ section: NodeSection, of id: NodeID) -> Bool {
+        NSApp.isActive && MainWindow.isVisible && !showsAllNodes && selectedNodeID == id && selectedSection == section
     }
 }
 

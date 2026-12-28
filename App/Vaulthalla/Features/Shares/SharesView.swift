@@ -6,8 +6,8 @@ import VHNodes
 import VHTransport
 
 /// The node's share links (`share.link.list`): the caller's own across vaults, or every link of one vault the caller
-/// may manage, in a sortable table with an inspector. Links are created, edited, rotated and revoked here; the full
-/// address is shown once, when a link is created or rotated, because the daemon never returns its token again.
+/// may manage, in a sortable table with an inspector. Links are made, changed, replaced and revoked here; the full
+/// address is shown once, when a link is made or replaced, because the daemon never returns its token again.
 struct SharesView: View {
     var node: Node
 
@@ -84,7 +84,7 @@ private struct SharesScreen: View {
                     HeaderBanner(tone: .warn, systemImage: "link.badge.plus", text: notice)
                 }
                 if let fresh {
-                    IssuedLinkPanel(title: fresh.title, link: fresh.link, node: node) { self.fresh = nil }
+                    IssuedLinkPanel(title: fresh.title, link: fresh.link, node: node, queries: queries) { self.fresh = nil }
                 }
                 if let error = rotate.error ?? revoke.error {
                     HeaderBanner(error: error)
@@ -125,6 +125,10 @@ private struct SharesScreen: View {
             }
         }
         .observing(list)
+        // While somebody downloads, how far they are.
+        .task(id: rows.contains(where: \.isDownloading)) {
+            while rows.contains(where: \.isDownloading), (try? await Task.sleep(for: .seconds(5))) != nil { await list.refresh() }
+        }
         .observing(vaults)
         .observing(users)
         .observing(policyQuery)
@@ -138,21 +142,21 @@ private struct SharesScreen: View {
         }
         .toolbar { toolbar(vaults: vaults.value?.vaults ?? [], policy: policy) }
         .sheet(isPresented: $creating) {
-            CreateShareSheet(node: node, queries: queries, policy: policy, initialVault: scope.vaultID) { share, link in
+            ShareLinkSheet(node: node, queries: queries, purpose: .new(nil, vaultID: scope.vaultID)) { share, link in
                 issued[share.id] = link
                 fresh = (share.id, ShareRow.title(of: share), link)
                 selection = share.id
             }
         }
         .sheet(item: $editing) { row in
-            EditShareSheet(row: row, queries: queries, policy: policy)
+            ShareLinkSheet(node: node, queries: queries, purpose: .change(row))
         }
-        .confirmationDialog("Rotate this link?", isPresented: present($rotating), titleVisibility: .visible,
+        .confirmationDialog("Replace this link?", isPresented: present($rotating), titleVisibility: .visible,
                             presenting: rotating) { row in
-            Button("Rotate Link") { Task { await rotateLink(row) } }
+            Button("Replace Link") { Task { await rotateLink(row) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Anyone using the current link loses access immediately, and its open sessions end. You'll get a new link to send.")
+            Text("The old link stops working at once, also for people who have it open. You get a new one to send; everything else stays as it is.")
         }
         .confirmationDialog("Revoke this link?", isPresented: present($revoking), titleVisibility: .visible,
                             presenting: revoking) { row in
@@ -161,7 +165,7 @@ private struct SharesScreen: View {
         } message: { row in
             Text("“\(row.title)” stops working for everyone, permanently. Its sessions end on their next request.")
         }
-        .serverConfirmation(rotate, title: "Rotate the link?", confirmLabel: "Rotate")
+        .serverConfirmation(rotate, title: "Replace the link?", confirmLabel: "Replace")
         .serverConfirmation(revoke, title: "Revoke the link?", confirmLabel: "Revoke", role: .destructive)
         .onChange(of: scope) { selection = nil }
         #if DEBUG
@@ -241,25 +245,26 @@ private struct SharesScreen: View {
             }
             .width(min: 80, ideal: 130)
 
-            TableColumn("Kind", value: \.sortKind) { row in
+            TableColumn("What They Get", value: \.sortKind) { row in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.kindTitle)
                         .foregroundStyle(.fgMuted)
-                    Text(row.isEmailValidated ? "Verified email · \(row.operations)" : row.operations)
+                    Text(row.accessTitle)
                         .font(.caption)
                         .foregroundStyle(.fgSubtle)
                 }
                 .lineLimit(1)
                 .help("\(row.accessTitle). Allows \(row.operations).")
             }
-            .width(min: 110, ideal: 160)
+            .width(min: 130, ideal: 170)
 
             TableColumn("State", value: \.sortState) { row in
                 HStack(spacing: 6) {
-                    StatusDot(tone: row.state.tone, size: 7)
-                    Text(row.state.label)
+                    StatusDot(tone: row.opensNowhere ? .warn : row.state.tone, size: 7)
+                    Text(row.opensNowhere ? "Doesn’t open" : row.state.label)
                         .foregroundStyle(.fgMuted)
                 }
+                .help(row.opensNowhere ? "\(row.share.throughServer?.name ?? "The linked server") doesn’t hand it out at the moment. Choose Change… to share it another way." : "")
             }
             .width(min: 70, ideal: 84)
 
@@ -271,12 +276,22 @@ private struct SharesScreen: View {
             .width(min: 80, ideal: 100)
 
             TableColumn("Downloads", value: \.sortDownloads) { row in
-                Text(row.downloads)
-                    .foregroundStyle(row.downloadsAtLimit ? StatusTone.warn.color : Color.fgMuted)
-                    .monospacedDigit()
-                    .help(row.downloadsAtLimit ? "The download limit is reached: further downloads are refused." : "")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.downloads)
+                        .foregroundStyle(row.downloadsAtLimit ? StatusTone.warn.color : Color.fgMuted)
+                        .monospacedDigit()
+                    if let latest = row.share.transfers?.latest {
+                        Text(ShareTransferText.brief(latest))
+                            .font(.caption)
+                            .foregroundStyle(latest.tone.color)
+                            .monospacedDigit()
+                    }
+                }
+                .lineLimit(1)
+                .help(row.downloadsAtLimit ? "The download limit is reached: further downloads are refused."
+                      : ShareTransferText.line(row.share.transfers) ?? "")
             }
-            .width(min: 70, ideal: 86)
+            .width(min: 90, ideal: 130)
 
             TableColumn("Last Access", value: \.sortLastAccess) { row in
                 Text(Format.date(iso: row.share.lastAccessedAt).map { Format.relative($0) } ?? "Never")
@@ -321,8 +336,8 @@ private struct SharesScreen: View {
         Button("Copy Path") { ShareClipboard.copy(row.share.rootPath) }
         if row.state != .revoked {
             Divider()
-            Button("Edit…") { editing = row }
-            Button("Rotate Link…") { rotating = row }
+            Button("Change…") { editing = row }
+            Button("Replace Link…") { rotating = row }
             Divider()
             Button("Revoke…", role: .destructive) { revoking = row }
         }
@@ -334,7 +349,7 @@ private struct SharesScreen: View {
     private func inspector(rows: [ShareRow]) -> some View {
         if let selection, let row = rows.first(where: { $0.id == selection }) {
             ShareInspector(
-                row: row, link: issued[row.id], updaterName: { userName($0) },
+                row: row, node: node, queries: queries, link: issued[row.id], updaterName: { userName($0) },
                 onCopy: { copy(issued[row.id]) }, onEdit: { editing = row },
                 onRotate: { rotating = row }, onRevoke: { revoking = row })
                 .id(row.id)
@@ -350,7 +365,7 @@ private struct SharesScreen: View {
     private func rotateLink(_ row: ShareRow) async {
         revoke.reset()
         guard let response = await rotate.run(.init(id: row.id)) else { return }
-        let link = IssuedLink(path: response.publicURLPath, origin: await queries.shareLinkOrigin())
+        let link = await queries.issuedLink(response, on: node.id)
         issued[row.id] = link
         fresh = (row.id, ShareRow.title(of: response.share), link)
     }
@@ -416,7 +431,8 @@ private struct SharesScreen: View {
             if defaults.string(forKey: "VHDebugShareSheet") == "edit" {
                 editing = row
             } else {
-                let link = IssuedLink(path: "/share/preview-token-not-real", origin: await queries.shareLinkOrigin())
+                var link = IssuedLink(path: "/download/link?t=preview-token-not-real", origin: "https://files.example.com")
+                link.sees = ShareGives.download.whatTheySee(named: false, isDirectory: row.isDirectory)
                 issued[share.id] = link
                 fresh = (share.id, row.title, link)
             }
@@ -434,13 +450,43 @@ extension ShareRow {
 }
 
 extension NodeQueries {
-    /// The web console's origin for share addresses: `email.base_url`, which the daemon puts in front of the links it
-    /// emails. Only super admins may read the settings (`settings.get`); for anyone else it's nil and Desktop shows
-    /// the path the daemon returned.
-    func shareLinkOrigin() async -> String? {
+    func issuedLink(_ made: Ws.Share.Link.Create.Response, on node: NodeID) async -> IssuedLink {
+        var link = await issuedLink(made.share, token: made.publicToken, origin: made.origin, path: made.urlPath,
+                                    pagePath: made.publicURLPath, on: node)
+        link.warnings = made.warnings ?? []
+        return link
+    }
+
+    func issuedLink(_ replaced: Ws.Share.Link.RotateToken.Response, on node: NodeID) async -> IssuedLink {
+        await issuedLink(replaced.share, token: replaced.publicToken, origin: replaced.origin, path: replaced.urlPath,
+                         pagePath: replaced.publicURLPath, on: node)
+    }
+
+    /// `path` and `origin`: what the node says to send. An older one gives only the path of the link's page.
+    private func issuedLink(_ share: WsModel.ShareLink, token: String, origin: String?, path: String?, pagePath: String,
+                            on node: NodeID) async -> IssuedLink {
+        let console: String? = if let origin { origin } else { await consoleOrigin(of: node) }
+        let gives = ShareGives(rawValue: share.linkType)
+        let named = share.accessMode == WsModel.ShareLink.AccessMode.emailValidated
+        var link = IssuedLink(path: path ?? pagePath, origin: console)
+        if path == nil, gives == .download, !named {
+            // The file itself, unless that node is too old to send it without a page.
+            let direct = IssuedLink(path: DirectDownloadLink.path(token: token), origin: console)
+            if let url = direct.url, await DirectDownloadLink.check(url) == .works { link = direct }
+        }
+        link.sees = gives?.whatTheySee(named: named, isDirectory: share.targetType == WsModel.ShareLink.TargetType.directory) ?? ""
+        link.through = share.via?.nodeID
+        return link
+    }
+
+    /// Where the node's web console is: as the node says it, as its email settings have it (`email.base_url`, which only
+    /// super admins may read), or as somebody typed it here.
+    private func consoleOrigin(of node: NodeID) async -> String? {
+        if let url = nodeProtocol?.consoleURL { return url.absoluteString }
         let settings = query(Ws.Settings.Get.self)
         await settings.refreshIfStale()
-        return settings.value?.settings.email.baseURL
+        let known = settings.value?.settings.email.baseURL
+        return IssuedLink.url(path: "/", origin: known) == nil ? DirectDownloadLink.savedOrigin(node: node.rawValue) : known
     }
 }
 
@@ -460,21 +506,29 @@ enum ShareClipboard {
     }
 }
 
-/// The address the daemon just issued: shown once, to copy now.
+/// A link that was just made or replaced: its address, shown once, and what people get with it.
 struct IssuedLinkPanel: View {
     var title: String
     var link: IssuedLink
     var node: Node
+    /// Asks the node whether the address works; nil: that was said already.
+    var queries: NodeQueries?
     var onDismiss: (() -> Void)?
 
     @State private var copied = false
+    /// Typed here because nothing says where the node's web console is.
+    @State private var origin: String?
+    @State private var refused: String?
+
+    private var url: URL? { link.url ?? IssuedLink.url(path: link.path, origin: origin) }
+    private var text: String { url?.absoluteString ?? link.path }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "link")
                     .foregroundStyle(.accentText)
-                Text("“\(title)” is ready. Copy the link now")
+                Text("The link to “\(title)” is ready. Copy it now")
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(.fg)
                     .lineLimit(1)
@@ -486,12 +540,12 @@ struct IssuedLinkPanel: View {
                 }
             }
             HStack(spacing: 8) {
-                Text(link.text)
+                Text(text)
                     .font(.callout.monospaced())
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(link.text)
+                    .help(text)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -500,7 +554,7 @@ struct IssuedLinkPanel: View {
                         RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous).strokeBorder(.line)
                     }
                 Button {
-                    ShareClipboard.copy(link.text)
+                    ShareClipboard.copy(text)
                     copied = true
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
@@ -508,9 +562,30 @@ struct IssuedLinkPanel: View {
                 .buttonStyle(.borderedProminent)
             }
             // No `fixedSize` here: wrapping text that sizes itself above the table loops AppKit's constraint pass.
-            Text(footnote)
-                .font(.caption)
-                .foregroundStyle(.fgSubtle)
+            if !link.sees.isEmpty {
+                Text("When somebody opens it: \(link.sees)")
+                    .font(.callout)
+                    .foregroundStyle(.fgMuted)
+            }
+            ForEach(link.warnings, id: \.self) { warning in
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(StatusTone.warn.color)
+            }
+            if let queries, ShareLinkDraft.Abilities(queries.nodeProtocol).addresses {
+                ShareAddressCheck(serverID: link.through, queries: queries)
+            }
+            HStack(spacing: 12) {
+                if let url {
+                    Link("Open It as They Do", destination: url)
+                } else {
+                    Button("Add the Node’s Web Address…") { Task { await askForAddress() } }
+                        .buttonStyle(.link)
+                }
+                Text(refused ?? footnote)
+                    .foregroundStyle(refused == nil ? Color.fgSubtle : StatusTone.warn.color)
+            }
+            .font(.caption)
         }
         .padding(12)
         .background(.accentSoft, in: RoundedRectangle(cornerRadius: Theme.radiusControl + 2, style: .continuous))
@@ -525,9 +600,19 @@ struct IssuedLinkPanel: View {
     }
 
     private var footnote: String {
-        let once = "For security, the full link is only shown once. Rotate it later to get a new one."
-        guard link.url == nil else { return once }
-        return "\(once) This is the link's path: put the address of \(node.displayName)'s web console in front of it (Desktop learns that address only from the node's email settings, which only super admins can read)."
+        url == nil ? "This is only the end of the link: \(node.displayName) doesn’t say its web address."
+            : "It is only shown once. “Replace Link…” makes a new one later."
+    }
+
+    private func askForAddress() async {
+        guard let typed = await WebAddressPrompt.ask(nodeName: node.displayName) else { return }
+        guard let found = DirectDownloadLink.origin(typed: typed) else {
+            refused = "“\(typed)” isn’t a web address."
+            return
+        }
+        refused = nil
+        origin = found
+        DirectDownloadLink.saveOrigin(found, node: node.id.rawValue)
     }
 }
 

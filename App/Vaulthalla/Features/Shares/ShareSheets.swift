@@ -3,233 +3,411 @@ import VHContract
 import VHCore
 import VHNodes
 
-/// A file or folder to share, picked from `fs.dir.list`.
-struct ShareTarget: Hashable {
-    var entryID: Int64
-    var path: String
-    var name: String
-    var isDirectory: Bool
-}
+/// The one form for a link, as in the web console (web/src/features/shares/LinkForm.tsx): a new one, or one that exists
+/// being changed. What people get, who can open it, until when, how many downloads, and through which server. The node
+/// checks every permission and refuses with its own words; a link's address comes back once.
+struct ShareLinkSheet: View {
+    enum Purpose {
+        /// A new link; `nil`: the file or folder is picked in the form.
+        case new(ShareLinkDraft.Item?, vaultID: Int64?)
+        case change(ShareRow)
+    }
 
-/// Create a link the way the web console's share dialog does (features/shares/ShareDialog.tsx): pick a file or
-/// folder, a preset (link type, operations and the matching seeded role template), who may open it (only the kinds
-/// `settings.policy.get` allows), a label and an expiry. The daemon checks every delegated permission and refuses
-/// with its own words; the address comes back once.
-struct CreateShareSheet: View {
     var node: Node
     var queries: NodeQueries
-    var policy: SharingPolicy
+    var purpose: Purpose
     var onCreated: (WsModel.ShareLink, IssuedLink) -> Void
 
     @State private var vaultID: Int64?
     @State private var folder = "/"
-    @State private var target: ShareTarget?
-    @State private var preset = SharePreset.access
-    @State private var access = Ws.Share.Link.Create.Payload.AccessMode.public
-    @State private var label = ""
-    @State private var expires = true
-    @State private var expiry = ShareLinkEnd.suggested()
-    @State private var limitDownloads = false
-    @State private var maxDownloads = 10
-    @State private var recipients: [String] = []
-    @State private var recipientEmail = ""
-    @State private var roleID: Int64?
+    @State private var item: ShareLinkDraft.Item?
+    @State private var draft: ShareLinkDraft?
+    @State private var typing = ""
+    @State private var showsOptions = false
     @State private var created: (share: WsModel.ShareLink, link: IssuedLink)?
     @State private var create: NodeMutation<Ws.Share.Link.Create>
+    @State private var update: NodeMutation<Ws.Share.Link.Update>
     @Environment(\.dismiss) private var dismiss
 
-    init(node: Node, queries: NodeQueries, policy: SharingPolicy, initialVault: Int64?,
-         onCreated: @escaping (WsModel.ShareLink, IssuedLink) -> Void) {
+    init(node: Node, queries: NodeQueries, purpose: Purpose,
+         onCreated: @escaping (WsModel.ShareLink, IssuedLink) -> Void = { _, _ in }) {
         self.node = node
         self.queries = queries
-        self.policy = policy
+        self.purpose = purpose
         self.onCreated = onCreated
-        _vaultID = State(initialValue: initialVault)
-        _access = State(initialValue: policy.modes.first ?? .public)
+        switch purpose {
+        case .new(let item, let vaultID):
+            _item = State(initialValue: item)
+            _vaultID = State(initialValue: item?.vaultID ?? vaultID)
+        case .change(let row):
+            _vaultID = State(initialValue: row.share.vaultID)
+            _draft = State(initialValue: ShareLinkDraft(changing: row.share))
+        }
         _create = State(initialValue: NodeMutation(Ws.Share.Link.Create.self, on: queries, invalidating: ["share.link"]))
+        _update = State(initialValue: NodeMutation(Ws.Share.Link.Update.self, on: queries, invalidating: ["share.link"]))
     }
+
+    private var policyQuery: NodeQuery<Ws.Settings.Policy.Get> { queries.query(Ws.Settings.Policy.Get.self) }
+    private var policy: SharingPolicy { SharingPolicy(policyQuery.value?.policy.sharing) }
+    private var row: ShareRow? { if case .change(let row) = purpose { row } else { nil } }
+    private var picksItem: Bool { if case .new(nil, _) = purpose { true } else { false } }
+    private var isDirectory: Bool { row?.isDirectory ?? item?.isDirectory ?? true }
+    private var abilities: ShareLinkDraft.Abilities { .init(queries.nodeProtocol) }
+    private var isRunning: Bool { create.isRunning || update.isRunning }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let created {
                 done(created.share, created.link)
-            } else if policy.loaded && policy.modes.isEmpty {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("New Share Link")
-                        .font(.title3.weight(.semibold))
-                    Callout(tone: .warn, systemImage: "link.badge.plus") {
-                        Text(policy.notice ?? "Sharing is turned off on this node.")
-                    }
-                    HStack {
-                        Spacer()
-                        Button("Close") { dismiss() }
-                            .keyboardShortcut(.cancelAction)
-                    }
-                }
-                .padding(22)
+            } else if row == nil && policy.loaded && policy.modes.isEmpty {
+                sharingIsOff
             } else {
                 form
             }
         }
         .frame(width: 600)
+        .observing(policyQuery)
         .serverConfirmation(create, title: "Create the link?", confirmLabel: "Create")
-        .interactiveDismissDisabled(create.isRunning)
+        .serverConfirmation(update, title: "Save the change?", confirmLabel: "Save")
+        .interactiveDismissDisabled(isRunning)
+    }
+
+    private var title: String {
+        if let row { return "Change the link to “\(row.title)”" }
+        return item.map { "Share “\($0.name)”" } ?? "New Share Link"
+    }
+
+    private var sharingIsOff: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(.title3.weight(.semibold))
+            Callout(tone: .warn, systemImage: "link.badge.plus") {
+                Text(policy.notice ?? "Sharing is turned off on this node.")
+            }
+            HStack {
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(22)
     }
 
     // MARK: Form
 
-    private var vaults: [WsModel.Vault] {
-        (queries.query(Ws.Storage.Vault.List.self).value?.vaults ?? [])
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    }
-
     private var form: some View {
         let roles = queries.query(Ws.Roles.Vault.List.self)
-        let vaultList = queries.query(Ws.Storage.Vault.List.self)
+        let options = queries.query(Ws.Package.Options.self, WsEmpty())
+        let places = ShareLinkPlaces(options.value, vaultID: vaultID, nodeName: node.displayName,
+                                     current: row?.share.throughServer)
         return VStack(alignment: .leading, spacing: 0) {
-            Text("New Share Link")
-                .font(.title3.weight(.semibold))
-                .padding([.horizontal, .top], 22)
-            Form {
-                Section("What to share") {
-                    Picker("Vault", selection: $vaultID) {
-                        if vaults.isEmpty { Text("No vaults").tag(Int64?.none) }
-                        ForEach(vaults, id: \.id) { vault in
-                            Text(vault.name).tag(Int64?.some(vault.id))
-                        }
-                    }
-                    .onChange(of: vaultID) {
-                        folder = "/"
-                        target = nil
-                    }
-                    if let vaultID {
-                        ShareTargetBrowser(queries: queries, vaultID: vaultID, folder: $folder, target: $target)
-                    }
-                }
-
-                Section("What can people do?") {
-                    Picker("Preset", selection: $preset) {
-                        ForEach(SharePreset.allCases) { preset in
-                            VStack(alignment: .leading, spacing: 1) {
-                                Label(preset.title, systemImage: preset.systemImage)
-                                Text(preset.directoriesOnly && target?.isDirectory == false ? "Folders only" : preset.summary)
-                                    .font(.caption)
-                                    .foregroundStyle(.fgSubtle)
-                            }
-                            .tag(preset)
-                            .selectionDisabled(preset.directoriesOnly && target?.isDirectory == false)
-                        }
-                    }
-                    .pickerStyle(.radioGroup)
-                    .labelsHidden()
-                }
-
-                Section("Link") {
-                    TextField("Label recipients see", text: $label)
-                    Toggle("Expires", isOn: $expires)
-                    if expires {
-                        DatePicker("Stops working", selection: $expiry, in: Date.now...)
-                    }
-                    Toggle("Limit downloads", isOn: $limitDownloads)
-                    if limitDownloads {
-                        Stepper(value: $maxDownloads, in: 1...100_000) {
-                            TextField("Downloads", value: $maxDownloads, format: .number)
-                        }
-                    }
-                }
-
-                Section {
-                    Picker("Who can open it", selection: $access) {
-                        ForEach(policy.modes, id: \.self) { mode in
-                            Text(ShareAccess.title(mode.rawValue)).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    if access == .emailValidated {
-                        recipientsEditor
-                    }
-                } header: {
-                    Text("Who can open it")
-                } footer: {
-                    if policy.modes.count < 2 {
-                        Text("Other kinds of link are turned off on this node.")
-                            .foregroundStyle(.fgSubtle)
-                    }
-                }
-
-                Section {
-                    DisclosureGroup("Role template") {
-                        switch roles.state {
-                        case .loaded(let value, _):
-                            Picker("Vault role for recipients", selection: $roleID) {
-                                Text("Preset default (\(Format.words(preset.roleName)))").tag(Int64?.none)
-                                ForEach(value.roles, id: \.id) { role in
-                                    Text(Format.words(role.name)).tag(Int64?.some(role.id))
-                                }
-                            }
-                        case .failed(let error):
-                            InlineProblem(error: error, subject: "the vault roles; the preset's role is used")
-                        case .idle, .loading:
-                            ProgressView().controlSize(.small)
-                        }
-                    }
-                } footer: {
-                    Text("Presets apply the matching built-in role template. You need every permission the role grants.")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+                if let row {
+                    Text("\(row.share.rootPath) in \(row.vaultName)")
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.fgMuted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text("It stays the same link, so nobody needs a new one, unless you share it through another server.")
+                        .font(.callout)
                         .foregroundStyle(.fgSubtle)
+                }
+            }
+            .padding([.horizontal, .top], 22)
+
+            Form {
+                if picksItem { itemSection }
+                if let draft = Binding($draft) {
+                    fields(draft, roles: roles, places: options.value == nil ? nil : places)
                 }
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .frame(minHeight: 520)
 
-            MutationError(error: create.error)
+            MutationError(error: create.error ?? update.error)
                 .padding(.horizontal, 20)
 
-            HStack {
-                if create.isRunning { ProgressView().controlSize(.small) }
+            HStack(spacing: 10) {
+                if isRunning { ProgressView().controlSize(.small) }
+                if let missing = readyDraft?.missing, draft?.named == true {
+                    Text(missing)
+                        .font(.callout)
+                        .foregroundStyle(.fgSubtle)
+                }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Create Link") { Task { await submit(roles: roles.value?.roles) } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!ready)
+                Button(row == nil ? "Create Link" : "Save") {
+                    Task { await submit(roles: roles.value?.roles, places: places) }
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .disabled(!ready(roles: roles.value?.roles))
             }
             .padding(20)
         }
         .observing(roles)
-        .observing(vaultList)
-        .task(id: vaults.map(\.id)) {
-            if vaultID == nil || !vaults.contains(where: { $0.id == vaultID }) { vaultID = vaults.first?.id }
-        }
-        .onChange(of: target) { _, target in
-            guard let target else { return }
-            if label.isEmpty || label == previousName { label = target.name }
-            previousName = target.name
-            if preset.directoriesOnly && !target.isDirectory { preset = .download }
+        .observing(options)
+        // The first look at the linked servers decides what a new link starts as, so a form for a known item waits for it.
+        .task(id: options.value != nil || options.error != nil) { startDraft(places, settled: options.value != nil || options.error != nil) }
+        .onChange(of: item) { old, new in
+            guard let new else { return }
+            guard var next = draft else { return startDraft(places, settled: true) }
+            // What was chosen stays; what came with the item before goes with it.
+            if next.trimmedLabel.isEmpty || next.label == old?.name { next.label = new.name }
+            if old?.isDirectory != new.isDirectory {
+                next.gives = ShareLinkDraft(for: new, starting: next.place, expires: nil).gives
+            }
+            draft = next
         }
     }
 
-    @State private var previousName = ""
+    private func startDraft(_ places: ShareLinkPlaces, settled: Bool) {
+        guard draft == nil, settled, let item else { return }
+        let start = places.start(last: SharePlaceMemory.last(on: node.id))
+        draft = ShareLinkDraft(for: item, starting: start, named: policy.modes.first == .emailValidated,
+                               expires: ShareLinkEnd.suggested())
+    }
 
-    private var recipientsEditor: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Recipients confirm a code sent to their inbox before the link opens.")
+    private var itemSection: some View {
+        let list = queries.query(Ws.Storage.Vault.List.self)
+        let vaults = (list.value?.vaults ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return Section("What to share") {
+            Picker("Vault", selection: $vaultID) {
+                if vaults.isEmpty { Text("No vaults").tag(Int64?.none) }
+                ForEach(vaults, id: \.id) { vault in
+                    Text(vault.name).tag(Int64?.some(vault.id))
+                }
+            }
+            .onChange(of: vaultID) {
+                folder = "/"
+                item = nil
+            }
+            if let vaultID {
+                ShareTargetBrowser(queries: queries, vaultID: vaultID, folder: $folder, target: $item)
+            }
+        }
+        .observing(list)
+        .task(id: vaults.map(\.id)) {
+            if vaultID == nil || !vaults.contains(where: { $0.id == vaultID }) { vaultID = vaults.first?.id }
+        }
+    }
+
+    @ViewBuilder
+    private func fields(_ draft: Binding<ShareLinkDraft>, roles: NodeQuery<Ws.Roles.Vault.List>,
+                        places: ShareLinkPlaces?) -> some View {
+        let value = draft.wrappedValue
+        Section("What do they get?") {
+            Picker("What do they get?", selection: draft.gives) {
+                ForEach(ShareGives.allCases.filter { isDirectory || !$0.foldersOnly }) { gives in
+                    ChoiceLabel(title: gives.title(isDirectory: isDirectory), summary: gives.summary(isDirectory: isDirectory),
+                                systemImage: gives.systemImage)
+                        .tag(gives)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+        }
+
+        Section("Who can open it?") {
+            Picker("Who can open it?", selection: draft.named) {
+                if modes(value).contains(.public) {
+                    ChoiceLabel(title: "Anyone with the link", summary: "Whoever has it can open it, also when somebody passes it on.",
+                                systemImage: "link")
+                        .tag(false)
+                }
+                if modes(value).contains(.emailValidated) {
+                    ChoiceLabel(title: "Only people I name", summary: "One person or several. Each gets a one-time code by email.",
+                                systemImage: "envelope")
+                        .tag(true)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            if value.named {
+                RecipientsField(emails: draft.emails, typing: $typing)
+                if value.keepsUnnamed { keptPeople(value) }
+            }
+        }
+
+        Section {
+            Toggle("Expires", isOn: draft.expires.isSet(ShareLinkEnd.suggested()))
+            if value.expires != nil {
+                DatePicker("Stops working", selection: draft.expires.or(ShareLinkEnd.suggested()))
+            }
+            if value.gives != .upload {
+                Toggle("Limit the number of downloads", isOn: draft.maxDownloads.isSet(max(10, (row?.share.downloadCount ?? 0) + 1)))
+                if value.maxDownloads != nil {
+                    Stepper(value: draft.maxDownloads.or(10), in: 1...1_000_000) {
+                        TextField("Downloads", value: draft.maxDownloads.or(10), format: .number)
+                    }
+                    if let used = row?.share.downloadCount, used > 0 {
+                        Text("\(used.formatted()) used so far.")
+                            .font(.caption)
+                            .foregroundStyle(.fgSubtle)
+                    }
+                }
+            }
+        }
+
+        // Nothing is claimed about the address while the node hasn't said.
+        if abilities.addresses, let places {
+            ShareThroughSection(places: places, place: draft.place, gives: value.gives, isDirectory: isDirectory,
+                                movedFrom: movedFrom(value), queries: queries)
+        }
+
+        if abilities.downloads && value.gives != .upload {
+            Section {
+                Toggle("Tell me when it was downloaded, or when a download stops halfway", isOn: draft.tellMe)
+            }
+        }
+
+        Section {
+            DisclosureGroup("More options", isExpanded: $showsOptions) {
+                TextField("Name on the page", text: draft.label)
+                TextField("Note for yourself", text: draft.note, axis: .vertical)
+                    .lineLimit(1...4)
+                rolePicker(draft, roles: roles)
+            }
+        } footer: {
+            Text("When somebody opens it: \(value.gives.whatTheySee(named: value.named, isDirectory: isDirectory))")
+                .font(.callout)
+                .foregroundStyle(.fgMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The server a link is taken away from, or `""` for the node itself; nil when it stays where it is.
+    private func movedFrom(_ draft: ShareLinkDraft) -> String? {
+        guard let row, draft.effectivePlace.serverID != row.share.via?.nodeID else { return nil }
+        return row.share.via?.name ?? ""
+    }
+
+    @ViewBuilder
+    private func rolePicker(_ draft: Binding<ShareLinkDraft>, roles: NodeQuery<Ws.Roles.Vault.List>) -> some View {
+        switch roles.state {
+        case .loaded(let value, _):
+            Picker("Role", selection: draft.roleID) {
+                Text("Fits what you chose (\(Format.words(draft.wrappedValue.gives.roleName)))").tag(Int64?.none)
+                ForEach(value.roles, id: \.id) { role in
+                    Text(Format.words(role.name)).tag(Int64?.some(role.id))
+                }
+            }
+            Text("Another one can allow less. You need every permission it grants.")
                 .font(.caption)
                 .foregroundStyle(.fgSubtle)
+        case .failed(let error):
+            InlineProblem(error: error, subject: "the vault roles; the one that fits is used")
+        case .idle, .loading:
+            ProgressView().controlSize(.small)
+        }
+    }
+
+    private func keptPeople(_ draft: ShareLinkDraft) -> some View {
+        let who = switch draft.unnamed {
+        case nil: "The people you named before"
+        case 1: "One person on this older link"
+        case let count?: "\(count.formatted()) people on this older link"
+        }
+        let why = draft.unnamed == nil ? "This node doesn’t say who they are" : "Their addresses weren’t kept"
+        return Text("\(who) can open it too. \(why), so changing this list takes them off it.")
+            .font(.caption)
+            .foregroundStyle(.fgSubtle)
+    }
+
+    /// The kinds the policy allows, and the link's own: it may stay what it is.
+    private func modes(_ draft: ShareLinkDraft) -> [Ws.Share.Link.Create.Payload.AccessMode] {
+        guard let current = row.flatMap({ Ws.Share.Link.Create.Payload.AccessMode(rawValue: $0.share.accessMode) }),
+              !policy.modes.contains(current) else { return policy.modes }
+        return policy.modes + [current]
+    }
+
+    // MARK: Sending
+
+    /// The draft with the address still being typed.
+    private var readyDraft: ShareLinkDraft? {
+        guard var draft else { return nil }
+        if draft.named { draft.emails = ShareRecipients.adding(ShareRecipients.read(typing).emails, to: draft.emails) }
+        return draft
+    }
+
+    private func ready(roles: [WsModel.VaultRole]?) -> Bool {
+        guard let draft = readyDraft, !isRunning, draft.missing == nil else { return false }
+        if row != nil { return draft.changing(roles: roles, on: abilities) != nil }
+        return item != nil && modes(draft).contains(draft.named ? .emailValidated : .public)
+    }
+
+    private func submit(roles: [WsModel.VaultRole]?, places: ShareLinkPlaces) async {
+        guard let draft = readyDraft else { return }
+        if row != nil {
+            guard let payload = draft.changing(roles: roles, on: abilities) else { return }
+            if await update.run(payload) != nil { dismiss() }
+            return
+        }
+        guard let item, let response = await create.run(draft.creating(item, roles: roles, on: abilities)) else { return }
+        if draft.gives == .download, places.hasChoice { SharePlaceMemory.remember(draft.place, on: node.id) }
+        let link = await queries.issuedLink(response, on: node.id)
+        created = (response.share, link)
+        onCreated(response.share, link)
+    }
+
+    // MARK: Done
+
+    private func done(_ share: WsModel.ShareLink, _ link: IssuedLink) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            IssuedLinkPanel(title: ShareRow.title(of: share), link: link, node: node, queries: queries)
             HStack {
-                TextField("person@example.com", text: $recipientEmail)
-                    .onSubmit(addRecipient)
-                Button("Add", action: addRecipient)
-                    .disabled(!recipientEmail.contains("@"))
+                Spacer()
+                Button("Create Another") {
+                    created = nil
+                    draft = nil
+                    typing = ""
+                    create.reset()
+                }
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
             }
-            if !recipients.isEmpty {
+        }
+        .padding(22)
+    }
+}
+
+/// A choice with the sentence that says what it means.
+private struct ChoiceLabel: View {
+    var title: String
+    var summary: String
+    var systemImage: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Label(title, systemImage: systemImage)
+            Text(summary)
+                .font(.caption)
+                .foregroundStyle(.fgSubtle)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// The people a link is for: type or paste one address or many, take each off again.
+struct RecipientsField: View {
+    @Binding var emails: [String]
+    @Binding var typing: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !emails.isEmpty {
                 FlowLayout(spacing: 6) {
-                    ForEach(recipients, id: \.self) { email in
+                    ForEach(emails, id: \.self) { email in
                         HStack(spacing: 4) {
                             Text(email)
                             Button {
-                                recipients.removeAll { $0 == email }
+                                emails.removeAll { $0 == email }
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                             }
@@ -245,329 +423,169 @@ struct CreateShareSheet: View {
                     }
                 }
             }
-        }
-    }
-
-    private func addRecipient() {
-        let email = recipientEmail.trimmingCharacters(in: .whitespaces)
-        guard email.contains("@") else { return }
-        recipients.removeAll { $0.caseInsensitiveCompare(email) == .orderedSame }
-        recipients.append(email)
-        recipientEmail = ""
-    }
-
-    private var ready: Bool {
-        guard let target, vaultID != nil, !create.isRunning else { return false }
-        if preset.directoriesOnly && !target.isDirectory { return false }
-        return !label.trimmingCharacters(in: .whitespaces).isEmpty && policy.modes.contains(access)
-    }
-
-    // MARK: Done
-
-    private func done(_ share: WsModel.ShareLink, _ link: IssuedLink) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Link created")
-                .font(.title3.weight(.semibold))
-            IssuedLinkPanel(title: ShareRow.title(of: share), link: link, node: node)
-            HStack {
-                Spacer()
-                Button("Create Another") {
-                    created = nil
-                    create.reset()
-                }
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding(22)
-    }
-
-    // MARK: Submit
-
-    private func submit(roles: [WsModel.VaultRole]?) async {
-        guard let target, let vaultID else { return }
-        typealias Payload = Ws.Share.Link.Create.Payload
-        let name = label.trimmingCharacters(in: .whitespaces)
-        // The preset's seeded template by id when the roles are readable, by name otherwise; the daemon resolves it.
-        let role: Payload.PublicRoleAssignment
-        let presetRole = roles?.first { $0.name == preset.roleName }
-        if let id = roleID ?? presetRole?.id {
-            role = .init(vaultRoleID: .value(id))
-        } else {
-            role = .init(vaultRoleName: .value(preset.roleName))
-        }
-        let recipientRole = Payload.RecipientRoleAssignment.RoleAssignment(
-            vaultRoleID: role.vaultRoleID, vaultRoleName: role.vaultRoleName)
-        let payload = Payload(
-            vaultID: vaultID, rootEntryID: target.entryID, rootPath: target.path,
-            targetType: target.isDirectory ? .directory : .file, linkType: preset.linkType, accessMode: access,
-            allowedOps: .array(preset.operations(isDirectory: target.isDirectory).map(\.payloadItem)),
-            name: .value(name), publicLabel: .value(name),
-            expiresAt: expires ? .value(.string(expiry.formatted(.iso8601))) : .null,
-            maxDownloads: limitDownloads ? .value(Int64(maxDownloads)) : nil,
-            duplicatePolicy: .value(.reject), publicRoleAssignment: .value(role),
-            recipientRoleAssignments: .value(access == .emailValidated
-                ? recipients.map { .init(email: $0, roleAssignment: recipientRole) } : []))
-        guard let response = await create.run(payload) else { return }
-        let link = IssuedLink(path: response.publicURLPath, origin: await queries.shareLinkOrigin())
-        created = (response.share, link)
-        onCreated(response.share, link)
-    }
-}
-
-/// Browses a vault with `fs.dir.list` to pick the file or folder to share. Double-click opens a folder.
-private struct ShareTargetBrowser: View {
-    var queries: NodeQueries
-    var vaultID: Int64
-    @Binding var folder: String
-    @Binding var target: ShareTarget?
-
-    var body: some View {
-        let listing = queries.query(Ws.Fs.Dir.List.self, .init(vaultID: vaultID, path: folder))
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Button("Enclosing Folder", systemImage: "chevron.up") { folder = Self.parent(of: folder) }
-                    .labelStyle(.iconOnly)
-                    .disabled(folder == "/")
-                    .help("Enclosing folder")
-                Text(folder)
-                    .font(.callout.monospaced())
-                    .foregroundStyle(.fgMuted)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                Spacer(minLength: 0)
-            }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 1) {
-                    switch listing.state {
-                    case .idle, .loading:
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(maxWidth: .infinity, minHeight: 60)
-                    case .failed(let error):
-                        InlineProblem(error: error, subject: "this folder")
-                            .padding(8)
-                    case .loaded(let value, _):
-                        let here = ShareTarget(entryID: value.entry.id, path: value.path,
-                                               name: folder == "/" ? value.vault : value.entry.name, isDirectory: true)
-                        row(here, title: folder == "/" ? "The whole vault" : "This folder", icon: "folder.fill",
-                            emphasized: true)
-                        ForEach(value.files.filter { !$0.isSystem }.sorted(by: Self.order), id: \.id) { entry in
-                            let isDirectory = entry.type == WsModel.FsEntry.TypeValue.directory
-                            row(ShareTarget(entryID: entry.id, path: entry.path, name: entry.name, isDirectory: isDirectory),
-                                title: entry.name, icon: isDirectory ? "folder" : "doc")
-                                .onTapGesture(count: 2) {
-                                    if isDirectory { folder = entry.path }
-                                }
-                        }
-                    }
-                }
-                .padding(4)
-            }
-            .frame(height: 170)
-            .background(.black.opacity(0.25), in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous).strokeBorder(.line) }
-            Text(target.map { "Sharing \($0.isDirectory ? "folder" : "file") \($0.path)" }
-                 ?? "Select a file or folder. Double-click a folder to open it.")
+            TextField("Their email addresses", text: $typing,
+                      prompt: Text(emails.isEmpty ? "alex@example.com, sam@example.com" : "Add another"))
+                .onSubmit { take(everything: true) }
+                .onChange(of: typing) { if typing.contains(where: { ",; \n".contains($0) }) { take(everything: false) } }
+            Text("You can paste several at once. They all get the same link.")
                 .font(.caption)
                 .foregroundStyle(.fgSubtle)
-                .lineLimit(1)
-                .truncationMode(.middle)
         }
-        .observing(listing)
     }
 
-    private func row(_ candidate: ShareTarget, title: String, icon: String, emphasized: Bool = false) -> some View {
-        let selected = target == candidate
-        return HStack(spacing: 8) {
-            Image(systemName: icon)
-                .foregroundStyle(candidate.isDirectory ? Color.accentText : Color.fgSubtle)
-                .frame(width: 18)
-            Text(title)
-                .fontWeight(emphasized ? .medium : .regular)
-                .foregroundStyle(.fg)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-            if candidate.isDirectory && !emphasized {
-                Image(systemName: "chevron.forward")
-                    .font(.caption2)
-                    .foregroundStyle(.fgFaint)
-            }
-        }
-        .font(.callout)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(selected ? Color.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .contentShape(Rectangle())
-        .onTapGesture { target = candidate }
-    }
-
-    private static func order(_ a: WsModel.FsEntry, _ b: WsModel.FsEntry) -> Bool {
-        let aDir = a.type == WsModel.FsEntry.TypeValue.directory
-        let bDir = b.type == WsModel.FsEntry.TypeValue.directory
-        if aDir != bDir { return aDir }
-        return a.name.localizedStandardCompare(b.name) == .orderedAscending
-    }
-
-    private static func parent(of path: String) -> String {
-        var parts = path.split(separator: "/")
-        guard !parts.isEmpty else { return "/" }
-        parts.removeLast()
-        return "/" + parts.joined(separator: "/")
+    /// Moves the finished addresses to the list. While somebody types, only what a comma or a space ended counts.
+    private func take(everything: Bool) {
+        let ended = everything || typing.last.map { ",; \n".contains($0) } == true
+        let (found, rest) = ShareRecipients.read(typing)
+        let done = ended ? found : found.filter { email in !typing.lowercased().hasSuffix(email) }
+        emails = ShareRecipients.adding(done, to: emails)
+        let left = rest + found.filter { !done.contains($0) }
+        let text = left.joined(separator: " ")
+        if text != typing.trimmingCharacters(in: .whitespacesAndNewlines) || ended && rest.isEmpty { typing = text }
     }
 }
 
-/// Change a link's label, description, expiry, download limit or who may open it (`share.link.update` with only
-/// the changed members). What it shares and its role stay; recipients aren't readable back, so they aren't touched.
-struct EditShareSheet: View {
-    var row: ShareRow
-    var policy: SharingPolicy
+/// Through which server people open the link, and whether that works, as the node itself checked.
+struct ShareThroughSection: View {
+    var places: ShareLinkPlaces
+    @Binding var place: ShareLinkPlaces.Place
+    var gives: ShareGives
+    var isDirectory: Bool
+    /// Where an existing link was until now, when that changes: a linked server's name, `""` for the node itself.
+    var movedFrom: String?
+    var queries: NodeQueries
 
-    typealias Payload = Ws.Share.Link.Update.Payload
-
-    @State private var label: String
-    @State private var summary: String
-    @State private var expires: Bool
-    @State private var expiry: Date
-    @State private var limitDownloads: Bool
-    @State private var maxDownloads: Int
-    @State private var access: Payload.AccessMode?
-    @State private var update: NodeMutation<Ws.Share.Link.Update>
-    @Environment(\.dismiss) private var dismiss
-
-    private let original: (label: String, summary: String, expiry: Date?, maxDownloads: Int64?)
-
-    init(row: ShareRow, queries: NodeQueries, policy: SharingPolicy) {
-        self.row = row
-        self.policy = policy
-        let share = row.share
-        let label = share.publicLabel ?? share.name ?? ""
-        let expiry = Format.date(iso: share.expiresAt)
-        original = (label, share.description ?? "", expiry, share.maxDownloads)
-        _label = State(initialValue: label)
-        _summary = State(initialValue: share.description ?? "")
-        _expires = State(initialValue: expiry != nil)
-        _expiry = State(initialValue: expiry ?? ShareLinkEnd.suggested())
-        _limitDownloads = State(initialValue: share.maxDownloads != nil)
-        _maxDownloads = State(initialValue: Int(share.maxDownloads ?? max(10, share.downloadCount + 1)))
-        _access = State(initialValue: Payload.AccessMode(rawValue: share.accessMode))
-        _update = State(initialValue: NodeMutation(Ws.Share.Link.Update.self, on: queries, invalidating: ["share.link"]))
-    }
-
-    /// The modes offered: the ones the policy allows, plus the link's own (an update can't move a link into a
-    /// disabled kind, but it may stay where it is).
-    private var modes: [Payload.AccessMode] {
-        var modes = policy.modes.compactMap { Payload.AccessMode(rawValue: $0.rawValue) }
-        if let current = Payload.AccessMode(rawValue: row.share.accessMode), !modes.contains(current) {
-            modes.append(current)
-        }
-        return modes
+    private var canChoose: Bool { gives == .download && places.hasChoice }
+    private var current: ShareLinkPlaces.Place {
+        canChoose ? places.resolved(place) : places.servers.first?.places.first ?? .init()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Form {
-                Section {
-                    TextField("Label recipients see", text: $label)
-                    TextField("Description", text: $summary, axis: .vertical)
-                        .lineLimit(2...4)
-                } header: {
-                    Text("Edit “\(row.title)”")
-                } footer: {
-                    Text("\(row.kindTitle) of \(row.share.rootPath) in \(row.vaultName). What a link shares can't change; create a new link instead.")
-                        .foregroundStyle(.fgSubtle)
-                }
-
-                Section("Limits") {
-                    Toggle("Expires", isOn: $expires)
-                    if expires {
-                        DatePicker("Stops working", selection: $expiry)
-                    }
-                    Toggle("Limit downloads", isOn: $limitDownloads)
-                    if limitDownloads {
-                        Stepper(value: $maxDownloads, in: 1...100_000) {
-                            TextField("Downloads", value: $maxDownloads, format: .number)
-                        }
-                        Text("\(row.share.downloadCount.formatted()) used so far.")
-                            .font(.caption)
-                            .foregroundStyle(.fgSubtle)
-                    }
-                }
-
-                if modes.count > 1 {
-                    Section {
-                        Picker("Who can open it", selection: $access) {
-                            ForEach(modes, id: \.self) { mode in
-                                Text(ShareAccess.title(mode.rawValue)).tag(Payload.AccessMode?.some(mode))
+        Section {
+            if canChoose {
+                Picker("Share through", selection: Binding(get: { current }, set: { place = $0 })) {
+                    ForEach(places.servers) { server in
+                        Section(server.name) {
+                            ForEach(server.places, id: \.self) { place in
+                                Text(line(place, of: server))
+                                    .tag(place)
+                                    .selectionDisabled(server.unavailable != nil)
                             }
                         }
-                        .pickerStyle(.segmented)
-                    } footer: {
-                        if access == .emailValidated && row.share.accessMode != Payload.AccessMode.emailValidated.rawValue {
-                            Text("Verified-email links open only for recipients. Add them from the web console's share dialog.")
-                                .foregroundStyle(.fgSubtle)
-                        }
                     }
                 }
+            } else {
+                LabeledContent("Opens at", value: ShareLinkPlaces.title(current))
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-
-            MutationError(error: update.error)
-                .padding(.horizontal, 20)
-
-            HStack {
-                if update.isRunning { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { Task { await save() } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(patch == nil || trimmedLabel.isEmpty || update.isRunning)
+            ShareAddressCheck(serverID: current.serverID, queries: queries)
+            if let movedFrom {
+                Label(movedFrom.isEmpty ? "The link people have goes on working at this node. Choose “Replace Link…” afterwards to get the new one."
+                        : "The link people have stops working when you save. Choose “Replace Link…” afterwards to get the new one.",
+                      systemImage: movedFrom.isEmpty ? "info.circle" : "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(movedFrom.isEmpty ? Color.fgMuted : StatusTone.warn.color)
             }
-            .padding(20)
+        } footer: {
+            if let note {
+                Text(note)
+                    .foregroundStyle(.fgSubtle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
-        .frame(width: 500)
-        .serverConfirmation(update, title: "Save the change?", confirmLabel: "Save")
-        .interactiveDismissDisabled(update.isRunning)
     }
 
-    private var trimmedLabel: String { label.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    /// Only what changed, or nil when nothing did.
-    private var patch: Payload? {
-        var payload = Payload(id: row.id)
-        var changed = false
-        if trimmedLabel != original.label {
-            payload.name = .value(trimmedLabel)
-            payload.publicLabel = .value(trimmedLabel)
-            changed = true
-        }
-        if summary != original.summary {
-            payload.description = summary.isEmpty ? .null : .value(summary)
-            changed = true
-        }
-        let newExpiry = expires ? expiry : nil
-        if newExpiry.map({ Int($0.timeIntervalSince1970) }) != original.expiry.map({ Int($0.timeIntervalSince1970) }) {
-            payload.expiresAt = newExpiry.map { .value(.string($0.formatted(.iso8601))) } ?? .null
-            changed = true
-        }
-        let newLimit = limitDownloads ? Int64(maxDownloads) : nil
-        if newLimit != original.maxDownloads {
-            payload.maxDownloads = newLimit.map { .value($0) } ?? .null
-            changed = true
-        }
-        if let access, access.rawValue != row.share.accessMode {
-            payload.accessMode = .value(access)
-            changed = true
-        }
-        return changed ? payload : nil
+    private func line(_ place: ShareLinkPlaces.Place, of server: ShareLinkPlaces.Server) -> String {
+        guard let why = server.unavailable else { return ShareLinkPlaces.title(place) }
+        return place.address.map { "\(ShareLinkPlaces.host($0)) (\(why.lowercasedFirst))" } ?? why
     }
 
-    private func save() async {
-        guard let patch else { return }
-        if await update.run(patch) != nil { dismiss() }
+    private var note: String? {
+        if canChoose, let server = places.server(of: current), server.serverID != nil {
+            return "\(server.name) hands the link out and keeps nothing. The files come from here while they are downloaded, so this node has to be on, and whoever runs \(server.name) could read them."
+        }
+        if gives != .download, places.servers.count > 1 {
+            return "Another server can only hand out “\(ShareGives.download.title(isDirectory: isDirectory))”, so this link opens at this node."
+        }
+        return nil
     }
+}
+
+/// What the node found when it asked the address over the internet. Said before a link is copied.
+struct ShareAddressCheck: View {
+    private typealias State = Ws.Share.Address.Check.Response.State
+
+    var serverID: String?
+    var queries: NodeQueries
+
+    var body: some View {
+        let check = queries.query(Ws.Share.Address.Check.self, .init(via: serverID.map { .value($0) } ?? .null))
+        Group {
+            switch check.state {
+            case .idle, .loading:
+                Label("Checking that links open there…", systemImage: "hourglass")
+                    .foregroundStyle(.fgSubtle)
+            case .failed:
+                // An older or busy node: the link is as good as it was, and nothing is claimed about it.
+                EmptyView()
+            case .loaded(let answer, _):
+                found(answer, again: { Task { await check.refresh() } })
+            }
+        }
+        .font(.caption)
+        .observing(check)
+    }
+
+    @ViewBuilder
+    private func found(_ answer: Ws.Share.Address.Check.Response, again: @escaping () -> Void) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            switch answer.state {
+            case State.opens:
+                Label(answer.message, systemImage: "checkmark.circle")
+                    .foregroundStyle(StatusTone.ok.color)
+            case State.noAddress:
+                Label("This node has no public address yet, so the link may only work in its own network.",
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(StatusTone.warn.color)
+                Spacer(minLength: 0)
+                if let page = queries.nodeProtocol?.consolePage("/settings#sharing") {
+                    Link("Set One in the Web Console", destination: page)
+                }
+            default:
+                let unsure = answer.state == State.opensInside || answer.state == State.noAnswer
+                Label(answer.message, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(unsure ? Color.fgMuted : StatusTone.warn.color)
+                Spacer(minLength: 0)
+                Button("Check Again", action: again)
+                    .buttonStyle(.link)
+            }
+        }
+    }
+}
+
+/// The place the last link was given on each node: the next one starts there.
+enum SharePlaceMemory {
+    private static func key(_ node: NodeID) -> String { "shares.through.\(node.rawValue)" }
+
+    static func last(on node: NodeID) -> ShareLinkPlaces.Place? {
+        UserDefaults.standard.string(forKey: key(node)).map(ShareLinkPlaces.Place.init(stored:))
+    }
+
+    static func remember(_ place: ShareLinkPlaces.Place, on node: NodeID) {
+        UserDefaults.standard.set(place.stored, forKey: key(node))
+    }
+}
+
+private extension Binding {
+    /// Whether an optional has a value; switched on, it gets `initial`.
+    func isSet<Wrapped: Sendable>(_ initial: @autoclosure @escaping () -> Wrapped) -> Binding<Bool> where Value == Wrapped? {
+        Binding<Bool>(get: { wrappedValue != nil }, set: { wrappedValue = $0 ? wrappedValue ?? initial() : nil })
+    }
+
+    func or<Wrapped: Sendable>(_ fallback: @autoclosure @escaping () -> Wrapped) -> Binding<Wrapped> where Value == Wrapped? {
+        Binding<Wrapped>(get: { wrappedValue ?? fallback() }, set: { wrappedValue = $0 })
+    }
+}
+
+private extension String {
+    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }

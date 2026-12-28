@@ -1,5 +1,6 @@
 import Foundation
 import VHContract
+import VHNodes
 
 /// What the share screens know about links, as the web console words it (features/shares/shareMeta.ts, policy.ts).
 /// Nothing here decides access: the daemon authorizes every create, change and use.
@@ -39,91 +40,6 @@ nonisolated enum ShareOperation: String, CaseIterable, Hashable, Sendable {
     static func describe(_ mask: Int64) -> String {
         let list = decode(mask).filter { $0 != .metadata }
         return list.isEmpty ? "nothing" : list.map(\.label).joined(separator: ", ")
-    }
-
-    var payloadItem: Ws.Share.Link.Create.Payload.AllowedOps.AllowedOpItem {
-        switch self {
-        case .metadata: .metadata
-        case .list: .list
-        case .preview: .preview
-        case .download: .download
-        case .upload: .upload
-        case .mkdir: .mkdir
-        case .overwrite: .overwrite
-        }
-    }
-}
-
-/// The three kinds of link the console creates; each pairs a link type with a seeded vault role template.
-nonisolated enum SharePreset: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case access, download, upload
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .access: "Browse & download"
-        case .download: "Download only"
-        case .upload: "Upload dropbox"
-        }
-    }
-
-    var summary: String {
-        switch self {
-        case .access: "Recipients can open folders, preview and download."
-        case .download: "A direct download handoff with no browsing."
-        case .upload: "Recipients can drop files in. They can't see what's already there."
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .access: "eye"
-        case .download: "arrow.down.circle"
-        case .upload: "tray.and.arrow.down"
-        }
-    }
-
-    /// The seeded vault role template the preset applies.
-    var roleName: String {
-        switch self {
-        case .access: "share_browse_download"
-        case .download: "share_download_only"
-        case .upload: "share_upload_dropbox"
-        }
-    }
-
-    var linkType: Ws.Share.Link.Create.Payload.LinkType {
-        switch self {
-        case .access: .access
-        case .download: .download
-        case .upload: .upload
-        }
-    }
-
-    var directoriesOnly: Bool { self == .upload }
-
-    func operations(isDirectory: Bool) -> [ShareOperation] {
-        switch self {
-        case .upload: [.upload]
-        case .download: isDirectory ? [.metadata, .list, .download] : [.metadata, .download]
-        case .access: isDirectory ? [.metadata, .list, .preview, .download] : [.metadata, .preview, .download]
-        }
-    }
-
-    /// A link's kind in words, for a link type the daemon sent.
-    static func title(linkType: String) -> String {
-        SharePreset(rawValue: linkType)?.title ?? Format.words(linkType)
-    }
-}
-
-nonisolated enum ShareAccess {
-    static func title(_ mode: String) -> String {
-        switch mode {
-        case WsModel.ShareLink.AccessMode.public: "Anyone with the link"
-        case WsModel.ShareLink.AccessMode.emailValidated: "Verified email only"
-        default: Format.words(mode)
-        }
     }
 }
 
@@ -183,21 +99,26 @@ nonisolated struct SharingPolicy: Equatable {
             return "Sharing is turned off on this node. Links can't be created or opened until an administrator turns it back on; existing links are kept."
         }
         if !modes.contains(.public) {
-            return "Anyone-with-the-link shares are turned off on this node. Existing ones can't be opened until they are turned back on."
+            return "Links that anyone can open are turned off on this node. Existing ones can't be opened until they are turned back on."
         }
         if !modes.contains(.emailValidated) {
-            return "Verified-email shares are turned off on this node. Existing ones can't be opened until they are turned back on."
+            return "Links for named people are turned off on this node. Existing ones can't be opened until they are turned back on."
         }
         return nil
     }
 }
 
-/// The full address of a link. The daemon returns only the path (`/share/<token>`), and the web console puts its
-/// own origin in front. Desktop knows the console's origin only from `email.base_url` (the address the daemon puts
-/// in the links it emails), which `settings.get` reveals to super admins; otherwise the path is all there is.
+/// A link's address, shown once: when it's made or replaced. A node that knows its links' addresses says which one to
+/// send; for an older one it's put together here from the path and the address the node's web console has.
 nonisolated struct IssuedLink: Hashable, Sendable {
     var path: String
     var url: URL?
+    /// What happens when somebody opens it.
+    var sees = ""
+    /// The node's remarks about it.
+    var warnings: [String] = []
+    /// The linked server it opens at; nil is the node itself.
+    var through: String?
 
     init(path: String, origin: String?) {
         self.path = path
@@ -224,33 +145,8 @@ nonisolated enum ShareLinkEnd {
     }
 }
 
-/// How long a direct download link works.
-nonisolated enum DownloadLinkLifetime: CaseIterable, Sendable {
-    case hour, day, week, month, untilRevoked
-
-    var title: String {
-        switch self {
-        case .hour: "For 1 Hour"
-        case .day: "For 1 Day"
-        case .week: "For 7 Days"
-        case .month: "For 30 Days"
-        case .untilRevoked: "Until I Revoke It"
-        }
-    }
-
-    func expiry(from now: Date = .now) -> Date? {
-        switch self {
-        case .hour: now.addingTimeInterval(3_600)
-        case .day: now.addingTimeInterval(86_400)
-        case .week: now.addingTimeInterval(7 * 86_400)
-        case .month: now.addingTimeInterval(30 * 86_400)
-        case .untilRevoked: nil
-        }
-    }
-}
-
-/// A public link's other address: the node sends the file (a folder as a ZIP) with no page. It needs the node's web
-/// address, which only `email.base_url` says; where that isn't set or readable, the user's own answer is kept here.
+/// For nodes that don't say a link's address. The plain download has one of its own, without a page. All of them need
+/// the address of the node's web console; where nothing says it, the user's own answer is kept here.
 nonisolated enum DirectDownloadLink {
     static func path(token: String) -> String { "/download/link?t=\(token)" }
 
@@ -309,10 +205,13 @@ nonisolated struct ShareRow: Identifiable, Hashable {
     }
 
     var isDirectory: Bool { share.targetType == WsModel.ShareLink.TargetType.directory }
-    var kindTitle: String { SharePreset.title(linkType: share.linkType) }
-    var accessTitle: String { ShareAccess.title(share.accessMode) }
+    var gives: ShareGives? { ShareGives(rawValue: share.linkType) }
+    var kindTitle: String { gives?.title(isDirectory: isDirectory) ?? Format.words(share.linkType) }
+    var accessTitle: String { ShareRecipients.summary(of: share) }
     var operations: String { ShareOperation.describe(share.allowedOps) }
-    var isEmailValidated: Bool { share.accessMode == WsModel.ShareLink.AccessMode.emailValidated }
+    /// Given to a linked server that doesn't hand it out now. An ended link doesn't open anyway.
+    var opensNowhere: Bool { state == .active && share.opensNowhere }
+    var isDownloading: Bool { share.transfers.map { $0.running > 0 } ?? false }
 
     var downloads: String {
         if let limit = share.maxDownloads { return "\(share.downloadCount.formatted()) of \(limit.formatted())" }

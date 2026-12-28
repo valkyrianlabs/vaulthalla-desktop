@@ -87,6 +87,7 @@ struct NotificationsSettingsView: View {
         case .healthNotableWarning: "Nodes on Vaulthalla 1.28 or later say which warnings are worth a notification."
         case .healthWarning: "For older nodes, which don't say: off by default, since they raise one during every upload."
         case .lockboxSealed: "Only lockboxes this Mac can open, and not while that node's Lockboxes page is in front."
+        case .shareDownloads: "For links and gifts you made. Each has a switch of its own, too, and nothing is said while that node's Shares page is in front."
         case .healthError, .nodeReachable, .nodeRevoked, .nodeIncompatible, .healthCleared, .syncConflicts: nil
         }
     }

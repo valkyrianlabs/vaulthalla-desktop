@@ -18,6 +18,9 @@ public enum FleetNotice: String, Sendable, Hashable, Codable, CaseIterable {
     case syncConflicts = "sync.conflicts"
     /// A lockbox this Mac can open was answered (``LockboxNotice``; the app posts it, not ``FleetNotifier``).
     case lockboxSealed = "lockbox.sealed"
+    /// A download of a share link or gift of this account is complete, or stopped (``ShareTransferNotification``; the app
+    /// posts it, not ``FleetNotifier``).
+    case shareDownloads = "share.downloads"
 
     /// A node that doesn't say which warnings are worth it raises one during every upload: those are off by default.
     public var enabledByDefault: Bool { self != .healthWarning }
@@ -26,7 +29,7 @@ public enum FleetNotice: String, Sendable, Hashable, Codable, CaseIterable {
         switch self {
         case .nodeUnreachable, .nodeRevoked, .healthError: true
         case .nodeReachable, .nodeIncompatible, .healthNotableWarning, .healthWarning, .healthCleared, .syncConflicts,
-             .lockboxSealed:
+             .lockboxSealed, .shareDownloads:
             false
         }
     }
@@ -43,6 +46,7 @@ public enum FleetNotice: String, Sendable, Hashable, Codable, CaseIterable {
         case .healthCleared: "A node's errors have cleared"
         case .syncConflicts: "New sync conflicts"
         case .lockboxSealed: "A lockbox is ready to open"
+        case .shareDownloads: "Somebody downloaded what I shared, or their download stopped"
         }
     }
 }

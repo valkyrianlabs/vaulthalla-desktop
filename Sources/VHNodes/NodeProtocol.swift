@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 public import VHContract
 public import VHTransport
 
@@ -59,10 +59,12 @@ public struct NodeProtocol: Hashable, Sendable {
     /// The ws commands the daemon has; nil when unknown (legacy).
     public var commands: Set<String>?
     public var contract: ContractIdentity?
+    /// Where the node's web console is, as the node says it; nil when it doesn't know or doesn't say (before 1.44).
+    public var consoleURL: URL?
 
     public init(state: State, version: Int?, serverName: String? = nil, serverVersion: String? = nil,
                 serverRange: ClosedRange<Int>? = nil, capabilities: Set<String>? = nil, commands: Set<String>? = nil,
-                contract: ContractIdentity? = nil) {
+                contract: ContractIdentity? = nil, consoleURL: URL? = nil) {
         self.state = state
         self.version = version
         self.serverName = serverName
@@ -71,6 +73,22 @@ public struct NodeProtocol: Hashable, Sendable {
         self.capabilities = capabilities
         self.commands = commands
         self.contract = contract
+        self.consoleURL = consoleURL
+    }
+
+    /// A page of the web console, for the browser: "/vaults/3".
+    public func consolePage(_ path: String) -> URL? {
+        consoleURL.flatMap { URL(string: path, relativeTo: $0)?.absoluteURL }
+    }
+
+    /// A vault's own page there.
+    public func vaultPage(_ id: Int64) -> URL? { consolePage("/vaults/\(id)") }
+
+    /// The node's word is only opened when it is a web address.
+    static func console(_ text: String?) -> URL? {
+        guard let url = text.flatMap({ URL(string: $0) }), ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil
+        else { return nil }
+        return url
     }
 
     /// A daemon without `meta.hello`.
@@ -173,7 +191,8 @@ public struct NodeProtocol: Hashable, Sendable {
         }
         return NodeProtocol(state: .negotiated, version: version, serverName: hello.server.name,
                             serverVersion: hello.server.version, serverRange: range,
-                            capabilities: Set(hello.capabilities), commands: Set(hello.commands), contract: contract)
+                            capabilities: Set(hello.capabilities), commands: Set(hello.commands), contract: contract,
+                            consoleURL: console(hello.consoleURL))
     }
 }
 

@@ -110,7 +110,8 @@ enum PreviewSamples {
             .subtracting(UserDefaults.standard.bool(forKey: "VHDebugEmailOlder") ? [WsCapability.emailSettings.rawValue] : []),
         commands: Set(WsCommand.allCases.map(\.rawValue)),
         contract: .init(contractVersion: WsContract.contractVersion, contractHash: "preview", wsHash: WsContract.wsHash,
-                        modelsHash: WsContract.modelsHash))
+                        modelsHash: WsContract.modelsHash),
+        consoleURL: URL(string: "https://vault.example.com"))
 
     /// PREVIEW DATA: "Home lab" as a Vaulthalla without `health.findings.*`.
     static var withoutFindings: NodeProtocol {
