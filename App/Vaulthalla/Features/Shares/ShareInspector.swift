@@ -24,9 +24,10 @@ struct ShareInspector: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
 
-                if row.opensNowhere {
+                if row.trouble != nil {
                     Callout(tone: .warn, systemImage: "link.badge.plus") {
-                        Text("\(share.throughServer?.name ?? "The linked server") doesn’t hand this link out at the moment, so nobody can open it. Choose “Change…” to share it another way.")
+                        Text(share.through?.message ?? "This link doesn’t open at the moment.")
+                        if row.opensNowhere { Text("Choose “Change…” to let it open at another address.") }
                     }
                 }
 
@@ -127,7 +128,7 @@ struct ShareInspector: View {
         var items: [(term: String, value: String)] = [
             ("They get", row.kindTitle),
             ("Who", known.count > 1 ? known.joined(separator: ", ") : row.accessTitle),
-            ("Opens at", share.opensAt ?? node.displayName),
+            ("Opens at", share.through?.title ?? node.displayName),
             ("Allows", row.operations.capitalizedFirst),
         ]
         if let gives = row.gives {

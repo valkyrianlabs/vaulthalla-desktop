@@ -49,12 +49,12 @@ nonisolated enum SharesPreviewData: PreviewFeature {
                              access: create.accessMode.rawValue, ops: mask, created: 0,
                              expires: expires, maxDownloads: create.maxDownloads?.wrapped)
             share.recipients = create.recipientRoleAssignments?.wrapped?.map { .init(email: $0.email, vaultRoleID: 22) } ?? []
-            share.via = via(create.via?.wrapped)
+            share.through = through(create.through?.wrapped?.nodeID?.wrapped, create.through?.wrapped?.address?.wrapped)
             share.notify = create.notify ?? true
             share.transfers = .init(running: 0, interrupted: 0, complete: 0)
             links.withLock { $0.insert(share, at: 0) }
             let token = token()
-            return Ws.Share.Link.Create.Response(share: share, publicToken: token, origin: share.via?.url ?? origin,
+            return Ws.Share.Link.Create.Response(share: share, publicToken: token, origin: share.through?.address ?? origin,
                                                  urlPath: urlPath(share, token), publicURLPath: "/share#\(token)", warnings: [])
         case .shareLinkUpdate:
             guard let update = payload as? Ws.Share.Link.Update.Payload else { throw .invalid("Bad payload.") }
@@ -73,17 +73,21 @@ nonisolated enum SharesPreviewData: PreviewFeature {
             if let access = update.accessMode?.wrapped { share.accessMode = access.rawValue }
             if let type = update.linkType?.wrapped { share.linkType = type.rawValue }
             if let people = update.recipientRoleAssignments { share.recipients = people.wrapped?.map { .init(email: $0.email, vaultRoleID: 22) } }
-            if let through = update.via { share.via = via(through.wrapped) }
+            let place = update.through?.wrapped
+            if let place { share.through = through(place.nodeID?.wrapped, place.address?.wrapped) }
             if let notify = update.notify { share.notify = notify }
             share.updatedAt = Date.now.formatted(.iso8601)
             share.updatedBy = 11
             store(share)
-            return Ws.Share.Link.Update.Response(share: share)
+            guard place != nil else { return Ws.Share.Link.Update.Response(share: share) }
+            let token = token()
+            return Ws.Share.Link.Update.Response(share: share, publicToken: token, origin: .value(share.through?.address ?? origin),
+                                                 urlPath: urlPath(share, token), publicURLPath: "/share#\(token)")
         case .shareLinkRotateToken:
             guard let id = (payload as? Ws.Share.Link.RotateToken.Payload)?.id else { throw .invalid("Bad payload.") }
             let share = try find(id)
             let token = token()
-            return Ws.Share.Link.RotateToken.Response(share: share, publicToken: token, origin: share.via?.url ?? origin,
+            return Ws.Share.Link.RotateToken.Response(share: share, publicToken: token, origin: share.through?.address ?? origin,
                                                       urlPath: urlPath(share, token), publicURLPath: "/share#\(token)")
         case .shareLinkRevoke:
             guard let id = (payload as? Ws.Share.Link.Revoke.Payload)?.id else { throw .invalid("Bad payload.") }
@@ -94,14 +98,16 @@ nonisolated enum SharesPreviewData: PreviewFeature {
             return Ws.Share.Link.Revoke.Response(revoked: true)
 
         case .packageOptions:
-            return Ws.Package.Options.Response(
-                email: .init(available: true), origin: origin,
-                servers: full ? [.init(nodeID: relay.id, name: relay.name, url: relay.url, shareLinks: true)] : [],
-                serverVaults: [1, 2, 4])
+            return Ws.Package.Options.Response(email: .init(available: true))
+        case .shareThroughOptions:
+            return Ws.Share.Through.Options.Response(servers: [.init(name: "home", addresses: [origin])] + (full ? [
+                .init(nodeID: relay.id, peer: 1, name: relay.name, addresses: relay.addresses),
+                .init(nodeID: "preview-attic", peer: 2, name: "Attic (preview)", addresses: ["https://attic.example.net"],
+                      problem: "off", message: "Attic (preview) may not hand out this server's links yet.", fix: "allow"),
+            ] : []))
         case .shareAddressCheck:
-            let through = (payload as? Ws.Share.Address.Check.Payload)?.via?.wrapped
-            return Ws.Share.Address.Check.Response(state: "opens", origin: through == nil ? origin : relay.url,
-                                                   message: "Links open there.")
+            let address = (payload as? Ws.Share.Address.Check.Payload)?.address?.wrapped
+            return Ws.Share.Address.Check.Response(state: "opens", origin: address ?? origin, message: "Links open there.")
         case .shareTransferList:
             guard let id = (payload as? Ws.Share.Transfer.List.Payload)?.shareID else { throw .invalid("Bad payload.") }
             return Ws.Share.Transfer.List.Response(transfers: transfers.filter { $0.shareID == id }, notify: true)
@@ -135,10 +141,12 @@ nonisolated enum SharesPreviewData: PreviewFeature {
     // MARK: Links
 
     private static let origin = "https://vault.example.com"
-    private static let relay = (id: "preview-relay", name: "Relay (preview)", url: "https://files.example.com")
+    private static let relay = (id: "preview-relay", name: "Relay (preview)",
+                                addresses: ["https://files.example.com", "https://files.example.org"])
 
-    private static func via(_ id: String?) -> WsModel.ShareLink.Via? {
-        id.map { .init(nodeID: $0, name: relay.name, url: relay.url) }
+    private static func through(_ id: String?, _ address: String? = nil) -> WsModel.ShareThrough {
+        id == nil ? .init(name: "home", address: address ?? origin)
+            : .init(nodeID: id, name: relay.name, address: address ?? relay.addresses[0])
     }
 
     private static func urlPath(_ share: WsModel.ShareLink, _ token: String) -> String {
@@ -214,7 +222,7 @@ nonisolated enum SharesPreviewData: PreviewFeature {
             downloadCount: downloads, uploadCount: uploads, maxDownloads: maxDownloads,
             maxUploadSizeBytes: maxUploadSize, duplicatePolicy: "reject", allowedMimeTypes: [], blockedMimeTypes: [],
             allowedExtensions: allowedExtensions, blockedExtensions: [],
-            via: through ? via(relay.id) : nil, viaDenied: false, notify: true,
+            through: Self.through(through ? relay.id : nil), notify: true,
             transfers: .init(running: count("running"), interrupted: count("interrupted"), complete: count("complete"), latest: own.first),
             metadata: [:])
     }

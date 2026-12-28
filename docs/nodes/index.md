@@ -473,13 +473,14 @@ one form that asks:
 | **Who can open it?** | **Anyone with the link**, or **Only people I name**. Type or paste one address or many. Each of them gets a one-time code by email. |
 | **Expires** | 30 days from now. Move the date, or turn it off for a link that works until you revoke it. |
 | **Limit the number of downloads** | After that many the link gives nothing more. |
-| **Share through** | The address the link has. A server [linked](/linked-servers) to this one can hand out its downloads, for example when only that one can be reached from the internet. The files still come from this node, so it has to be on. |
+| **Share through** | The address the link has: one of this node's own, or one of a [linked server](/linked-servers#let-one-server-hand-out-the-others-links) that hands out its links, for example when only that one can be reached from the internet. It works for **Just the download**. The files still come from this node, so it has to be on. |
 
 Under the address you read whether links open there, as the node checked it. The last line of the form says what happens when
 somebody opens the link. **Open It as They Do** shows you once it's made. Copy the link then: its address isn't shown again.
 
-**Change…** opens the same form for a link that exists. Its address stays the same. **Replace Link…** makes a new address and
-ends the old one, and **Revoke…** ends the link.
+**Change…** opens the same form for a link that exists. It stays the same link, unless you let it open at another address:
+then it gets a new one, and the one people have stops working. **Replace Link…** does that at the same address, and
+**Revoke…** ends the link.
 
 Select a link to see its downloads: who, how far, how fast, and why one stopped. **Complete** means that every byte was sent.
 Whoever made the link is [notified](/menu-bar#notifications) when somebody has all of it, or when a download stopped half an

@@ -11,10 +11,11 @@ what happens when somebody opens it. It replaces **Copy Download Link**. (#210)
 "Just the download" works for named people too: they confirm their address with a code, and the download starts. Paste one
 address or many. (#210)
 
-### Links have an address that works
+### Share through any of your servers
 
-The form says at which address the link opens and whether it does. If a linked server can hand out this node's links, you
-can choose it. Needs Vaulthalla 1.44 or later on the server. (#210)
+**Share through** lists every address a link can have: the node's own, and those of linked servers that hand out its links, a
+**Proxy Mirror**. The form says whether links open there. Allow it for a linked server right there, or in its **…** menu on
+All Nodes, where you also answer when another server asks. Needs Vaulthalla 1.44 or later on the servers. (#210)
 
 ### See whether it arrived
 
@@ -23,8 +24,8 @@ somebody has everything, or when a download has stopped for half an hour. Needs 
 
 ### Change a link
 
-**Change…** has everything the form has, so a link can become a plain download, get other people or move to another address.
-What you don't touch stays as it is. (#210)
+**Change…** has everything the form has, so a link can become a plain download, get other people or move to another address,
+which gives it a new link. What you don't touch stays as it is. (#210)
 
 ### Open a vault in the web console
 

@@ -393,6 +393,11 @@ import VHTransport
         await change(row, on: id) { transport in try await LinkedServers.rename(row.id, to: trimmed, on: transport) }
     }
 
+    func setProxy(_ row: LinkedServer, _ direction: ProxyMirror.Direction, to yes: Bool, on id: NodeID) async {
+        await change(row, on: id) { transport in try await LinkedServers.setProxy(row.id, direction, to: yes, on: transport) }
+        for command in ["share.through", "share.link"] { app?.queries(for: id)?.invalidate(prefix: command) }
+    }
+
     func isWorking(_ row: LinkedServer, on id: NodeID) -> Bool { working.contains("\(id.rawValue)#\(row.id)") }
 
     private func change(_ row: LinkedServer, on id: NodeID,

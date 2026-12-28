@@ -149,7 +149,10 @@ private struct SharesScreen: View {
             }
         }
         .sheet(item: $editing) { row in
-            ShareLinkSheet(node: node, queries: queries, purpose: .change(row))
+            ShareLinkSheet(node: node, queries: queries, purpose: .change(row)) { share, link in
+                issued[share.id] = link
+                fresh = (share.id, ShareRow.title(of: share), link)
+            }
         }
         .confirmationDialog("Replace this link?", isPresented: present($rotating), titleVisibility: .visible,
                             presenting: rotating) { row in
@@ -260,11 +263,11 @@ private struct SharesScreen: View {
 
             TableColumn("State", value: \.sortState) { row in
                 HStack(spacing: 6) {
-                    StatusDot(tone: row.opensNowhere ? .warn : row.state.tone, size: 7)
-                    Text(row.opensNowhere ? "Doesn’t open" : row.state.label)
+                    StatusDot(tone: row.trouble == nil ? row.state.tone : .warn, size: 7)
+                    Text(row.trouble ?? row.state.label)
                         .foregroundStyle(.fgMuted)
                 }
-                .help(row.opensNowhere ? "\(row.share.throughServer?.name ?? "The linked server") doesn’t hand it out at the moment. Choose Change… to share it another way." : "")
+                .help(row.trouble == nil ? "" : row.share.through?.message ?? "")
             }
             .width(min: 70, ideal: 84)
 
@@ -457,6 +460,13 @@ extension NodeQueries {
         return link
     }
 
+    /// nil when the change left the link where it was, so the one people have goes on working.
+    func issuedLink(_ changed: Ws.Share.Link.Update.Response, on node: NodeID) async -> IssuedLink? {
+        guard let token = changed.publicToken, let pagePath = changed.publicURLPath else { return nil }
+        return await issuedLink(changed.share, token: token, origin: changed.origin?.wrapped, path: changed.urlPath,
+                                pagePath: pagePath, on: node)
+    }
+
     func issuedLink(_ replaced: Ws.Share.Link.RotateToken.Response, on node: NodeID) async -> IssuedLink {
         await issuedLink(replaced.share, token: replaced.publicToken, origin: replaced.origin, path: replaced.urlPath,
                          pagePath: replaced.publicURLPath, on: node)
@@ -475,7 +485,7 @@ extension NodeQueries {
             if let url = direct.url, await DirectDownloadLink.check(url) == .works { link = direct }
         }
         link.sees = gives?.whatTheySee(named: named, isDirectory: share.targetType == WsModel.ShareLink.TargetType.directory) ?? ""
-        link.through = share.via?.nodeID
+        link.through = .init(share.through)
         return link
     }
 
@@ -573,7 +583,7 @@ struct IssuedLinkPanel: View {
                     .foregroundStyle(StatusTone.warn.color)
             }
             if let queries, ShareLinkDraft.Abilities(queries.nodeProtocol).addresses {
-                ShareAddressCheck(serverID: link.through, queries: queries)
+                ShareAddressCheck(place: link.through, queries: queries)
             }
             HStack(spacing: 12) {
                 if let url {

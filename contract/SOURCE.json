@@ -1,9 +1,9 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "6beb00db",
-  "server_branch": "claude/links-transfers",
+  "server_commit": "74ef0b41",
+  "server_branch": "claude/proxy-mirror-browse",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "3bf14ccda48b9ea3d23dd06100dafc1ea1574871c3c18d052d51cef69846be8c",
-  "models_hash": "7735368c9a8910c22bd6f0d5fa11c9d5e738bf327e2c654816c0f0290d1a83c4"
+  "ws_hash": "65437b72cee327f63b65bcfc734e7e65d4b2561381a70be24624f042f7c448db",
+  "models_hash": "78f7e2be71769b80ad6ecdbb40ad435cf7b09288330f5024ac0ffced3efce6bd"
 }

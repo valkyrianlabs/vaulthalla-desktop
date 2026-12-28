@@ -25,7 +25,7 @@ public struct ShareLinkDraft: Hashable, Sendable {
 
     /// What the node takes: an older one refuses members it doesn't know, so they are left out there.
     public struct Abilities: Hashable, Sendable {
-        /// Links have an address, their own or a linked server's (`via`).
+        /// Links have an address, the node's or a linked server's (`through`).
         public var addresses: Bool
         /// It keeps account of downloads and tells about them (`notify`).
         public var downloads: Bool
@@ -36,7 +36,7 @@ public struct ShareLinkDraft: Hashable, Sendable {
         }
 
         public init(_ node: NodeProtocol?) {
-            addresses = node?.commands?.contains(WsCommand.shareAddressCheck.rawValue) == true
+            addresses = node?.commands?.contains(WsCommand.shareThroughOptions.rawValue) == true
             downloads = node?.capabilities?.contains(WsCapability.shareTransfers.rawValue) == true
         }
     }
@@ -82,7 +82,7 @@ public struct ShareLinkDraft: Hashable, Sendable {
         note = link.description ?? ""
         expires = Self.date(link.expiresAt)
         maxDownloads = link.maxDownloads
-        place = .init(serverID: link.via?.nodeID, address: link.via?.url)
+        place = .init(link.through)
         tellMe = link.notify ?? true
         roleID = nil
         self.link = link
@@ -93,7 +93,10 @@ public struct ShareLinkDraft: Hashable, Sendable {
     public var trimmedLabel: String { label.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// The place that counts: only a plain download can be given to a linked server.
-    public var effectivePlace: ShareLinkPlaces.Place { gives == .download ? place : .init(address: nil) }
+    public var effectivePlace: ShareLinkPlaces.Place { gives == .download || place.serverID == nil ? place : .init() }
+
+    /// It opens somewhere else than until now. That makes a new link: the one that is out stops working.
+    public var moves: Bool { link.map { effectivePlace != .init($0.through) } ?? false }
 
     /// How many people are on an older link without their addresses, which the node didn't keep then. nil: it doesn't
     /// say who is on it at all.
@@ -145,7 +148,8 @@ public struct ShareLinkDraft: Hashable, Sendable {
             name: .value(trimmedLabel), publicLabel: .value(trimmedLabel), description: note.isEmpty ? nil : .value(note),
             expiresAt: expires.map { .value(.string($0.formatted(.iso8601))) } ?? .null,
             maxDownloads: limit.map { .value($0) }, duplicatePolicy: .value(.reject),
-            via: node.addresses ? effectivePlace.serverID.map { .value($0) } ?? .null : nil,
+            through: node.addresses ? .value(.init(nodeID: Self.nullable(effectivePlace.serverID),
+                                                   address: Self.nullable(effectivePlace.address))) : nil,
             notify: node.downloads ? tellMe : nil,
             publicRoleAssignment: .value(.init(vaultRoleID: id, vaultRoleName: name)),
             recipientRoleAssignments: .value(named ? emails.map {
@@ -183,14 +187,17 @@ public struct ShareLinkDraft: Hashable, Sendable {
         } else if !named, wasNamed {
             payload.recipientRoleAssignments = .value([])
         }
-        if node.addresses, effectivePlace.serverID != link.via?.nodeID {
-            payload.via = effectivePlace.serverID.map { .value($0) } ?? .null
+        if node.addresses, moves {
+            payload.through = .value(.init(nodeID: Self.nullable(effectivePlace.serverID),
+                                           address: Self.nullable(effectivePlace.address)))
         }
         if node.downloads, tellMe != link.notify ?? true { payload.notify = tellMe }
         return payload == Payload(id: link.id) ? nil : payload
     }
 
     private var limit: Int64? { gives == .upload ? nil : maxDownloads }
+
+    private static func nullable(_ text: String?) -> Nullable<String> { text.map { .value($0) } ?? .null }
 
     private static func date(_ iso: String?) -> Date? { iso.flatMap { try? Date($0, strategy: .iso8601) } }
 }

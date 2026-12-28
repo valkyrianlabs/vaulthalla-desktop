@@ -25,6 +25,13 @@ nonisolated enum AllNodesPreviewData: PreviewFeature {
         }
         switch command {
         case .peerList: return try peers(transport)
+        case .peerProxySet:
+            guard let set = payload as? Ws.Peer.Proxy.Set.Payload else { throw .invalid("Bad payload.") }
+            proxy.withLock {
+                if let yes = set.allow { $0.allow = yes.wrapped }
+                if let yes = set.serve { $0.serve = yes.wrapped }
+            }
+            return try decode(Ws.Peer.Proxy.Set.Response.self, #"{"peer": \#(offsite)}"#)
         case .rolesVaultList where transport.scenario == .restricted && both:
             return try decode(Ws.Roles.Vault.List.Response.self, #"{"roles": [\#(role(1, "implicit_deny")), \#(role(2, "reader")), \#(role(4, "editor"))]}"#)
         case .peerPairingOpen, .peerPairingPending, .peerPairingApprove, .peerPairingDeny, .peerPairingClose,
@@ -59,6 +66,16 @@ nonisolated enum AllNodesPreviewData: PreviewFeature {
     }
 
     private static let lab = Mutex(Lab())
+    /// What was answered here about the Proxy Mirror with "Offsite", which hands out links and asks for the other way, too.
+    private static let proxy = Mutex((allow: Bool?.some(true), serve: Bool?.none))
+    private static var offsite: String {
+        let now = proxy.withLock { $0 }
+        func text(_ answer: Bool?) -> String { answer.map { String($0) } ?? "null" }
+        return row(1, name: "Offsite (preview)", key: String(repeating: "ef", count: 32), health: true, proxy: """
+            {"serve": \(text(now.serve)), "allow": \(text(now.allow)), "peer_serves": true, "peer_allows": true,
+             "addresses": ["https://files.example.com", "https://files.example.org"], "asks": [\(now.serve == nil ? "\"serve\"" : "")]}
+            """)
+    }
     private static let code = "418207"
     private static let nasCode = "730154"
     private static let nasKey = String(repeating: "5e17", count: 16)
@@ -213,7 +230,8 @@ nonisolated enum AllNodesPreviewData: PreviewFeature {
         return #"{"id": \#(id), "name": "\#(name)", "description": "", "created_at": \#(now), "updated_at": \#(now), "assigned_at": null, "permissions": []}"#
     }
 
-    private static func row(_ id: Int64, name: String, key: String, health: Bool, connected: Bool = true) -> String {
+    private static func row(_ id: Int64, name: String, key: String, health: Bool, connected: Bool = true,
+                            proxy: String? = nil) -> String {
         let now = PreviewData.now
         let healthJSON = """
             , "health": {"connected": \(connected), "since": \(now - 7_200), "dialed_by": "this_server",
@@ -226,7 +244,7 @@ nonisolated enum AllNodesPreviewData: PreviewFeature {
              "next_spki_sha256": null, "attest_public_keys": [], "wrap_public_key": "AAAA", "endpoints": [],
              "sharing": "identities", "approved_by": 1, "compared_by": "desktop", "peer_protocol": 1,
              "product_version": "1.27.1", "linked_at": \(now - 86_400 * 3), "last_seen_at": \(now - 30),
-             "revoked_at": null, "revoked": false\(health ? healthJSON : "")}
+             "revoked_at": null, "revoked": false\(proxy.map { ", \"proxy_mirror\": \($0)" } ?? "")\(health ? healthJSON : "")}
             """
     }
 
@@ -244,7 +262,7 @@ nonisolated enum AllNodesPreviewData: PreviewFeature {
         let linked = lab.withLock { $0.linked }
         var rows: [String]
         if transport.scenario == .full {
-            rows = [row(1, name: "Offsite (preview)", key: String(repeating: "ef", count: 32), health: true)]
+            rows = [offsite]
             if linked { rows.append(row(2, name: "Studio (preview)", key: key(.restricted), health: true)) }
         } else {
             if UserDefaults.standard.bool(forKey: "VHDebugLinkOlder") { throw .unknownCommand("Unknown command") }

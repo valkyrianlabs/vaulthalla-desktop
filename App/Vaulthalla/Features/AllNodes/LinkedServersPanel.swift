@@ -16,6 +16,7 @@ struct LinkedServersPanel: View {
     @State private var unlinking: (node: Node, row: LinkedServer)?
     @State private var renaming: (node: Node, row: LinkedServer)?
     @State private var newName = ""
+    @State private var stopping: (node: Node, row: LinkedServer, direction: ProxyMirror.Direction)?
 
     private var linked: LinkedServersModel { model.linkedServers }
 
@@ -70,6 +71,17 @@ struct LinkedServersPanel: View {
         } message: { target in
             Text("\(target.node.displayName) stops trusting \(target.row.name)'s key and closes the connection; \(target.row.name) is told and unlinks too. Linking them again needs a new link.")
         }
+        .confirmationDialog("Stop handing out these links?",
+                            isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }),
+                            titleVisibility: .visible, presenting: stopping) { target in
+            Button("Stop", role: .destructive) {
+                Task { await linked.setProxy(target.row, target.direction, to: false, on: target.node.id) }
+            }
+        } message: { target in
+            Text(target.direction == .allow
+                ? "Links and gifts of \(target.node.displayName) that open at \(target.row.name) stop opening at once, and downloads that are running end."
+                : "Links and gifts of \(target.row.name) stop opening at \(target.node.displayName) at once, and downloads that are running end.")
+        }
         .alert("Rename \(renaming?.row.name ?? "")", isPresented: Binding(get: { renaming != nil },
                                                                            set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
@@ -120,16 +132,39 @@ struct LinkedServersPanel: View {
                     .foregroundStyle(.fgSubtle)
             case .on(let rows)?:
                 ForEach(rows) { row in
+                    ForEach(row.proxy?.asks ?? []) { ask in question(ask, of: row, on: node) }
                     LinkedServerRow(row: row, known: linked.node(for: row), working: linked.isWorking(row, on: node.id),
                                     rename: {
                                         newName = row.name
                                         renaming = (node, row)
+                                    },
+                                    setProxy: { direction, yes in
+                                        guard yes else { return stopping = (node, row, direction) }
+                                        Task { await linked.setProxy(row, direction, to: true, on: node.id) }
                                     },
                                     unlink: { unlinking = (node, row) })
                 }
             default:
                 EmptyView()
             }
+        }
+    }
+
+    /// The other server's admin switched the Proxy Mirror on and waits for this one's answer.
+    private func question(_ ask: ProxyMirror.Direction, of row: LinkedServer, on node: Node) -> some View {
+        let hosts = (row.proxy?.addresses ?? []).map(ShareLinkPlaces.host).joined(separator: " or ")
+        return Callout(tone: .info, systemImage: "arrow.triangle.turn.up.right.circle") {
+            Text(ask.question(from: row.name)).fontWeight(.semibold)
+            Text(ask == .allow
+                ? "Links and gifts you give to it open at \(hosts.isEmpty ? "its public address" : hosts), also for people who can’t reach \(node.displayName). The files stay on \(node.displayName) and pass through it. Whoever runs \(row.name) could read what passes, and nothing else."
+                : "Links and gifts from \(row.name) would open at \(node.displayName)’s public address. The files pass through \(node.displayName), which keeps nothing of them, so it takes part of its bandwidth.")
+                .foregroundStyle(.fgMuted)
+            HStack(spacing: 8) {
+                Button("Allow") { Task { await linked.setProxy(row, ask, to: true, on: node.id) } }
+                Button("Not Now") { Task { await linked.setProxy(row, ask, to: false, on: node.id) } }
+            }
+            .controlSize(.small)
+            .disabled(linked.isWorking(row, on: node.id))
         }
     }
 }
@@ -141,6 +176,7 @@ private struct LinkedServerRow: View {
     var known: Node?
     var working: Bool
     var rename: () -> Void
+    var setProxy: (ProxyMirror.Direction, Bool) -> Void
     var unlink: () -> Void
 
     var body: some View {
@@ -161,6 +197,13 @@ private struct LinkedServerRow: View {
                     .font(.caption)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(2)
+                ForEach(ProxyMirror.Direction.allCases) { direction in
+                    if let status = row.proxy?.status(direction, with: row.name) {
+                        Text("Proxy Mirror: \(status)")
+                            .font(.caption)
+                            .foregroundStyle(.fgSubtle)
+                    }
+                }
             }
             Spacer(minLength: 4)
             if working {
@@ -168,6 +211,14 @@ private struct LinkedServerRow: View {
             }
             Menu {
                 Button("Rename…", action: rename)
+                if let proxy = row.proxy {
+                    Section("Proxy Mirror") {
+                        ForEach(ProxyMirror.Direction.allCases) { direction in
+                            Toggle(direction.title(with: row.name), isOn: Binding(get: { proxy.isAllowed(direction) },
+                                                                                 set: { setProxy(direction, $0) }))
+                        }
+                    }
+                }
                 Button("Unlink…", role: .destructive, action: unlink)
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -175,7 +226,7 @@ private struct LinkedServerRow: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .disabled(working)
-            .help("Rename or unlink \(row.name)")
+            .help(row.proxy == nil ? "Rename or unlink \(row.name)" : "Rename or unlink \(row.name), or let one hand out the other’s links")
         }
         .font(.callout)
         .padding(.vertical, 4)

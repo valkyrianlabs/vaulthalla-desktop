@@ -154,6 +154,23 @@ Each row's menu has:
 - **Unlink…**: this server stops trusting the other's key and closes the connection; the other server is told and
   unlinks too. To link them again, make a new link.
 
+### Let one server hand out the other's links
+
+A server at home often can't be reached from the internet, while one you link it with can. With the **Proxy Mirror**, the
+second hands out share links and gifts of the first at its own public address. It passes the files on and keeps nothing, and
+no vault appears on it. That is what sets it apart from a [mirrored vault](/mirrors), which is a second copy.
+
+Open the **…** menu of the linked server and switch on one direction or both:
+
+| Switch | Meaning |
+| --- | --- |
+| ***Server* may hand out this server's links** | Whoever shares can pick that server's addresses under **Share through**. Whoever runs it could read what passes. |
+| **This server hands out *server*'s links** | They open at this server's public address and take part of its bandwidth. |
+
+The other server has to agree. Its admins find the question on All Nodes and in the web console, and answer with **Allow** or
+**Not Now**. Switching a direction off ends the links that go that way, and the downloads that are running. Needs Vaulthalla
+1.44 or later on both.
+
 ## If linking doesn't work
 
 ::docs-table[Linking problems]{kind="problems"}

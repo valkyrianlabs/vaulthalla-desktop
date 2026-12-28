@@ -48,6 +48,13 @@ struct ShareLinkSheet: View {
     }
 
     private var policyQuery: NodeQuery<Ws.Settings.Policy.Get> { queries.query(Ws.Settings.Policy.Get.self) }
+    private var throughQuery: NodeQuery<Ws.Share.Through.Options> {
+        queries.query(Ws.Share.Through.Options.self, .init(vaultID: vaultID.map { .value($0) }))
+    }
+    /// Where the link can open; nil while the node hasn't said, and for one that doesn't say.
+    private var places: ShareLinkPlaces? {
+        throughQuery.value.map { .init($0, nodeName: node.displayName, current: row?.share.through) }
+    }
     private var policy: SharingPolicy { SharingPolicy(policyQuery.value?.policy.sharing) }
     private var row: ShareRow? { if case .change(let row) = purpose { row } else { nil } }
     private var picksItem: Bool { if case .new(nil, _) = purpose { true } else { false } }
@@ -97,9 +104,8 @@ struct ShareLinkSheet: View {
 
     private var form: some View {
         let roles = queries.query(Ws.Roles.Vault.List.self)
-        let options = queries.query(Ws.Package.Options.self, WsEmpty())
-        let places = ShareLinkPlaces(options.value, vaultID: vaultID, nodeName: node.displayName,
-                                     current: row?.share.throughServer)
+        let options = throughQuery
+        let settled = options.value != nil || options.error != nil
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
@@ -111,7 +117,7 @@ struct ShareLinkSheet: View {
                         .foregroundStyle(.fgMuted)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text("It stays the same link, so nobody needs a new one, unless you share it through another server.")
+                    Text("It stays the same link, so nobody needs a new one, unless you let it open at another address.")
                         .font(.callout)
                         .foregroundStyle(.fgSubtle)
                 }
@@ -121,7 +127,7 @@ struct ShareLinkSheet: View {
             Form {
                 if picksItem { itemSection }
                 if let draft = Binding($draft) {
-                    fields(draft, roles: roles, places: options.value == nil ? nil : places)
+                    fields(draft, roles: roles)
                 }
             }
             .formStyle(.grouped)
@@ -142,7 +148,7 @@ struct ShareLinkSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button(row == nil ? "Create Link" : "Save") {
-                    Task { await submit(roles: roles.value?.roles, places: places) }
+                    Task { await submit(roles: roles.value?.roles) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
@@ -153,10 +159,10 @@ struct ShareLinkSheet: View {
         .observing(roles)
         .observing(options)
         // The first look at the linked servers decides what a new link starts as, so a form for a known item waits for it.
-        .task(id: options.value != nil || options.error != nil) { startDraft(places, settled: options.value != nil || options.error != nil) }
+        .task(id: settled) { if settled { startDraft() } }
         .onChange(of: item) { old, new in
             guard let new else { return }
-            guard var next = draft else { return startDraft(places, settled: true) }
+            guard var next = draft else { return startDraft() }
             // What was chosen stays; what came with the item before goes with it.
             if next.trimmedLabel.isEmpty || next.label == old?.name { next.label = new.name }
             if old?.isDirectory != new.isDirectory {
@@ -166,9 +172,9 @@ struct ShareLinkSheet: View {
         }
     }
 
-    private func startDraft(_ places: ShareLinkPlaces, settled: Bool) {
-        guard draft == nil, settled, let item else { return }
-        let start = places.start(last: SharePlaceMemory.last(on: node.id))
+    private func startDraft() {
+        guard draft == nil, let item else { return }
+        let start = places?.start(last: SharePlaceMemory.last(on: node.id)) ?? .init()
         draft = ShareLinkDraft(for: item, starting: start, named: policy.modes.first == .emailValidated,
                                expires: ShareLinkEnd.suggested())
     }
@@ -198,8 +204,7 @@ struct ShareLinkSheet: View {
     }
 
     @ViewBuilder
-    private func fields(_ draft: Binding<ShareLinkDraft>, roles: NodeQuery<Ws.Roles.Vault.List>,
-                        places: ShareLinkPlaces?) -> some View {
+    private func fields(_ draft: Binding<ShareLinkDraft>, roles: NodeQuery<Ws.Roles.Vault.List>) -> some View {
         let value = draft.wrappedValue
         Section("What do they get?") {
             Picker("What do they get?", selection: draft.gives) {
@@ -257,7 +262,8 @@ struct ShareLinkSheet: View {
         // Nothing is claimed about the address while the node hasn't said.
         if abilities.addresses, let places {
             ShareThroughSection(places: places, place: draft.place, gives: value.gives, isDirectory: isDirectory,
-                                movedFrom: movedFrom(value), queries: queries)
+                                moves: readyDraft?.moves == true,
+                                problem: readyDraft?.moves == true ? nil : row?.share.through?.message, queries: queries)
         }
 
         if abilities.downloads && value.gives != .upload {
@@ -279,12 +285,6 @@ struct ShareLinkSheet: View {
                 .foregroundStyle(.fgMuted)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    /// The server a link is taken away from, or `""` for the node itself; nil when it stays where it is.
-    private func movedFrom(_ draft: ShareLinkDraft) -> String? {
-        guard let row, draft.effectivePlace.serverID != row.share.via?.nodeID else { return nil }
-        return row.share.via?.name ?? ""
     }
 
     @ViewBuilder
@@ -328,9 +328,10 @@ struct ShareLinkSheet: View {
 
     // MARK: Sending
 
-    /// The draft with the address still being typed.
+    /// The draft with the address still being typed, at the place the form shows as selected.
     private var readyDraft: ShareLinkDraft? {
         guard var draft else { return nil }
+        if let places { draft.place = (draft.gives == .download ? places : places.own).resolved(draft.place) }
         if draft.named { draft.emails = ShareRecipients.adding(ShareRecipients.read(typing).emails, to: draft.emails) }
         return draft
     }
@@ -341,15 +342,19 @@ struct ShareLinkSheet: View {
         return item != nil && modes(draft).contains(draft.named ? .emailValidated : .public)
     }
 
-    private func submit(roles: [WsModel.VaultRole]?, places: ShareLinkPlaces) async {
+    private func submit(roles: [WsModel.VaultRole]?) async {
         guard let draft = readyDraft else { return }
         if row != nil {
             guard let payload = draft.changing(roles: roles, on: abilities) else { return }
-            if await update.run(payload) != nil { dismiss() }
+            guard let response = await update.run(payload) else { return }
+            // Moved: it's a new link, whose address is shown once.
+            guard let link = await queries.issuedLink(response, on: node.id) else { return dismiss() }
+            created = (response.share, link)
+            onCreated(response.share, link)
             return
         }
         guard let item, let response = await create.run(draft.creating(item, roles: roles, on: abilities)) else { return }
-        if draft.gives == .download, places.hasChoice { SharePlaceMemory.remember(draft.place, on: node.id) }
+        if draft.gives == .download, places?.hasChoice == true { SharePlaceMemory.remember(draft.place, on: node.id) }
         let link = await queries.issuedLink(response, on: node.id)
         created = (response.share, link)
         onCreated(response.share, link)
@@ -362,11 +367,13 @@ struct ShareLinkSheet: View {
             IssuedLinkPanel(title: ShareRow.title(of: share), link: link, node: node, queries: queries)
             HStack {
                 Spacer()
-                Button("Create Another") {
-                    created = nil
-                    draft = nil
-                    typing = ""
-                    create.reset()
+                if row == nil {
+                    Button("Create Another") {
+                        created = nil
+                        draft = nil
+                        typing = ""
+                        create.reset()
+                    }
                 }
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
@@ -451,39 +458,77 @@ struct ShareThroughSection: View {
     @Binding var place: ShareLinkPlaces.Place
     var gives: ShareGives
     var isDirectory: Bool
-    /// Where an existing link was until now, when that changes: a linked server's name, `""` for the node itself.
-    var movedFrom: String?
+    /// An existing link that opens somewhere else from now on, which makes it a new one.
+    var moves: Bool
+    /// Why an existing link doesn't open where it is, in the node's words.
+    var problem: String?
     var queries: NodeQueries
 
-    private var canChoose: Bool { gives == .download && places.hasChoice }
-    private var current: ShareLinkPlaces.Place {
-        canChoose ? places.resolved(place) : places.servers.first?.places.first ?? .init()
+    @State private var allow: NodeMutation<Ws.Peer.Proxy.Set>
+
+    init(places: ShareLinkPlaces, place: Binding<ShareLinkPlaces.Place>, gives: ShareGives, isDirectory: Bool, moves: Bool,
+         problem: String?, queries: NodeQueries) {
+        self.places = places
+        _place = place
+        self.gives = gives
+        self.isDirectory = isDirectory
+        self.moves = moves
+        self.problem = problem
+        self.queries = queries
+        _allow = State(initialValue: NodeMutation(Ws.Peer.Proxy.Set.self, on: queries, invalidating: ["share.through", "share.link"]))
     }
+
+    /// Where this kind of link can open.
+    private var offered: ShareLinkPlaces { gives == .download ? places : places.own }
+    private var selected: ShareLinkPlaces.Place { offered.resolved(place) }
 
     var body: some View {
         Section {
-            if canChoose {
-                Picker("Share through", selection: Binding(get: { current }, set: { place = $0 })) {
-                    ForEach(places.servers) { server in
+            if offered.hasChoice {
+                Picker("Share through", selection: Binding(get: { selected }, set: { place = $0 })) {
+                    ForEach(offered.servers) { server in
                         Section(server.name) {
                             ForEach(server.places, id: \.self) { place in
                                 Text(line(place, of: server))
                                     .tag(place)
-                                    .selectionDisabled(server.unavailable != nil)
+                                    .selectionDisabled(!offered.isOpen(place))
                             }
                         }
                     }
                 }
             } else {
-                LabeledContent("Opens at", value: ShareLinkPlaces.title(current))
+                LabeledContent("Opens at", value: ShareLinkPlaces.title(selected))
             }
-            ShareAddressCheck(serverID: current.serverID, queries: queries)
-            if let movedFrom {
-                Label(movedFrom.isEmpty ? "The link people have goes on working at this node. Choose “Replace Link…” afterwards to get the new one."
-                        : "The link people have stops working when you save. Choose “Replace Link…” afterwards to get the new one.",
-                      systemImage: movedFrom.isEmpty ? "info.circle" : "exclamationmark.triangle")
+            if moves {
+                Label("It gets a new link, which you send again. The one people have now stops working as soon as you save.",
+                      systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(movedFrom.isEmpty ? Color.fgMuted : StatusTone.warn.color)
+                    .foregroundStyle(StatusTone.warn.color)
+            }
+            if let problem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(StatusTone.warn.color)
+            } else {
+                ShareAddressCheck(place: selected, queries: queries)
+            }
+            if gives == .download {
+                ForEach(places.servers.filter(\.canAllow)) { server in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(server.message ?? "\(server.name) may not hand out this node’s links yet.")
+                            .font(.caption)
+                            .foregroundStyle(.fgMuted)
+                        Spacer(minLength: 0)
+                        Button("Allow It") {
+                            guard let peer = server.peerID else { return }
+                            Task { await allow.run(.init(peer: String(peer), allow: .value(true))) }
+                        }
+                        .controlSize(.small)
+                        .disabled(allow.isRunning)
+                        .help("\(server.name) may hand out the links that are given to it. Whoever runs it could read what passes. It has to agree, too.")
+                    }
+                }
+                MutationError(error: allow.error)
             }
         } footer: {
             if let note {
@@ -500,7 +545,7 @@ struct ShareThroughSection: View {
     }
 
     private var note: String? {
-        if canChoose, let server = places.server(of: current), server.serverID != nil {
+        if let server = offered.server(of: selected), server.serverID != nil {
             return "\(server.name) hands the link out and keeps nothing. The files come from here while they are downloaded, so this node has to be on, and whoever runs \(server.name) could read them."
         }
         if gives != .download, places.servers.count > 1 {
@@ -514,11 +559,12 @@ struct ShareThroughSection: View {
 struct ShareAddressCheck: View {
     private typealias State = Ws.Share.Address.Check.Response.State
 
-    var serverID: String?
+    var place: ShareLinkPlaces.Place
     var queries: NodeQueries
 
     var body: some View {
-        let check = queries.query(Ws.Share.Address.Check.self, .init(via: serverID.map { .value($0) } ?? .null))
+        let check = queries.query(Ws.Share.Address.Check.self, .init(nodeID: place.serverID.map { .value($0) } ?? .null,
+                                                                     address: place.address.map { .value($0) } ?? .null))
         Group {
             switch check.state {
             case .idle, .loading:
