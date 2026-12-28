@@ -68,7 +68,7 @@ The window stays open for 10 minutes.
 ### Add the node in Desktop
 
 Choose **Add Node…** (⌘N). The **Add Node** sheet lists Vaulthalla servers it finds **On This Network**. Pick one,
-or enter its host name or IP address under **Or Enter an Address**, for example `vh-storage.local:36972`. Without a
+or enter its host name or IP address under **Or Enter an Address**, for example `vault.local:36972`. Without a
 port Desktop uses `36972`. A name is optional. Choose **Continue**.
 
 ### Pair and compare the code

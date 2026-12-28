@@ -430,7 +430,10 @@ private struct SharesScreen: View {
             while list.value == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
             guard let share = list.value?.shares.first(where: { $0.id == selection }) ?? list.value?.shares.first
             else { return }
-            let row = ShareRow(share: share, vaultName: "", creatorName: "", state: ShareState(share))
+            let vaults = queries.query(Ws.Storage.Vault.List.self)
+            while vaults.value == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            let vaultName = vaults.value?.vaults.first { $0.id == share.vaultID }?.name ?? ""
+            let row = ShareRow(share: share, vaultName: vaultName, creatorName: "", state: ShareState(share))
             if defaults.string(forKey: "VHDebugShareSheet") == "edit" {
                 editing = row
             } else {

@@ -121,18 +121,18 @@ nonisolated enum DevicesPreviewData: PreviewFeature {
 
     private static func request(_ time: Int64) -> Ws.Device.Pairing.Pending.Response.Request {
         .init(requestID: "preview-request", name: "Studio MacBook Pro (preview)", platform: "macOS", appVersion: "1.0.0",
-              sourceIP: "10.0.0.42", deviceID: "7f3a9c1d2e4b6a80c4d1e9f0a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5",
+              sourceIP: "192.168.1.42", deviceID: "7f3a9c1d2e4b6a80c4d1e9f0a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5",
               codeChoices: ["019337", "482913", "760001"], createdAt: time - 12, expiresAt: time + 288)
     }
 
     private static let devices: [WsModel.Device] = [
-        device(1, "preview-device", "Cooper's MacBook Pro (preview)", user: "cooper", paired: 40, seen: 0, ip: "10.0.0.21"),
+        device(1, "preview-device", "Cooper's MacBook Pro (preview)", user: "cooper", paired: 40, seen: 0, ip: "192.168.1.21"),
         device(2, "c5a4bd12f47b9e4a810de5de3dc0b906e20e710dfcfd344e8f934b47b6df4fe1", "Office iMac (preview)",
-               user: "cooper", paired: 120, seen: 2 * 3600, ip: "10.0.0.37", version: "0.9.4"),
+               user: "cooper", paired: 120, seen: 2 * 3600, ip: "192.168.1.37", version: "0.9.4"),
         device(3, "3ac2baf6c86830f39f539abce1130191e6a25b766f5ac20510f27a6b7a238fc1", "Old MacBook Air (preview)",
-               user: "cooper", paired: 400, seen: 90 * 86_400, ip: "10.0.0.18", version: "0.8.0", revoked: 95),
+               user: "cooper", paired: 400, seen: 90 * 86_400, ip: "192.168.1.18", version: "0.8.0", revoked: 95),
         device(4, "preview-device-2", "Studio Mac mini (preview)", user: "studio", paired: 30, seen: 600,
-               ip: "10.0.0.51"),
+               ip: "192.168.1.51"),
         device(5, "5cd252fb0ce8932436faf8ccd1040981b89ee4ad6b9fe9e2a2b7e71aacb27cd3", "Ana's MacBook Air (preview)",
                user: "ana", paired: 12, seen: nil, ip: nil),
     ]
