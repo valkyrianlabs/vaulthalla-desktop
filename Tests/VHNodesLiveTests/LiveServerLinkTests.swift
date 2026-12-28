@@ -96,6 +96,106 @@ struct LiveServerLinkTests {
             }
         }
     }
+
+    /// A Proxy Mirror from this Mac's side: ticked while linking, a link that opens at the other server, its quota, that link
+    /// ended by the other server's admin, and moved home. B needs a public address and a quota below 1 TB
+    /// (design/interop-testing.md, "Linked servers").
+    @Test func sharesThroughTheOtherServer() async throws {
+        let (endpointA, endpointB) = try LiveLink.requireEndpoints()
+        try await LiveKeychain.withKeys { keys in
+            let a = try await LiveLink.pair(keys, tag: "live-proxy-a", name: "link-a", endpoint: endpointA, run: LiveLink.runA)
+            let b = try await LiveLink.pair(keys, tag: "live-proxy-b", name: "link-b", endpoint: endpointB, run: LiveLink.runB)
+            let home = try await LiveLink.online(a, keys: keys), front = try await LiveLink.online(b, keys: keys)
+            defer { Task { await home.stop(); await front.stop() } }
+
+            // A tick on both, as one is for a Mac that is super admin on both: A allows, B serves.
+            _ = try await ServerLinking().link(
+                .init(node: a.node, transport: home, proxy: .init(allow: true)),
+                .init(node: b.node, transport: front, proxy: .init(serve: true))).get()
+            try await LiveLink.expectLinked(dialler: a, acceptor: b)
+            let row = try await LiveLink.wait("A may share through B") {
+                await LinkedServers.availability(on: home, name: "link-a").links.first { $0.proxy?.isOn(.allow) == true }
+            }
+            let back = try #require(await LinkedServers.availability(on: front, name: "link-b").links.first)
+            #expect(back.proxy?.isOn(.serve) == true && back.proxy?.isOn(.allow) == false)
+            #expect(row.proxy?.asks == [] && back.proxy?.asks == [])
+            try await LinkedServers.setProxySpeed(row.id, to: 20_000_000, on: home)
+
+            // The form: B's address is on the list and can be picked.
+            let vault = try #require(try await home.send(Ws.Storage.Vault.List.self, payload: .init()).vaults
+                .first { $0.name == "interop-vault" })
+            let folder = try await home.send(Ws.Fs.Dir.List.self, payload: .init(vaultID: vault.id, path: "/"))
+            let file = try #require(folder.files.first { $0.name == "hello.txt" })
+            func places(_ current: WsModel.ShareThrough? = nil) async throws -> ShareLinkPlaces {
+                ShareLinkPlaces(try await home.send(Ws.Share.Through.Options.self, payload: .init(vaultID: .value(vault.id))),
+                                nodeName: "link-a", current: current)
+            }
+            let there = try #require(try await places().servers.first { $0.serverID == b.node.serverNodeID }?.places.first)
+            #expect(try await places().isOpen(there))
+            #expect(there.address?.hasPrefix("https://") == true)
+
+            // Its quota, asked through A.
+            let quota = try await home.send(Ws.Share.Through.Room.self, payload: .init(nodeID: try #require(there.serverID))).quota
+            #expect(ShareQuotaText.warning(bytes: 44, quota: quota, server: "link-b") == nil)
+            #expect(ShareQuotaText.warning(bytes: 1_000_000_000_000, quota: quota, server: "link-b") != nil)
+
+            // Each kind of link gets B's address.
+            let abilities = ShareLinkDraft.Abilities(await home.nodeProtocol)
+            #expect(abilities.addresses && abilities.downloads)
+            let hello = ShareLinkDraft.Item(vaultID: vault.id, entryID: Int64(file.id), path: "/hello.txt", name: "hello.txt",
+                                            isDirectory: false, size: 44)
+            var made: [Ws.Share.Link.Create.Response] = []
+            for gives in [ShareGives.download, .access] {
+                var draft = ShareLinkDraft(for: hello, starting: there, expires: .now + 3600)
+                draft.gives = gives
+                draft.label = "live \(gives.rawValue)"
+                made.append(try await home.send(Ws.Share.Link.Create.self, payload: draft.creating(hello, roles: nil, on: abilities)))
+            }
+            for one in made {
+                #expect(one.origin == there.address)
+                #expect(one.share.through?.nodeID == there.serverID && one.share.through?.problem == nil)
+            }
+            func listed(_ id: String) async throws -> WsModel.ShareLink? {
+                try await home.send(Ws.Share.Link.List.self, payload: .init(vaultID: .value(vault.id))).shares.first { $0.id == id }
+            }
+
+            // Somebody comes to B with the first one and gets A's file.
+            let ended = made[0].share.id, path = try #require(made[0].urlPath)
+            #expect(try await LiveLink.visit(path, run: LiveLink.runB) == "200 Hello from the Vaulthalla interop instance.\n")
+
+            // B's admin ends it there. A hears of it, offers no address of B for it, and the other goes on.
+            try await LiveLink.vh(["peer", "proxy-mirror", String(back.id), "--stop", ended], run: LiveLink.runB)
+            let stopped = try await LiveLink.wait("A knowing that the link was ended") {
+                try await listed(ended).flatMap { $0.through?.problem == WsModel.ShareThrough.Problem.stopped ? $0 : nil }
+            }
+            #expect(stopped.through?.message?.isEmpty == false)
+            #expect(try await !LiveLink.visit(path, run: LiveLink.runB).hasPrefix("200"))
+            #expect(try await places(stopped.through).server(of: there)?.unavailable != nil)
+            #expect(try await listed(made[1].share.id)?.through?.problem == nil)
+
+            // Moved home it is a new link.
+            var moving = ShareLinkDraft(changing: stopped)
+            moving.place = .init()
+            #expect(moving.moves)
+            let moved = try await home.send(Ws.Share.Link.Update.self,
+                                            payload: try #require(moving.changing(roles: nil, on: abilities)))
+            #expect(moved.publicToken != nil && moved.publicToken != made[0].publicToken)
+            #expect(moved.share.through?.nodeID == nil && moved.share.through?.problem == nil)
+            #expect(try await LiveLink.visit(try #require(moved.urlPath), run: LiveLink.runA).hasPrefix("200 Hello"))
+
+            // Switched off by A: B's address can't be picked any more, and what is left there says so.
+            try await LinkedServers.setProxy(row.id, .allow, to: false, on: home)
+            _ = try await LiveLink.wait("the address gone from the form") { try await !places().isOpen(there) ? true : nil }
+            #expect(try await listed(made[1].share.id)?.through?.problem != nil)
+            print("[live] shared through link-b: ticked, linked, quota, ended there, moved home, switched off")
+
+            try await LinkedServers.unlink(row.id, on: home)
+            try await LiveLink.waitUntilUnlinked()
+            await home.stop()
+            await front.stop()
+            for paired in [a, b] { try await LiveLink.vh(["device", "revoke", paired.deviceID], run: paired.run) }
+        }
+    }
 }
 
 final class StepLog: Sendable {
@@ -170,6 +270,37 @@ enum LiveLink {
                         pairing: .paired(serverSPKISHA256: serverSPKI, deviceID: deviceID, since: .now),
                         isNamedByUser: true, serverNodeID: serverNodeID)
         return Paired(node: node, deviceID: deviceID, run: run)
+    }
+
+    /// This Mac's session with a server it paired with, online.
+    static func online(_ paired: Paired, keys: DeviceKeys) async throws -> NodeSession {
+        var settings = NodeSession.Configuration()
+        settings.reconnect = ReconnectPolicy(base: .milliseconds(200), cap: .seconds(2))
+        let session = NodeSession(node: paired.node, keys: keys, configuration: settings)
+        let events = Recorder(session.events)
+        await session.start()
+        try #require(await events.first(within: .seconds(20)) { $0.status == .online } != nil,
+                     "\(paired.node.displayName) never came online: \(events.all)")
+        return session
+    }
+
+    /// What a visitor of the server at `run` gets for `path`: the status, a space, the text.
+    static func visit(_ path: String, run: String) async throws -> String {
+        let config = try await LiveNode.remote(["grep", "^http_preview_server", "\(run)/config.yaml"])
+        let port = try #require(config.firstMatch(of: /port: (\d+)/)?.1)
+        let answer = try await LiveNode.remote(["curl", "-sS", "-m", "20", "-w", "\n%{http_code}", "http://127.0.0.1:\(port)\(path)"])
+        let end = try #require(answer.trimmingCharacters(in: .newlines).lastIndex(of: "\n"))
+        return answer[answer.index(after: end)...].trimmingCharacters(in: .newlines) + " " + answer[..<end]
+    }
+
+    /// Asks until there is an answer, for half a minute.
+    static func wait<T>(_ what: String, _ ask: () async throws -> T?) async throws -> T {
+        let deadline = ContinuousClock.now + .seconds(30)
+        while ContinuousClock.now < deadline {
+            if let answer = try await ask() { return answer }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        throw LiveFailure("\(what): not within half a minute")
     }
 
     /// The live rows `vh peer list` reports.

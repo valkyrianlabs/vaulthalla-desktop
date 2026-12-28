@@ -47,6 +47,7 @@ two instances of a server with `peer.*` (1.27.0 or later; below), and runs only 
 | Test | Steps |
 |---|---|
 | `linksTwoServersBothWaysAndUnlinksThem` | 1. This Mac pairs with each instance as its super admin (`vh-admin device pair`, the code compared through `vh` as `LocalPairing` does) and brings up a `NodeSession` on each. 2. `LinkedServers.availability` reports both on, with no links. 3. `ServerLinking` links them with A dialling B: `vh peer list` on both shows one live row for the other's key, connected, `compared_by: desktop`, with the other's node id; Desktop's own `peer.list` view agrees; linking again is "already linked". 4. Rename on A (A's `vh peer list` shows the new name), then `LinkedServers.unlink` on A: both sides revoked (B was told). 5. The same with A advertising a public class, so B dials A; unlink from B. 6. Neither instance has a window or a request left; both devices are revoked |
+| `sharesThroughTheOtherServer` | the two linked with the Proxy Mirror ticked on both sides, as for a Mac that is super admin on both; B's address in the share form and its quota asked through A; a link just to download and one to look at, both with B's address; a visitor at B gets A's file; B's admin ends one of them, which A's list says and the form then offers no address of B for; moved home it is a new link that opens there; switched off, B's address is gone from the form |
 
 `LiveBucketAttachTests` covers a local vault's first bucket (`vault.remote.attach`, server 1.42.0 or later; what the
 app's Vault Settings › Storage does). It runs only with `VH_LIVE_S3` set, needs an S3 stand-in the daemon can reach
@@ -189,6 +190,9 @@ Linked servers need two instances (they may run on the same box; each dials the 
 ```sh
 ssh dev 'cd <server-checkout> && sudo VHI_RUN=/tmp/vhi_link_a bash vh-instance.sh up build-interop 36983 &&
          sleep 1 && sudo VHI_RUN=/tmp/vhi_link_b bash vh-instance.sh up build-interop 36984'
+# sharing through B (`sharesThroughTheOtherServer`): a public address, which nothing asks for, and a quota
+ssh dev "echo 'sharing: {public_urls: [\"https://files.example.test\"], enable_max_share_bandwidth: true, max_share_bandwidth_volume: 100GiB}' |
+         sudo tee -a /tmp/vhi_link_b/config.yaml && sudo VHI_RUN=/tmp/vhi_link_b bash ~/work/vh-instance.sh restart"
 VH_LIVE_LINK_A=<box>:36983 VH_LIVE_LINK_B=<box>:36984 swift test --scratch-path .build-interop --filter LiveServerLinkTests
 ssh dev 'for r in a b; do sudo VHI_RUN=/tmp/vhi_link_$r bash ~/work/vh-instance.sh down; done'
 ```
