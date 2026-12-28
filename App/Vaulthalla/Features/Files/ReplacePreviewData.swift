@@ -23,14 +23,15 @@ nonisolated enum ReplacePreviewData {
         }
     }
 
+    /// `-VHDebugReplaceLost YES`: a vault without a trash, and somebody who asked not to be asked.
+    private static var isLost: Bool { UserDefaults.standard.bool(forKey: "VHDebugReplaceLost") }
+
     static func answer(_ command: WsCommand, _ payload: some Sendable) throws(WsError) -> Any? {
-        if command == .fsReplaceAskGet { return Ws.Fs.Replace.Ask.Get.Response(ask: true) }
+        if command == .fsReplaceAskGet { return Ws.Fs.Replace.Ask.Get.Response(ask: !isLost, vaults: isLost ? [.init(vaultID: 1, vaultName: "Family (preview)")] : []) }
         if command == .fsReplaceAskSet { return Ws.Fs.Replace.Ask.Set.Response(ask: false) }
         guard command == .fsReplaceCheck else { return nil }
         guard let p = payload as? Ws.Fs.Replace.Check.Payload else { throw .invalid("Bad payload.") }
         let now = Int64(Date.now.timeIntervalSince1970)
-        // `-VHDebugReplaceLost YES`: a vault without a trash, and somebody who asked not to be asked.
-        let isLost = UserDefaults.standard.bool(forKey: "VHDebugReplaceLost")
         return Ws.Fs.Replace.Check.Response(files: p.files.map { file in
             let name = file.name
             let isFolder = name.contains("folder")

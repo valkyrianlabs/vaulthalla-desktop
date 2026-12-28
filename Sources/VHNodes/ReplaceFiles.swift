@@ -133,11 +133,14 @@ public enum ReplaceText {
 /// it, so it holds on every Mac and in the web console.
 @MainActor
 public enum ReplaceAsking {
+    /// Whether they are asked, and the vaults where they aren't even when the old content is gone for good.
+    public typealias Choice = Ws.Fs.Replace.Ask.Get.Response
+
     /// nil: the server has no such choice, or didn't say.
-    public static func current(on queries: NodeQueries) async -> Bool? {
+    public static func current(on queries: NodeQueries) async -> Choice? {
         guard queries.supports(command: .fsReplaceAskGet) != .no,
               case .success(let answer) = await queries.perform(Ws.Fs.Replace.Ask.Get.self, .init()) else { return nil }
-        return answer.ask
+        return answer
     }
 
     /// The reason when it failed. `vaultID`: only there, where the trash can't keep what is replaced. Without one, asking again

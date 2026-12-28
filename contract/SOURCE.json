@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "f3da74a7",
+  "server_commit": "3d7117fb",
   "server_branch": "HEAD",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "51d2e1bcc7fe56d729d660a76b0f4825dc15cf0c698d53f7671395610955e527",
+  "ws_hash": "97523e401c0180ebecf8fd5a510ced0afaaf3c3106f5280d7e8d299aced68ec1",
   "models_hash": "bc8848ca6db4696c3350c48a2bb92084e628906c2531ef7036978ef94ee03251",
   "note": "main"
 }
