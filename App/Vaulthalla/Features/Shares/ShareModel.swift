@@ -216,6 +216,14 @@ nonisolated struct IssuedLink: Hashable, Sendable {
     }
 }
 
+/// The end date the share sheets start with, as in the web console (web/src/features/shares/expiry.ts). Only the sheets
+/// set it: a link made without a date never ends.
+nonisolated enum ShareLinkEnd {
+    static func suggested(from now: Date = .now) -> Date {
+        Calendar.current.date(byAdding: .day, value: 30, to: now) ?? now
+    }
+}
+
 /// How long a direct download link works.
 nonisolated enum DownloadLinkLifetime: CaseIterable, Sendable {
     case hour, day, week, month, untilRevoked

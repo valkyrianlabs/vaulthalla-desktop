@@ -462,7 +462,8 @@ side: [AWS With IAM Roles Anywhere](https://vaulthalla.io/docs/server/vaults/aws
 ## Shares
 
 The node's share links. **New Share Link…** works like the web console: choose what to share, who can open it, what
-people can do, a label and an expiry. **Rotate Link…** and **Revoke…** manage existing ones. Server side:
+people can do, a label and when it stops working. That starts at 30 days from now; turn **Expires** off for a link that
+works until you revoke it. **Rotate Link…** and **Revoke…** manage existing ones. Server side:
 [Sharing](https://vaulthalla.io/docs/server/sharing).
 
 ## Access
