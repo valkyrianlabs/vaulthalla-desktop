@@ -31,7 +31,7 @@ nonisolated enum TrashPreviewData: PreviewFeature {
              content: WsModel.TrashItem.Content.archived, bucket: "archive",
              conditions: ["Reading it again takes up to 12 hours and is billed."]),
     ])
-    private static let keep = WsModel.TrashKeep(seconds: 86_400, serverSeconds: 86_400, leastSeconds: 3_600,
+    private static let keep = WsModel.TrashKeep(seconds: 86_400, serverSeconds: 86_400, leastSeconds: 3_600, bucketSeconds: 86_400,
                                                limitBytes: 200_000_000_000)
     private static let server = WsModel.TrashServer(
         keep: "24h", keepSeconds: 86_400, maxSize: "5%", lowSpace: "10%", limitBytes: 200_000_000_000,

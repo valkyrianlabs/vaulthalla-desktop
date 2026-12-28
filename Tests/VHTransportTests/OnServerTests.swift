@@ -40,13 +40,12 @@ import VHCore
                 }
                 if state.presence == "yes" { return ContentLanesTests.serveRange(request) }
                 state.presence = "arriving"
-                return .init(status: 0, delay: .seconds(60))
+                return .init(status: 0, staysSilent: true)
             }
         }
 
-        /// The requests' own time runs out at once: `MemoryNode` holds an answer until its request ends.
         func lanes(_ node: MemoryNode) throws -> VaultLanes {
-            var lanes = VaultLanes(transfers: try node.transfers(timeout: .milliseconds(30)))
+            var lanes = VaultLanes(transfers: try node.transfers())
             lanes.features.bucketFetch = true
             lanes.policy.retries = 0
             lanes.sleep = { duration in self.state.withLock { $0.waits.append(duration) } }
@@ -101,10 +100,10 @@ import VHCore
         let node = MemoryNode.start { request in
             let count = heads.withLock { $0 += 1; return $0 }
             if count == 1 { return .init(status: 200, headers: ["X-Vaulthalla-On-Server": "arriving"]) }
-            return silent ? .init(status: 0, delay: .seconds(60)) : .init(status: 0, dropInsteadOfAnswering: true)
+            return silent ? .init(status: 0, staysSilent: true) : .init(status: 0, dropInsteadOfAnswering: true)
         }
         defer { node.stop() }
-        var lanes = VaultLanes(transfers: try node.transfers(timeout: silent ? .milliseconds(30) : .seconds(30)))
+        var lanes = VaultLanes(transfers: try node.transfers())
         lanes.sleep = { _ in }
         defer { lanes.invalidate() }
         do {

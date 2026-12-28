@@ -13,8 +13,8 @@ struct ServerSpaceRequest: Identifiable {
     var vaultName: String
 }
 
-/// Keep on Server, Stop Keeping on Server and Free Server Space: first what the server says it would do, then its job
-/// with progress and Stop, then what came of it. Nothing is changed before the button is pressed with the report in
+/// Keep on Server, Stop Keeping on Server and Free Server Space, and in a hybrid vault Store on Disk and Store in Cloud:
+/// first what the server says it would do, then its job with progress and Stop, then what came of it. Nothing is changed before the button is pressed with the report in
 /// view. Closing the sheet leaves the job running on the server and starts no further item.
 struct ServerSpaceSheet: View {
     var request: ServerSpaceRequest
@@ -42,7 +42,8 @@ struct ServerSpaceSheet: View {
     private var action: ServerSpaceAction { request.action }
     private var paths: [String] { request.items.map(\.path.rawValue) }
     /// Somebody's job in this vault, while which no other can start.
-    private var busy: ServerSpaceJob? { action == .stopKeeping ? nil : queries.serverJob(vaultID: request.vaultID) }
+    private var busy: ServerSpaceJob? { needsNoJob ? nil : queries.serverJob(vaultID: request.vaultID) }
+    private var needsNoJob: Bool { action == .stopKeeping || action == .cloud }
     private var isTooMany: Bool { request.items.count > ServerSpaceAction.mostItems }
 
     private struct PlanRequest: Hashable {
@@ -63,7 +64,7 @@ struct ServerSpaceSheet: View {
                     result(ServerSpaceResult(outcomes, action: action, of: request.items.count))
                 } else if run.isRunning {
                     running
-                } else if action == .stopKeeping {
+                } else if needsNoJob {
                     report
                 } else {
                     VStack(alignment: .leading, spacing: 14) { report }
@@ -114,7 +115,8 @@ struct ServerSpaceSheet: View {
             }
         } else if let plan {
             switch plan {
-            case .keep(let plan): KeepReport(plan: plan)
+            case .keep(let plan), .disk(let plan): KeepReport(plan: plan)
+            case .cloud(let plan): CloudReport(plan: plan, folder: request.items.contains(where: \.isDirectory))
             case .stopKeeping(let plan): ForEach(plan.notes, id: \.self) { ServerSpaceLine(text: $0) }
             case .free(let plan):
                 FreeReport(plan: plan, vaultName: request.vaultName, archivedOk: archivedBinding, typedName: $typedName)
@@ -170,6 +172,8 @@ struct ServerSpaceSheet: View {
     private var buttons: some View {
         if isTooMany || run.isRunning || run.outcomes != nil {
             MirrorCloseButton(label: run.outcomes != nil ? "Done" : "Close")
+        } else if case .cloud(let plan) = plan, plan.isSet {
+            MirrorCloseButton(label: "Done")
         } else {
             MirrorCloseButton(label: "Cancel", disabled: isApplying)
             MirrorActionButton(label: startTitle, running: isApplying, enabled: canStart, action: start)
@@ -180,7 +184,8 @@ struct ServerSpaceSheet: View {
         switch plan {
         case .keep(let plan): plan.actionTitle
         case .free(let plan): plan.actionTitle
-        case .stopKeeping, nil: action.title
+        case .disk(let plan): plan.storeTitle
+        case .stopKeeping, .cloud, nil: action.title
         }
     }
 
@@ -199,18 +204,27 @@ struct ServerSpaceSheet: View {
         switch plan {
         case .keep:
             Task { await run.start(.keep, vaultID: request.vaultID, paths: paths) }
+        case .disk:
+            Task { await run.start(.disk, vaultID: request.vaultID, paths: paths) }
         case .free(let free):
             Task {
                 await run.start(.free(archivedConfirmed: free.archivedOk ? typedName : nil), vaultID: request.vaultID,
                                 paths: paths)
             }
         case .stopKeeping(let stop):
-            isApplying = true
-            Task {
-                applyError = await ServerSpaceRun.stopKeeping(stop, vaultID: request.vaultID, on: queries)
-                isApplying = false
-                if applyError == nil { dismiss() } else { attempt += 1 }
-            }
+            apply { await ServerSpaceRun.stopKeeping(stop, vaultID: request.vaultID, on: queries) }
+        case .cloud(let cloud):
+            apply { await ServerSpaceRun.storeInCloud(cloud, vaultID: request.vaultID, on: queries) }
+        }
+    }
+
+    /// A change the server makes at once. A refusal stays in view, with a new report.
+    private func apply(_ change: @escaping () async -> String?) {
+        isApplying = true
+        Task {
+            applyError = await change()
+            isApplying = false
+            if applyError == nil { dismiss() } else { attempt += 1 }
         }
     }
 }
@@ -277,6 +291,38 @@ private struct KeepReport: View {
 
     private func price(_ source: ServerKeepPlan.Source) -> String {
         source.cost == 0 ? "no charge" : BucketPrice.text(source.cost, plan.currency)
+    }
+}
+
+/// What storing in the cloud means: when the files leave, that the only copy is at the provider, and what getting them back
+/// costs and takes.
+private struct CloudReport: View {
+    var plan: ServerCloudPlan
+    var folder: Bool
+
+    var body: some View {
+        if plan.isSet {
+            ServerSpaceLine(text: "It is stored in the cloud already.\(agreed)")
+            ServerSpaceLine(text: plan.leftText)
+            ServerSpaceStays(stays: plan.stays, title: "Still on the server")
+        } else {
+            ServerSpaceLine(text: plan.headline(folder: folder))
+            if let cost = plan.costText({ BucketPrice.text($0, $1) }) { ServerSpaceLine(text: cost) }
+            if plan.isArchived {
+                Callout(tone: .warn, systemImage: "archivebox") {
+                    Text(ServerCloudPlan.archivedTitle).fontWeight(.semibold)
+                    Text(ServerCloudPlan.archivedText)
+                    ForEach(plan.archivedConditions, id: \.self) { Text($0).foregroundStyle(.fgMuted) }
+                }
+            }
+            ServerSpaceStays(stays: plan.lasting, title: "Stays on the server until that is changed")
+        }
+    }
+
+    private var agreed: String {
+        guard let at = plan.agreedAt else { return "" }
+        let day = Format.day(iso: at).map { " on \($0)" } ?? ""
+        return " \(plan.agreedBy ?? "Somebody") agreed\(day) that archived copies are enough."
     }
 }
 

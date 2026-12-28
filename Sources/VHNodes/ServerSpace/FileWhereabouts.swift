@@ -15,12 +15,16 @@ public struct FileWhereabouts: Hashable, Sendable {
     }
 
     public var places: [Place]
+    /// What happens to it next, for a file that is stored in the cloud and is still on the server.
+    public var note: String?
 
     /// nil where the server says nothing about it (a local vault, a folder, an older server).
     public init?(_ entry: WsModel.FsEntryBase) {
         guard let onServer = entry.onDisk else { return nil }
         let kept = entry.kept == true
-        let here = onServer ? (kept ? "Yes, kept" : "Yes") : (kept ? "No, though it is to be kept" : "No")
+        let isLeaving = onServer && entry.store == WsModel.FsEntryBase.Store.cloud
+        note = isLeaving ? "It is stored in the cloud and leaves the server by itself once the buckets are proven to have it." : nil
+        let here = isLeaving ? "Yes, for now" : onServer ? (kept ? "Yes, kept" : "Yes") : (kept ? "No, though it is to be kept" : "No")
         places = [Place(id: "server", name: "On the server", text: here, tone: onServer ? .good : .plain)]
         for copy in entry.remotes ?? [] {
             let (text, tone) = Self.state(copy)

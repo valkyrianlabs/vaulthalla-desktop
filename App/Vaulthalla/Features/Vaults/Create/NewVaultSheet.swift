@@ -369,10 +369,14 @@ struct NewVaultSheet: View {
         Section {
             Toggle("Scheduled sync", isOn: $draft.syncEnabled)
             Picker("Strategy", selection: strategyBinding) {
-                ForEach(NewVaultDraft.Strategy.allCases, id: \.self) { Text(NewVaultDraft.strategyTitle($0)).tag($0) }
+                ForEach(draft.strategies, id: \.self) { Text(NewVaultDraft.strategyTitle($0)).tag($0) }
             }
-            Picker("On conflict", selection: conflictBinding) {
-                ForEach(NewVaultDraft.s3Conflicts, id: \.self) { Text(NewVaultDraft.conflictTitle($0)).tag($0) }
+            if draft.hasConflictSetting {
+                Picker("On conflict", selection: conflictBinding) {
+                    ForEach(NewVaultDraft.s3Conflicts(oneRule: draft.hasOneRule), id: \.self) {
+                        Text(NewVaultDraft.conflictTitle($0)).tag($0)
+                    }
+                }
             }
             Picker("Interval", selection: $draft.intervalSeconds) {
                 ForEach(NewVaultDraft.intervals, id: \.seconds) { Text($0.title).tag($0.seconds) }
@@ -386,14 +390,14 @@ struct NewVaultSheet: View {
                 if draft.indexAge == nil {
                     Text("The index age is whole seconds, or empty for no limit.").foregroundStyle(StatusTone.danger.color)
                 }
-                Text("\(NewVaultDraft.strategyHint(draft.strategy)) \(NewVaultDraft.conflictHint(draft.conflict))\(seededNote)")
+                Text("\(NewVaultDraft.strategyHint(draft.usedStrategy))\(draft.hasConflictSetting ? " \(NewVaultDraft.conflictHint(draft.conflict))" : "")\(seededNote)")
                     .foregroundStyle(.fgSubtle)
             }
         }
     }
 
     private var seededNote: String {
-        policy.value == nil ? "" : " Strategy and conflict policy start from this node's defaults for new S3 vaults."
+        policy.value == nil ? "" : " The sync settings start from this node's defaults for new S3 vaults."
     }
 
     private var guardrails: some View {
@@ -413,7 +417,7 @@ struct NewVaultSheet: View {
     // MARK: Behaviour
 
     private var strategyBinding: Binding<NewVaultDraft.Strategy> {
-        Binding(get: { draft.strategy }, set: { draft.strategy = $0; draft.strategyChosen = true })
+        Binding(get: { draft.usedStrategy }, set: { draft.strategy = $0; draft.strategyChosen = true })
     }
 
     private var conflictBinding: Binding<NewVaultDraft.Conflict> {
@@ -422,6 +426,7 @@ struct NewVaultSheet: View {
 
     /// New S3 vaults start from the operator's defaults, unless the person already chose.
     private func seedDefaults(_ value: Ws.Settings.Policy.Get.Response?) {
+        draft.hasOneRule = queries.hasHybridVaults
         guard let defaults = value?.policy.vaults.s3 else { return }
         if !draft.strategyChosen, let strategy = NewVaultDraft.Strategy(rawValue: defaults.defaultRemoteSyncStrategy) {
             draft.strategy = strategy

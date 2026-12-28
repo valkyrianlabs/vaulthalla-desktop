@@ -103,8 +103,8 @@ import VHContract
             fileCount: dir ? 3 : nil)
     }
 
-    static func items(_ entries: [WsModel.FsEntry]) -> [FileItem] {
-        entries.map { FileItem(entry: $0, in: VaultPath(normalizing: "/f")) { entry, dir in
+    static func items(_ entries: [WsModel.FsEntry], in folder: VaultPath = VaultPath(normalizing: "/f")) -> [FileItem] {
+        entries.map { FileItem(entry: $0, in: folder) { entry, dir in
             dir ? "Folder" : (entry.name.split(separator: ".").last.map { "\($0.uppercased()) file" } ?? "Document")
         } }
     }
