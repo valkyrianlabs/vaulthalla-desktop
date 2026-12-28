@@ -1,7 +1,7 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "99173230",
-  "server_branch": "claude/offer-mirror-only",
+  "server_commit": "aab9f13c",
+  "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
   "ws_hash": "1a41bdb8b08d7900a1420283e59ccf8a71f5081fb1dc223b1cadde54f141b2b4",
