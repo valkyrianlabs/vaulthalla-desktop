@@ -155,7 +155,10 @@ private struct TrashRow: View {
             .help(item.path)
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 6) {
-                if let left = TrashText.left(item.secondsLeft) {
+                if item.undecided == true {
+                    StatusBadge(label: "You decide", tone: .info)
+                        .help("Changed outside Vaulthalla: it waits until somebody decides on the Sync page.")
+                } else if let left = TrashText.left(item.secondsLeft) {
                     StatusBadge(label: left, tone: (item.secondsLeft ?? 0) < 3600 ? .warn : .neutralTone)
                 }
                 if canRestore {

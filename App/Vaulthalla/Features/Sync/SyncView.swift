@@ -31,6 +31,7 @@ private struct SyncScreen: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let now = context.date
                 VStack(alignment: .leading, spacing: Theme.stackSpacing) {
+                    OutsideChangesPanel(node: node, now: now)
                     if !feed.hasAnswered {
                         if let error = feed.error {
                             ProblemPanel(problem: QueryProblem(error), node: node, subject: "sync progress") {
@@ -448,9 +449,12 @@ private struct SyncBadge: ViewModifier {
     func body(content: Content) -> some View {
         if isSync {
             let feed = model.syncFeed(for: node.id)
+            let outside = model.liveQueries(for: node).flatMap { OutsideChangesPanel.query($0) }
+            let waiting = outside?.error == nil ? outside?.value?.events.count ?? 0 : 0
             content
-                .badge(feed?.badge.map { Text($0).monospacedDigit() })
-                .help(feed?.sign?.text ?? "")
+                .badge(feed?.badge.map { Text($0).monospacedDigit() } ?? (waiting > 0 ? Text(waiting.formatted()).monospacedDigit() : nil))
+                .help(feed?.sign?.text ?? (waiting > 0 ? "Changed outside Vaulthalla: \(waiting.formatted()) to look at" : ""))
+                .task(id: outside.map(ObjectIdentifier.init)) { await outside?.observe(polling: .seconds(60)) }
         } else {
             content
         }
