@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "594a0198",
-  "server_branch": "claude/only-in-the-bucket-f44f92",
+  "server_commit": "99173230",
+  "server_branch": "claude/offer-mirror-only",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "841e1608f967cdfc088eaa5c8ed7da16c4a4720bdb98fe2c364123e053491c78",
-  "models_hash": "facfcc5ef5caee4b86bb697f45d006593d079bb15cd3e043cff36af14a0b5e12",
-  "note": "the server branch with the bucket rule and hybrid vaults"
+  "ws_hash": "1a41bdb8b08d7900a1420283e59ccf8a71f5081fb1dc223b1cadde54f141b2b4",
+  "models_hash": "af97ccc94315f3128122f4b0acaba22aa24d8e016c51408b2c2aa7e89a12d7c0",
+  "note": "the server's main with the three sync strategies (sync is an old name for mirror)"
 }
