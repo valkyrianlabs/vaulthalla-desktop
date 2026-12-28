@@ -1,10 +1,10 @@
 {
   "server_version": "1.43.0",
-  "server_commit": "a49363fb",
+  "server_commit": "aab9f13c",
   "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "a1fabbb69c786e9b9c0e1e4b0cd9424c3258bf7fabcfc09fa66fbce95b367b05",
-  "models_hash": "078805edb858dd948e7fa01bd667c9dedb5bc38fc7673517cfe640fbb7ab7e0b",
-  "note": "the server's main with hybrid vaults, the bucket rule, smart versioning and the restored server"
+  "ws_hash": "1a41bdb8b08d7900a1420283e59ccf8a71f5081fb1dc223b1cadde54f141b2b4",
+  "models_hash": "af97ccc94315f3128122f4b0acaba22aa24d8e016c51408b2c2aa7e89a12d7c0",
+  "note": "the server's main with the three sync strategies (sync is an old name for mirror)"
 }

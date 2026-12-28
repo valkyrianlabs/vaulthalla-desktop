@@ -179,7 +179,7 @@ struct NewVaultDraft {
     }
 
     /// A hybrid vault stores some files in the cloud only, so its bucket has to hold them encrypted.
-    var strategies: [Strategy] { Self.strategies(hybrid: hasOneRule && encryptUpstream) }
+    var strategies: [Strategy] { Self.strategies(hybrid: hasOneRule && encryptUpstream, oneRule: hasOneRule) }
 
     /// The chosen one, or what stands in for a hybrid vault where there can't be one.
     var usedStrategy: Strategy { strategies.contains(strategy) ? strategy : .cache }
@@ -189,7 +189,10 @@ struct NewVaultDraft {
 
     // MARK: Options
 
-    static func strategies(hybrid: Bool) -> [Strategy] { Strategy.allCases.filter { hybrid || $0 != .hybrid } }
+    /// Since server 1.44 (`oneRule`) `sync` is only an old name for `mirror`. Before that the two weren't the same.
+    static func strategies(hybrid: Bool, oneRule: Bool) -> [Strategy] {
+        (hybrid ? [.hybrid] : []) + [.cache] + (oneRule ? [] : [.sync]) + [.mirror]
+    }
 
     static func budget(_ preset: GuardrailPreset) -> Payload.Sync.S3RequestBudget {
         let gib: Int64 = 1_073_741_824

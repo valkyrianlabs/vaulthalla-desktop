@@ -8580,7 +8580,7 @@
           ]
         },
         {
-          "description": "The reason the last apply stopped at its root (the pass stalls; alerted once): manifest_key_missing, manifest_key_mismatch, manifest_head_incomplete, manifest_mirror_shared, manifest_writer_floor (the root was written by a newer Vaulthalla: upgrade this server; a refused publish records it too); null when it did not stop.",
+          "description": "The reason the last apply stopped at its root (the pass stalls; alerted once): manifest_key_missing, manifest_key_mismatch, manifest_head_incomplete, manifest_hybrid_shared, manifest_writer_floor (the root was written by a newer Vaulthalla: upgrade this server; a refused publish records it too); null when it did not stop.",
           "name": "stopped",
           "required": true,
           "types": [
@@ -16229,11 +16229,12 @@
           ]
         },
         {
+          "description": "sync: only servers before 1.44 send it. It does the same as mirror.",
           "enum": [
             "hybrid",
             "cache",
-            "sync",
-            "mirror"
+            "mirror",
+            "sync"
           ],
           "name": "strategy",
           "required": true,
@@ -17991,10 +17992,10 @@
           ]
         },
         {
+          "description": "Servers before 1.44 also send sync. It does the same as mirror.",
           "enum": [
             "hybrid",
             "cache",
-            "sync",
             "mirror"
           ],
           "name": "sync_strategy",
@@ -20460,6 +20461,15 @@
           "required": true,
           "types": [
             "object",
+            "null"
+          ]
+        },
+        {
+          "description": "When another server joined the vault (vh vault join), for a week: what it changes and deletes happens here, too.",
+          "name": "server_joined_at",
+          "required": true,
+          "types": [
+            "integer",
             "null"
           ]
         },
@@ -35395,7 +35405,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "078805edb858dd948e7fa01bd667c9dedb5bc38fc7673517cfe640fbb7ab7e0b",
+  "models_hash": "af97ccc94315f3128122f4b0acaba22aa24d8e016c51408b2c2aa7e89a12d7c0",
   "protocol": {
     "min": 1,
     "version": 1
@@ -94140,12 +94150,12 @@
           ]
         },
         {
-          "description": "Create: defaults to vaults.s3.default_remote_sync_strategy.",
+          "description": "Create: defaults to vaults.s3.default_remote_sync_strategy. sync: before 1.44, the same as mirror; read as that.",
           "enum": [
             "hybrid",
             "cache",
-            "sync",
-            "mirror"
+            "mirror",
+            "sync"
           ],
           "name": "sync_strategy",
           "required": false,
@@ -94431,12 +94441,12 @@
           ]
         },
         {
-          "description": "Create: defaults to vaults.s3.default_remote_sync_strategy.",
+          "description": "Create: defaults to vaults.s3.default_remote_sync_strategy. sync: before 1.44, the same as mirror; read as that.",
           "enum": [
             "hybrid",
             "cache",
-            "sync",
-            "mirror"
+            "mirror",
+            "sync"
           ],
           "name": "sync_strategy",
           "required": false,
@@ -99786,12 +99796,12 @@
               ]
             },
             {
-              "description": "S3 vaults only.",
+              "description": "S3 vaults only. sync: before 1.44, the same as mirror; read as that.",
               "enum": [
                 "hybrid",
                 "cache",
-                "sync",
-                "mirror"
+                "mirror",
+                "sync"
               ],
               "name": "strategy",
               "required": false,
@@ -100771,12 +100781,12 @@
               ]
             },
             {
-              "description": "S3 vaults only.",
+              "description": "S3 vaults only. sync: before 1.44, the same as mirror; read as that.",
               "enum": [
                 "hybrid",
                 "cache",
-                "sync",
-                "mirror"
+                "mirror",
+                "sync"
               ],
               "name": "strategy",
               "required": false,
@@ -101119,6 +101129,15 @@
           ]
         },
         {
+          "description": "When another server joined the vault (vh vault join), for a week: what it changes and deletes happens here, too.",
+          "name": "server_joined_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
           "description": "Objects that are not taken over, and stay in the bucket. archived: it takes a restore first; no_space: the vault or its disk is full; budget: more than a round may download; name: no file can have that name.",
           "fields": [
             {
@@ -101415,6 +101434,15 @@
           "required": true,
           "types": [
             "object",
+            "null"
+          ]
+        },
+        {
+          "description": "When another server joined the vault (vh vault join), for a week: what it changes and deletes happens here, too.",
+          "name": "server_joined_at",
+          "required": true,
+          "types": [
+            "integer",
             "null"
           ]
         },
@@ -103561,7 +103589,7 @@
           "description": "Says what the lower setting means for the vault's files, and how many go."
         }
       ],
-      "description": "Sets how long a file stays in the vault's trash (seconds; null follows the server's setting, trash.keep, as it changes), or how much of this server's disk the vault's trash may take (max_bytes; null: only the server's limit), one of the two. A vault whose sync can replace files (cache, sync) keeps them for at least an hour. What ends the time of files needs a confirmation (trash_keep_less) and a data.destroy step-up. Needs the permission to edit the vault's sync settings.",
+      "description": "Sets how long a file stays in the vault's trash (seconds; null follows the server's setting, trash.keep, as it changes), or how much of this server's disk the vault's trash may take (max_bytes; null: only the server's limit), one of the two. A vault with a bucket keeps them for at least an hour. What ends the time of files needs a confirmation (trash_keep_less) and a data.destroy step-up. Needs the permission to edit the vault's sync settings.",
       "effect": "write",
       "input": "payload",
       "operation": null,
@@ -111519,5 +111547,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "a1fabbb69c786e9b9c0e1e4b0cd9424c3258bf7fabcfc09fa66fbce95b367b05"
+  "ws_hash": "1a41bdb8b08d7900a1420283e59ccf8a71f5081fb1dc223b1cadde54f141b2b4"
 }
