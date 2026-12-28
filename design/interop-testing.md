@@ -219,7 +219,7 @@ xcodebuild -project App/Vaulthalla.xcodeproj -scheme Vaulthalla -configuration D
 cp -R build/SignedData.noindex/Build/Products/Debug/Vaulthalla.app ~/Applications/
 APP=~/Applications/Vaulthalla.app/Contents/MacOS/Vaulthalla
 ssh dev '/tmp/vhi_interop/vh device pair'                   # open the window as the seeded user
-$APP --developer pair 10.0.0.11:36982 dev-interop           # prints the code; approve it on the node:
+$APP --developer pair <test node>:36982 dev-interop         # prints the code; approve it on the node:
 ssh dev '/tmp/vhi_interop/vh device pending'                # then: vh device approve <request> --code <code>
 $APP --developer add-domain <node id> 3 interop-vault       # prints the CloudStorage root
 ssh dev '/tmp/vhi_interop/vh-admin vault recovery set 3 --local-versioning on --yes'

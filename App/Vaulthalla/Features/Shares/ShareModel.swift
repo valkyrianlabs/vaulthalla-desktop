@@ -204,6 +204,8 @@ nonisolated struct ShareRow: Identifiable, Hashable {
         return last ?? share.rootPath
     }
 
+    /// What it shares: "/Reports/2026.pdf in Work", or the path alone when the vault's name isn't known.
+    var place: String { vaultName.isEmpty ? share.rootPath : "\(share.rootPath) in \(vaultName)" }
     var isDirectory: Bool { share.targetType == WsModel.ShareLink.TargetType.directory }
     var gives: ShareGives? { ShareGives(rawValue: share.linkType) }
     var kindTitle: String { gives?.title(isDirectory: isDirectory) ?? Format.words(share.linkType) }

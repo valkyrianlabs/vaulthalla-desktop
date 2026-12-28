@@ -89,7 +89,7 @@ nonisolated enum AllNodesPreviewData: PreviewFeature {
                 throw .conflict("a pairing window is already open on this node")
             }
             lab.withLock { _ = $0.windowOpen.insert(tag(me)) }
-            let host = me == .full ? "10.0.0.33" : "studio.local"
+            let host = me == .full ? "192.168.1.20" : "studio.local"
             return try decode(Ws.Peer.Pairing.Open.Response.self, """
                 {"window": {"owner_id": 1, "opened_at": \(now), "expires_at": \(now + 600)}, "server_time": \(now),
                  "node_id": "preview-\(tag(me))", "name": "\(serverName(me))", "spki_sha256": "\(key(me))",

@@ -10,13 +10,13 @@ enum PreviewSamples {
     static let nodes: [Node] = [
         Node(
             id: NodeID(rawValue: "preview-storage"),
-            displayName: "vh-storage (preview)",
-            endpoint: NodeEndpoint(host: "vh-storage.local")
+            displayName: "Storage (preview)",
+            endpoint: NodeEndpoint(host: "vault.local")
         ),
         Node(
             id: NodeID(rawValue: "preview-homelab"),
             displayName: "Home lab (preview)",
-            endpoint: NodeEndpoint(host: "10.0.0.33", port: 4443),
+            endpoint: NodeEndpoint(host: "192.168.1.20", port: 4443),
             pairing: .paired(serverSPKISHA256: Data(repeating: 0xAB, count: 32), deviceID: "preview-device", since: Date(timeIntervalSince1970: 1_790_000_000))
         ),
         Node(
@@ -37,7 +37,7 @@ enum PreviewSamples {
 
     /// PREVIEW DATA: "Home lab" reached over the VPN while its LAN address doesn't answer from here.
     static let homeLabRoute: NodeRoute = {
-        let configured = EndpointCandidate(endpoint: NodeEndpoint(host: "10.0.0.33", port: 4443), sources: [.configured],
+        let configured = EndpointCandidate(endpoint: NodeEndpoint(host: "192.168.1.20", port: 4443), sources: [.configured],
                                            order: 1)
         let vpn = EndpointCandidate(endpoint: NodeEndpoint(host: "100.101.1.2", port: 4443), sources: [.advertised],
                                     advertisedKind: .vpn, interface: "tailscale0", order: 3)

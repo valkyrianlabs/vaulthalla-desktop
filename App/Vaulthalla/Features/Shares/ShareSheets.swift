@@ -106,7 +106,7 @@ struct ShareLinkSheet: View {
                     .font(.title3.weight(.semibold))
                     .lineLimit(1)
                 if let row {
-                    Text("\(row.share.rootPath) in \(row.vaultName)")
+                    Text(row.place)
                         .font(.callout.monospaced())
                         .foregroundStyle(.fgMuted)
                         .lineLimit(1)
@@ -401,6 +401,10 @@ struct RecipientsField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            TextField("Their email addresses", text: $typing,
+                      prompt: Text(emails.isEmpty ? "alex@example.com, sam@example.com" : "Add another"))
+                .onSubmit { take(everything: true) }
+                .onChange(of: typing) { if typing.contains(where: { ",; \n".contains($0) }) { take(everything: false) } }
             if !emails.isEmpty {
                 FlowLayout(spacing: 6) {
                     ForEach(emails, id: \.self) { email in
@@ -423,10 +427,6 @@ struct RecipientsField: View {
                     }
                 }
             }
-            TextField("Their email addresses", text: $typing,
-                      prompt: Text(emails.isEmpty ? "alex@example.com, sam@example.com" : "Add another"))
-                .onSubmit { take(everything: true) }
-                .onChange(of: typing) { if typing.contains(where: { ",; \n".contains($0) }) { take(everything: false) } }
             Text("You can paste several at once. They all get the same link.")
                 .font(.caption)
                 .foregroundStyle(.fgSubtle)
