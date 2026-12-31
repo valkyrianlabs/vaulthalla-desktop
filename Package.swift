@@ -39,6 +39,7 @@ let package = Package(
         .library(name: "VHAppLock", targets: ["VHAppLock"]),
         .library(name: "VHHome", targets: ["VHHome"]),
         .library(name: "VHPreview", targets: ["VHPreview"]),
+        .library(name: "VHFlow", targets: ["VHFlow"]),
         .executable(name: "vaulthalla-mcp", targets: ["vaulthalla-mcp"]),
     ],
     dependencies: [
@@ -170,6 +171,12 @@ let package = Package(
         // what needs attention across both. App-level composition (design/lite-node.md): it sees both spaces, and
         // nothing in either space links it. Asks nothing itself.
         .target(name: "VHHome", dependencies: ["VHCore", "VHCloud", "VHNodes", "VHVault"], swiftSettings: strict),
+        // The realm, drawn on the GPU (Metal, MetalKit, Metal Performance Shaders): this Mac, its servers, their vaults and
+        // buckets as a live graph whose particles follow real figures, and the backdrop of page headers. It takes plain
+        // values (FlowScene, HeaderArt) and knows nothing of either space; only the app links it.
+        .target(name: "VHFlow", swiftSettings: strict),
+        // Renders VHFlow's preview scenes offscreen to PNG and MP4 and measures its frames: judging it without the app.
+        .executableTarget(name: "vhflow-render", dependencies: ["VHFlow"], swiftSettings: strict),
         // Not linked by anything: the app compiles this folder of its design system itself (a synchronized folder). It
         // is built here only so `swift test` can lay out the guard that keeps a page from setting the window's minimum
         // height (issue #156) with SwiftUI, the code the app runs, without launching the app.
@@ -232,6 +239,7 @@ let package = Package(
             dependencies: ["VHHome", "VHNodes", "VHVault", "VHCloud", "VHCore", "VHContract"],
             swiftSettings: strict
         ),
+        .testTarget(name: "VHFlowTests", dependencies: ["VHFlow"], swiftSettings: strict),
         .testTarget(name: "VHPageLayoutTests", dependencies: ["VHPageLayout"], swiftSettings: strict),
         .testTarget(name: "VHAgentsTests", dependencies: ["VHAgents", "VHCore"], swiftSettings: strict),
         .testTarget(
