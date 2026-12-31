@@ -16,7 +16,7 @@ struct VaultInspector: View {
     var onBuckets: (Bool) -> Void
     var onDelete: () -> Void
 
-    private static let termWidth: CGFloat = 140
+    private static let termWidth: CGFloat = 128
 
     var body: some View {
         let vault = row.vault

@@ -101,18 +101,29 @@ struct DefinitionList<Accessory: View>: View {
                         .foregroundStyle(.fgSubtle)
                         .gridColumnAlignment(.leading)
                         .frame(width: termWidth, alignment: .leading)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(item.value)
-                            .foregroundStyle(.fg)
-                            .fontDesign(monospacedValues.contains(item.term) ? .monospaced : .default)
-                            .textSelection(.enabled)
-                        accessory(item.term)
+                    // The accessory goes under a value it leaves no room for, never squeezes it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            value(item)
+                            accessory(item.term)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            value(item)
+                            accessory(item.term)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
         .font(.bodyText)
+    }
+
+    private func value(_ item: (term: String, value: String)) -> some View {
+        Text(item.value)
+            .foregroundStyle(.fg)
+            .fontDesign(monospacedValues.contains(item.term) ? .monospaced : .default)
+            .textSelection(.enabled)
     }
 }
 

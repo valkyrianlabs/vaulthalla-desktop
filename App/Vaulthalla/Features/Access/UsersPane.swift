@@ -94,7 +94,7 @@ struct UsersPane: View {
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 202, ideal: 268)
+            .width(min: 230, ideal: 268)
 
             TableColumn("Email", value: \.sortEmail) { row in
                 Text(row.user.email ?? "—")
