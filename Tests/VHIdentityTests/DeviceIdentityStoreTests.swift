@@ -7,7 +7,7 @@ import Testing
 /// Keychain statuses map to errors, and assembling an identity from a key and its certificate. The store's whole job
 /// is the Keychain, so its round trip is one integration test against the real file keychain (`VH_INTEGRATION_TESTS=1`).
 /// The data protection keychain and the Secure Enclave need a team-signed process: `tools/keychain-proof/run.sh`
-/// exercises them (valkyrianlabs/vaulthalla-desktop#11).
+/// exercises them (vaulthalla/desktop#11).
 @Suite struct DeviceIdentityStoreTests {
     /// Worth: a tag with a separator or non-ASCII character could collide with another node's Keychain names; it is
     /// refused before the Keychain is touched.

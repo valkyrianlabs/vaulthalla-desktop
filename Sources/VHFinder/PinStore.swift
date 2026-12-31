@@ -1,6 +1,6 @@
 public import Foundation
 
-/// The items a domain keeps downloaded, "Keep Downloaded" in Finder (valkyrianlabs/vaulthalla-desktop#35): their entry
+/// The items a domain keeps downloaded, "Keep Downloaded" in Finder (vaulthalla/desktop#35): their entry
 /// ids, in `<domain>.pins.json` beside the replica database but apart from it, so a rebuilt cache keeps them. A pinned
 /// item reports `downloadEagerlyAndKeepDownloaded`, and what is below a pinned folder inherits it. The app deletes the
 /// file with the domain.

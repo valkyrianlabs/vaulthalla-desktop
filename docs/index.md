@@ -161,4 +161,4 @@ Install, open and pair, in three steps.
   in this Mac's Secure Enclave, and the server can't read it.
 
 Vaulthalla Desktop is free software under the GNU Affero General Public License, version 3 or later. Its source is at
-[github.com/valkyrianlabs/vaulthalla-desktop](https://github.com/valkyrianlabs/vaulthalla-desktop).
+[github.com/vaulthalla/desktop](https://github.com/vaulthalla/desktop).

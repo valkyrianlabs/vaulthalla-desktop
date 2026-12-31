@@ -23,8 +23,8 @@ You need:
 - a super admin account: only super admins can see and manage mirrored vaults.
 
 Each node running 1.27 or later has a **Mirrored Vaults** section in the sidebar. There is no server docs page on mirrors
-yet; the server's release notes for [1.27.1](https://github.com/valkyrianlabs/vaulthalla-server/releases/tag/v1.27.1)
-and [1.28.0](https://github.com/valkyrianlabs/vaulthalla-server/releases/tag/v1.28.0) describe them.
+yet; the server's release notes for [1.27.1](https://github.com/vaulthalla/server/releases/tag/v1.27.1)
+and [1.28.0](https://github.com/vaulthalla/server/releases/tag/v1.28.0) describe them.
 
 :::toc[On this page]{depth="2" theme="compact"}
 :::

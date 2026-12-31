@@ -2,7 +2,7 @@ public import Foundation
 public import VHCore
 import VHReplica
 
-/// What the background agent learned about one node on a tick (valkyrianlabs/vaulthalla-desktop#5).
+/// What the background agent learned about one node on a tick (vaulthalla/desktop#5).
 public enum NodeCheck: Hashable, Sendable {
     /// The node answered `storage.vault.accessible.list`: the vaults the account may browse there.
     case browsable(Set<Int64>)
