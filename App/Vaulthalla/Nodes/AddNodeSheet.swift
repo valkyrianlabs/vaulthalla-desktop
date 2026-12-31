@@ -152,13 +152,13 @@ struct AddNodeSheet: View {
     @ViewBuilder
     private var addressFooter: some View {
         if let error = validation.error {
-            Label(error, systemImage: "exclamationmark.circle.fill")
+            Label(error, systemImage: "xmark.octagon.fill")
                 .foregroundStyle(StatusTone.danger.color)
-                .font(.callout)
+                .font(.bodyText)
         } else {
             Text("Without a port, Desktop uses \(String(NodeEndpoint.defaultDevicePort)), the Vaulthalla device port.")
                 .foregroundStyle(.fgSubtle)
-                .font(.callout)
+                .font(.secondaryText)
         }
     }
 
@@ -205,7 +205,7 @@ struct AddNodeSheet: View {
                                        endpoints: link?.advertisedEndpoints ?? [], hint: hint)
         else { return }
         browser.stop()
-        withAnimation(.snappy) { step = .pair(node.id) }
+        withAnimation(Motion.move()) { step = .pair(node.id) }
     }
 }
 
@@ -238,10 +238,10 @@ private struct PairLinkSummary: View {
             Text(link.serverSPKISHA256 == nil
                  ? "The link names no server key, so compare the code carefully when pairing."
                  : "Pairing will only talk to the server key the link names (\(link.serverSPKISHA256?.shortFingerprint ?? "")). The code still decides.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.vertical, 2)
     }
 
@@ -265,9 +265,9 @@ private struct DiscoveredServerList: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Vaulthalla can't see your local network", systemImage: "wifi.exclamationmark")
                     .foregroundStyle(StatusTone.warn.color)
-                    .font(.callout.weight(.medium))
+                    .font(.bodyText.weight(.medium))
                 Text("Allow it in System Settings → Privacy & Security → Local Network, or enter the server's address below.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                 Button("Open Privacy Settings…") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork") {
@@ -280,7 +280,7 @@ private struct DiscoveredServerList: View {
         case .failed(let message):
             Label("Discovery isn't working: \(message)", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.fgSubtle)
-                .font(.callout)
+                .font(.secondaryText)
         case .idle, .browsing:
             if browser.servers.isEmpty {
                 HStack(spacing: 10) {
@@ -290,7 +290,7 @@ private struct DiscoveredServerList: View {
                         Text("Looking for Vaulthalla servers…")
                             .foregroundStyle(.fgMuted)
                         Text("Servers that advertise themselves on this network appear here.")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
@@ -316,14 +316,14 @@ private struct DiscoveredServerList: View {
                     Text(server.displayName)
                         .foregroundStyle(.fg)
                     Text(hostLine(server))
-                        .font(.caption)
+                        .font(.secondaryText)
                         .fontDesign(server.endpoint == nil ? .default : .monospaced)
                         .foregroundStyle(.fgSubtle)
                 }
                 Spacer()
                 if let existing {
                     Text("Added as \(existing.displayName)")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 } else if pickedID == server.id {
                     Image(systemName: "checkmark.circle.fill")
@@ -361,10 +361,10 @@ struct SheetHeader: View {
                 }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
                 Text(subtitle)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             Spacer(minLength: 0)

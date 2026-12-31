@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import VHNodes
 
 /// The gallery's slideshow (#139): ``FileSlideshow`` on the continuous clock, its controls under the stage, and full
@@ -375,7 +376,7 @@ final class SlideshowControls: NSStackView {
             ? (playing ? "Pause the slideshow (Space)" : "Play a slideshow of this folder's pictures")
             : (playing ? "Pause (Space)" : "Play (Space)")
         play.contentTintColor = style == .inline
-            ? (playing ? NSColor(srgbRed: 0.13, green: 0.83, blue: 0.93, alpha: 1) : .secondaryLabelColor) : .white
+            ? (playing ? NSColor(Color.accentFill) : .secondaryLabelColor) : .white
         play.isEnabled = state.canPlay
         previous.isEnabled = !state.slides.isEmpty
         next.isEnabled = !state.slides.isEmpty
@@ -522,8 +523,7 @@ final class SlideshowStageView: NSView {
         hideTimer?.cancel()
         hideTimer = nil
         if bar.alphaValue < 1 {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.15
+            Motion.animateFade {
                 bar.animator().alphaValue = 1
             }
         }
@@ -536,8 +536,7 @@ final class SlideshowStageView: NSView {
     }
 
     private func fadeControls() {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.4
+        Motion.animateFade(.slow, .exit) {
             bar.animator().alphaValue = 0
         }
         NSCursor.setHiddenUntilMouseMoves(true)

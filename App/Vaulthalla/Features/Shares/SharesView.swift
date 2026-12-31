@@ -231,7 +231,7 @@ private struct SharesScreen: View {
                         Text(row.title)
                             .foregroundStyle(row.state == .revoked ? Color.fgSubtle : Color.fg)
                         Text(row.share.rootPath)
-                            .font(.caption.monospaced())
+                            .font(.secondaryCode)
                             .foregroundStyle(.fgSubtle)
                             .truncationMode(.middle)
                     }
@@ -239,31 +239,31 @@ private struct SharesScreen: View {
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 180, ideal: 250)
+            .width(min: 180, ideal: 202)
 
             TableColumn("Vault", value: \.sortVault) { row in
                 Text(row.vaultName)
                     .foregroundStyle(.fgMuted)
                     .lineLimit(1)
             }
-            .width(min: 80, ideal: 130)
+            .width(min: 84, ideal: 96)
 
             TableColumn("What They Get", value: \.sortKind) { row in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.kindTitle)
                         .foregroundStyle(.fgMuted)
                     Text(row.accessTitle)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .lineLimit(1)
                 .help("\(row.accessTitle). Allows \(row.operations).")
             }
-            .width(min: 130, ideal: 170)
+            .width(min: 140, ideal: 150)
 
             TableColumn("State", value: \.sortState) { row in
                 HStack(spacing: 6) {
-                    StatusDot(tone: row.trouble == nil ? row.state.tone : .warn, size: 7)
+                    StatusSymbol(tone: row.trouble == nil ? row.state.tone : .warn)
                     // "Stopped by" and the server's name take two lines.
                     Text(row.trouble ?? row.state.label)
                         .foregroundStyle(.fgMuted)
@@ -271,14 +271,14 @@ private struct SharesScreen: View {
                 }
                 .help(row.trouble == nil ? "" : row.share.through?.message ?? "")
             }
-            .width(min: 70, ideal: 84)
+            .width(min: 100, ideal: 120)
 
             TableColumn("Expires", value: \.sortExpires) { row in
                 Text(ShareDate.short(row.share.expiresAt) ?? "Never")
                     .foregroundStyle(row.share.expiresAt == nil ? Color.fgFaint : Color.fgMuted)
                     .monospacedDigit()
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
 
             TableColumn("Downloads", value: \.sortDownloads) { row in
                 VStack(alignment: .leading, spacing: 1) {
@@ -287,11 +287,11 @@ private struct SharesScreen: View {
                         .monospacedDigit()
                     if row.refused != nil {
                         Text("Refused: no room")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(StatusTone.warn.color)
                     } else if let latest = row.share.transfers?.latest {
                         Text(ShareTransferText.brief(latest))
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(latest.tone.color)
                             .monospacedDigit()
                     }
@@ -301,13 +301,13 @@ private struct SharesScreen: View {
                       ?? (row.downloadsAtLimit ? "The download limit is reached: further downloads are refused."
                           : ShareTransferText.line(row.share.transfers) ?? ""))
             }
-            .width(min: 90, ideal: 130)
+            .width(min: 100, ideal: 146)
 
             TableColumn("Last Access", value: \.sortLastAccess) { row in
                 Text(Format.date(iso: row.share.lastAccessedAt).map { Format.relative($0) } ?? "Never")
                     .foregroundStyle(row.share.lastAccessedAt == nil ? Color.fgFaint : Color.fgMuted)
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
 
             TableColumn("Created", value: \.sortCreated) { row in
                 VStack(alignment: .leading, spacing: 1) {
@@ -315,13 +315,14 @@ private struct SharesScreen: View {
                         .foregroundStyle(.fgMuted)
                         .monospacedDigit()
                     Text(row.creatorName)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .lineLimit(1)
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: String.self) { ids in
@@ -549,7 +550,7 @@ struct IssuedLinkPanel: View {
                 Image(systemName: "link")
                     .foregroundStyle(.accentText)
                 Text("The link to “\(title)” is ready. Copy it now")
-                    .font(.callout.weight(.semibold))
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -561,7 +562,7 @@ struct IssuedLinkPanel: View {
             }
             HStack(spacing: 8) {
                 Text(text)
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -584,12 +585,12 @@ struct IssuedLinkPanel: View {
             // No `fixedSize` here: wrapping text that sizes itself above the table loops AppKit's constraint pass.
             if !link.sees.isEmpty {
                 Text("When somebody opens it: \(link.sees)")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
             }
             ForEach(link.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
             }
             if let queries, ShareLinkDraft.Abilities(queries.nodeProtocol).addresses {
@@ -605,7 +606,7 @@ struct IssuedLinkPanel: View {
                 Text(refused ?? footnote)
                     .foregroundStyle(refused == nil ? Color.fgSubtle : StatusTone.warn.color)
             }
-            .font(.caption)
+            .font(.secondaryText)
         }
         .padding(12)
         .background(.accentSoft, in: RoundedRectangle(cornerRadius: Theme.radiusControl + 2, style: .continuous))
@@ -640,15 +641,16 @@ struct IssuedLinkPanel: View {
 /// scroll, self-sizing wrapped text above a `Table` sends AppKit's constraint pass into a loop that traps.
 struct HeaderBanner: View {
     var tone: StatusTone
-    var systemImage: String
+    /// Another symbol than the tone's own, when it says more.
+    var systemImage: String?
     var text: String
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: systemImage)
+            Image(systemName: systemImage ?? tone.symbol)
                 .foregroundStyle(tone.color)
             Text(text)
-                .font(.callout)
+                .font(.bodyText)
                 .foregroundStyle(.fg)
                 .lineLimit(4)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -673,7 +675,7 @@ extension HeaderBanner {
         case .denied(let message):
             self.init(tone: .warn, systemImage: "lock", text: "Not allowed: \(message)")
         default:
-            self.init(tone: .danger, systemImage: "exclamationmark.circle", text: error.message)
+            self.init(tone: .danger, text: error.message)
         }
     }
 }

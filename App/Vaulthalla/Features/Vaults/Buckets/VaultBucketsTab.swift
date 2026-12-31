@@ -268,7 +268,7 @@ private struct BucketSection: View {
                 BucketAccessLimitView(limit: limit, canManage: canManage)
             }
             if let problem = bucket.syncProblem {
-                Callout(tone: .danger, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .danger) {
                     Text("The last sync didn't finish").fontWeight(.semibold)
                     Text(problem).foregroundStyle(.fgMuted).textSelection(.enabled)
                 }
@@ -282,7 +282,7 @@ private struct BucketSection: View {
                 Text(provider ?? "Bucket")
                 if several {
                     Text(bucket.name)
-                        .font(.caption.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgSubtle)
                         .help("Its short name, for commands on the server")
                         .accessibilityLabel("Short name \(bucket.name)")
@@ -330,7 +330,7 @@ private struct BucketSection: View {
             if isBusy {
                 ProgressView().controlSize(.small)
             } else if let note {
-                Text(note).font(.caption).foregroundStyle(.fgSubtle)
+                Text(note).font(.secondaryText).foregroundStyle(.fgSubtle)
             }
             Spacer(minLength: 8)
             if several, canManage {
@@ -380,7 +380,7 @@ private struct BucketFillingView: View {
                 .tint(isPaused ? StatusTone.warn.color : Color.accentFill)
             ForEach(filling.notes, id: \.self) { note in
                 Text(note.text)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(note.isSerious ? StatusTone.danger.color : Color.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -421,10 +421,10 @@ private struct BucketAccessLimitView: View {
         Callout(tone: .warn, systemImage: "lock.trianglebadge.exclamationmark") {
             Text(limit.title).fontWeight(.semibold)
             Text(limit.text).foregroundStyle(.fgMuted)
-            Text(origin).font(.caption).foregroundStyle(.fgSubtle)
+            Text(origin).font(.secondaryText).foregroundStyle(.fgSubtle)
             if canManage {
                 Text("To allow everything again, run this on the server:")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                 CommandSnippet(command: limit.command)
                     .padding(.top, 2)
@@ -484,15 +484,15 @@ struct BucketOperationSection: View {
                 }
             }
             if let error = operation.error {
-                Callout(tone: .danger, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .danger) {
                     Text(error).textSelection(.enabled)
                 }
             }
             if let reason = operation.unpriced {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .warn) {
                     Text("The server can't say what the upload costs").fontWeight(.semibold)
                     Text("So it uploaded nothing. Resume to start all the same.").foregroundStyle(.fgMuted)
-                    Text(reason).font(.caption).foregroundStyle(.fgSubtle).textSelection(.enabled)
+                    Text(reason).font(.secondaryText).foregroundStyle(.fgSubtle).textSelection(.enabled)
                 }
             }
             if canManage, operation.isRemoval || isMove, operation.canAbort {
@@ -529,7 +529,7 @@ private struct BucketOutcomeLine: View {
         } icon: {
             Image(systemName: outcome.removed ? "checkmark.circle" : "arrow.uturn.backward.circle")
         }
-        .font(.callout)
+        .font(.secondaryText)
         .foregroundStyle(.fgSubtle)
     }
 }

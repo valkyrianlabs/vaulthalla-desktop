@@ -54,7 +54,7 @@ struct SetupGuideQuestionPage: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(question.title)
-                            .font(.title2.weight(.semibold))
+                            .font(.groupTitle)
                             .foregroundStyle(.fg)
                         Text(question.text)
                             .foregroundStyle(.fgMuted)
@@ -97,7 +97,7 @@ struct SetupGuideQuestionPage: View {
                         if choice.id == question.recommended { tag("Recommended") }
                     }
                     Text(question.isAvailable(choice) ? choice.text : choice.unavailable)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .padding(.vertical, 5)
@@ -111,7 +111,7 @@ struct SetupGuideQuestionPage: View {
 
     private func tag(_ words: String) -> some View {
         Text(words)
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(.accentText)
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
@@ -134,7 +134,7 @@ struct SetupGuideQuestionPage: View {
                     .frame(width: 90)
                 if !amount.isEmpty, !isAmount {
                     Text("Enter an amount such as 10 or 12.50.")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(StatusTone.danger.color)
                 }
             }
@@ -175,7 +175,7 @@ struct SetupGuideQuestionPage: View {
                 if !question.applies.isEmpty { Text(question.applies) }
                 ForEach(question.keys, id: \.self) { Text($0).fontDesign(.monospaced).textSelection(.enabled) }
             }
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
         }
     }
@@ -262,16 +262,16 @@ struct SetupGuideFacts: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Good to know")
-                .font(.callout.weight(.semibold))
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(.fg)
             ForEach(facts, id: \.text) { fact in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(fact.text)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                     ForEach(fact.keys, id: \.self) {
                         Text($0)
-                            .font(.caption.monospaced())
+                            .font(.secondaryCode)
                             .foregroundStyle(.fgSubtle)
                             .textSelection(.enabled)
                     }
@@ -297,7 +297,7 @@ struct SetupGuideSummary: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(guide.answered == guide.total ? "\(node.displayName) is set up" : "What is set so far")
-                            .font(.title2.weight(.semibold))
+                            .font(.groupTitle)
                             .foregroundStyle(.fg)
                         Text("You can change all of this later. The guide stays on the Overview.")
                             .foregroundStyle(.fgMuted)

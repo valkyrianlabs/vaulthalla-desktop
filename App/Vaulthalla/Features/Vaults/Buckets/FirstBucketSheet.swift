@@ -188,12 +188,12 @@ struct FirstBucketSheet: View {
     @ViewBuilder
     private var review: some View {
         let review = AttachReview(tier: draft.storageTier, provider: credential?.provider)
-        DefinitionList(items: rows, monospacedValues: ["Bucket"], termWidth: 130)
+        DefinitionList(items: rows, monospacedValues: ["Bucket"], termWidth: 144)
         if !isUnreachable {
             ForEach(review.warnings, id: \.self) { AttachWarningView(warning: $0) }
             if let afterwards = review.afterwards {
                 Text(afterwards)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -224,7 +224,7 @@ struct FirstBucketSheet: View {
                 Link("Amazon S3 Prices", destination: AttachCost.awsPrices)
             }
         }
-        .font(.callout)
+        .font(.bodyText)
         .fixedSize(horizontal: false, vertical: true)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -239,7 +239,7 @@ struct FirstBucketSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(choice.title)
                         Text(choice.hint)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .fixedSize(horizontal: false, vertical: true)
                     }

@@ -24,8 +24,8 @@ struct OnePasswordSettingsView: View {
                     if checking {
                         ProgressView().controlSize(.small)
                         Text("Waiting for 1Password… approve with Touch ID if it asks.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .font(.secondaryText)
+                            .foregroundStyle(.fgSubtle)
                     }
                 }
                 if let check { checkResult(check) }
@@ -33,7 +33,7 @@ struct OnePasswordSettingsView: View {
                 Text("1Password account")
             } footer: {
                 Text("The account's name exactly as it appears at the top of 1Password's sidebar. Vaulthalla talks to the 1Password app on this Mac; you approve with Touch ID. No token or CLI is needed.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.fgSubtle)
             }
 
             Section {
@@ -43,7 +43,7 @@ struct OnePasswordSettingsView: View {
                 Text("1Password vault")
             } footer: {
                 Text("One item per vault and node, holding every key version files still need. The vault is created on the first backup if it doesn't exist.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.fgSubtle)
             }
 
             Section {
@@ -52,12 +52,12 @@ struct OnePasswordSettingsView: View {
                     set: { enabled in Task { notificationsDenied = !(await keys.setNotifications(enabled)) && enabled } }))
                 if notificationsDenied {
                     Text("macOS didn't allow notifications. Turn them on for Vaulthalla in System Settings → Notifications.")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
+                        .font(.bodyText)
+                        .foregroundStyle(StatusTone.warn.color)
                 }
             } footer: {
                 Text("Vaulthalla checks every paired node every 5 minutes while it runs. Keys themselves only move when you back up or restore.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.fgSubtle)
             }
 
             KeyBackupSettingsSection()
@@ -96,15 +96,15 @@ struct OnePasswordSettingsView: View {
         case .connected(let count):
             Label("Connected. 1Password shows this Mac \(count == 1 ? "1 vault" : "\(count) vaults").",
                   systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(StatusTone.ok.color)
         case .failed(_, let message, let hint):
             VStack(alignment: .leading, spacing: 4) {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(StatusTone.warn.color)
                 if let hint {
                     Text(hint)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(.secondaryText)
+                        .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

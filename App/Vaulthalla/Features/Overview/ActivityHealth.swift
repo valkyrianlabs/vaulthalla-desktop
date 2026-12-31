@@ -21,7 +21,7 @@ struct ActivityHealthPage: View {
                 if let stats = response.stats {
                     OperationsBody(stats: stats)
                 } else {
-                    Text("The daemon has no operation statistics yet.").font(.callout).foregroundStyle(.fgSubtle)
+                    Text("The daemon has no operation statistics yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
             HealthDetailSection(anchor: .trends, title: "Trends", overview: overview, query: trends,
@@ -56,7 +56,7 @@ private struct OperationsBody: View {
         let focus = model.healthTarget(on: .operationQueue)
         let tone = StatusTone(severity: stats.overallStatus)
         VStack(alignment: .leading, spacing: 20) {
-            StatGrid(minimum: 150, uniformHeight: true) {
+            StatGrid(minimum: 180, uniformHeight: true) {
                 StatTile(label: "Queued", value: Format.count(stats.pendingOperations),
                          hint: stats.oldestPendingOperationAgeSeconds.map { "oldest \(Format.duration(seconds: $0))" })
                 StatTile(label: "In progress", value: Format.count(stats.inProgressOperations),
@@ -92,10 +92,10 @@ private struct OperationsBody: View {
                         Text("\(Format.bytes(stats.uploadBytesReceivedActive)) of "
                              + "\(Format.bytes(stats.uploadBytesExpectedActive))"
                              + (stats.oldestActiveUploadAgeSeconds.map { " · oldest \(Format.duration(seconds: $0))" } ?? ""))
-                            .font(.callout).monospacedDigit().foregroundStyle(.fgMuted)
+                            .font(.secondaryText).monospacedDigit().foregroundStyle(.fgMuted)
                     } else {
                         Text(stats.activeShareUploads == 0 ? "No share uploads in flight." : "Upload progress isn't reported.")
-                            .font(.callout).foregroundStyle(.fgSubtle)
+                            .font(.secondaryText).foregroundStyle(.fgSubtle)
                     }
                 }
             }
@@ -128,7 +128,7 @@ private struct OperationsBody: View {
         },
         DataColumn("status", "Status", width: .flexible(min: 90, weight: 0.7), sortKey: { .text($0.error.status) }) { row in
             HStack(spacing: 6) {
-                StatusDot(tone: StatusTone(severity: row.error.status), size: 6)
+                StatusSymbol(tone: StatusTone(severity: row.error.status))
                 Text(Format.words(row.error.status)).foregroundStyle(.fgMuted)
             }
         },
@@ -136,7 +136,7 @@ private struct OperationsBody: View {
                    sortKey: { .text($0.error.path.isEmpty ? $0.error.target : $0.error.path) }) { row in
             // AnyView: `truncationMode`'s opaque result can't cross into the column's main-actor cell otherwise.
             AnyView(Text(row.error.path.isEmpty ? (row.error.target.isEmpty ? "—" : row.error.target) : row.error.path)
-                .fontDesign(.monospaced).font(.caption).truncationMode(.middle).foregroundStyle(.fgMuted))
+                .fontDesign(.monospaced).font(.secondaryText).truncationMode(.middle).foregroundStyle(.fgMuted))
         },
         DataColumn("error", "Error", width: .flexible(min: 140, weight: 1.6), hideBelow: 480) { row in
             Text(row.error.error ?? "—").foregroundStyle(.fgMuted)
@@ -211,9 +211,6 @@ struct TrendChart: View {
 
     @State private var selected: Date?
 
-    private static let palette: [Color] = [.accentFill, StatusTone.warn.color, StatusTone.ok.color, StatusTone.info.color,
-                                           StatusTone.danger.color]
-
     var body: some View {
         let unit = series.first?.unit ?? ""
         VStack(alignment: .leading, spacing: 6) {
@@ -235,7 +232,7 @@ struct TrendChart: View {
                         .monospacedDigit()
                 }
             }
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
 
             Chart {
@@ -277,7 +274,7 @@ struct TrendChart: View {
     }
 
     private func color(_ index: Int) -> Color {
-        Self.palette[index % Self.palette.count]
+        Color.series[index % Color.series.count]
     }
 
     /// The series' value nearest to `date`.
@@ -328,7 +325,7 @@ private struct TrendsBody: View {
                     }
                     .frame(maxWidth: 360)
                     Text("\(stats.series.count) series recorded in this window")
-                        .font(.caption).monospacedDigit().foregroundStyle(.fgSubtle)
+                        .font(.secondaryText).monospacedDigit().foregroundStyle(.fgSubtle)
                 }
                 if let extra, let serie = stats.series.first(where: { $0.key == extra }) {
                     ChartCard(title: serie.label, series: [TrendSeries(serie)])
@@ -336,7 +333,7 @@ private struct TrendsBody: View {
             }
         } else {
             Text("No snapshots in this window yet. The daemon records one every few minutes while stats snapshots are on.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .frame(maxWidth: .infinity, minHeight: 80)
         }
@@ -348,7 +345,7 @@ private struct TrendsBody: View {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.fg)
+                Text(title).font(.bodyText.weight(.semibold)).foregroundStyle(.fg)
                 TrendChart(series: series, height: 140)
             }
             .padding(14)

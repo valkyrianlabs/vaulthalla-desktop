@@ -35,14 +35,14 @@ struct ShareDownloadsList: View {
             case .loaded:
                 if transfers.isEmpty {
                     Text("Nobody has downloaded it yet.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 ForEach(showsAll ? transfers : Array(transfers.prefix(Self.few)), id: \.id) { ShareDownloadRow(transfer: $0) }
                 if transfers.count > Self.few {
                     Button(showsAll ? "Show Fewer" : "Show All \(transfers.count.formatted())") { showsAll.toggle() }
                         .buttonStyle(.link)
-                        .font(.caption)
+                        .font(.secondaryText)
                 }
             }
         }
@@ -60,7 +60,7 @@ private struct ShareDownloadRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                StatusDot(tone: transfer.tone, size: 7)
+                StatusSymbol(tone: transfer.tone)
                 Text(ShareTransferText.who(transfer))
                     .foregroundStyle(.fg)
                     .lineLimit(1)
@@ -69,7 +69,7 @@ private struct ShareDownloadRow: View {
                 Text(ShareTransferText.label(transfer.state))
                     .foregroundStyle(transfer.tone.color)
             }
-            .font(.callout)
+            .font(.bodyText)
             if transfer.state != WsModel.ShareTransfer.State.complete {
                 ProgressView(value: Double(ShareTransferText.percent(transfer)), total: 100)
                     .controlSize(.small)
@@ -81,7 +81,7 @@ private struct ShareDownloadRow: View {
                     .monospacedDigit()
                 if let reason = ShareTransferText.reason(transfer) { Text(reason) }
             }
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
         }
     }

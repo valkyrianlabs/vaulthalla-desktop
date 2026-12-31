@@ -15,7 +15,7 @@ struct PathBar: View {
                 ForEach(Array(path.ancestry.enumerated()), id: \.element) { index, folder in
                     if index > 0 {
                         Image(systemName: "chevron.compact.right")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgFaint)
                     }
                     Segment(title: folder.isRoot ? "Vault Root" : folder.name, isRoot: folder.isRoot,
@@ -41,7 +41,7 @@ struct PathBar: View {
             Button(action: action) {
                 Label(title, systemImage: isRoot ? "externaldrive" : "folder")
                     .labelStyle(.titleAndIcon)
-                    .font(.callout.weight(isCurrent ? .semibold : .regular))
+                    .font(.bodyText.weight(isCurrent ? .semibold : .regular))
                     .foregroundStyle(isCurrent ? Color.fg : Color.fgMuted)
                     .lineLimit(1)
                     .padding(.horizontal, 7)
@@ -71,7 +71,7 @@ struct StatusBar: View {
         HStack {
             Spacer()
             Text(text)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .monospacedDigit()
             Spacer()
@@ -133,7 +133,7 @@ struct TransfersPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Transfers")
-                    .font(.headline)
+                    .font(.bodyText.weight(.semibold))
                 Spacer()
                 if transfers.items.contains(where: { !$0.status.isActive }) {
                     Button("Clear") { transfers.clearFinished() }
@@ -147,12 +147,12 @@ struct TransfersPanel: View {
                 VStack(spacing: 6) {
                     Image(systemName: "arrow.up.arrow.down.circle")
                         .font(.system(size: 22, weight: .light))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.fgSubtle)
                     Text("No transfers")
-                        .font(.callout)
+                        .font(.bodyText)
                     Text("Downloads and uploads show here. Drag files between Finder and the browser to start one.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.secondaryText)
+                        .foregroundStyle(.fgSubtle)
                         .multilineTextAlignment(.center)
                 }
                 .padding(24)
@@ -185,7 +185,7 @@ private struct TransferRow: View {
                 .frame(width: 26)
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title)
-                    .font(.callout.weight(.medium))
+                    .font(.bodyText.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if item.status.isActive {
@@ -199,7 +199,7 @@ private struct TransferRow: View {
                     }
                 }
                 Text(statusLine)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(isFailure ? StatusTone.danger.color : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .monospacedDigit()
@@ -218,7 +218,7 @@ private struct TransferRow: View {
             Button("Cancel", systemImage: "xmark.circle.fill") { transfers.cancel(item.id) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.fgSubtle)
                 .help("Cancel")
         case .failed, .cancelled:
             Button("Retry", systemImage: "arrow.clockwise.circle") { transfers.retry(item.id) }
@@ -282,10 +282,10 @@ struct OpenVaultSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Open Vault by ID")
-                .font(.title3.weight(.semibold))
+                .font(.groupTitle)
             Text("Some accounts reach vaults through a role without seeing them in the vault list. Enter the vault's number from the web console or `vh vault list`.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(.secondaryText)
+                .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Vault ID", text: $text)
                 .textFieldStyle(.roundedBorder)

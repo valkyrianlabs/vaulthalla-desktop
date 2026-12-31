@@ -23,10 +23,10 @@ struct MirrorLinkSettingsPanel: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(MirrorOfferCopy.settingsTitle)
-                    .font(.callout.weight(.semibold))
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fg)
                 Text(MirrorOfferCopy.settingsBody)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(2)
             }
@@ -37,7 +37,7 @@ struct MirrorLinkSettingsPanel: View {
                         open = peer
                     } label: {
                         HStack(spacing: 6) {
-                            StatusDot(tone: peer.health.connected ? .ok : .warn, size: 6)
+                            StatusSymbol(tone: peer.health.connected ? .ok : .warn)
                             Text("\(MirrorOffers.peerLabel(peer.name)) \(MirrorOfferCopy.settingsOpen)…")
                                 .lineLimit(1)
                         }
@@ -143,15 +143,15 @@ private struct MirrorSettingRow: View {
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(setting.label(name))
-                        .font(.callout.weight(.medium))
+                        .font(.bodyText.weight(.medium))
                         .foregroundStyle(.fg)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(setting.hint(name))
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(nowText)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(value == nil ? Color.fgFaint : Color.fgMuted)
                         .padding(.top, 2)
                 }
@@ -166,7 +166,7 @@ private struct MirrorSettingRow: View {
                 .disabled(change.isBusy)
             }
             if confirming, let warning = setting.turnOnWarning(name) {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .warn) {
                     Text(setting == .acceptAll ? MirrorOfferCopy.acceptAllConfirmTitle(name)
                          : MirrorOfferCopy.mirrorAllConfirmTitle(name))
                         .fontWeight(.medium)

@@ -60,7 +60,7 @@ struct AwsSetupFields<Target: View>: View {
                     .disabled(missing != nil || setup.isRunning)
                 if setup.isRunning { ProgressView().controlSize(.small) }
                 if let missing {
-                    Text(missing).font(.callout).foregroundStyle(.fgSubtle)
+                    Text(missing).font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
             MutationError(error: setup.error)
@@ -94,7 +94,7 @@ struct AwsSetupFields<Target: View>: View {
             Button("Open AWS Again") { NSWorkspace.shared.open(console) }
                 .buttonStyle(.link)
         }
-        .font(.callout)
+        .font(.secondaryText)
         .foregroundStyle(.fgMuted)
     }
 
@@ -150,7 +150,7 @@ struct AwsSetupFields<Target: View>: View {
             .autocorrectionDisabled()
         if let problem, !text.wrappedValue.allSatisfy(\.isWhitespace) {
             Text(problem)
-                .font(.callout)
+                .font(.bodyText)
                 .foregroundStyle(StatusTone.danger.color)
         }
     }
@@ -193,7 +193,7 @@ struct AwsTextBlock: View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView([.horizontal, .vertical]) {
                 Text(text)
-                    .font(.caption.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fg)
                     .textSelection(.enabled)
                     .padding(10)
@@ -208,7 +208,7 @@ struct AwsTextBlock: View {
                 }
                 if let hint {
                     Text(hint)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }

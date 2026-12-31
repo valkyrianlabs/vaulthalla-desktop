@@ -45,7 +45,7 @@ struct CreateLockboxSheet: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("New Lockbox")
-                .font(.title3.weight(.semibold))
+                .font(.groupTitle)
                 .padding([.horizontal, .top], 22)
             Form {
                 Section("Request") {
@@ -95,7 +95,7 @@ struct CreateLockboxSheet: View {
             .frame(minHeight: 520)
 
             if let problem {
-                Callout(tone: problem.tone.statusTone, systemImage: "exclamationmark.circle") {
+                Callout(tone: problem.tone.statusTone) {
                     Text(problem.title).fontWeight(.semibold)
                     Text(problem.detail)
                 }
@@ -106,7 +106,7 @@ struct CreateLockboxSheet: View {
                 if running { ProgressView().controlSize(.small) }
                 if let first = draft.problems.first, !draft.title.isEmpty || !draft.fields.isEmpty {
                     Text(first.text)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(2)
                 }
@@ -129,7 +129,7 @@ struct CreateLockboxSheet: View {
     private var presets: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Presets")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
             FlowLayout(spacing: 6) {
                 ForEach(LockboxPreset.allCases, id: \.self) { preset in
@@ -147,7 +147,7 @@ struct CreateLockboxSheet: View {
     private func done(_ link: IssuedLockboxLink) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Lockbox created")
-                .font(.title3.weight(.semibold))
+                .font(.groupTitle)
             IssuedLockboxPanel(link: link, node: node)
             HStack {
                 Spacer()
@@ -219,11 +219,11 @@ private struct LockboxFieldEditor: View {
             }
             .buttonStyle(.borderless)
             TextField("Hint", text: $field.hint, prompt: Text("Optional: a hint they'll see under the field"))
-                .font(.callout)
+                .font(.bodyText)
                 .accessibilityLabel("Hint for field \(position)")
             if let problem {
                 Text(problem.text)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
             }
         }
@@ -248,7 +248,7 @@ struct IssuedLockboxPanel: View {
                     .foregroundStyle(.accentText)
                     .accessibilityHidden(true)
                 Text(LockboxCopy.issuedHeadline(link.title))
-                    .font(.callout.weight(.semibold))
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -260,7 +260,7 @@ struct IssuedLockboxPanel: View {
             }
             HStack(spacing: 8) {
                 Text(link.text)
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -294,7 +294,7 @@ struct IssuedLockboxPanel: View {
             }
             // No `fixedSize` here: wrapping text that sizes itself above the table loops AppKit's constraint pass.
             Text(link.hasOrigin ? LockboxCopy.issuedOnce : "\(LockboxCopy.issuedOnce) \(LockboxCopy.issuedNoOrigin)")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
         .padding(12)
@@ -357,10 +357,10 @@ struct OpenLockboxSheet: View {
                 LockboxGlyph(row: row, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .lineLimit(2)
                     Text(node.displayName)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
@@ -384,7 +384,7 @@ struct OpenLockboxSheet: View {
             }
 
             if let finishProblem {
-                Callout(tone: finishProblem.tone.statusTone, systemImage: "exclamationmark.circle") {
+                Callout(tone: finishProblem.tone.statusTone) {
                     Text(finishProblem.title).fontWeight(.semibold)
                     Text(finishProblem.detail)
                 }
@@ -420,7 +420,7 @@ struct OpenLockboxSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if !layout.missingRequired.isEmpty {
-                    Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Callout(tone: .warn) {
                         Text(LockboxCopy.missing(layout.missingRequired))
                     }
                 }
@@ -449,7 +449,7 @@ struct OpenLockboxSheet: View {
         let shown = revealed.contains(item.id)
         return VStack(alignment: .leading, spacing: 4) {
             Text(item.label)
-                .font(.caption.weight(.medium))
+                .font(.secondaryText.weight(.medium))
                 .foregroundStyle(.fgSubtle)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Group {
@@ -463,7 +463,7 @@ struct OpenLockboxSheet: View {
                             .foregroundStyle(.fgSubtle)
                     }
                 }
-                .font(.body.monospaced())
+                .font(.bodyCode)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(shown ? "\(item.label): \(opened.reveal(item))" : "\(item.label), hidden")
                 Button {
@@ -485,7 +485,7 @@ struct OpenLockboxSheet: View {
             .buttonStyle(.borderless)
             if !item.hint.isEmpty {
                 Text(item.hint)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgFaint)
             }
         }
@@ -504,7 +504,7 @@ struct OpenLockboxSheet: View {
     private var footer: some View {
         if case .opened(let opened, let layout) = phase {
             Text(LockboxCopy.keptUntil(row.deadline.date.map(LockboxDate.moment)))
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
             HStack {
                 if finishing { ProgressView().controlSize(.small) }
@@ -513,7 +513,7 @@ struct OpenLockboxSheet: View {
                         .disabled(finishing)
                     if savedToOnePassword {
                         Label("Saved", systemImage: "checkmark.circle")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(StatusTone.ok.color)
                     }
                 }

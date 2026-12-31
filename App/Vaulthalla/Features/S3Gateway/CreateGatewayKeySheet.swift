@@ -98,7 +98,7 @@ struct CreateGatewayKeySheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(mode.label)
                                 Text(mode.hint)
-                                    .font(.caption)
+                                    .font(.secondaryText)
                                     .foregroundStyle(.fgSubtle)
                             }
                             .tag(mode.value)
@@ -130,7 +130,7 @@ struct CreateGatewayKeySheet: View {
                                         Text(vault.name)
                                         Spacer()
                                         Text(vault.type == WsModel.Vault.TypeValue.s3 ? "S3" : "Local")
-                                            .font(.caption)
+                                            .font(.secondaryText)
                                             .foregroundStyle(.fgFaint)
                                     }
                                 }
@@ -161,8 +161,8 @@ struct CreateGatewayKeySheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 if touched, let first = problems.first {
-                    Label(first, systemImage: "exclamationmark.circle")
-                        .font(.callout)
+                    Label(first, systemImage: "xmark.octagon")
+                        .font(.bodyText)
                         .foregroundStyle(StatusTone.danger.color)
                 }
                 MutationError(error: create.error)
@@ -219,10 +219,10 @@ struct CreateGatewayKeySheet: View {
                     .background(.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Key created. Copy the secret now.")
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                     Text("“\(created.credential.name)” acts as \(created.credential.principalName).")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
@@ -245,7 +245,7 @@ struct CreateGatewayKeySheet: View {
             }
 
             Text("Configure clients under Client Setup.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
 
             HStack {
@@ -275,11 +275,11 @@ struct GatewayCopyField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.caption.weight(.medium))
+                .font(.secondaryText.weight(.medium))
                 .foregroundStyle(.fgSubtle)
             HStack(spacing: 8) {
                 Text(value)
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(secret ? Color.accentText : Color.fg)
                     .textSelection(.enabled)
                     .lineLimit(1)

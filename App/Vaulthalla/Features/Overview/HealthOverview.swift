@@ -41,7 +41,7 @@ struct HealthPages: View {
                 guard let focus = model.healthTarget, focus.page == page, let anchor = focus.anchor else { return }
                 // Let the page lay out (it may have just switched) before scrolling to the panel.
                 try? await Task.sleep(for: .milliseconds(180))
-                withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(anchor, anchor: .top) }
+                withAnimation(Motion.move(.slow)) { proxy.scrollTo(anchor, anchor: .top) }
             }
         }
         .observing(overview, polling: HealthPolling.overview)
@@ -111,10 +111,10 @@ private struct HealthHero: View {
                         }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(Severity.headline(overview.overallStatus))
-                            .font(.title2.weight(.semibold))
+                            .font(.groupTitle)
                             .foregroundStyle(.fg)
                         Text(detail)
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                     }
                     Spacer(minLength: 0)
@@ -123,7 +123,7 @@ private struct HealthHero: View {
                             LiveStatus(query: query)
                         }
                         Text("Checked \(Format.relative(epoch: overview.checkedAt))")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgFaint)
                     }
                 }
@@ -176,7 +176,7 @@ private struct MetricChip: View {
                     .foregroundStyle(.fgFaint)
             }
         }
-        .font(.caption)
+        .font(.secondaryText)
         .padding(.horizontal, 10)
         .frame(height: 24)
         .background(.surface1, in: Capsule())
@@ -206,13 +206,13 @@ private struct SectionChip: View {
         let counts = Severity.issueCount(errors: section.errorCount, warnings: section.warningCount)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                StatusDot(tone: tone, size: 6)
+                StatusSymbol(tone: tone)
                 Text(section.title)
-                    .font(.caption.weight(.medium))
+                    .font(.secondaryText.weight(.medium))
                     .foregroundStyle(.fg)
             }
             Text(counts.isEmpty ? Severity.text(section.severity) : counts)
-                .font(.caption2)
+                .font(.secondaryText)
                 .foregroundStyle(counts.isEmpty ? Color.fgSubtle : tone.color)
                 .lineLimit(1)
         }
@@ -318,20 +318,20 @@ struct HealthCardTile: View {
         let tone = StatusTone(severity: card.severity)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
-                StatusDot(tone: tone)
+                StatusSymbol(tone: tone)
                 Text(card.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text(Severity.text(card.severity))
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(tone == .ok ? Color.fgSubtle : tone.color)
             }
 
             if !card.available {
                 Text(card.unavailableReason ?? "Not reporting.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -359,7 +359,7 @@ struct HealthCardTile: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
                         Label(issue.message, systemImage: Severity.symbol(issue.severity))
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(StatusTone(severity: issue.severity).color)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -382,20 +382,22 @@ private struct MetricCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(metric.label.uppercased())
-                .font(.caption2.weight(.medium))
-                .tracking(0.5)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
                 .lineLimit(1)
             if let value = metric.display {
-                Text(value)
-                    .font(.body.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(metric.valueTone?.color ?? .fg)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                HStack(spacing: 4) {
+                    if let tone = metric.valueTone { StatusSymbol(tone: tone) }
+                    Text(value)
+                        .font(.bodyText.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(metric.valueTone?.color ?? .fg)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             } else {
                 Text("not available")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgFaint)
             }
         }

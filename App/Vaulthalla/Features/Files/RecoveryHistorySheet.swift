@@ -22,11 +22,11 @@ struct RecoveryHistorySheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Recovery History")
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                 Text(item.isDirectory ? "Recovery points for “\(item.name)” and what is inside it."
                      : "Earlier versions of “\(item.name)”.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(.secondaryText)
+                    .foregroundStyle(.fgSubtle)
             }
             .padding(20)
             Divider()
@@ -76,17 +76,17 @@ struct RecoveryHistorySheet: View {
                     .frame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.time(point).map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Unknown time")
-                        .font(.callout.weight(.medium))
+                        .font(.bodyText.weight(.medium))
                     Text(Self.detail(point))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.secondaryText)
+                        .foregroundStyle(.fgSubtle)
                         .lineLimit(2)
                 }
                 Spacer()
                 if let size = point.sizeBytes {
                     Text(Format.bytes(size))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.secondaryText)
+                        .foregroundStyle(.fgSubtle)
                         .monospacedDigit()
                 }
                 if point.restorable {
@@ -94,8 +94,8 @@ struct RecoveryHistorySheet: View {
                         .controlSize(.small)
                 } else {
                     Text(point.unavailableReason ?? "Not restorable")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .font(.secondaryText)
+                        .foregroundStyle(.fgFaint)
                         .help(point.unavailableReason ?? "")
                 }
             }
@@ -172,7 +172,7 @@ private struct RestorePlanSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(result == nil ? "Restore Preview" : "Restore Result")
-                .font(.title3.weight(.semibold))
+                .font(.groupTitle)
             if let result {
                 resultView(result)
             } else if let plan {
@@ -198,8 +198,8 @@ private struct RestorePlanSheet: View {
     private func planView(_ plan: WsModel.RecoveryPlan) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(plan.sourceLabel)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(.secondaryText)
+                .foregroundStyle(.fgSubtle)
             HStack(spacing: 16) {
                 count("Created", plan.creates)
                 count("Overwritten", plan.overwrites, tone: plan.overwrites > 0 ? .warn : nil)
@@ -211,14 +211,14 @@ private struct RestorePlanSheet: View {
                 Callout(tone: .info, systemImage: "info.circle") { Text(plan.consistencyNote) }
             }
             ForEach(plan.warnings, id: \.self) { warning in
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") { Text(warning) }
+                Callout(tone: .warn) { Text(warning) }
             }
             ForEach(plan.blockers, id: \.self) { blocker in
-                Callout(tone: .danger, systemImage: "xmark.octagon") { Text(blocker) }
+                Callout(tone: .danger) { Text(blocker) }
             }
             if destructive, plan.blockers.isEmpty {
                 Text("Existing content is replaced. The current contents become a recovery point only if versioning keeps them. Type RESTORE to confirm.")
-                    .font(.callout)
+                    .font(.bodyText)
                     .foregroundStyle(StatusTone.warn.color)
                     .fixedSize(horizontal: false, vertical: true)
                 TextField("RESTORE", text: $typed)
@@ -230,11 +230,11 @@ private struct RestorePlanSheet: View {
     private func count(_ label: String, _ value: Int64, tone: StatusTone? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value.formatted())
-                .font(.title3.weight(.semibold).monospacedDigit())
+                .font(.groupTitle.monospacedDigit())
                 .foregroundStyle(tone?.color ?? .primary)
             Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.secondaryText)
+                .foregroundStyle(.fgSubtle)
         }
     }
 
@@ -247,8 +247,8 @@ private struct RestorePlanSheet: View {
             }
             ForEach(result.items.filter { $0.error != nil }.prefix(5), id: \.destinationPath) { outcome in
                 Text("\(outcome.destinationPath): \(outcome.error ?? "")")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.secondaryText)
+                    .foregroundStyle(.fgSubtle)
             }
         }
     }

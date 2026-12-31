@@ -81,10 +81,10 @@ struct IssueRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.forward")
-                    .font(.caption2.weight(.semibold))
+                    .font(.eyebrowText)
                     .foregroundStyle(hovering ? Color.fgSubtle : Color.fgFaint)
             }
-            .font(.callout)
+            .font(.bodyText)
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
             .background(hovering ? Color.surface2 : .clear,
@@ -126,7 +126,7 @@ struct HealthDetailSection<R: WsRequest, Content: View, Actions: View>: View {
                 case .idle, .loading:
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
-                        Text("Loading \(subject)…").font(.callout).foregroundStyle(.fgSubtle)
+                        Text("Loading \(subject)…").font(.secondaryText).foregroundStyle(.fgSubtle)
                     }
                     .frame(maxWidth: .infinity, minHeight: 90)
                 case .loaded(let value, _):
@@ -158,9 +158,9 @@ struct HealthDetailSection<R: WsRequest, Content: View, Actions: View>: View {
         }
         .task(id: model.healthTarget?.id) {
             guard model.healthTarget?.targets(anchor) == true else { return }
-            withAnimation(.easeOut(duration: 0.2)) { flash = true }
+            withAnimation(Motion.fade(.base)) { flash = true }
             try? await Task.sleep(for: .seconds(1.4))
-            withAnimation(.easeIn(duration: 0.6)) { flash = false }
+            withAnimation(Motion.fade(.long, .exit)) { flash = false }
         }
         .id(anchor)
     }

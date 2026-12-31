@@ -19,7 +19,7 @@ struct SyncCopiesPanel: View {
                     key("The provider confirms it")
                     key("Only the server's records say so", hatched: true)
                 }
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .padding(.top, 12)
             }
@@ -90,8 +90,8 @@ struct SyncCopyRow: View {
                     (Text(vault.vaultName).fontWeight(.semibold).foregroundStyle(.fg)
                         + Text(" to \(copy.title)").foregroundStyle(.fgMuted))
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(copy.lastFullSyncText(now: now)).font(.caption).foregroundStyle(.fgSubtle)
-                    if let text = liveText { Text(text).font(.caption).foregroundStyle(.fgSubtle).monospacedDigit() }
+                    Text(copy.lastFullSyncText(now: now)).font(.secondaryText).foregroundStyle(.fgSubtle)
+                    if let text = liveText { Text(text).font(.secondaryText).foregroundStyle(.fgSubtle).monospacedDigit() }
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     SyncBar(parts: [.init(copy.confirmedFraction, StatusTone.ok.color),
@@ -99,14 +99,14 @@ struct SyncCopyRow: View {
                         .padding(.top, 6)
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(copy.evidence(now: now), id: \.self) { line in
-                            Text(line).font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                            Text(line).font(.secondaryText).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(copy.filesText).foregroundStyle(.fg)
                     Text(copy.amountText)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(copy.isComplete ? StatusTone.ok.color : Color.fgMuted)
                 }
                 .monospacedDigit()
@@ -119,15 +119,15 @@ struct SyncCopyRow: View {
                             .help(SyncText.size(missing.bytes))
                     }
                     if !namesHidden {
-                        Button(showsMissing ? "Hide the List" : "Show Which") { withAnimation { showsMissing.toggle() } }
+                        Button(showsMissing ? "Hide the List" : "Show Which") { withAnimation(Motion.move()) { showsMissing.toggle() } }
                             .buttonStyle(.link)
-                            .font(.callout)
+                            .font(.bodyText)
                     }
                 }
             }
             if showsMissing, !copy.missing.isEmpty { SyncMissingFiles(vaultID: vault.vaultID, remoteID: copy.remoteID) }
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.vertical, 14)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Copy of \(vault.vaultName) at \(copy.title)")
@@ -150,13 +150,16 @@ private struct SyncReasonChip: View {
         case .needsSomebody: .warn
         case .comesRight: nil
         }
-        Text(text)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(tone?.color ?? .fgMuted)
-            .padding(.horizontal, 9)
-            .frame(height: 22)
-            .background(tone?.soft ?? .surface2, in: Capsule())
-            .overlay { Capsule().strokeBorder(tone?.line ?? .line, lineWidth: 1) }
+        HStack(spacing: 5) {
+            if let tone { StatusSymbol(tone: tone) }
+            Text(text)
+        }
+        .font(.secondaryText.weight(.medium))
+        .foregroundStyle(tone?.color ?? .fgMuted)
+        .padding(.horizontal, 9)
+        .frame(height: 24)
+        .background(tone?.soft ?? .surface2, in: Capsule())
+        .overlay { Capsule().strokeBorder(tone?.line ?? .line, lineWidth: 1) }
     }
 }
 
@@ -196,7 +199,7 @@ private struct SyncMissingFiles: View {
                             // The node answers 500 at most.
                             if limit < 500 { Button("Show More") { limit = min(500, limit + 200) }.buttonStyle(.link) }
                         }
-                        .font(.caption)
+                        .font(.secondaryText)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                     }
@@ -215,10 +218,10 @@ private struct SyncMissingFiles: View {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 Text(file.path).foregroundStyle(.fg).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 Spacer(minLength: 0)
-                Text(SyncText.size(file.bytes)).font(.caption).foregroundStyle(.fgSubtle).monospacedDigit()
+                Text(SyncText.size(file.bytes)).font(.secondaryText).foregroundStyle(.fgSubtle).monospacedDigit()
             }
             Text(file.error.map { "\(reason.label): \($0)" } ?? reason.label)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(reason.weight == .bad ? StatusTone.danger.color
                     : reason.weight == .needsSomebody ? StatusTone.warn.color : .fgSubtle)
         }

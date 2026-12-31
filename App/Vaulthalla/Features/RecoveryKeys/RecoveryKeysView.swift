@@ -249,7 +249,7 @@ struct RecoveryKeysScreen: View {
                 Text("\(node.displayName) isn't connected. Its vaults appear once it is.")
             }
         case .failed(let message):
-            Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+            Callout(tone: .warn) {
                 Text("\(node.displayName): \(message)")
             }
         }
@@ -292,7 +292,7 @@ struct RecoveryKeysScreen: View {
                         .foregroundStyle(.fg)
                     if let caption = vaultCaption(row) {
                         Text(caption)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .help(row.link == .alone ? "" : row.linkDetail)
                     }
@@ -300,28 +300,28 @@ struct RecoveryKeysScreen: View {
                 .lineLimit(1)
                 .padding(.vertical, 3)
             }
-            .width(min: 150, ideal: 220)
+            .width(min: 168, ideal: 246)
 
             TableColumn("Version", value: \.daemon.version) { row in
                 Text("v\(row.daemon.version)")
                     .monospacedDigit()
                     .foregroundStyle(.fgMuted)
             }
-            .width(min: 54, ideal: 64)
+            .width(min: 60, ideal: 72)
 
             TableColumn("Key check") { row in
                 Text(row.shortCheck)
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(row.daemon.keyCheck == nil ? Color.fgFaint : Color.fgMuted)
                     .help(row.daemon.keyCheck ?? "The node can't read this key.")
             }
-            .width(min: 72, ideal: 86)
+            .width(min: 80, ideal: 96)
 
             TableColumn("1Password", value: \.sortState) { row in
                 StatusBadge(label: row.stateLabel, tone: row.stateTone)
                     .help(row.stateDetail)
             }
-            .width(min: 110, ideal: 150)
+            .width(min: 144, ideal: 170)
 
             TableColumn("Recovery") { row in
                 if let assurance = row.recoveryAssurance {
@@ -332,15 +332,16 @@ struct RecoveryKeysScreen: View {
                     Text("—").foregroundStyle(.fgFaint)
                 }
             }
-            .width(min: 76, ideal: 96)
+            .width(min: 86, ideal: 108)
 
             TableColumn("Last backed up", value: \.sortBackedUp) { row in
                 Text(row.lastBackedUp.map { Format.relative($0) } ?? "never")
                     .foregroundStyle(row.lastBackedUp == nil ? Color.fgFaint : Color.fgSubtle)
                     .monospacedDigit()
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: String.self) { ids in

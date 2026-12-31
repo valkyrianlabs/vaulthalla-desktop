@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The content container: translucent fill with a faint rim light and a hairline border (the web's `.panel`).
+/// The content container: a solid raised fill with a faint rim light and a hairline border (the web's `.panel`).
 struct Panel<Content: View, Actions: View>: View {
     enum Size {
         /// 14 pt corners: tiles, compact cards.
@@ -25,13 +25,13 @@ struct Panel<Content: View, Actions: View>: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let title {
                             Text(title)
-                                .font(.headline)
+                                .font(.groupTitle)
                                 .foregroundStyle(.fg)
                         }
                         if let subtitle {
                             // Prose keeps a readable line length however wide the panel gets.
                             Text(subtitle)
-                                .font(.subheadline)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                                 .frame(maxWidth: Theme.proseWidth, alignment: .leading)
                         }
@@ -69,13 +69,7 @@ extension View {
     func panelSurface(radius: CGFloat = Theme.radiusPanel) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return background {
-            shape.fill(
-                LinearGradient(
-                    colors: [Color.white.opacity(0.035), Color.white.opacity(0.018)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            shape.fill(Color.canvasRaised)
         }
         .overlay {
             shape.strokeBorder(Color.line, lineWidth: 1)
@@ -103,6 +97,7 @@ struct DefinitionList<Accessory: View>: View {
             ForEach(items, id: \.term) { item in
                 GridRow {
                     Text(item.term)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .gridColumnAlignment(.leading)
                         .frame(width: termWidth, alignment: .leading)
@@ -117,7 +112,7 @@ struct DefinitionList<Accessory: View>: View {
                 }
             }
         }
-        .font(.callout)
+        .font(.bodyText)
     }
 }
 

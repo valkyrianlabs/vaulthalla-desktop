@@ -21,7 +21,7 @@ struct NewThisMacVaultSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("New Vault").font(.title2.bold())
+            Text("New Vault").font(.groupTitle)
             Text("A vault this Mac holds itself: its key is made here, and every file is encrypted here before it is stored.")
                 .fixedSize(horizontal: false, vertical: true)
             if cloudShows && desktop.offersManagedStorage {
@@ -125,9 +125,9 @@ struct OwnBucketVaultForm: View {
         VStack(alignment: .leading, spacing: 12) {
             TextField("Vault name", text: $name).textFieldStyle(.roundedBorder)
 
-            Text("1. Where it is stored").font(.headline)
+            Text("1. Where it is stored").font(.bodyText.weight(.semibold))
             Text("A bucket of your own at an S3-compatible provider, empty and with versioning on, and a key that may read and write it. This Mac checks the provider never lets anything overwrite what a vault stores; it writes a few test objects and deletes them.")
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .font(.bodyText).fixedSize(horizontal: false, vertical: true)
             fields.disabled(bucketChecked)
             HStack {
                 if bucketChecked {
@@ -140,17 +140,17 @@ struct OwnBucketVaultForm: View {
                 }
             }
 
-            Text("2. How it can be recovered").font(.headline)
+            Text("2. How it can be recovered").font(.bodyText.weight(.semibold))
             Text("With its recovery kit: a small document you keep. With the kit and your bucket, Vaulthalla recovers the vault on any Mac, even if this one is gone. Anyone with both can read the vault.")
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .font(.bodyText).fixedSize(horizontal: false, vertical: true)
             kitStep
 
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(DesktopVaultsModel.ownLimits, id: \.self) { line in
-                    Label(line, systemImage: "info.circle").font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Label(line, systemImage: "info.circle").font(.secondaryText).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let step = desktop.creating, creating { Text(DesktopVaultsModel.words(step)).font(.callout).foregroundStyle(.fgMuted) }
+            if let step = desktop.creating, creating { Text(DesktopVaultsModel.words(step)).font(.secondaryText).foregroundStyle(.fgMuted) }
             if let problem = problem ?? (creating ? nil : desktop.problem) {
                 Text(problem).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
             }
@@ -219,7 +219,7 @@ struct OwnBucketVaultForm: View {
             Text(onePassword
                  ? "1Password is set up on this Mac, so the kit can go there as its own item: one less thing to keep. Or save it as a file and keep that yourself."
                  : "Save it somewhere that outlives this Mac: a USB drive, or a folder that is synced or backed up elsewhere (you can print it too). The file isn't encrypted: anyone with it and your bucket can read the vault, so keep it like a password. This Mac reads it back from where you saved it to check it before the vault is made.")
-                .font(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                .font(.secondaryText).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -325,10 +325,10 @@ struct RecoverVaultSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Recover a Vault").font(.title2.bold())
+            Text("Recover a Vault").font(.groupTitle)
             Text("A vault kept in your own bucket comes back on this Mac from the bucket and its recovery kit, even if the Mac that made it is gone. This Mac then holds it and writes to it.")
                 .fixedSize(horizontal: false, vertical: true)
-            Text("The recovery kit").font(.headline)
+            Text("The recovery kit").font(.bodyText.weight(.semibold))
             if let kitLabel {
                 Label(kitLabel, systemImage: "doc.text").fixedSize(horizontal: false, vertical: true)
             }
@@ -340,14 +340,14 @@ struct RecoverVaultSheet: View {
             }
             if let kits = onePasswordKits {
                 if kits.isEmpty {
-                    Text("1Password holds no recovery kit of Vaulthalla.").font(.caption).foregroundStyle(.fgSubtle)
+                    Text("1Password holds no recovery kit of Vaulthalla.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
                 ForEach(kits) { listing in
                     Button("\(listing.vaultName)\(listing.savedAt.map { " (saved \($0))" } ?? "")") { readOnePasswordKit(listing) }
                         .buttonStyle(.link)
                 }
             }
-            Text("Its bucket").font(.headline)
+            Text("Its bucket").font(.bodyText.weight(.semibold))
             fields
             TextField("Name on this Mac (optional)", text: $name).textFieldStyle(.roundedBorder)
             if let problem { Text(problem).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true) }

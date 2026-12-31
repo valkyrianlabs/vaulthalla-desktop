@@ -37,14 +37,14 @@ struct VaultMirrorLine: View {
                                 .foregroundStyle(.accentText)
                             Text(MirrorCopy.mirroredWith(MirrorModel.peerName(row)))
                                 .foregroundStyle(.fgMuted)
-                            StatusDot(tone: status.tone.statusTone, size: 6)
+                            StatusSymbol(tone: status.tone.statusTone)
                             Text(status.label)
                                 .foregroundStyle(status.tone.statusTone.color)
                             Image(systemName: "chevron.forward")
-                                .font(.caption2.weight(.semibold))
+                                .font(.eyebrowText)
                                 .foregroundStyle(.fgFaint)
                         }
-                        .font(.caption)
+                        .font(.secondaryText)
                         .lineLimit(1)
                         .contentShape(Rectangle())
                     }

@@ -54,7 +54,7 @@ struct VaultFirstBucketTab: View {
                 Section {
                     Label("Adding \(bucket) was ended\(at.map { " \(BucketSyncText.moment($0))" } ?? ""). What was uploaded was deleted.",
                           systemImage: "arrow.uturn.backward.circle")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
@@ -159,7 +159,7 @@ struct VaultFirstBucketSummary: View {
                                     tone: operation.isStopped ? .danger : .info)
                     }
                     Text(operation.bucket)
-                        .font(.caption.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -179,7 +179,7 @@ struct VaultFirstBucketSummary: View {
                 }
             }
         }
-        .font(.callout)
+        .font(.bodyText)
         .observing(session)
         .task(id: operation?.isWorking ?? false) {
             await status.observe(polling: operation?.isWorking == true ? .seconds(5) : .seconds(30))

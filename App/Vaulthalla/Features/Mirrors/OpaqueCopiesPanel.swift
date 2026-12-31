@@ -105,7 +105,7 @@ struct OpaqueCopiesPanel: View {
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(1)
                 }
-                .font(.callout)
+                .font(.bodyText)
                 HStack(spacing: 10) {
                     StatusBadge(label: OpaqueCopies.stateLabel(row), tone: state.tone.statusTone)
                     Text(facts(row).joined(separator: "  ·  "))
@@ -113,7 +113,7 @@ struct OpaqueCopiesPanel: View {
                         .truncationMode(.tail)
                         .help(row.ownerKeyFingerprint)
                 }
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 if action == .answer { note(OpaqueMirrorCopy.boundary) }
                 if let end = OpaqueCopies.endNote(row) { note(end) }
@@ -135,7 +135,7 @@ struct OpaqueCopiesPanel: View {
 
     private func note(_ text: String, tone: StatusTone? = nil) -> some View {
         Text(text)
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(tone?.color ?? Color.fgMuted)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
@@ -150,7 +150,7 @@ struct OpaqueCopiesPanel: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        .font(.caption)
+        .font(.secondaryText)
         .foregroundStyle(.fgSubtle)
         .help(OpaqueCopies.publishLabel(publish))
         if let lastError = OpaqueCopies.lastError(publish) { note(lastError) }

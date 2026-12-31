@@ -33,7 +33,7 @@ struct VaultBucketsSummary: View {
                 StatusBadge(label: bucket.bucketState.label, tone: bucket.bucketState.tone)
             }
             Text(bucket.bucket)
-                .font(.caption.monospaced())
+                .font(.secondaryCode)
                 .foregroundStyle(.fgSubtle)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -45,29 +45,29 @@ struct VaultBucketsSummary: View {
                     .accessibilityLabel("How much of the vault it holds")
                     .accessibilityValue(filling.percent)
                 Text("\(filling.percent) · \(filling.headline)")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let limit = BucketAccessLimit(bucket, vaultID: vaultID, several: true) {
                 Label(limit.title, systemImage: "lock.trianglebadge.exclamationmark")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
             }
             HStack(spacing: 4) {
                 Text("Last sync:")
                 BucketSyncText(sync: bucket.lastSync)
             }
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
             if let problem = bucket.syncProblem {
                 Text(problem)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.danger.color)
                     .lineLimit(3)
                     .help(problem)
             }
         }
-        .font(.callout)
+        .font(.bodyText)
     }
 }

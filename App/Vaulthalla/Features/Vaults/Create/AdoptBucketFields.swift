@@ -55,7 +55,7 @@ struct AdoptBucketFields: View {
                 AdmissionReportView(report: report.report)
             } else if !draft.trimmedBucket.isEmpty {
                 Text("Check the bucket before creating the vault. Nothing is changed by the check.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         }
@@ -78,13 +78,13 @@ private struct AdmissionReportView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !report.blockers.isEmpty {
-                Callout(tone: .danger, systemImage: "xmark.octagon") {
+                Callout(tone: .danger) {
                     Text("This bucket can't be adopted").fontWeight(.semibold)
                     ForEach(report.blockers, id: \.self) { Text("• \($0)").foregroundStyle(.fgMuted) }
                 }
             }
             if !report.warnings.isEmpty {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .warn) {
                     ForEach(report.warnings, id: \.self) { Text($0).foregroundStyle(.fgMuted) }
                 }
             }
@@ -96,7 +96,7 @@ private struct AdmissionReportView: View {
                 ("Object lock", report.objectLock.map { $0 ? "On" : "Off" } ?? "Unknown"),
                 ("Vaulthalla data", report.hasVaulthallaManifest
                     ? "Yes\(report.manifestVaultID.map { " (vault #\($0))" } ?? "")" : "No"),
-            ], termWidth: 120)
+            ], termWidth: 132)
         }
         .padding(.vertical, 4)
     }

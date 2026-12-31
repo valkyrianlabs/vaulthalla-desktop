@@ -93,7 +93,7 @@ private struct CloudLinkPanel: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(cloud.busy || !cloud.isOwner)
                     if !cloud.isOwner {
-                        Text("Another Vaulthalla process manages this Mac's keys.").font(.caption).foregroundStyle(.fgSubtle)
+                        Text("Another Vaulthalla process manages this Mac's keys.").font(.secondaryText).foregroundStyle(.fgSubtle)
                     }
                 }
             }
@@ -131,7 +131,7 @@ private struct CloudAccountPane: View {
                     DefinitionList(items: planItems(billing))
                     Button(actionTitle(billing)) { Task { await cloud.billingAction() } }
                         .disabled(cloud.busy)
-                    Text("Plans and payment are handled in your browser.").font(.caption).foregroundStyle(.fgSubtle)
+                    Text("Plans and payment are handled in your browser.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             } else {
                 Text("The plan couldn't be read.").foregroundStyle(.fgMuted)
@@ -177,11 +177,11 @@ private struct CloudRestoresPanel: View {
                 ForEach(cloud.restores, id: \.id) { restore in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(cloud.vaultName(restore.vaultUid) ?? "Vault \(restore.vaultUid)").font(.headline)
+                            Text(cloud.vaultName(restore.vaultUid) ?? "Vault \(restore.vaultUid)").font(.bodyText.weight(.semibold))
                             Text("To \u{201C}\(restore.requesterName)\u{201D}").foregroundStyle(.fgMuted)
                         }
                         Spacer()
-                        Text(restore.restoreCode).font(.body.monospaced()).textSelection(.enabled)
+                        Text(restore.restoreCode).font(.bodyCode).textSelection(.enabled)
                         Button("Deliver…") { confirming = restore }
                             .disabled(cloud.busy || cloud.keyStatus?.holdsCurrent != true)
                     }
@@ -217,7 +217,7 @@ private struct CloudServersPane: View {
                         StatusBadge(label: badge(server).0, tone: badge(server).1)
                         if let seen = server.deployment?.lastSeen {
                             Text("Last contact \(Date(timeIntervalSince1970: TimeInterval(seen)).formatted(.relative(presentation: .named)))")
-                                .font(.caption).foregroundStyle(.fgSubtle)
+                                .font(.secondaryText).foregroundStyle(.fgSubtle)
                         }
                     }
                     Text(explanation(server)).foregroundStyle(.fgMuted)
@@ -259,7 +259,7 @@ private struct CloudServersPane: View {
                     }
                 }
                 Text("\(node.displayName) keeps using its current key until this is confirmed, after a rotation too. Confirming asks for Touch ID on this Mac. There are no digits to compare: this Mac holds the key.")
-                    .font(.caption).foregroundStyle(.fgSubtle)
+                    .font(.secondaryText).foregroundStyle(.fgSubtle)
             case .mismatch(let waiting):
                 Callout(tone: .danger, systemImage: "exclamationmark.octagon") {
                     Text("\(node.displayName) waits for a recovery key that isn't the one this Mac holds (\(waiting)). Don't confirm it there.")
@@ -281,7 +281,7 @@ private struct CloudServersPane: View {
                     .disabled(cloud.busy)
                 } else {
                     Text("Recovery policy \(policy.sequence) is waiting. Refresh Cloud or review it on the server with vh.")
-                        .font(.caption).foregroundStyle(.fgSubtle)
+                        .font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
         }
@@ -325,19 +325,19 @@ private struct RecoveryPolicySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Approve Recovery Policy \(review.policy.sequence)").font(.title2)
+            Text("Approve Recovery Policy \(review.policy.sequence)").font(.groupTitle)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("These recipients can recover the keys for vaults covered by this account policy.")
                     ForEach(review.policy.recipients, id: \.x25519PublicKey) { recipient in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(recipient.label)
-                            Text(Base64URL.encode(recipient.x25519PublicKey)).font(.caption.monospaced())
+                            Text(Base64URL.encode(recipient.x25519PublicKey)).font(.secondaryCode)
                                 .foregroundStyle(.fgMuted).textSelection(.enabled)
                         }
                     }
                     Divider()
-                    Text("Servers").font(.headline)
+                    Text("Servers").font(.bodyText.weight(.semibold))
                     ForEach(review.destinations) { destination in
                         Toggle(destination.node.displayName, isOn: Binding(
                             get: { selected.contains(destination.id) },
@@ -346,7 +346,7 @@ private struct RecoveryPolicySheet: View {
                             }))
                     }
                     Text("Each server checks the permissions of the user paired to this Mac.")
-                        .font(.caption).foregroundStyle(.fgMuted)
+                        .font(.secondaryText).foregroundStyle(.fgMuted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -377,15 +377,15 @@ private struct CloudVaultsPane: View {
                     ForEach(cloud.mapping.vaults) { vault in
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(name(vault)).font(.headline)
-                                Text(places(vault)).font(.caption).foregroundStyle(.fgSubtle)
+                                Text(name(vault)).font(.bodyText.weight(.semibold))
+                                Text(places(vault)).font(.secondaryText).foregroundStyle(.fgSubtle)
                             }
                             Spacer()
                             StatusBadge(label: backup(vault).0, tone: backup(vault).1)
                         }
                         if vault.placements.contains(where: \.uidMismatch) {
                             Text("The server reports a different identity for this vault. Nothing is changed until that is resolved on the server.")
-                                .font(.caption).foregroundStyle(StatusTone.warn.color)
+                                .font(.secondaryText).foregroundStyle(StatusTone.warn.color)
                         }
                     }
                 }
@@ -438,7 +438,7 @@ private struct CloudRecoveryKeyPane: View {
             Panel(title: "Approve in your browser") {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Compare this request code with the one your browser shows, then approve.").foregroundStyle(.fgMuted)
-                    Text(code).font(.title2.monospaced()).textSelection(.enabled)
+                    Text(code).font(.groupCode).textSelection(.enabled)
                     HStack {
                         ProgressView().controlSize(.small)
                         Text("Waiting for approval…").foregroundStyle(.fgMuted)
@@ -452,7 +452,7 @@ private struct CloudRecoveryKeyPane: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("On a device that holds your recovery key (another Mac, or Vaulthalla Cloud in your browser), choose to send it to this Mac and check it shows this code.")
                         .foregroundStyle(.fgMuted)
-                    Text(code).font(.title2.monospaced()).textSelection(.enabled)
+                    Text(code).font(.groupCode).textSelection(.enabled)
                     HStack {
                         ProgressView().controlSize(.small)
                         Spacer()
@@ -482,14 +482,14 @@ private struct CloudRecoveryKeyPane: View {
         Panel(title: "Your recovery key") {
             VStack(alignment: .leading, spacing: 12) {
                 Text("This is your recovery key. With it, your files can be recovered even if you lose every device and Vaulthalla Cloud is unavailable. Nobody else has a copy.")
-                Text(code).font(.title2.monospaced()).textSelection(.enabled)
+                Text(code).font(.groupCode).textSelection(.enabled)
                 Text("Write it down or print it and keep it like a house key. Then type back groups \(groups[0]) and \(groups[1]).")
                     .foregroundStyle(.fgMuted)
                 HStack {
                     TextField("Group \(groups[0])", text: $typedGroups[0]).frame(width: 120)
                     TextField("Group \(groups[1])", text: $typedGroups[1]).frame(width: 120)
                 }
-                .font(.body.monospaced())
+                .font(.bodyCode)
                 HStack {
                     Button("Print…") { RecoveryCodePrinter.print(code: code, fingerprint: "") }
                     Spacer()
@@ -521,7 +521,7 @@ private struct CloudRecoveryKeyPane: View {
                     Label("Saved offline on \(at.formatted(date: .abbreviated, time: .omitted))", systemImage: "checkmark.circle")
                         .foregroundStyle(StatusTone.ok.color)
                 } else {
-                    Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Callout(tone: .warn) {
                         Text("No offline copy yet. Vaulthalla Cloud storage starts once you save one.")
                         HStack {
                             Button("Print…") { Task { await cloud.printRecoveryCode() } }
@@ -557,7 +557,7 @@ private struct CloudRecoveryKeyPane: View {
                     HStack {
                         Text("\u{201C}\(t.transfer.requester.name)\u{201D}")
                         Spacer()
-                        Text(t.code).font(.body.monospaced())
+                        Text(t.code).font(.bodyCode)
                         Button("Send…") { deliveringTransfer = t }.disabled(cloud.busy)
                     }
                 }
@@ -582,7 +582,7 @@ private struct CloudRecoveryKeyPane: View {
                     .disabled(cloud.busy)
                 HStack {
                     SecureField("Recovery code", text: $typedCode)
-                        .font(.body.monospaced())
+                        .font(.bodyCode)
                         .frame(maxWidth: 360)
                     Button("Use Recovery Code") {
                         let code = typedCode
@@ -592,7 +592,7 @@ private struct CloudRecoveryKeyPane: View {
                     .disabled(typedCode.isEmpty || cloud.busy)
                 }
                 Text("Typing the code sends nothing: this Mac checks it against your account's key and keeps it sealed to \(HolderKeyKind.forNewKeys.sealedTo).")
-                    .font(.caption).foregroundStyle(.fgSubtle)
+                    .font(.secondaryText).foregroundStyle(.fgSubtle)
             }
         }
     }
@@ -662,15 +662,15 @@ private struct CloudStoragePane: View {
                     if let used = s.usedBytes, let quota = s.quotaBytes, quota > 0 {
                         ProgressView(value: min(Double(used) / Double(quota), 1)).frame(maxWidth: 360)
                     }
-                    Text(usage).font(.callout)
+                    Text(usage).font(.bodyText)
                 }
                 Text("\(Format.bytes(s.managedLocalBytes)) of it is also held on \(node.displayName). Usage is updated daily.")
-                    .font(.caption).foregroundStyle(.fgSubtle)
+                    .font(.secondaryText).foregroundStyle(.fgSubtle)
                 if s.available, s.newVaultsRequest?.state != "pending" {
                     Toggle("Keep new vaults in Vaulthalla Cloud", isOn: .init(get: { s.newVaults },
                                                                             set: { v in Task { await cloud.setNewVaults(v, node: node) } }))
                         .disabled(cloud.busy)
-                    Text("New vaults are stored once they hold their first file.").font(.caption).foregroundStyle(.fgSubtle)
+                    Text("New vaults are stored once they hold their first file.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
         } actions: {
@@ -705,11 +705,11 @@ private struct CloudStoragePane: View {
                     let line = ManagedStorageWording.line(wording(v), server: node.displayName)
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(v.vaultName).font(.headline)
-                            Text(line.text).font(.caption).foregroundStyle(tone(line.tone))
+                            Text(v.vaultName).font(.bodyText.weight(.semibold))
+                            Text(line.text).font(.secondaryText).foregroundStyle(tone(line.tone))
                             if let lost = v.lost, !lost.files.isEmpty {
                                 Text(lost.files.prefix(3).map(\.path).joined(separator: ", ") + (lost.files.count > 3 ? ", …" : ""))
-                                    .font(.caption2).foregroundStyle(.fgSubtle)
+                                    .font(.secondaryText).foregroundStyle(.fgSubtle)
                             }
                         }
                         Spacer()
@@ -736,13 +736,13 @@ private struct CloudStoragePane: View {
                 ForEach(requests, id: \.id) { request in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(request.vaultName ?? (request.kind == "new_vaults" ? "Use managed storage for new vaults" : "Managed storage request \(request.id)"))
-                            .font(.headline)
+                            .font(.bodyText.weight(.semibold))
                         let requester = request.requestedBy.hasPrefix("user:")
                             ? String(request.requestedBy.dropFirst("user:".count)) : request.requestedBy
                         Text("Asked by \(requester) · Expires \(date(request.expiresAt))")
-                            .font(.caption).foregroundStyle(.fgMuted)
+                            .font(.secondaryText).foregroundStyle(.fgMuted)
                         Text("Recovery key generation \(request.accountKeyGeneration) · \(request.accountKeyFingerprint)")
-                            .font(.caption.monospaced()).foregroundStyle(.fgSubtle).textSelection(.enabled)
+                            .font(.secondaryCode).foregroundStyle(.fgSubtle).textSelection(.enabled)
                         if canResolve, request.kind == "vault" && request.vaultID != nil
                             || request.kind == "new_vaults" && request.vaultID == nil {
                             HStack {
@@ -755,7 +755,7 @@ private struct CloudStoragePane: View {
                             .disabled(cloud.busy || !hasKey)
                         } else {
                             Text("On the server, run \(request.approve) or vh cloud storage cancel \(request.id).")
-                                .font(.caption).foregroundStyle(.fgMuted).textSelection(.enabled)
+                                .font(.secondaryText).foregroundStyle(.fgMuted).textSelection(.enabled)
                         }
                     }
                 }
@@ -815,13 +815,13 @@ struct CloudMacVaultsPanel: View {
                     let holder = DeviceAccessWording.holder(v, thisMac: me, server: cloud.serverHolding(v.vaultUid))
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(cloud.vaultName(v.vaultUid) ?? "Vault \(v.vaultUid.prefix(8))…").font(.headline)
-                            Text(holder.text).font(.caption).foregroundStyle(tone(holder.tone))
+                            Text(cloud.vaultName(v.vaultUid) ?? "Vault \(v.vaultUid.prefix(8))…").font(.bodyText.weight(.semibold))
+                            Text(holder.text).font(.secondaryText).foregroundStyle(tone(holder.tone))
                             if v.movedTo == nil, v.released == nil || v.desktop?.installationId == me {
                                 let bucket = DeviceAccessWording.bucket(v)
-                                Text(bucket.text).font(.caption).foregroundStyle(tone(bucket.tone))
+                                Text(bucket.text).font(.secondaryText).foregroundStyle(tone(bucket.tone))
                                 let key = DeviceAccessWording.key(mine ? v.credential : v.desktop?.credential, now: .now, mine: mine)
-                                Text(key.text).font(.caption).foregroundStyle(tone(key.tone))
+                                Text(key.text).font(.secondaryText).foregroundStyle(tone(key.tone))
                             }
                         }
                         Spacer()
@@ -836,10 +836,10 @@ struct CloudMacVaultsPanel: View {
                     }
                 }
                 if let desktop = cloud.desktopVaults {
-                    if let problem = desktop.problem { Text(problem).font(.caption).foregroundStyle(StatusTone.danger.color) }
+                    if let problem = desktop.problem { Text(problem).font(.secondaryText).foregroundStyle(StatusTone.danger.color) }
                 } else {
                     Text("This version of Vaulthalla doesn't sync vaults kept by a Mac yet: nothing is uploaded or downloaded from this Mac, and it asks for no storage key.")
-                        .font(.caption).foregroundStyle(.fgSubtle)
+                        .font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
         } actions: {

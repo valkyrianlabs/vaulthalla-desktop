@@ -91,6 +91,8 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background { Color.rail.ignoresSafeArea() }
         // The list fills the column and never decides the window's minimum height, as the detail's page doesn't
         // (`fillsDetailColumn`, issue #156). Not clipped: the sidebar scrolls under the toolbar.
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
@@ -144,7 +146,7 @@ struct Sidebar: View {
     private func expanded(_ id: NodeID) -> Binding<Bool> {
         Binding(
             get: { model.pagesExpanded(for: id) },
-            set: { open in withAnimation { model.setPagesExpanded(open, for: id) } }
+            set: { open in withAnimation(Motion.move()) { model.setPagesExpanded(open, for: id) } }
         )
     }
 
@@ -154,7 +156,7 @@ struct Sidebar: View {
         guard let event = NSApp.currentEvent, Self.mouseEvents.contains(event.type) else { return }
         guard handledClick != event.eventNumber else { return }
         handledClick = event.eventNumber
-        withAnimation { model.toggleNodePages(id) }
+        withAnimation(Motion.move()) { model.toggleNodePages(id) }
     }
 
     private static let mouseEvents: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .leftMouseDragged]
@@ -205,9 +207,9 @@ struct Sidebar: View {
         if let event = NSApp.currentEvent, Self.mouseEvents.contains(event.type) {
             clicked(id)
         } else if model.isCurrentNode(id) {
-            withAnimation { model.setPagesExpanded(false, for: id) }
+            withAnimation(Motion.move()) { model.setPagesExpanded(false, for: id) }
         } else {
-            withAnimation { model.focusNode(id) }
+            withAnimation(Motion.move()) { model.focusNode(id) }
         }
     }
 }
@@ -223,22 +225,22 @@ struct NodeRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            StatusDot(tone: status.tone, pulse: status.isTransitional)
+            StatusSymbol(tone: status.tone, pulse: status.isTransitional)
                 .help(status.label)
             VStack(alignment: .leading, spacing: 1) {
                 Text(node.displayName)
                     .fontWeight(isCurrent ? .semibold : .regular)
                     .lineLimit(1)
                 Text(node.endpoint.host)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.secondaryText)
+                    .foregroundStyle(.fgSubtle)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             Spacer(minLength: 0)
             if isFavorite {
                 Image(systemName: "star.fill")
-                    .font(.caption2)
+                    .font(.eyebrowText)
                     .foregroundStyle(.accentText)
                     .accessibilityLabel("Favorite")
             }
@@ -258,7 +260,7 @@ private struct IncompatibleBadge: View {
 
     var body: some View {
         Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
-            .font(.caption.weight(.semibold))
+            .font(.secondaryText.weight(.semibold))
             .foregroundStyle(StatusTone.danger.color)
             .padding(.horizontal, 5)
             .frame(height: 18)
@@ -277,10 +279,10 @@ private struct ConsumerBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Read-only", systemImage: "lock.fill")
-                .font(.callout.weight(.semibold))
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(StatusTone.info.color)
             Text(ownerText + " manages this Mac's keys and saved nodes. This window shows them and takes over when it quits.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -305,13 +307,13 @@ private struct RegistryProblemBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Saved nodes unavailable", systemImage: "exclamationmark.triangle.fill")
-                .font(.callout.weight(.semibold))
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(StatusTone.warn.color)
             Text(message)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
             Text("Vaulthalla won't overwrite the file. Fix or move it, then try again.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
             HStack {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([fileURL]) }

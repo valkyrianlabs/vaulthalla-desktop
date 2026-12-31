@@ -17,7 +17,7 @@ struct ServerSpaceJobView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(job.title)
-                    .font(.callout.weight(.medium))
+                    .font(.bodyText.weight(.medium))
                     .foregroundStyle(.fg)
                     .lineLimit(2)
                     .truncationMode(.middle)
@@ -40,11 +40,11 @@ struct ServerSpaceJobView: View {
                 ProgressView().progressViewStyle(.linear).accessibilityLabel(job.title)
             }
             Text(detail)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .monospacedDigit()
             if let stopError {
-                Text(stopError).font(.caption).foregroundStyle(StatusTone.danger.color)
+                Text(stopError).font(.secondaryText).foregroundStyle(StatusTone.danger.color)
             }
         }
         .accessibilityElement(children: .contain)
@@ -119,25 +119,25 @@ struct ServerSpaceStays: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let title, !stays.isEmpty {
-                Text(title).font(.callout.weight(.medium)).foregroundStyle(.fg)
+                Text(title).font(.bodyText.weight(.medium)).foregroundStyle(.fg)
             }
             ForEach(stays) { stay in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
                         Text(stay.text)
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         Text(stay.count.text)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .monospacedDigit()
                             .layoutPriority(1)
                     }
                     ForEach(stay.paths.prefix(3), id: \.self) { path in
                         Text(path)
-                            .font(.caption.monospaced())
+                            .font(.secondaryCode)
                             .foregroundStyle(.fgSubtle)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -145,7 +145,7 @@ struct ServerSpaceStays: View {
                     }
                     if stay.paths.count > 0, stay.count.files > Int64(min(stay.paths.count, 3)) {
                         Text("and \((stay.count.files - Int64(min(stay.paths.count, 3))).formatted()) more")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }

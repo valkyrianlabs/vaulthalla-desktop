@@ -75,13 +75,13 @@ struct ServerSpaceSettings: View {
                 Text(leaving).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                 ServerSpaceStays(stays: hybrid.stays, title: "For now they stay")
                 if let at = hybrid.checkedAt.flatMap({ Format.date(iso: $0) }) {
-                    Text("Last checked \(Format.relative(at))").font(.caption).foregroundStyle(.fgSubtle)
+                    Text("Last checked \(Format.relative(at))").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
         }
         Section {
             if let unavailable = hybrid.unavailable {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") { Text(unavailable) }
+                Callout(tone: .warn) { Text(unavailable) }
             }
             if let reason = editable.reason {
                 Callout(tone: .info, systemImage: "lock") { Text(reason) }
@@ -93,7 +93,7 @@ struct ServerSpaceSettings: View {
             }
             .disabled(!editable.isAvailable || savingNewEntries)
             if let newEntriesError {
-                Callout(tone: .danger, systemImage: "exclamationmark.circle") { Text(newEntriesError).textSelection(.enabled) }
+                Callout(tone: .danger) { Text(newEntriesError).textSelection(.enabled) }
             }
         } footer: {
             SettingFooter(text: HybridSpace.newEntriesText)
@@ -161,7 +161,7 @@ struct ServerSpaceSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let at = status.checked.flatMap({ Format.date(iso: $0.at) }) {
                     Text("Last checked \(Format.relative(at))")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .help(at.formatted(date: .complete, time: .standard))
                 }

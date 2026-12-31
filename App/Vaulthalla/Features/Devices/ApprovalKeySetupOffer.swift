@@ -30,12 +30,12 @@ struct ApprovalKeySetupOffer: View {
                         if settingUp { ProgressView().controlSize(.mini) }
                     }
                     Text(ApprovalKeySetup.explanation(node: node.displayName))
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 if let note {
                     Text(note)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(noteIsError ? StatusTone.warn.color : Color.fgMuted)
                         .textSelection(.enabled)
                 }

@@ -64,7 +64,7 @@ struct FieldProblem: View {
     var body: some View {
         if let text {
             Text(text)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(StatusTone.danger.color)
         }
     }
@@ -442,7 +442,7 @@ struct DeleteUserSheet: View {
                                 .background(.surface2, in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
                         }
                     }
-                    .font(.callout)
+                    .font(.bodyText)
                     .fixedSize(horizontal: false, vertical: true)
                 } else if remove.error == nil {
                     ProgressView("Asking \(node.displayName) what deleting the account would do…")
@@ -461,7 +461,7 @@ struct DeleteUserSheet: View {
                 .disabled(remove.isRunning)
                 Text(transferTo == nil ? "Every vault this account owns is destroyed with it."
                                        : "Ownership moves to this account before the user is deleted.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
 
@@ -532,7 +532,7 @@ struct AddToGroupSheet: View {
             case .loaded(let response, _):
                 if response.groups.isEmpty {
                     Text("There are no groups yet. Create one on the Groups tab.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 } else {
                     Picker("Group", selection: $groupID) {
@@ -546,7 +546,7 @@ struct AddToGroupSheet: View {
                         let already = users.filter { user in group.members.contains { $0.user?.id == user.id } }
                         if !already.isEmpty {
                             Text("Already members: \(already.map(\.displayName).joined(separator: ", ")).")
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                         }
                     }
@@ -554,7 +554,7 @@ struct AddToGroupSheet: View {
             }
 
             if !failures.isEmpty {
-                Callout(tone: .warn, systemImage: "exclamationmark.circle") {
+                Callout(tone: .warn) {
                     ForEach(failures, id: \.self) { Text($0) }
                 }
             }

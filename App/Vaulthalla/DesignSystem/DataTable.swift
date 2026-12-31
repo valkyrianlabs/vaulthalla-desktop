@@ -96,7 +96,7 @@ struct DataTable<Row, ID: Hashable>: View {
     @State private var hovered: ID?
     @FocusState private var focused: Bool
 
-    private static var rowHeight: CGFloat { 28 }
+    private static var rowHeight: CGFloat { 32 }
     private static var cellPadding: CGFloat { 8 }
 
     var body: some View {
@@ -106,7 +106,7 @@ struct DataTable<Row, ID: Hashable>: View {
             Rectangle().fill(Color.line).frame(height: 1)
             if sorted.isEmpty {
                 Text(empty)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .frame(maxWidth: .infinity, minHeight: 56)
             } else {
@@ -172,8 +172,7 @@ struct DataTable<Row, ID: Hashable>: View {
                     .font(.system(size: 8, weight: .bold))
             }
         }
-        .font(.caption2.weight(.medium))
-        .tracking(0.5)
+        .eyebrow()
         .foregroundStyle(active ? Color.fg : Color.fgSubtle)
         .padding(.horizontal, Self.cellPadding)
         .frame(maxWidth: .infinity, alignment: column.alignment)
@@ -211,12 +210,12 @@ struct DataTable<Row, ID: Hashable>: View {
                     .clipped()
             }
         }
-        .font(.callout)
+        .font(.secondaryText)
         .frame(height: Self.rowHeight)
         .padding(.leading, 3)
         .background {
             if isSelected {
-                Rectangle().fill(focused ? Color.accentSoft : Color.surface2)
+                Rectangle().fill(focused ? Color.selection : Color.surface2)
             } else if hovered == rowID {
                 Rectangle().fill(Color.surface1)
             }

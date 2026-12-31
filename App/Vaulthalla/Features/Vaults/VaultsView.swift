@@ -162,7 +162,7 @@ private struct VaultsScreen: View {
                             .foregroundStyle(.fg)
                         if !row.vault.description.isEmpty {
                             Text(row.vault.description)
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                         }
                     }
@@ -175,7 +175,7 @@ private struct VaultsScreen: View {
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 180, ideal: 240)
+            .width(min: 202, ideal: 268)
 
             TableColumn("Storage", value: \.storageLabel) { row in
                 VStack(alignment: .leading, spacing: 1) {
@@ -183,14 +183,14 @@ private struct VaultsScreen: View {
                         .foregroundStyle(.fgMuted)
                     if row.isS3, let buckets = row.vault.bucketsText {
                         Text(buckets)
-                            .font(.caption.monospaced())
+                            .font(.secondaryCode)
                             .foregroundStyle(.fgSubtle)
                             .help(buckets)
                     }
                 }
                 .lineLimit(1)
             }
-            .width(min: 80, ideal: 130)
+            .width(min: 90, ideal: 146)
 
             TableColumn("Owner", value: \.ownerName) { row in
                 // The name over its server: side by side, the pill pushed the name out of a narrow column.
@@ -205,21 +205,21 @@ private struct VaultsScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .clipped()
             }
-            .width(min: 70, ideal: 150)
+            .width(min: 78, ideal: 168)
 
             TableColumn("Usage", value: \.usageSort) { row in
                 UsageCell(used: row.usedBytes, quota: row.vault.quota)
             }
-            .width(min: 110, ideal: 150)
+            .width(min: 124, ideal: 168)
 
             TableColumn("Status", value: \.statusText) { row in
                 HStack(spacing: 6) {
-                    StatusDot(tone: row.statusTone, size: 7)
+                    StatusSymbol(tone: row.statusTone)
                     Text(row.statusText)
                         .foregroundStyle(.fgMuted)
                 }
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 104, ideal: 116)
 
             // A mark per state (its words in the tooltip and for VoiceOver); the actions are in the inspector and the
             // row's context menu.
@@ -227,15 +227,16 @@ private struct VaultsScreen: View {
                 VaultFinderMark(node: node, vaultID: row.id, name: row.vault.name)
                     .frame(maxWidth: .infinity)
             }
-            .width(min: 44, ideal: 48, max: 56)
+            .width(min: 60, ideal: 64, max: 64)
 
             TableColumn("Created", value: \.vault.createdAt) { row in
                 Text(Format.day(iso: row.vault.createdAt) ?? row.vault.createdAt)
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
-            .width(min: 96, ideal: 110)
+            .width(min: 108, ideal: 124)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in

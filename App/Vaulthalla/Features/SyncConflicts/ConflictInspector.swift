@@ -24,7 +24,7 @@ struct ConflictInspector: View {
                 }
 
                 ShareInspectorSection("Details") {
-                    DefinitionList(items: details, monospacedValues: ["File ID", "Conflict ID"], termWidth: 110)
+                    DefinitionList(items: details, monospacedValues: ["File ID", "Conflict ID"], termWidth: 122)
                 }
             }
             .padding(16)
@@ -42,11 +42,11 @@ struct ConflictInspector: View {
                     .background(StatusTone.warn.soft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(conflict.name)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .lineLimit(2)
                     Text(conflict.place)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(2)
                         .truncationMode(.middle)
@@ -72,7 +72,7 @@ struct ConflictInspector: View {
             .disabled(!conflict.canOverwrite || busy)
             if !conflict.canOverwrite {
                 Label(ConflictResolution.noOverwrite, systemImage: "lock")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         }
@@ -116,7 +116,7 @@ private struct ConflictComparison: View {
                 Text("Local (vault)")
                 Text("Remote (bucket)")
             }
-            .font(.caption.weight(.medium))
+            .font(.secondaryText.weight(.medium))
             .foregroundStyle(.fgSubtle)
             Divider()
             ForEach(Self.lines, id: \.label) { line in
@@ -133,12 +133,12 @@ private struct ConflictComparison: View {
                 }
             }
         }
-        .font(.callout)
+        .font(.bodyText)
     }
 
     private func cell(_ value: String?, full: String?, mono: Bool, differs: Bool) -> some View {
         Text(value ?? "—")
-            .font(mono ? .caption.monospaced() : .callout)
+            .font(mono ? .secondaryCode : .bodyText)
             .foregroundStyle(value == nil ? Color.fgFaint : differs ? StatusTone.warn.color : Color.fg)
             .lineLimit(1)
             .truncationMode(.middle)

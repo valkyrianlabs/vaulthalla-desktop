@@ -44,9 +44,9 @@ struct ServerTrashPanel: View {
     private func content(_ server: WsModel.TrashServer) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             if let disk = server.disk, !disk.warning.isEmpty {
-                Callout(tone: disk.full ? .danger : .warn, systemImage: "exclamationmark.triangle") { Text(disk.warning) }
+                Callout(tone: disk.full ? .danger : .warn) { Text(disk.warning) }
             }
-            StatGrid(minimum: 150, uniformHeight: true) {
+            StatGrid(minimum: 180, uniformHeight: true) {
                 StatTile(label: "Used without trash", value: server.disk.map { Format.bytes(max(0, $0.usedBytes - server.hereBytes)) },
                          hint: server.disk.map { "of \(Format.bytes($0.sizeBytes))" })
                 StatTile(label: "Trash here", value: Format.bytes(server.hereBytes),

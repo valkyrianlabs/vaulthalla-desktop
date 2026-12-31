@@ -27,7 +27,7 @@ struct KeyBackupPanel: View {
                 content(status, grants: grants, names: names(vaults.value))
                 if let outcome {
                     Label(outcome, systemImage: "checkmark.circle")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 MutationError(error: revokeError)
@@ -75,7 +75,7 @@ struct KeyBackupPanel: View {
                     ProgressView()
                         .controlSize(.small)
                     Text("Asking \(node.displayName)…")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
@@ -84,7 +84,7 @@ struct KeyBackupPanel: View {
 
     private func prose(_ text: String) -> some View {
         Text(text)
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -119,7 +119,7 @@ private struct GrantDetails: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 StatusBadge(label: KeyBackupGrantCopy.stateTitle(grant.state), tone: tone)
                 Text(KeyBackupGrantCopy.stateDetail(grant.state, node: node.displayName))
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -128,7 +128,7 @@ private struct GrantDetails: View {
                     Text(KeyBackupGrantCopy.migratedNote)
                 }
             }
-            DefinitionList(items: items, termWidth: 96)
+            DefinitionList(items: items, termWidth: 106)
         }
     }
 

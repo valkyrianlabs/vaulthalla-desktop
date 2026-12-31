@@ -37,12 +37,12 @@ struct MirrorHeldChangesPanel: View {
                     ProgressView().controlSize(.small)
                 case .failed(let error):
                     Text(InlineProblemText.text(error))
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 case .loaded:
                     if held.isEmpty {
                         Text(MirrorOfferCopy.heldEmpty)
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
@@ -57,7 +57,7 @@ struct MirrorHeldChangesPanel: View {
         } actions: {
             Toggle(MirrorOfferCopy.heldShowAll, isOn: $showAll)
                 .toggleStyle(.checkbox)
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
         }
         .observing(list, polling: MirrorPolling.list)
@@ -79,7 +79,7 @@ struct MirrorHeldChangesPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 8) {
                 Text(MirrorOffers.heldPath(item))
-                    .font(.callout.weight(.medium))
+                    .font(.bodyText.weight(.medium))
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -91,12 +91,12 @@ struct MirrorHeldChangesPanel: View {
                 buttons(item, live: live)
             }
             Text("\(MirrorOffers.heldWhat(item)) · \(MirrorOfferCopy.heldBy(item.personID)) · \(Format.relative(epoch: item.createdAt))")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .help(MirrorFormat.date(item.createdAt))
             (Text(MirrorOfferCopy.heldReasonHeader + ": ").foregroundStyle(.fgSubtle)
                 + Text(MirrorOffers.heldReason(item)).foregroundStyle(.fgMuted))
-                .font(.caption)
+                .font(.secondaryText)
                 .textSelection(.enabled)
         }
         .padding(.vertical, 9)
@@ -140,7 +140,7 @@ struct MirrorHeldChangesPanel: View {
             Text(MirrorOfferCopy.heldTooLarge).foregroundStyle(.fgMuted)
             HStack(spacing: 8) {
                 Text(MirrorOffers.saveCommand(item))
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fg)
                     .textSelection(.enabled)
                 Button("Copy Command") {

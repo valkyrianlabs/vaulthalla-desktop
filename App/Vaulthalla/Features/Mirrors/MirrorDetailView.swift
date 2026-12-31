@@ -24,7 +24,7 @@ struct MirrorDetailView: View {
                     model.closeMirror()
                 } label: {
                     Label(MirrorCopy.back, systemImage: "chevron.left")
-                        .font(.callout)
+                        .font(.bodyText)
                 }
                 .buttonStyle(.link)
                 .foregroundStyle(.fgSubtle)
@@ -78,19 +78,18 @@ struct MirrorDetailView: View {
     private func header(_ row: MirroredVault?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(node.displayName.uppercased())
-                .font(.caption.weight(.medium))
-                .tracking(0.8)
+                .eyebrow()
                 .foregroundStyle(Color.accentText.opacity(0.8))
             HStack(alignment: .center, spacing: 10) {
                 Text(row?.displayName ?? MirrorCopy.title)
-                    .font(.title.weight(.semibold))
+                    .font(.pageTitle)
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                 if let row { MirrorRoleBadge(role: row.role) }
             }
             if let row {
                 Text(MirrorModel.roleSentence(row))
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .frame(maxWidth: Theme.proseWidth, alignment: .leading)
             }
@@ -135,7 +134,7 @@ private struct MirrorDetailBody: View {
         let progress = MirrorModel.firstCopyProgress(row.firstCopy)
         return Panel {
             VStack(alignment: .leading, spacing: 14) {
-                MirrorStatusView(status: status, sentenceFont: .callout)
+                MirrorStatusView(status: status, sentenceFont: .bodyText)
                 if let progress {
                     VStack(alignment: .leading, spacing: 6) {
                         if let ratio = progress.ratio {
@@ -146,7 +145,7 @@ private struct MirrorDetailBody: View {
                                 .tint(.accentFill)
                         }
                         Text(progress.text)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .monospacedDigit()
                     }
@@ -155,7 +154,7 @@ private struct MirrorDetailBody: View {
                 if let advice {
                     Callout(tone: .info, systemImage: "lightbulb") {
                         Text(MirrorCopy.adviceLabel)
-                            .font(.caption.weight(.semibold))
+                            .font(.secondaryText.weight(.semibold))
                             .foregroundStyle(.fgSubtle)
                         Text(advice)
                             .foregroundStyle(.fg)
@@ -165,7 +164,7 @@ private struct MirrorDetailBody: View {
                 if status.tone == .danger, let error = row.start?.lastError, !error.isEmpty,
                    !status.sentence.contains(error) {
                     Text(error)
-                        .font(.caption.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgSubtle)
                         .textSelection(.enabled)
                 }
@@ -273,7 +272,7 @@ struct MirrorFactsGrid: View {
                         .gridColumnAlignment(.leading)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         if let tone = item.tone {
-                            StatusDot(tone: tone, size: 7)
+                            StatusSymbol(tone: tone)
                                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                         }
                         Text(item.value)
@@ -286,7 +285,7 @@ struct MirrorFactsGrid: View {
                 }
             }
         }
-        .font(.callout)
+        .font(.bodyText)
     }
 }
 

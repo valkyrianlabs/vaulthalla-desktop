@@ -61,7 +61,7 @@ struct SecuritySettingsView: View {
             Section {
                 if model.nodes.isEmpty {
                     Text("No nodes yet.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.fgSubtle)
                 }
                 ForEach(model.nodes) { node in
                     NodeGateRow(node: node) { section in
@@ -118,15 +118,15 @@ struct SecuritySettingsView: View {
     @ViewBuilder private func problem(_ text: String?) -> some View {
         if let text {
             Text(text)
-                .font(.callout)
+                .font(.bodyText)
                 .foregroundStyle(StatusTone.warn.color)
         }
     }
 
     private func caption(_ text: String) -> some View {
         Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.secondaryText)
+            .foregroundStyle(.fgSubtle)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -199,17 +199,17 @@ private struct GateTable: View {
     var body: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 8) {
             GridRow {
-                Text("Gate").font(.caption.weight(.semibold))
-                Text("Stops").font(.caption.weight(.semibold))
-                Text("Doesn't stop").font(.caption.weight(.semibold))
+                Text("Gate").font(.secondaryText.weight(.semibold))
+                Text("Stops").font(.secondaryText.weight(.semibold))
+                Text("Doesn't stop").font(.secondaryText.weight(.semibold))
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.fgSubtle)
             ForEach(rows) { row in
                 Divider().gridCellColumns(3)
                 GridRow {
-                    Text(row.gate).font(.callout.weight(.medium))
-                    Text(row.stops).font(.callout)
-                    Text(row.doesNot).font(.callout).foregroundStyle(.secondary)
+                    Text(row.gate).font(.bodyText.weight(.medium))
+                    Text(row.stops).font(.bodyText)
+                    Text(row.doesNot).font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }

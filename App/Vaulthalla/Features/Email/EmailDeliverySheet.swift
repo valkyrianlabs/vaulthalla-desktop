@@ -161,7 +161,7 @@ struct EmailDeliverySheet: View {
             .autocorrectionDisabled()
         if let problem {
             Text(problem)
-                .font(.callout)
+                .font(.bodyText)
                 .foregroundStyle(StatusTone.danger.color)
         }
     }

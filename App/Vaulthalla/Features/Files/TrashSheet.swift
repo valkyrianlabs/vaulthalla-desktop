@@ -27,10 +27,10 @@ struct TrashSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Trash of “\(vaultName)”")
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                 Text(trash.listing.map { TrashText.about($0.keep) } ?? "Deleted and replaced files, until their time is over.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(.secondaryText)
+                    .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(20)
@@ -43,8 +43,8 @@ struct TrashSheet: View {
                     ForEach(trash.outcome.prefix(6), id: \.self) { Text($0) }
                     if trash.outcome.count > 6 { Text("and \(trash.outcome.count - 6) more") }
                 }
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(.secondaryText)
+                .foregroundStyle(.fgSubtle)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
             }
@@ -99,8 +99,8 @@ struct TrashSheet: View {
             if let listing = trash.listing, !trash.items.isEmpty {
                 Text(chosen.isEmpty ? "\(TrashText.files(listing.files)) · \(Format.bytes(listing.bytes))"
                      : "\(chosen.count) selected · \(Format.bytes(chosen.reduce(0) { $0 + $1.sizeBytes }))")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(.secondaryText)
+                    .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
             if trash.isBusy { ProgressView().controlSize(.small) }
@@ -135,8 +135,8 @@ private struct TrashRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(Color.primary)
+                    .font(.bodyText.weight(.medium))
+                    .foregroundStyle(Color.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text("In \(VaultPath(normalizing: item.path).parent.rawValue)")
@@ -150,8 +150,8 @@ private struct TrashRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.secondaryText)
+            .foregroundStyle(.fgSubtle)
             .help(item.path)
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 6) {

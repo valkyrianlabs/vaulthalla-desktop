@@ -43,7 +43,7 @@ struct MirrorDetachSheet: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(MirrorCopy.detachLoading)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
@@ -98,7 +98,7 @@ struct MirrorDetachSheet: View {
             }
         } else {
             Text(MirrorCopy.detachAllHere)
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
         }
 

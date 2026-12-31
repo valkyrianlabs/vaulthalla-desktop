@@ -13,7 +13,7 @@ struct LockboxInspector: View {
     var onRevoke: () -> Void
     var onDelete: () -> Void
 
-    private static let termWidth: CGFloat = 118
+    private static let termWidth: CGFloat = 130
 
     var body: some View {
         ScrollView {
@@ -46,7 +46,7 @@ struct LockboxInspector: View {
                 LockboxGlyph(row: row, size: 34)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.title)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .lineLimit(2)
                     StatusBadge(label: row.stateLabel, tone: row.tone.statusTone)
@@ -54,7 +54,7 @@ struct LockboxInspector: View {
             }
             .accessibilityElement(children: .combine)
             Text(row.stateDetail)
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {

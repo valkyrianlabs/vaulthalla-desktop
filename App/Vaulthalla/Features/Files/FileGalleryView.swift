@@ -145,9 +145,12 @@ struct FileGalleryView: NSViewRepresentable {
             focus = index
             if (moved || scroll), let index {
                 let path = IndexPath(item: index, section: 0)
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = scroll ? 0 : 0.2
-                    gallery.strip.animator().scrollToItems(at: [path], scrollPosition: .centeredHorizontally)
+                if scroll {
+                    gallery.strip.scrollToItems(at: [path], scrollPosition: .centeredHorizontally)
+                } else {
+                    Motion.animateMove {
+                        gallery.strip.animator().scrollToItems(at: [path], scrollPosition: .centeredHorizontally)
+                    }
                 }
             }
             showStage()
@@ -496,7 +499,7 @@ final class GalleryView: NSView {
         nameField.lineBreakMode = .byTruncatingMiddle
         nameField.maximumNumberOfLines = 1
         detailField.alignment = .center
-        detailField.font = .systemFont(ofSize: 11)
+        detailField.font = .systemFont(ofSize: 13)
         detailField.textColor = .secondaryLabelColor
         detailField.lineBreakMode = .byTruncatingTail
 
@@ -699,8 +702,7 @@ final class GalleryStageView: NSScrollView {
         guard let canvas = documentView else { return super.smartMagnify(with: event) }
         let point = canvas.convert(event.locationInWindow, from: nil)
         let target: CGFloat = isZoomed ? minMagnification : 2.5
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.25
+        Motion.animateMove {
             animator().setMagnification(target, centeredAt: point)
         }
     }
@@ -884,9 +886,9 @@ final class FilmstripItem: NSCollectionViewItem {
 
     private func updateHighlight() {
         view.layer?.backgroundColor = isSelected
-            ? NSColor(srgbRed: 0.13, green: 0.83, blue: 0.93, alpha: 0.16).cgColor : NSColor.clear.cgColor
+            ? NSColor(Color.selection).cgColor : NSColor.clear.cgColor
         view.layer?.borderWidth = isSelected ? 1.5 : 0
-        view.layer?.borderColor = NSColor(srgbRed: 0.13, green: 0.83, blue: 0.93, alpha: 0.7).cgColor
+        view.layer?.borderColor = NSColor(Color.accentFill.opacity(0.7)).cgColor
     }
 
     override func mouseDown(with event: NSEvent) {

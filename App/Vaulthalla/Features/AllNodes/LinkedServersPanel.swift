@@ -33,7 +33,7 @@ struct LinkedServersPanel: View {
                 + "admin on each side approves. Mirrored vaults travel over it; a third server gains nothing.") {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(linked.oneSided) { half in
-                    Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Callout(tone: .warn) {
                         Text(half.description)
                         Button("Unlink on \(half.nodeName)") { Task { await linked.unlink(half) } }
                             .controlSize(.small)
@@ -50,20 +50,20 @@ struct LinkedServersPanel: View {
                         Button("Link…") { link(suggestion.first, suggestion.second) }
                             .controlSize(.small)
                     }
-                    .font(.callout)
+                    .font(.bodyText)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusControl))
                 }
                 if let problem = linked.problem {
-                    Callout(tone: .danger, systemImage: "xmark.octagon") { Text(problem) }
+                    Callout(tone: .danger) { Text(problem) }
                 }
                 ForEach(linked.linkableNodes) { node in
                     nodeSection(node)
                 }
                 ForEach(linked.olderNodes) { node in
                     Text(ServerLinking.Failure.olderServer(node.displayName).description)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -116,7 +116,7 @@ struct LinkedServersPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(node.displayName)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fgMuted)
                 Spacer(minLength: 4)
                 if case .on = availability {
@@ -131,16 +131,16 @@ struct LinkedServersPanel: View {
             switch availability {
             case .notPermitted(.notSuperAdmin(_, let why))?:
                 Text("This Mac's account here isn't a super admin (\(why)), so links with \(node.displayName) are requested from the other server, and an admin of \(node.displayName) approves them here.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             case .notPermitted(let reason)?:
                 Text(reason.description)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             case .on(let rows)? where rows.isEmpty:
                 Text("Not linked with any server.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             case .on(let rows)?:
                 ForEach(rows) { row in
@@ -184,7 +184,7 @@ private struct LinkedServerRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            StatusDot(tone: tone)
+            StatusSymbol(tone: tone)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(row.name)
@@ -192,12 +192,12 @@ private struct LinkedServerRow: View {
                         .foregroundStyle(.fg)
                     if let known, known.displayName != row.name {
                         Text(known.displayName)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgFaint)
                     }
                 }
                 Text(health)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(2)
                 ForEach(ProxyMirror.Direction.allCases) { direction in
@@ -210,7 +210,7 @@ private struct LinkedServerRow: View {
                                     .help("What goes through this server for \(row.name), stopping one of those links, and the quota")
                             }
                         }
-                        .font(.caption)
+                        .font(.secondaryText)
                     }
                 }
             }
@@ -239,7 +239,7 @@ private struct LinkedServerRow: View {
             .disabled(working)
             .help(row.proxy == nil ? "Rename or unlink \(row.name)" : "Rename or unlink \(row.name), or let one hand out the other’s links")
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }

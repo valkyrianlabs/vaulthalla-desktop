@@ -28,7 +28,7 @@ struct PathOverrideList: View {
     var body: some View {
         if items.isEmpty {
             Text("No overrides: the role alone decides.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else {
             InspectorList {
@@ -39,7 +39,7 @@ struct PathOverrideList: View {
                                 .foregroundStyle(item.enabled ? Color.fg : Color.fgSubtle)
                                 .help(item.help)
                             Text(item.glob.isEmpty ? "/" : item.glob)
-                                .font(.caption.monospaced())
+                                .font(.secondaryCode)
                                 .foregroundStyle(.fgSubtle)
                         }
                         Spacer(minLength: 0)
@@ -61,7 +61,7 @@ struct PathOverrideList: View {
                             .foregroundStyle(.fgSubtle)
                             .help("Remove this override")
                     }
-                    .font(.callout)
+                    .font(.bodyText)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     if item.id != items.last?.id { Divider().opacity(0.4) }
@@ -93,7 +93,7 @@ struct PathOverrideAddForm<Problem: View>: View {
         let chosen = permissions?.first { $0.qualified == permission }
         VStack(alignment: .leading, spacing: 10) {
             Text("Add an override")
-                .font(.callout.weight(.semibold))
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(.fg)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
                 GridRow {
@@ -121,15 +121,15 @@ struct PathOverrideAddForm<Problem: View>: View {
                     VStack(alignment: .leading, spacing: 3) {
                         TextField("Path pattern", text: $pattern, prompt: Text("/docs/**"))
                             .textFieldStyle(.roundedBorder)
-                            .font(.callout.monospaced())
+                            .font(.secondaryCode)
                             .labelsHidden()
                         Text(patternProblem ?? chosen?.description ?? "Vault-relative glob: /docs/**, /finance/*.csv")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(patternProblem == nil ? Color.fgSubtle : StatusTone.danger.color)
                     }
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
             problem
             HStack {
                 Spacer()

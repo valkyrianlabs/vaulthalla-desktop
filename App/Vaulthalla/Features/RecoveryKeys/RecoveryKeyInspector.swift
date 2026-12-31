@@ -18,15 +18,15 @@ struct RecoveryKeyInspector: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(row.vaultName)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .lineLimit(2)
                     Text(row.deleted ? "\(row.nodeName) · deleted vault, key retained" : row.nodeName)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                     StatusBadge(label: row.stateLabel, tone: row.stateTone)
                     Text(row.stateDetail)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -36,12 +36,12 @@ struct RecoveryKeyInspector: View {
                 if row.link != .alone || !row.olderItems.isEmpty {
                     KeySection("Other nodes") {
                         Text(row.linkDetail)
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(row.olderItems, id: \.itemID) { older in
                             Text(row.olderItemDetail(older))
-                                .font(.callout)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -52,7 +52,7 @@ struct RecoveryKeyInspector: View {
                     KeySection("Recovery") {
                         StatusBadge(label: assurance.label, tone: assurance.tone)
                         Text(row.assuranceDetail)
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -61,7 +61,7 @@ struct RecoveryKeyInspector: View {
                 if let salvage = row.lastSalvage {
                     KeySection("Last salvage") {
                         Text(salvageSummary(salvage))
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -73,7 +73,7 @@ struct RecoveryKeyInspector: View {
                 }
 
                 KeySection("Details") {
-                    DefinitionList(items: details, monospacedValues: ["Key check"], termWidth: 112)
+                    DefinitionList(items: details, monospacedValues: ["Key check"], termWidth: 124)
                 }
             }
             .padding(16)
@@ -144,7 +144,7 @@ struct VerificationList: View {
     var body: some View {
         if !checked {
             Text("Check 1Password to compare the stored versions with the node's.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
@@ -154,7 +154,7 @@ struct VerificationList: View {
                     Text("1Password")
                     Text("")
                 }
-                .font(.caption2.weight(.semibold))
+                .font(.eyebrowText)
                 .foregroundStyle(.fgSubtle)
                 ForEach(verification.lines) { line in
                     GridRow {
@@ -167,7 +167,7 @@ struct VerificationList: View {
                             .foregroundStyle(verdict(line.verdict).tone.color)
                             .labelStyle(.titleAndIcon)
                     }
-                    .font(.callout)
+                    .font(.bodyText)
                 }
             }
         }
@@ -175,7 +175,7 @@ struct VerificationList: View {
 
     private func check(_ value: String?, missing: String) -> some View {
         Text(value.map { String($0.prefix(8)) } ?? missing)
-            .font(.callout.monospaced())
+            .font(.secondaryCode)
             .foregroundStyle(value == nil ? Color.fgFaint : Color.fgMuted)
             .help(value ?? "")
     }
@@ -204,8 +204,7 @@ struct KeySection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
             content
         }
@@ -229,10 +228,10 @@ struct KeySyncSheet: View {
                     .background(.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(run.title)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                     Text(summary)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
@@ -270,7 +269,7 @@ struct KeySyncSheet: View {
 
             HStack {
                 Text("Keys go from the node to 1Password over this Mac's paired connection; nothing is kept here. A node asks once on this Mac when new vaults need covering.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgFaint)
                 Spacer()
                 Button(run.isRunning ? "Hide" : "Done") { dismiss() }
@@ -307,7 +306,7 @@ private struct SyncEntryRow: View {
                 Text("\(entry.vaultName)")
                     .foregroundStyle(.fg)
                 Text(detail)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -320,7 +319,7 @@ private struct SyncEntryRow: View {
         case nil:
             if entry.running { ProgressView().controlSize(.mini) } else { Image(systemName: "circle").foregroundStyle(.fgFaint) }
         case .backedUp, .attestationsStored: Image(systemName: "checkmark.circle.fill").foregroundStyle(StatusTone.ok.color)
-        case .storedNotConfirmed: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(StatusTone.warn.color)
+        case .storedNotConfirmed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StatusTone.warn.color)
         case .skipped: Image(systemName: "minus.circle").foregroundStyle(StatusTone.unknown.color)
         case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(StatusTone.danger.color)
         }

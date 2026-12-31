@@ -90,13 +90,13 @@ struct ConflictPreview: View {
 
     private func sideTitle(_ title: String) -> some View {
         Text(title)
-            .font(.caption.weight(.medium))
+            .font(.secondaryText.weight(.medium))
             .foregroundStyle(.fgSubtle)
     }
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -183,7 +183,7 @@ private struct ConflictImage: View {
                 }
         } else {
             Text("This copy isn't an image this Mac can show.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
     }
@@ -226,7 +226,7 @@ private struct ConflictTextDiff: View {
 
     private func status(_ text: String) -> some View {
         Text(text)
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -238,7 +238,7 @@ private struct ConflictTextDiff: View {
             Label("\(diff.remoteOnly) only in remote", systemImage: "plus.square")
                 .foregroundStyle(StatusTone.ok.color)
         }
-        .font(.caption)
+        .font(.secondaryText)
     }
 
     private func lines(_ diff: TextDiff) -> some View {
@@ -259,7 +259,7 @@ private struct ConflictTextDiff: View {
                     .background(row.tone?.soft ?? .clear)
                 }
             }
-            .font(.caption.monospaced())
+            .font(.secondaryCode)
             .padding(.vertical, 4)
         }
         .frame(maxHeight: 320)

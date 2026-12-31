@@ -62,7 +62,7 @@ struct RemoteConnectionsPanel: View {
                         Text("Allow remote connections")
                             .foregroundStyle(.fg)
                         Text(status.remote ? "On: Macs on your network can pair and reconnect." : "Off: only this machine can pair and connect.")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
@@ -72,13 +72,13 @@ struct RemoteConnectionsPanel: View {
                 MutationError(error: enable.error ?? disable.error)
 
                 if let error = status.error, !error.isEmpty {
-                    Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Callout(tone: .warn) {
                         Text("\(error). The daemon retries every 30 seconds; nothing else is affected.")
                     }
                 }
 
                 Text("The server key fingerprint is what Desktop pins when it pairs. If it ever changes, every device has to pair again.\(status.enabled ? "" : " The listener is turned off in config.yaml (device_server.enabled).")")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(3)
             }
@@ -109,7 +109,7 @@ struct RemoteConnectionsPanel: View {
                     }
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

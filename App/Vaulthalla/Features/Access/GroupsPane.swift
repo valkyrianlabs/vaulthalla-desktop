@@ -111,7 +111,7 @@ struct GroupsPane: View {
                             .foregroundStyle(.fg)
                         if let description = row.group.description, !description.isEmpty {
                             Text(description)
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                         }
                     }
@@ -119,27 +119,28 @@ struct GroupsPane: View {
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 180, ideal: 260)
+            .width(min: 202, ideal: 292)
 
             TableColumn("Members", value: \.memberCount) { row in
                 MemberStack(group: row.group)
             }
-            .width(min: 100, ideal: 140)
+            .width(min: 112, ideal: 156)
 
             TableColumn("Linux GID", value: \.gidSort) { row in
                 Text(row.group.gid.map(String.init) ?? "—")
                     .foregroundStyle(row.group.gid == nil ? Color.fgFaint : Color.fgMuted)
                     .monospacedDigit()
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 78, ideal: 100)
 
             TableColumn("Created", value: \.group.createdAt) { row in
                 Text(Format.day(iso: row.group.createdAt) ?? row.group.createdAt)
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
@@ -280,16 +281,16 @@ private struct GroupInspector: View {
                         .background(.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(group.name)
-                            .font(.title3.weight(.semibold))
+                            .font(.groupTitle)
                             .foregroundStyle(.fg)
                         Text(AccessFormat.count(group.members.count, "member"))
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
                 if let description = group.description, !description.isEmpty {
                     Text(description)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -307,13 +308,13 @@ private struct GroupInspector: View {
                     ("Linux GID", group.gid.map(String.init) ?? "Not mapped"),
                     ("Created", Format.moment(iso: group.createdAt) ?? group.createdAt),
                     ("Group ID", String(group.id)),
-                ], termWidth: 96)
+                ], termWidth: 106)
             }
 
             AccessInspectorSection("Members") {
                 if members.isEmpty {
                     Text("No members yet.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 } else {
                     List(selection: $memberSelection) {
@@ -537,11 +538,11 @@ struct AddMembersSheet: View {
                         AccountAvatar(name: user.name, size: 22)
                         Text(user.name)
                         if !user.isActive {
-                            Text("Inactive").font(.caption).foregroundStyle(.fgFaint)
+                            Text("Inactive").font(.secondaryText).foregroundStyle(.fgFaint)
                         }
                         Spacer()
                         Text(user.email ?? "")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
@@ -555,7 +556,7 @@ struct AddMembersSheet: View {
             }
 
             if !failures.isEmpty {
-                Callout(tone: .warn, systemImage: "exclamationmark.circle") {
+                Callout(tone: .warn) {
                     ForEach(failures, id: \.self) { Text($0) }
                 }
             }

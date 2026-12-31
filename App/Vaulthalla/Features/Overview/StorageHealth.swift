@@ -24,7 +24,7 @@ struct StorageHealthPage: View {
                     if let stats = response.stats {
                         DatabaseBody(stats: stats)
                     } else {
-                        Text("The daemon has no database statistics yet.").font(.callout).foregroundStyle(.fgSubtle)
+                        Text("The daemon has no database statistics yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                     }
                 }
                 HealthDetailSection(anchor: .retention, title: "Retention & cleanup", overview: overview,
@@ -32,7 +32,7 @@ struct StorageHealthPage: View {
                     if let stats = response.stats {
                         RetentionBody(stats: stats)
                     } else {
-                        Text("The daemon has no retention statistics yet.").font(.callout).foregroundStyle(.fgSubtle)
+                        Text("The daemon has no retention statistics yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                     }
                 }
             }
@@ -60,7 +60,7 @@ private struct StorageBody: View {
     var body: some View {
         let focus = model.healthTarget(on: .storageBackend)
         VStack(alignment: .leading, spacing: 16) {
-            StatGrid(minimum: 120, uniformHeight: true) {
+            StatGrid(minimum: 140, uniformHeight: true) {
                 StatTile(label: "Vaults", value: Format.count(stats.vaultCountTotal))
                 StatTile(label: "Active", value: Format.count(stats.activeVaultCount))
                 StatTile(label: "Inactive", value: Format.count(stats.inactiveVaultCount))
@@ -108,13 +108,13 @@ private struct StorageBody: View {
                 .fontWeight(.medium).foregroundStyle(vault.active ? .fg : .fgSubtle)
         },
         DataColumn("type", "Backend", width: .flexible(min: 64, weight: 0.6), sortKey: { .text($0.type) }) { vault in
-            Text(vault.type.uppercased()).font(.caption.weight(.medium)).foregroundStyle(.fgMuted)
+            Text(vault.type.uppercased()).font(.secondaryText.weight(.medium)).foregroundStyle(.fgMuted)
         },
         DataColumn("status", "Status", width: .flexible(min: 96), sortKey: { vault in
             .number(Double(Severity.rank(Self.severityWord(vault.backendStatus))))
         }) { vault in
             HStack(spacing: 6) {
-                StatusDot(tone: StatusTone(severity: vault.backendStatus), size: 6)
+                StatusSymbol(tone: StatusTone(severity: vault.backendStatus))
                 Text(Format.words(vault.backendStatus)).foregroundStyle(.fgMuted)
             }
         },
@@ -142,7 +142,7 @@ private struct StorageBody: View {
         },
         DataColumn("bucket", "Bucket", width: .flexible(min: 120, weight: 1.2), hideBelow: 900,
                    sortKey: { .text($0.bucket) }) { vault in
-            Text(vault.bucket ?? "—").font(.caption).fontDesign(.monospaced).foregroundStyle(.fgMuted)
+            Text(vault.bucket ?? "—").font(.secondaryText).fontDesign(.monospaced).foregroundStyle(.fgMuted)
                 .help(vault.bucket ?? "")
         },
         DataColumn("provider", "Provider errors", width: .flexible(min: 100), alignment: .trailing, hideBelow: 1040,
@@ -178,11 +178,11 @@ private struct DatabaseBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let error = stats.error, !error.isEmpty {
-                Callout(tone: .danger, systemImage: "xmark.octagon") {
+                Callout(tone: .danger) {
                     Text(error).fontDesign(.monospaced).textSelection(.enabled)
                 }
             }
-            StatGrid(minimum: 130, uniformHeight: true) {
+            StatGrid(minimum: 150, uniformHeight: true) {
                 StatTile(label: "Connected", value: stats.connected ? "Yes" : "No", hint: stats.databaseName,
                          tone: stats.connected ? nil : .danger)
                 StatTile(label: "Size", value: Format.bytes(stats.dbSizeBytes))
@@ -240,7 +240,7 @@ private struct RetentionBody: View {
                 Text("Cleanup").foregroundStyle(.fgSubtle)
                 StatusBadge(label: Format.words(stats.cleanupStatus), tone: StatusTone(severity: stats.cleanupStatus))
             }
-            .font(.callout)
+            .font(.bodyText)
             DataTable(rows: rows, id: \.key, columns: Self.columns, sort: $sort,
                       selection: .constant(nil),
                       tone: { $0.overdueCount > 0 && model.healthTarget(on: .retention) != nil ? .warn : nil },

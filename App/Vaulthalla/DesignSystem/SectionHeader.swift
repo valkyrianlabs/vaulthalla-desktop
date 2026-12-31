@@ -12,17 +12,16 @@ struct SectionHeader<Accessory: View>: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let eyebrow {
                     Text(eyebrow.uppercased())
-                        .font(.caption.weight(.medium))
-                        .tracking(0.8)
+                        .eyebrow()
                         .foregroundStyle(Color.accentText.opacity(0.8))
                 }
                 Text(title)
-                    .font(.title.weight(.semibold))
+                    .font(.pageTitle)
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .frame(maxWidth: Theme.proseWidth, alignment: .leading)
                 }

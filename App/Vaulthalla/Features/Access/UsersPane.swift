@@ -94,26 +94,26 @@ struct UsersPane: View {
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 180, ideal: 240)
+            .width(min: 202, ideal: 268)
 
             TableColumn("Email", value: \.sortEmail) { row in
                 Text(row.user.email ?? "—")
                     .foregroundStyle(row.user.email == nil ? Color.fgFaint : Color.fgMuted)
                     .lineLimit(1)
             }
-            .width(min: 120, ideal: 200)
+            .width(min: 134, ideal: 224)
 
             TableColumn("Admin Role", value: \.sortRole) { row in
                 Text(AccessFormat.roleLabel(row.user.adminRole?.name))
                     .foregroundStyle(.fgMuted)
                     .lineLimit(1)
             }
-            .width(min: 90, ideal: 130)
+            .width(min: 100, ideal: 146)
 
             TableColumn("Status", value: \.statusRank) { row in
                 ActiveLabel(active: row.user.isActive)
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 78, ideal: 100)
 
             TableColumn("Last Login", value: \.lastLogin) { row in
                 Text(row.lastLoginText)
@@ -121,15 +121,16 @@ struct UsersPane: View {
                     .monospacedDigit()
                     .help(Format.moment(iso: row.user.lastLogin) ?? "")
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
 
             TableColumn("Created", value: \.user.createdAt) { row in
                 Text(Format.day(iso: row.user.createdAt) ?? row.user.createdAt)
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
@@ -272,7 +273,7 @@ struct ActiveLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            StatusDot(tone: active ? .ok : .unknown, size: 7)
+            StatusSymbol(tone: active ? .ok : .unknown)
             Text(active ? "Active" : "Inactive")
                 .foregroundStyle(.fgMuted)
         }
@@ -316,7 +317,7 @@ private struct UserInspector: View {
     var actor: AccessActor?
     var present: (AccessSheet) -> Void
 
-    private static let termWidth: CGFloat = 112
+    private static let termWidth: CGFloat = 124
 
     @Environment(AppModel.self) private var model
 
@@ -343,7 +344,7 @@ private struct UserInspector: View {
                     AccountAvatar(name: user.displayName, size: 34)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(user.displayName)
-                            .font(.title3.weight(.semibold))
+                            .font(.groupTitle)
                             .foregroundStyle(.fg)
                             .lineLimit(2)
                         AccountHomePill(home: user.home, nodeName: node.displayName)
@@ -413,13 +414,13 @@ private struct UserInspector: View {
                 AccountAvatar(name: name, size: 34)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(name)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .lineLimit(2)
                     HStack(spacing: 6) {
-                        StatusDot(tone: active ? .ok : .unknown, size: 6)
+                        StatusSymbol(tone: active ? .ok : .unknown)
                         Text("\(active ? "Active" : "Inactive") · \(AccessFormat.roleLabel(role))")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
@@ -498,16 +499,16 @@ private struct UserInspector: View {
                     .foregroundStyle(.fg)
                 if AccessRules.isBuiltin(.admin, role.name) { Pill(text: "Built-in") }
             }
-            .font(.callout)
+            .font(.bodyText)
             if !role.description.isEmpty {
                 Text(role.description)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !role.permissions.isEmpty {
                 Text("\(granted) of \(role.permissions.count) admin permissions")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
@@ -519,7 +520,7 @@ private struct UserInspector: View {
         VStack(alignment: .leading, spacing: 8) {
             if groups.isEmpty {
                 Text("Not a member of any group.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             } else {
                 InspectorList {
@@ -550,7 +551,7 @@ private struct VaultRolesList: View {
         Group {
             if roles.isEmpty {
                 Text("No vault roles assigned to this account or its groups. Assign them from a vault's inspector.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             } else {

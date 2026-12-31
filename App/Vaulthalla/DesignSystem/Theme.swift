@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Vaulthalla's design tokens, ported from the web console (`web/src/app/globals.css`). Dark only: the near-black
+/// Vaulthalla's design tokens, the same as the web console's (`web/src/app/globals.css`): change both together. Dark only: the near-black
 /// canvas with one cyan accent is the product's identity. Status colors live on `StatusTone`, because only the
 /// backend decides which one applies.
 enum Theme {
@@ -19,7 +19,7 @@ enum Theme {
 }
 
 extension Color {
-    fileprivate init(hex: UInt32, opacity: Double = 1) {
+    nonisolated fileprivate init(hex: UInt32, opacity: Double = 1) {
         self.init(
             .sRGB,
             red: Double((hex >> 16) & 0xFF) / 255,
@@ -30,24 +30,30 @@ extension Color {
     }
 
     // Canvas
-    static let canvas = Color(hex: 0x05080D)
-    static let canvasRaised = Color(hex: 0x0A0F16)
+    static let canvas = Color(hex: 0x060B11)
+    /// Panels, solid enough to read a dense table on.
+    static let canvasRaised = Color(hex: 0x0C141E)
+    /// The sidebar.
+    static let rail = Color(hex: 0x0B121B)
+    /// The selected row.
+    static let selection = Color(hex: 0x11323E)
 
-    // Surfaces: translucent steps over the canvas.
-    static let surface1 = Color.white.opacity(0.028)
-    static let surface2 = Color.white.opacity(0.05)
-    static let surface3 = Color.white.opacity(0.08)
-    static let surfaceSolid = Color(hex: 0x0B1119)
+    // Surfaces: translucent steps, so they stack on the canvas and on a panel.
+    static let surface1 = Color(hex: 0xB4C4D3, opacity: 0.035)
+    static let surface2 = Color(hex: 0xB4C4D3, opacity: 0.065)
+    static let surface3 = Color(hex: 0xB4C4D3, opacity: 0.11)
+    static let surfaceSolid = Color(hex: 0x0C141E)
 
     // Lines
-    static let line = Color.white.opacity(0.08)
-    static let lineStrong = Color.white.opacity(0.15)
+    static let line = Color(hex: 0x20303E)
+    static let lineStrong = Color(hex: 0x34495C)
 
-    // Foreground
-    static let fg = Color(hex: 0xE6EDF5)
-    static let fgMuted = Color(hex: 0xE6EDF5, opacity: 0.72)
-    static let fgSubtle = Color(hex: 0xE6EDF5, opacity: 0.52)
-    static let fgFaint = Color(hex: 0xE6EDF5, opacity: 0.34)
+    // Foreground: solid tones, so contrast doesn't depend on what is behind.
+    static let fg = Color(hex: 0xECF3FA)
+    static let fgMuted = Color(hex: 0xB4C4D3)
+    static let fgSubtle = Color(hex: 0x91A6BA)
+    /// Placeholders, disabled text and decoration. Still 4.5:1 on a panel.
+    static let fgFaint = Color(hex: 0x7A8FA3)
 
     // The one brand cyan. Text uses `accentText` (higher contrast); fills use `accentFill` with `accentInk` on top.
     static let accentFill = Color(hex: 0x22D3EE)
@@ -56,11 +62,25 @@ extension Color {
     static let accentSoft = Color(hex: 0x22D3EE, opacity: 0.12)
     static let accentLine = Color(hex: 0x22D3EE, opacity: 0.36)
     static let accentGlow = Color(hex: 0x22D3EE, opacity: 0.35)
+
+    // Status: read these through `StatusTone`, which also says the symbol.
+    nonisolated static let statusOk = Color(hex: 0x5DE2B2)
+    nonisolated static let statusInfo = Color(hex: 0x38BDF8)
+    nonisolated static let statusWarn = Color(hex: 0xFFC475)
+    nonisolated static let statusDanger = Color(hex: 0xFF9088)
+    nonisolated static let statusUnknown = Color(hex: 0x94A3B8)
+
+    /// Chart series, in this order. Never status colours; neighbours stay apart for colour-blind readers.
+    static let series = [Color(hex: 0x22D3EE), Color(hex: 0x8B7CF6), Color(hex: 0xD857B0)]
+    /// The part of a whole that isn't the subject (misses, everything else).
+    static let seriesRest = Color(hex: 0x7A8FA3, opacity: 0.6)
 }
 
 extension ShapeStyle where Self == Color {
     static var canvas: Color { .canvas }
     static var canvasRaised: Color { .canvasRaised }
+    static var rail: Color { .rail }
+    static var selection: Color { .selection }
     static var surface1: Color { .surface1 }
     static var surface2: Color { .surface2 }
     static var surface3: Color { .surface3 }
@@ -84,13 +104,13 @@ struct CanvasBackground: View {
         ZStack {
             Color.canvas
             RadialGradient(
-                colors: [Color(.sRGB, red: 34 / 255, green: 211 / 255, blue: 238 / 255, opacity: 0.075), .clear],
+                colors: [Color(hex: 0x22D3EE, opacity: 0.075), .clear],
                 center: UnitPoint(x: 0.12, y: -0.12),
                 startRadius: 0,
                 endRadius: 760
             )
             RadialGradient(
-                colors: [Color(.sRGB, red: 56 / 255, green: 189 / 255, blue: 248 / 255, opacity: 0.04), .clear],
+                colors: [Color(hex: 0x38BDF8, opacity: 0.04), .clear],
                 center: UnitPoint(x: 1, y: -0.08),
                 startRadius: 0,
                 endRadius: 620
@@ -101,8 +121,8 @@ struct CanvasBackground: View {
 }
 
 extension View {
-    /// Places a page on the Vaulthalla canvas.
+    /// Places a page on the Vaulthalla canvas. Text that names no role is body text.
     func vaulthallaCanvas() -> some View {
-        background { CanvasBackground() }
+        font(.bodyText).background { CanvasBackground() }
     }
 }

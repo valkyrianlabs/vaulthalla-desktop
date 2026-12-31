@@ -151,7 +151,7 @@ struct OfferOpaqueCopySheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
         }
         MirrorField(label: OpaqueMirrorCopy.offerRetention, hint: OpaqueMirrorCopy.offerRetentionHint,
@@ -170,18 +170,18 @@ struct OfferOpaqueCopySheet: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(OpaqueMirrorCopy.offerHoldsTitle(server))
-                    .font(.callout.weight(.semibold))
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fg)
                 MirrorBullets(lines: OpaqueMirrorCopy.offerHolds)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(OpaqueMirrorCopy.offerNeverTitle(server))
-                    .font(.callout.weight(.semibold))
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fg)
                 MirrorBullets(lines: OpaqueMirrorCopy.offerNever)
             }
             Text(OpaqueMirrorCopy.offerHistory)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
         }

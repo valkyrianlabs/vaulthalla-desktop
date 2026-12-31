@@ -34,7 +34,7 @@ struct VaultAccessSection: View {
                 let rows = VaultAssignment.rows(response.assignedRoles, names: names)
                 if rows.isEmpty {
                     Text("Nobody has a role on this vault yet. The owner and administrators can always reach it.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -65,7 +65,7 @@ struct VaultAccessSection: View {
                 Button("Assign Role…") { assigning = true }
                 if let value = assigned.value?.assignedRoles, !value.isEmpty {
                     Text(summary(VaultAssignment.rows(value, names: names)))
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
@@ -290,7 +290,7 @@ private struct AssignVaultRoleSheet: View {
                             TextField(subject == .user ? "User ID" : "Group ID", text: $typedID)
                                 .monospacedDigit()
                             Text("Your role can't list \(subject.rawValue)s, so enter the id.")
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                         }
                     }
@@ -370,7 +370,7 @@ private struct RoleGrants: View {
                     }
                 }
             }
-            .font(.caption)
+            .font(.secondaryText)
         }
     }
 }

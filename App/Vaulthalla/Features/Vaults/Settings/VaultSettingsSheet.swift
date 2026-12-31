@@ -163,7 +163,7 @@ struct VaultSettingsSheet: View {
             Divider()
             HStack {
                 Text(isDirty ? "Unsaved changes are kept per tab until you save or revert them." : "")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                 Spacer()
                 Button("Done") { leave(forKeys: false) }
@@ -217,10 +217,10 @@ struct VaultSettingsSheet: View {
             VaultGlyph(isS3: isS3, size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Vault Settings")
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
                 Text("\(current.name) on \(node.displayName)")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(1)
             }
@@ -367,7 +367,7 @@ struct SettingsFormPage<Content: View>: View {
             HStack(spacing: 8) {
                 if isRunning {
                     ProgressView().controlSize(.small)
-                    Text("Saving…").font(.callout).foregroundStyle(.fgSubtle)
+                    Text("Saving…").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
                 Spacer()
                 Button("Revert", action: onRevert)
@@ -427,7 +427,7 @@ private struct SettingsMessage<R: WsRequest>: View {
                 }
             case .loaded:
                 if let empty {
-                    Text(empty).font(.callout).foregroundStyle(.fgSubtle)
+                    Text(empty).font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
         }

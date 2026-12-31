@@ -62,11 +62,11 @@ struct SetupGuideSheet: View {
     private func steps(_ guide: WsModel.SetupGuide) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Set up \(node.displayName)")
-                .font(.headline)
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(.fg)
                 .padding(.horizontal, 8)
             Text(guide.position(of: place).map { "Question \($0) of \(guide.total)" } ?? "\(guide.answered) of \(guide.total) answered")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .padding(.horizontal, 8)
                 .padding(.bottom, 12)
@@ -77,7 +77,7 @@ struct SetupGuideSheet: View {
                 } label: {
                     HStack(spacing: 9) {
                         Image(systemName: step.isAnswered ? "checkmark.circle" : "\(index + 1).circle")
-                            .font(.title3)
+                            .font(.system(size: 15))
                             .foregroundStyle(step.isAnswered || isCurrent ? .accentText : .fgSubtle)
                         Text(step.title)
                             .fontWeight(isCurrent ? .semibold : .regular)

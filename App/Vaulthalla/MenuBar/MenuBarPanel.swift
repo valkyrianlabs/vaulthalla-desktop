@@ -46,16 +46,16 @@ struct MenuBarPanel: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "lock.fill")
-                    .font(.title2)
+                    .font(.system(size: 17))
                     .foregroundStyle(.fgSubtle)
                     .frame(width: 26)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Locked")
-                        .font(.headline)
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                     Text(lock.problem ?? "Unlock with Touch ID, your Apple Watch or your Mac's password to see your nodes.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -162,23 +162,23 @@ struct MenuBarPanel: View {
     private func header(_ status: FleetStatus, fleet: FleetMonitor) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: Self.symbol(for: status.level))
-                .font(.title2)
+                .font(.system(size: 17))
                 .foregroundStyle(Self.tone(for: status.level).color)
                 .frame(width: 26)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(status.headline)
-                    .font(.headline)
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = status.detail {
                     Text(detail)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(checkedText(fleet))
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
@@ -440,8 +440,7 @@ struct MenuBarPanel: View {
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .kerning(0.6)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
                 .padding(.horizontal, 8)
                 .padding(.bottom, 3)
@@ -462,10 +461,10 @@ private struct PanelFigure: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
             Text(value ?? "–")
-                .font(.callout.weight(.semibold))
+                .font(.bodyText.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(value == nil ? Color.fgFaint : tone?.color ?? Color.fg)
                 .lineLimit(1)
@@ -502,11 +501,11 @@ private struct PanelSyncRow: View {
                 SyncBar(parts: [.init(round.fraction, round.isRetrying || trouble != nil ? StatusTone.warn.color : .accentFill)], height: 5)
                 Text([round.percentText, trouble, isStuck ? nil : round.timeLeftText ?? round.stateText]
                     .compactMap(\.self).joined(separator: ", "))
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                     .monospacedDigit()
             }
-            .font(.callout)
+            .font(.bodyText)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))
@@ -540,7 +539,7 @@ private struct PanelRow: View {
                         .lineLimit(1)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
@@ -548,7 +547,7 @@ private struct PanelRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            .font(.callout)
+            .font(.bodyText)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))
@@ -584,7 +583,7 @@ private struct PanelFindingRow: View {
                             .foregroundStyle(alert.isAttended ? Color.fgMuted : Color.fg)
                             .lineLimit(1)
                         Text(subtitle)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
@@ -597,7 +596,7 @@ private struct PanelFindingRow: View {
             .buttonStyle(.plain)
             FindingActionsMenu(alert: alert, node: entry.node, opening: openRemedy)
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))
@@ -624,7 +623,7 @@ private struct PanelNodeRow: View {
                 open(nil)
             } label: {
                 HStack(spacing: 9) {
-                    StatusDot(tone: tone(status), pulse: status.isTransitional)
+                    StatusSymbol(tone: tone(status), pulse: status.isTransitional)
                         .frame(width: 16)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 5) {
@@ -633,19 +632,19 @@ private struct PanelNodeRow: View {
                                 .lineLimit(1)
                             if preferences.isFavorite(node.id) {
                                 Image(systemName: "star.fill")
-                                    .font(.caption2)
+                                    .font(.eyebrowText)
                                     .foregroundStyle(.accentText)
                                     .accessibilityLabel("Favorite")
                             }
                             if preferences.isMuted(node.id) {
                                 Image(systemName: "bell.slash.fill")
-                                    .font(.caption2)
+                                    .font(.eyebrowText)
                                     .foregroundStyle(.fgFaint)
                                     .accessibilityLabel("Notifications muted")
                             }
                         }
                         Text(line(status))
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .lineLimit(1)
                     }
@@ -679,7 +678,7 @@ private struct PanelNodeRow: View {
             .help("Go to an area of \(node.displayName)")
             .accessibilityLabel("More for \(node.displayName)")
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))

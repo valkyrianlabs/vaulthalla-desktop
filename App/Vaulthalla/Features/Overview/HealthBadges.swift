@@ -51,7 +51,7 @@ private struct HealthSidebarBadge: ViewModifier {
         if isOverview, let query = HealthSeverity.query(model, node) {
             let issues = HealthSeverity.issues(query)
             content
-                .badge(issues.map { Text("\(min($0.count, 999))").foregroundStyle($0.tone.color) })
+                .badge(issues.map { Text("\(Image(systemName: $0.tone.symbol)) \(min($0.count, 999))").foregroundStyle($0.tone.color) })
                 .task(id: Key(query: ObjectIdentifier(query), polls: HealthSeverity.polls(query) != nil)) {
                     await query.observe(polling: HealthSeverity.polls(query))
                 }
@@ -85,10 +85,10 @@ struct NodeHealthPill: View {
                             Text(Severity.issueCount(errors: stats.errorCount, warnings: stats.warningCount))
                             Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                         }
-                        .font(.caption.weight(.medium))
+                        .font(.secondaryText.weight(.medium))
                         .foregroundStyle(issues.tone.color)
                         .padding(.horizontal, 9)
-                        .frame(height: 22)
+                        .frame(height: 24)
                         .background(issues.tone.soft, in: Capsule())
                         .overlay { Capsule().strokeBorder(issues.tone.line, lineWidth: 1) }
                         .contentShape(Capsule())
@@ -116,7 +116,7 @@ private struct AttentionPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Needs attention").font(.headline).foregroundStyle(.fg)
+            Text("Needs attention").font(.bodyText.weight(.semibold)).foregroundStyle(.fg)
             if let queries = model.liveQueries(for: node) {
                 let overview = queries.query(Ws.Stats.Dashboard.Overview.self, .init())
                 Group {

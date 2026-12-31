@@ -59,47 +59,48 @@ struct GatewayKeysTab: View {
                     Text(row.credential.name)
                         .foregroundStyle(row.credential.enabled ? Color.fg : Color.fgSubtle)
                     Text(row.credential.accessKey)
-                        .font(.caption.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgSubtle)
                 }
                 .lineLimit(1)
                 .padding(.vertical, 3)
             }
-            .width(min: 180, ideal: 240)
+            .width(min: 202, ideal: 268)
 
             TableColumn("Acts As", value: \.principal) { row in
                 Text(row.principal)
                     .foregroundStyle(.fgMuted)
             }
-            .width(min: 70, ideal: 100)
+            .width(min: 78, ideal: 112)
 
             TableColumn("Access", value: \.scope) { row in
                 Text(row.scope)
                     .foregroundStyle(.fgMuted)
             }
-            .width(min: 90, ideal: 130)
+            .width(min: 100, ideal: 146)
 
             TableColumn("Status", value: \.state) { row in
                 HStack(spacing: 6) {
-                    StatusDot(tone: row.credential.stateTone, size: 7)
+                    StatusSymbol(tone: row.credential.stateTone)
                     Text(row.state)
                         .foregroundStyle(.fgMuted)
                 }
             }
-            .width(min: 70, ideal: 80)
+            .width(min: 78, ideal: 90)
 
             TableColumn("Last Used", value: \.usedSort) { row in
                 Text(row.credential.lastUsedAt.map { Format.relative(epoch: $0) } ?? "Never")
                     .foregroundStyle(.fgSubtle)
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
 
             TableColumn("Expires", value: \.expiresSort) { row in
                 Text(GatewayFormat.epoch(row.credential.expiresAt)?.formatted(date: .abbreviated, time: .omitted) ?? "Never")
                     .foregroundStyle(row.credential.isExpired ? StatusTone.warn.color : .fgSubtle)
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
@@ -147,7 +148,7 @@ struct GatewayKeyInspector: View {
     @State private var confirmingRevoke = false
     @State private var revoke: NodeMutation<Ws.S3.Gateway.Credentials.Revoke>
 
-    private static let termWidth: CGFloat = 112
+    private static let termWidth: CGFloat = 124
 
     init(credential: WsModel.S3GatewayCredential, queries: NodeQueries) {
         self.credential = credential
@@ -175,7 +176,7 @@ struct GatewayKeyInspector: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(GatewayFormat.scopeModes.first { $0.value == credential.scopeMode }?.hint
                              ?? GatewayFormat.scopeLabel(credential.scopeMode))
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
                         if credential.scopeMode != "user_access" {
@@ -207,7 +208,7 @@ struct GatewayKeyInspector: View {
                                 Button("Revoke…", role: .destructive) { confirmingRevoke = true }
                             }
                             Text("A revoked key can't be turned back on; create a new one instead.")
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                             MutationError(error: revoke.error)
                         }
@@ -246,20 +247,20 @@ struct GatewayKeyInspector: View {
                     .background(.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(credential.name)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .lineLimit(2)
                     HStack(spacing: 6) {
-                        StatusDot(tone: credential.stateTone, size: 6)
+                        StatusSymbol(tone: credential.stateTone)
                         Text("\(credential.stateLabel) · acts as \(credential.principalName)")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
             }
             if let description = credential.description, !description.isEmpty {
                 Text(description)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -285,7 +286,7 @@ struct GatewayKeyInspector: View {
         let policies = response.policies.filter { $0.isActive && $0.gatewayCredentialID == credential.id }
         if policies.isEmpty {
             Text("No budget. Requests through this key aren't capped.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else {
             VStack(alignment: .leading, spacing: 10) {
@@ -314,8 +315,7 @@ struct GatewayInspectorSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
             content
         }
@@ -335,14 +335,14 @@ struct GatewayBudgetMeter: View {
                 Text(title)
                     .foregroundStyle(.fg)
                 Text(Format.words(policy.mode))
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(policy.mode == "enforce" ? Color.accentText : .fgSubtle)
                 Spacer()
                 Text(limits)
                     .foregroundStyle(.fgMuted)
                     .monospacedDigit()
             }
-            .font(.callout)
+            .font(.bodyText)
             if let trend {
                 let fraction = min(max(trend.percentUsed / 100, 0), 1)
                 Capsule()
@@ -356,11 +356,11 @@ struct GatewayBudgetMeter: View {
                         }
                     }
                 Text("\(GatewayFormat.money(trend.totalCost, currency: trend.currency) ?? trend.totalCost) spent this month\(trend.limit.map { " of \(GatewayFormat.money($0, currency: trend.currency) ?? $0)" } ?? "")")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             } else {
                 Text("No spend recorded this month.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         }

@@ -36,7 +36,7 @@ struct NotificationsSettingsView: View {
             Section("Nodes") {
                 if model.nodes.isEmpty {
                     Text("No nodes yet.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.fgSubtle)
                 }
                 ForEach(model.nodes) { node in
                     Toggle(isOn: Binding(get: { !model.preferences.isMuted(node.id) },

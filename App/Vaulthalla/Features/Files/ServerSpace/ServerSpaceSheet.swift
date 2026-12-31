@@ -102,13 +102,13 @@ struct ServerSpaceSheet: View {
     private var report: some View {
         if let busy, plan?.takesAJob != false {
             Text("The server does one thing like this in a vault at a time. You can start once this has ended:")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
             ServerSpaceJobView(job: busy)
         }
         if let planError {
-            Callout(tone: .danger, systemImage: "exclamationmark.circle") {
+            Callout(tone: .danger) {
                 Text(ServerSpaceRefusal.text(planError)).textSelection(.enabled)
                 Button("Try Again") { attempt += 1 }
                     .buttonStyle(.link)
@@ -125,12 +125,12 @@ struct ServerSpaceSheet: View {
         if isAsking {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Asking the server what this means…").font(.callout).foregroundStyle(.fgSubtle)
+                Text("Asking the server what this means…").font(.secondaryText).foregroundStyle(.fgSubtle)
             }
             .accessibilityElement(children: .combine)
         }
         if let applyError {
-            Callout(tone: .danger, systemImage: "exclamationmark.circle") { Text(applyError).textSelection(.enabled) }
+            Callout(tone: .danger) { Text(applyError).textSelection(.enabled) }
         }
     }
 
@@ -147,7 +147,7 @@ struct ServerSpaceSheet: View {
         } else {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Starting…").font(.callout).foregroundStyle(.fgSubtle)
+                Text("Starting…").font(.secondaryText).foregroundStyle(.fgSubtle)
             }
         }
         ServerSpaceLine(text: request.items.count > 1
@@ -159,7 +159,7 @@ struct ServerSpaceSheet: View {
     private func result(_ result: ServerSpaceResult) -> some View {
         ForEach(result.lines, id: \.self) { ServerSpaceLine(text: $0) }
         if !result.problems.isEmpty {
-            Callout(tone: .danger, systemImage: "exclamationmark.circle") {
+            Callout(tone: .danger) {
                 ForEach(result.problems, id: \.self) { Text($0).textSelection(.enabled) }
             }
         }
@@ -234,7 +234,7 @@ struct ServerSpaceLine: View {
 
     var body: some View {
         Text(text)
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgMuted)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
@@ -247,7 +247,7 @@ private struct KeepReport: View {
 
     var body: some View {
         Text(plan.headline)
-            .font(.callout.weight(.medium))
+            .font(.bodyText.weight(.medium))
             .foregroundStyle(.fg)
             .fixedSize(horizontal: false, vertical: true)
         if !plan.sources.isEmpty {
@@ -268,14 +268,14 @@ private struct KeepReport: View {
                 }
                 if plan.isBilled {
                     Text("The provider bills that. List price, without any free allowance.")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 if let unpriced = plan.unpriced {
-                    Text("Why a price is missing: \(unpriced)").font(.caption).foregroundStyle(.fgSubtle)
+                    Text("Why a price is missing: \(unpriced)").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
         }
         if let space = plan.spaceText {
             if plan.fits {
@@ -335,7 +335,7 @@ private struct FreeReport: View {
 
     var body: some View {
         Text(plan.headline)
-            .font(.callout.weight(.medium))
+            .font(.bodyText.weight(.medium))
             .foregroundStyle(.fg)
             .fixedSize(horizontal: false, vertical: true)
         if plan.readBack.files > 0 {
@@ -349,7 +349,7 @@ private struct FreeReport: View {
                         Text("Also free files whose other copies are all archived")
                             .foregroundStyle(.fg)
                         Text("Opening one of them then needs a restore, which takes hours and is billed.")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .fixedSize(horizontal: false, vertical: true)
                     }

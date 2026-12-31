@@ -94,7 +94,7 @@ private struct EmailDeliveryPanel: View {
                             Text("The server has no key for \(provider.title), so nothing can be sent.")
                         }
                     }
-                    DefinitionList(items: rows, termWidth: 130)
+                    DefinitionList(items: rows, termWidth: 144)
                 }
             } actions: {
                 HStack(spacing: 10) {
@@ -151,13 +151,13 @@ private struct EmailRecipientsPanel: View {
                             Text(kind.title).foregroundStyle(.fgSubtle).frame(width: 130, alignment: .leading)
                             VStack(alignment: .leading, spacing: 2) {
                                 recipients(list, kind)
-                                Text(kind.summary(config)).font(.caption).foregroundStyle(.fgSubtle)
+                                Text(kind.summary(config)).font(.secondaryText).foregroundStyle(.fgSubtle)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
-                .font(.callout)
+                .font(.bodyText)
             }
         } actions: {
             if let onChange { Button("Change…", action: onChange) }
@@ -235,7 +235,7 @@ private struct EmailTestPanel: View {
             }
         case .failed(let error):
             let problem = EmailTestProblem(error, settings: settings.email, to: sentTo)
-            Callout(tone: .danger, systemImage: "exclamationmark.triangle") {
+            Callout(tone: .danger) {
                 Text(problem.title).fontWeight(.semibold)
                 if let advice = problem.advice { Text(advice).foregroundStyle(.fgMuted) }
                 if !problem.links.isEmpty {
@@ -245,7 +245,7 @@ private struct EmailTestPanel: View {
                     .padding(.vertical, 2)
                 }
                 Text("The server's answer: \(problem.reason)")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .textSelection(.enabled)
             }
@@ -273,7 +273,7 @@ private struct EmailHistoryPanel: View {
             case .failed(let error): InlineProblem(error: error, subject: "recent email")
             case .loaded(let value, _):
                 if value.history.isEmpty {
-                    Text("Nothing was sent yet.").font(.callout).foregroundStyle(.fgSubtle)
+                    Text("Nothing was sent yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(value.history, id: \.id) { EmailHistoryRow(record: $0) }
@@ -297,13 +297,13 @@ private struct EmailHistoryRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.subject).foregroundStyle(.fg)
                 if let reason = record.errorSummary, !reason.isEmpty {
-                    Text(reason).font(.caption).foregroundStyle(.fgSubtle).textSelection(.enabled)
+                    Text(reason).font(.secondaryText).foregroundStyle(.fgSubtle).textSelection(.enabled)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             StatusBadge(label: label, tone: tone)
         }
-        .font(.callout)
+        .font(.bodyText)
     }
 
     private typealias Status = WsModel.EmailDeliveryRecord.Status

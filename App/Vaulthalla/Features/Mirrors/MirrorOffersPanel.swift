@@ -56,7 +56,7 @@ struct MirrorOffersPanel: View {
                         }
                         if !outgoing.isEmpty {
                             Text(MirrorOfferCopy.outgoingTitle)
-                                .font(.caption.weight(.semibold))
+                                .font(.secondaryText.weight(.semibold))
                                 .foregroundStyle(.fgSubtle)
                                 .textCase(.uppercase)
                             ForEach(outgoing) { row in outgoingRow(row) }
@@ -90,14 +90,14 @@ struct MirrorOffersPanel: View {
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(1)
                 }
-                .font(.callout)
+                .font(.bodyText)
                 Text(facts(offer).joined(separator: "  ·  "))
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(2)
                 if !offer.description.isEmpty {
                     Text(offer.description)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .lineLimit(2)
                 }
@@ -131,13 +131,13 @@ struct MirrorOffersPanel: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(row.displayName)
-                        .font(.callout.weight(.medium))
+                        .font(.bodyText.weight(.medium))
                         .foregroundStyle(.fg)
                         .lineLimit(1)
                     StatusBadge(label: status.label, tone: status.tone.statusTone)
                 }
                 Text(status.sentence)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(2)
                     .help(status.sentence)

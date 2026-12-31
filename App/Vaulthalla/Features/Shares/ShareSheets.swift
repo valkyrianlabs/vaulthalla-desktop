@@ -87,7 +87,7 @@ struct ShareLinkSheet: View {
     private var sharingIsOff: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.groupTitle)
             Callout(tone: .warn, systemImage: "link.badge.plus") {
                 Text(policy.notice ?? "Sharing is turned off on this node.")
             }
@@ -109,16 +109,16 @@ struct ShareLinkSheet: View {
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .lineLimit(1)
                 if let row {
                     Text(row.place)
-                        .font(.callout.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgMuted)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text("It stays the same link, so nobody needs a new one, unless you let it open at another address.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
@@ -141,7 +141,7 @@ struct ShareLinkSheet: View {
                 if isRunning { ProgressView().controlSize(.small) }
                 if let missing = readyDraft?.missing, draft?.named == true {
                     Text(missing)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 Spacer()
@@ -252,7 +252,7 @@ struct ShareLinkSheet: View {
                     }
                     if let used = row?.share.downloadCount, used > 0 {
                         Text("\(used.formatted()) used so far.")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
@@ -281,7 +281,7 @@ struct ShareLinkSheet: View {
             }
         } footer: {
             Text("When somebody opens it: \(value.gives.whatTheySee(named: value.named, isDirectory: isDirectory))")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -298,7 +298,7 @@ struct ShareLinkSheet: View {
                 }
             }
             Text("Another one can allow less. You need every permission it grants.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         case .failed(let error):
             InlineProblem(error: error, subject: "the vault roles; the one that fits is used")
@@ -315,7 +315,7 @@ struct ShareLinkSheet: View {
         }
         let why = draft.unnamed == nil ? "This node doesn’t say who they are" : "Their addresses weren’t kept"
         return Text("\(who) can open it too. \(why), so changing this list takes them off it.")
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
     }
 
@@ -394,7 +394,7 @@ private struct ChoiceLabel: View {
         VStack(alignment: .leading, spacing: 1) {
             Label(title, systemImage: systemImage)
             Text(summary)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
         .padding(.vertical, 2)
@@ -426,7 +426,7 @@ struct RecipientsField: View {
                             .foregroundStyle(.fgSubtle)
                             .accessibilityLabel("Remove \(email)")
                         }
-                        .font(.caption)
+                        .font(.secondaryText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(.surface2, in: Capsule())
@@ -435,7 +435,7 @@ struct RecipientsField: View {
                 }
             }
             Text("You can paste several at once. They all get the same link.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
     }
@@ -514,25 +514,25 @@ struct ShareThroughSection: View {
             if moves {
                 Label("It gets a new link, which you send again. The one people have now stops working as soon as you save.",
                       systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
             }
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
             } else {
                 ShareAddressCheck(place: selected, queries: queries)
             }
             if let noRoom {
                 Label(noRoom, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
             }
             ForEach(places.servers.filter(\.canAllow)) { server in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(server.message ?? "\(server.name) may not hand out this node’s links yet.")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                     Spacer(minLength: 0)
                     Button("Allow It") {
@@ -588,7 +588,7 @@ struct ShareAddressCheck: View {
                 found(answer, again: { Task { await check.refresh() } })
             }
         }
-        .font(.caption)
+        .font(.secondaryText)
         .observing(check)
     }
 

@@ -18,11 +18,23 @@ nonisolated enum StatusTone: String, CaseIterable, Hashable, Sendable {
 
     var color: Color {
         switch self {
-        case .ok: Color(.sRGB, red: 0x34 / 255, green: 0xD3 / 255, blue: 0x99 / 255)
-        case .info: Color(.sRGB, red: 0x38 / 255, green: 0xBD / 255, blue: 0xF8 / 255)
-        case .warn: Color(.sRGB, red: 0xFB / 255, green: 0xBF / 255, blue: 0x24 / 255)
-        case .danger: Color(.sRGB, red: 0xF8 / 255, green: 0x71 / 255, blue: 0x71 / 255)
-        case .unknown: Color(.sRGB, red: 0x94 / 255, green: 0xA3 / 255, blue: 0xB8 / 255)
+        case .ok: .statusOk
+        case .info: .statusInfo
+        case .warn: .statusWarn
+        case .danger: .statusDanger
+        case .unknown: .statusUnknown
+        }
+    }
+
+    /// Each tone has its own shape, so nothing rests on telling the colors apart: a warning is a triangle, an error an
+    /// octagon. `.unknown` is also the neutral tone ("Stopped", "Turned off"), hence a dash and not a question mark.
+    var symbol: String {
+        switch self {
+        case .ok: "checkmark.circle.fill"
+        case .info: "info.circle.fill"
+        case .warn: "exclamationmark.triangle.fill"
+        case .danger: "xmark.octagon.fill"
+        case .unknown: "minus.circle"
         }
     }
 
@@ -38,48 +50,52 @@ nonisolated enum StatusTone: String, CaseIterable, Hashable, Sendable {
     }
 }
 
-/// The small round status indicator used in lists. `pulse` marks a transitional state (connecting).
-struct StatusDot: View {
+/// The status mark: its tone's color and its tone's shape. `pulse` marks a transitional state (connecting): a dotted
+/// circle, with a ring breathing around it. Hidden from VoiceOver, so put the status in words beside it or in the row's value.
+struct StatusSymbol: View {
     var tone: StatusTone
-    var size: CGFloat = 8
+    var size: CGFloat = 11
     var pulse = false
 
     @State private var expanded = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Circle()
-            .fill(tone.color)
-            .frame(width: size, height: size)
+        Image(systemName: pulse ? "circle.dotted" : tone.symbol)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(tone.color)
+            // The shapes differ in width; one box keeps the words after them in line.
+            .frame(width: size + 3, height: size + 3)
             .background {
-                if pulse && !reduceMotion {
+                if pulse, let loop = Motion.loop {
                     Circle()
-                        .fill(tone.color.opacity(expanded ? 0 : 0.6))
-                        .scaleEffect(expanded ? 2.4 : 1)
-                        .animation(.easeOut(duration: 1.2).repeatForever(autoreverses: false), value: expanded)
+                        .strokeBorder(tone.color.opacity(expanded ? 0 : 0.6), lineWidth: 1)
+                        .scaleEffect(expanded ? 1.6 : 0.8)
+                        .animation(loop, value: expanded)
                         .onAppear { expanded = true }
+                        .onDisappear { expanded = false }
                 }
             }
             .accessibilityHidden(true)
     }
 }
 
-/// A pill with a dot and a label, tinted by its tone (the web's `Badge` with `dot`).
+/// A status chip: always a symbol and a word, tinted by its tone (the web's `Badge`).
 struct StatusBadge: View {
     var label: String
     var tone: StatusTone
     var pulse = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            StatusDot(tone: tone, size: 6, pulse: pulse)
+        HStack(spacing: 5) {
+            StatusSymbol(tone: tone, pulse: pulse)
             Text(label)
                 .lineLimit(1)
         }
-        .font(.caption.weight(.medium))
+        .font(.secondaryText.weight(.medium))
         .foregroundStyle(tone.color)
-        .padding(.horizontal, 9)
-        .frame(height: 22)
+        .padding(.leading, 7)
+        .padding(.trailing, 10)
+        .frame(height: 24)
         .background(tone.soft, in: Capsule())
         .overlay { Capsule().strokeBorder(tone.line, lineWidth: 1) }
         .accessibilityElement(children: .combine)

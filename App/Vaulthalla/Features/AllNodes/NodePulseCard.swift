@@ -40,15 +40,15 @@ struct NodePulseCard: View {
 
     private func header(_ status: NodeConnectionStatus) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            StatusDot(tone: status.tone, size: 9, pulse: status.isTransitional)
+            StatusSymbol(tone: status.tone, size: 13, pulse: status.isTransitional)
                 .padding(.top, 6)
             VStack(alignment: .leading, spacing: 2) {
                 Text(node.displayName)
-                    .font(.headline)
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                 Text(subtitle(status))
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -106,7 +106,7 @@ struct NodePulseCard: View {
         }
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Label(text, systemImage: icon)
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -158,7 +158,7 @@ private struct PulseBody: View {
             if !(pulse.queries.isConnected), let at = pulse.updatedAt {
                 Label("Showing data from \(at.formatted(date: .omitted, time: .shortened)); reconnecting…",
                       systemImage: "bolt.horizontal.circle")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             health(digest)
@@ -186,12 +186,12 @@ private struct PulseBody: View {
                         .background(tone.soft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(Severity.headline(health.severity))
-                            .font(.subheadline.weight(.semibold))
+                            .font(.bodyText.weight(.semibold))
                             .foregroundStyle(.fg)
                         let counts = Severity.issueCount(errors: health.errorCount, warnings: health.warningCount)
                         Text(counts.isEmpty ? "Checked \(Format.relative(health.checkedAt))"
                                             : "\(counts) · checked \(Format.relative(health.checkedAt))")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                     Spacer(minLength: 0)
@@ -212,7 +212,7 @@ private struct PulseBody: View {
                                 model.selectNode(node.id, section: .overview)
                             }
                             .buttonStyle(.link)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .padding(.leading, 34)
                             .padding(.top, 2)
                         }
@@ -306,7 +306,7 @@ private struct PulseBody: View {
                           ? "\(cost.blockedSyncs24h) sync\(cost.blockedSyncs24h == 1 ? "" : "s") blocked (24 h)"
                           : "\(cost.criticalAlerts) critical budget alert\(cost.criticalAlerts == 1 ? "" : "s")",
                       systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.danger.color)
             }
         } else {
@@ -353,7 +353,7 @@ private struct AreaChips: View {
                     open(area)
                 } label: {
                     HStack(spacing: 5) {
-                        StatusDot(tone: tone, size: 6)
+                        StatusSymbol(tone: tone)
                         Text(area.title)
                             .foregroundStyle(.fgMuted)
                         if let detail {
@@ -361,7 +361,7 @@ private struct AreaChips: View {
                                 .foregroundStyle(tone.color)
                         }
                     }
-                    .font(.caption)
+                    .font(.secondaryText)
                     .padding(.horizontal, 8)
                     .frame(height: 22)
                     .background(.surface1, in: Capsule())
@@ -405,8 +405,7 @@ private struct FigureCell<Content: View>: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label.uppercased())
-                    .font(.caption2.weight(.medium))
-                    .tracking(0.6)
+                    .eyebrow()
                     .foregroundStyle(.fgSubtle)
                 content
             }
@@ -428,12 +427,15 @@ private struct FigureValue: View {
     }
 
     var body: some View {
-        Text(text)
-            .font(.body.weight(.semibold))
-            .monospacedDigit()
-            .foregroundStyle(tone?.color ?? .fg)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+        HStack(spacing: 4) {
+            if let tone { StatusSymbol(tone: tone) }
+            Text(text)
+                .font(.bodyText.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(tone?.color ?? .fg)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
     }
 }
 
@@ -444,7 +446,7 @@ private struct FigureHint: View {
 
     var body: some View {
         Text(text)
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
@@ -460,11 +462,11 @@ private struct PartHint<Value: Sendable & Hashable>: View {
         case .loading:
             ProgressView().controlSize(.mini).frame(height: 20)
         case .denied:
-            Label("No access", systemImage: "lock").font(.callout).foregroundStyle(.fgFaint)
+            Label("No access", systemImage: "lock").font(.secondaryText).foregroundStyle(.fgFaint)
         case .unsupported:
-            Text("Not on this version").font(.callout).foregroundStyle(.fgFaint)
+            Text("Not on this version").font(.secondaryText).foregroundStyle(.fgFaint)
         case .failed(let message):
-            Text(message).font(.caption).foregroundStyle(.fgFaint).lineLimit(2)
+            Text(message).font(.secondaryText).foregroundStyle(.fgFaint).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         case .value:
             EmptyView()
@@ -494,7 +496,7 @@ private struct PartLine<Value: Sendable & Hashable>: View {
                     .foregroundStyle(.fgFaint)
             }
             Text(text)
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -508,8 +510,7 @@ private struct RecentActivityList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("RECENT")
-                .font(.caption2.weight(.medium))
-                .tracking(0.6)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
             ForEach(Array(events.enumerated()), id: \.offset) { _, event in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -529,7 +530,7 @@ private struct RecentActivityList: View {
                         .lineLimit(1)
                         .layoutPriority(1)
                 }
-                .font(.caption)
+                .font(.secondaryText)
                 .help("\(Format.words(event.action)) \(event.path)\(event.user.map { " by \($0)" } ?? "")")
             }
         }

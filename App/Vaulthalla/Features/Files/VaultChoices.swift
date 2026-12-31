@@ -196,12 +196,12 @@ struct VaultChooserRow: View {
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(vault.name)
-                        .font(.body.weight(.medium))
+                        .font(.bodyText.weight(.medium))
                         .foregroundStyle(.fg)
                         .lineLimit(1)
                     if let detail {
                         Text(detail)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .lineLimit(1)
                     }
@@ -210,11 +210,11 @@ struct VaultChooserRow: View {
                 VaultLockBadge(state: lock)
                 if let shortcut {
                     Text(shortcut)
-                        .font(.caption.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgFaint)
                 }
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(.secondaryText.weight(.semibold))
                     .foregroundStyle(.fgFaint)
             }
             .padding(.horizontal, 8)

@@ -193,7 +193,7 @@ struct AgentsSettingsView: View {
             Section {
                 LabeledContent("Bridge") {
                     Text(path)
-                        .font(.callout.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgMuted)
                         .textSelection(.enabled)
                         .lineLimit(3)
@@ -208,7 +208,7 @@ struct AgentsSettingsView: View {
                         .foregroundStyle(StatusTone.warn.color)
                 case .stable(inApplications: false):
                     Text("Move Vaulthalla to Applications before adding it, so the path stays valid.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 case .stable(inApplications: true):
                     EmptyView()
@@ -222,7 +222,7 @@ struct AgentsSettingsView: View {
                     : "AI apps start the bridge themselves. It reaches the nodes this Mac is paired with, through the "
                         + "same pairing the app uses, whether or not Vaulthalla is open; This Mac's own vaults only "
                         + "while it is open.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
 
@@ -237,7 +237,7 @@ struct AgentsSettingsView: View {
                                     check: { Task { await apps.refresh(client, bridge: helper) } })
                         Toggle("Give it its own pairing on each node", isOn: ownPairing(client))
                             .toggleStyle(.checkbox)
-                            .font(.callout)
+                            .font(.bodyText)
                             .disabled(!model.isCredentialOwner || agents.accessProblem != nil)
                         if ownPairing(client).wrappedValue {
                             Picker("Its own pairings can do", selection: Binding(
@@ -246,19 +246,19 @@ struct AgentsSettingsView: View {
                                 ForEach(DeviceScope.allCases) { Text($0.displayName).tag($0) }
                             }
                             .pickerStyle(.segmented)
-                            .font(.callout)
+                            .font(.bodyText)
                             .disabled(!model.isCredentialOwner || agents.accessProblem != nil)
                             Text(agents.preferredScope(client).explanation + " On the node it is still the account "
                                 + "this Mac was paired by; this only lowers what that account may do through it. "
                                 + "Nodes that can't limit it (older servers) say so below.")
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                         }
                         if isAdded(client), !agents.prefersOwnPairing(client),
                            agents.pairedNodes.contains(where: { agents.use($0, by: client) == .mac }) {
                             HStack {
                                 Text("Uses this Mac's pairing.")
-                                    .font(.caption)
+                                    .font(.secondaryText)
                                     .foregroundStyle(.fgSubtle)
                                 Button("Give It Its Own") { Task { await upgrade(client) } }
                                     .controlSize(.small)
@@ -303,7 +303,7 @@ struct AgentsSettingsView: View {
                     + "refused (for apps added here; a registration made by hand without --client reaches every "
                     + "node with this Mac's pairing). Every paired node, including ones you pair later, is on for "
                     + "every app until you turn it off.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
 
@@ -412,11 +412,11 @@ struct ThisMacAgentAccess: View {
                     Text(count == 0 ? "No access" : count == 1 ? "1 vault" : "\(count) vaults")
                         .foregroundStyle(count == 0 ? Color.fgSubtle : Color.fgMuted)
                 }
-                .font(.callout)
+                .font(.bodyText)
             }
             Text("An app with access sees This Mac as one of its nodes, with the role you gave it on each vault, while "
                 + "Vaulthalla is open. Give or change access per vault in This Mac \u{25B8} Vaults \u{25B8} AI Apps.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
     }
@@ -439,7 +439,7 @@ struct AgentNodePairings: View {
             ForEach(node.pendingAgentRevocations, id: \.deviceID) { pending in
                 Label("Revoking \(pending.deviceName) is pending" + (pending.lastProblem.map { " (\($0))" } ?? "")
                       + ". Its key is already deleted on this Mac.", systemImage: "clock")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
             }
         }
@@ -458,7 +458,7 @@ struct AgentNodePairings: View {
                     .disabled(!model.isCredentialOwner || agents.accessProblem != nil)
                     .frame(minWidth: 110, alignment: .leading)
                 Text(label(use))
-                    .font(.callout)
+                    .font(.bodyText)
                     .foregroundStyle(tone(use).color)
                     .lineLimit(2)
                 Spacer()
@@ -473,7 +473,7 @@ struct AgentNodePairings: View {
             }
             if let outcome = agents.outcomes[key] {
                 Text(outcome.text)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(outcome.tone.color)
                     .textSelection(.enabled)
                 if outcome.offersChoice, use != .mac {
@@ -485,7 +485,7 @@ struct AgentNodePairings: View {
                 }
             }
         }
-        .font(.callout)
+        .font(.bodyText)
     }
 
     @ViewBuilder private func actions(_ use: AgentPairingCoordinator.Use, _ client: AgentClient) -> some View {
@@ -542,7 +542,7 @@ struct AgentNodePairings: View {
                     .foregroundStyle(.fgSubtle)
             }
         }
-        .font(.caption)
+        .font(.secondaryText)
         .padding(.leading, 120)
     }
 
@@ -584,11 +584,11 @@ private struct AgentAppRow: View {
                     Text(client.displayName)
                         .fontWeight(.medium)
                     Text(summary.text)
-                        .font(.callout)
+                        .font(.bodyText)
                         .foregroundStyle(summary.tone.color)
                     if let detail {
                         Text(detail)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .textSelection(.enabled)
                     }
@@ -602,7 +602,7 @@ private struct AgentAppRow: View {
             }
             if let message {
                 Text(message.text)
-                    .font(.callout)
+                    .font(.bodyText)
                     .foregroundStyle(message.tone.color)
                     .textSelection(.enabled)
             }
@@ -697,11 +697,11 @@ private struct CopyableCommand: View {
         VStack(alignment: .leading, spacing: 8) {
             if let caption {
                 Text(caption)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             Text(command)
-                .font(.callout.monospaced())
+                .font(.secondaryCode)
                 .foregroundStyle(.fg)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)

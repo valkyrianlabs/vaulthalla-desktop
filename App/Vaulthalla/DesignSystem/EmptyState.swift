@@ -20,12 +20,12 @@ struct EmptyState<Actions: View>: View {
                 .padding(.bottom, 16)
 
             Text(title)
-                .font(.headline)
+                .font(.groupTitle)
                 .foregroundStyle(.fg)
 
             if let message {
                 Text(message)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .frame(maxWidth: 420)
                     .padding(.top, 4)

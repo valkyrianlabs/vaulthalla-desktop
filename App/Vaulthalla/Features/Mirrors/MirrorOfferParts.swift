@@ -108,11 +108,11 @@ struct MirrorQuestionSheet: View {
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 8) {
                     Text(title)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(message)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)

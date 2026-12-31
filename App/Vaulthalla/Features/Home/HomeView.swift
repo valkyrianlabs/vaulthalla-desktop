@@ -135,7 +135,7 @@ private struct HomeWelcome: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(node.name).foregroundStyle(.fg)
                                     if let address = model.node(withID: node.id)?.endpoint.description {
-                                        Text(address).font(.caption).foregroundStyle(.fgSubtle)
+                                        Text(address).font(.secondaryText).foregroundStyle(.fgSubtle)
                                     }
                                 }
                                 Spacer(minLength: 8)
@@ -166,7 +166,7 @@ private struct HomeTiles: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        StatGrid(minimum: 190, uniformHeight: true) {
+        StatGrid(minimum: 220, uniformHeight: true) {
             if let mac = home.thisMac {
                 Button { model.showThisMacVaults() } label: {
                     StatTile(label: "This Mac", value: mac.headline, systemImage: "laptopcomputer", hint: mac.detail,
@@ -280,7 +280,7 @@ private struct HomeAttentionRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(item.subject)
-                        .font(.caption.weight(.medium))
+                        .font(.eyebrowText)
                         .foregroundStyle(.fgMuted)
                         .padding(.horizontal, 6)
                         .frame(height: 18)
@@ -290,7 +290,7 @@ private struct HomeAttentionRow: View {
                         .foregroundStyle(.fg)
                         .lineLimit(1)
                     Text(item.space == .thisMac ? "This Mac" : "Server")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgFaint)
                 }
                 if let message = item.message {
@@ -302,10 +302,10 @@ private struct HomeAttentionRow: View {
             }
             Spacer(minLength: 4)
             Image(systemName: "chevron.right")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(hovering ? Color.fgMuted : Color.fgFaint)
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))
@@ -331,7 +331,7 @@ private struct ThisMacSummaryPanel: View {
                 if mac.vaults.isEmpty {
                     Text(mac.waitingToSync > 0 ? "A vault placed on this Mac is waiting in Vaulthalla Cloud ▸ Storage."
                          : "No vaults on this Mac yet. Vaults you make here keep their keys on this Mac.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 ForEach(mac.vaults.prefix(Self.shown)) { vault in
@@ -342,7 +342,7 @@ private struct ThisMacSummaryPanel: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(vault.name).foregroundStyle(.fg).lineLimit(1)
                             Text(([vault.storedIn, vault.recoveredBy] + (vault.place.map { [$0] } ?? [])).joined(separator: " · "))
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                                 .lineLimit(1)
                         }
@@ -352,7 +352,7 @@ private struct ThisMacSummaryPanel: View {
                 }
                 if mac.vaults.count > Self.shown {
                     Text("and \(mac.vaults.count - Self.shown) more")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .padding(.leading, 34)
                         .padding(.top, 2)
@@ -412,12 +412,12 @@ private struct ServerSummaryRow: View {
     var body: some View {
         let status = model.status(for: node)
         HomeRow(action: { model.selectNode(row.id) }, help: "Open \(row.name)") {
-            StatusDot(tone: status.tone, pulse: status.isTransitional)
+            StatusSymbol(tone: status.tone, pulse: status.isTransitional)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.name).foregroundStyle(.fg).lineLimit(1)
                 Text(line(status))
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(row.needsAttention ? healthTone.color : Color.fgSubtle)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -482,7 +482,7 @@ private struct HomeRow<Content: View>: View {
         HStack(alignment: .center, spacing: 10) {
             content
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))

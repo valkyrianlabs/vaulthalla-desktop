@@ -70,7 +70,7 @@ struct EmailSheetButtons: View {
         HStack {
             if saver.isRunning {
                 ProgressView().controlSize(.small)
-                Text("Saving…").font(.callout).foregroundStyle(.fgSubtle)
+                Text("Saving…").font(.secondaryText).foregroundStyle(.fgSubtle)
             }
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }

@@ -80,7 +80,7 @@ struct SyncRoundPanel: View {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     (Text(entry.vaultName).foregroundStyle(.fg)
                         + Text(" to \(entry.remote.title)").foregroundStyle(.fgSubtle).fontWeight(.regular))
-                        .font(.headline)
+                        .font(.groupTitle)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
@@ -94,7 +94,7 @@ struct SyncRoundPanel: View {
                                     .init(round.fraction - round.doneFraction, .accentFill.opacity(0.45))], height: 10)
                     if let why = round.slowEndText {
                         Text(why)
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -115,9 +115,9 @@ struct SyncRoundPanel: View {
                         .font(.system(size: 50, weight: .semibold))
                         .tracking(-1.5)
                         .foregroundStyle(.fg)
-                        .contentTransition(.numericText())
+                        .contentTransition(Motion.isReduced ? .identity : .numericText())
                     Text("%")
-                        .font(.title2.weight(.medium))
+                        .font(.groupTitle.weight(.medium))
                         .foregroundStyle(.fgSubtle)
                 }
                 VStack(alignment: .leading, spacing: 1) {
@@ -128,7 +128,7 @@ struct SyncRoundPanel: View {
             .accessibilityElement(children: .combine)
             VStack(alignment: .leading, spacing: 1) {
                 Text(round.timeLeftText ?? (round.active.isEmpty && round.activeHidden == 0 ? "Nothing is moving" : "Measuring the speed"))
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
                 Text(round.bytesPerSecond.map { "\(SyncText.speed($0)) now" } ?? "No data in the last half minute")
                     .foregroundStyle(.fgSubtle)
@@ -159,7 +159,7 @@ struct SyncRoundPanel: View {
                     FailedFileRow(file: file, clock: clock, isEarlier: !fresh)
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
         }
     }
 
@@ -201,12 +201,12 @@ private struct MovingFileRow: View {
             }
             if file.isFetching {
                 Text("Fetched from another copy first: it is not on the server.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             if let retry = file.retryText(clock: clock, now: now) {
                 Text(retry)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -262,7 +262,7 @@ private struct FailedFileRow: View {
                 }
             }
             Text(reason)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -305,7 +305,7 @@ struct SyncFailedPanel: View {
                 }
                 .padding(.top, 5)
             }
-            .font(.callout)
+            .font(.bodyText)
         } actions: {
             StatusBadge(label: "\(round.failed.files.formatted()) failed", tone: .danger)
         }
@@ -321,7 +321,7 @@ struct SyncFooter<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             Divider().overlay(Color.line)
             FlowLayout(spacing: 20, lineSpacing: 5) { content }
-                .font(.callout)
+                .font(.secondaryText)
                 .monospacedDigit()
                 .foregroundStyle(.fgMuted)
         }
@@ -346,8 +346,6 @@ struct SyncBar: View {
     var parts: [Part]
     var height: CGFloat = 8
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         GeometryReader { proxy in
             HStack(spacing: 0) {
@@ -356,7 +354,7 @@ struct SyncBar: View {
                         .frame(width: proxy.size.width * min(1, part.fraction))
                 }
             }
-            .animation(reduceMotion ? nil : .linear(duration: 0.9), value: parts.map(\.fraction))
+            .animation(Motion.progress, value: parts.map(\.fraction))
         }
         .frame(height: height)
         .background(Color.surface3)
@@ -425,9 +423,9 @@ private struct SyncSignMark: ViewModifier {
                         switch sign {
                         case .moving: Circle().fill(Color.accentText).frame(width: 7, height: 7).padding(2)
                         case .trouble:
-                            Image(systemName: "exclamationmark.circle.fill")
+                            Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Color.black, StatusTone.warn.color)
+                                .foregroundStyle(Color.accentInk, StatusTone.warn.color)
                                 .frame(width: 11, height: 11)
                         }
                     }

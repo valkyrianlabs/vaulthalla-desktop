@@ -117,7 +117,7 @@ struct CredentialSheet: View {
                 if running {
                     ProgressView().controlSize(.small)
                     Text(original == nil ? "Checking with the provider…" : "Saving…")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 Spacer()

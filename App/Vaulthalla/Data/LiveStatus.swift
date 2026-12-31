@@ -23,7 +23,7 @@ struct LiveStatus<R: WsRequest>: View {
                         Text(query.isFetching ? "Updating…" : "Updated \(Self.time(updated))")
                             .monospacedDigit()
                     }
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .help("Refreshes on its own while this page is open. \(updated.formatted(date: .abbreviated, time: .standard))")
                 }
@@ -32,7 +32,7 @@ struct LiveStatus<R: WsRequest>: View {
                 Task { await query.refresh() }
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.caption.weight(.semibold))
+                    .font(.secondaryText.weight(.semibold))
             }
             .buttonStyle(.borderless)
             .foregroundStyle(.fgSubtle)

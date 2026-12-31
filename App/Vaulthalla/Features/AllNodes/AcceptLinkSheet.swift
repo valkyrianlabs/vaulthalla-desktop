@@ -27,10 +27,10 @@ struct AcceptLinkSheet: View {
                     .background(.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Accept a Link Request")
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                     Text("\(name) opens a window for another Vaulthalla server to ask. That server's admin starts the request there; you approve it here by picking the code it shows.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -73,14 +73,14 @@ struct AcceptLinkSheet: View {
         case .opening:
             spinner("Opening a window for linking…")
         case .busy:
-            Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+            Callout(tone: .warn) {
                 Text("Another pairing window is open")
                     .fontWeight(.medium)
                 Text("A device or a server is being paired on \(name), and only one window can be open at a time. Try again when it's done.")
                     .foregroundStyle(.fgMuted)
             }
         case .failed(let text):
-            Callout(tone: .danger, systemImage: "xmark.octagon") {
+            Callout(tone: .danger) {
                 Text("\(name) didn't open a window for linking.")
                     .fontWeight(.medium)
                 Text(text)
@@ -114,7 +114,7 @@ struct AcceptLinkSheet: View {
                 fact("This server") { Text(window.name).foregroundStyle(.fg) }
                 fact("Key") {
                     Text(window.key.map { DeviceFormat.grouped(DeviceFormat.hex($0)) } ?? "unknown")
-                        .font(.callout.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgMuted)
                         .textSelection(.enabled)
                 }
@@ -124,7 +124,7 @@ struct AcceptLinkSheet: View {
                             .foregroundStyle(.fgSubtle)
                     } else {
                         Text(window.addresses.joined(separator: "\n"))
-                            .font(.callout.monospaced())
+                            .font(.secondaryCode)
                             .foregroundStyle(.fgMuted)
                             .textSelection(.enabled)
                     }
@@ -133,20 +133,20 @@ struct AcceptLinkSheet: View {
                     Text(window.expiresAt.formatted(date: .omitted, time: .shortened)).foregroundStyle(.fgMuted)
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
 
             VStack(alignment: .leading, spacing: 6) {
                 step(1, "On the other server, choose Linked servers › Link a server in its web console (or Request a Link in Vaulthalla Desktop) and give it one of the addresses above.")
                 step(2, "It shows a six-digit code and its key. Check the key on its request below, then click the same code. A wrong code declines the request.")
             }
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgMuted)
 
             if let decision = acceptance.decision, let text = Self.text(decision) {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") { Text(text) }
+                Callout(tone: .warn) { Text(text) }
             }
             if let problem = acceptance.problem {
-                Callout(tone: .danger, systemImage: "xmark.octagon") { Text(problem).textSelection(.enabled) }
+                Callout(tone: .danger) { Text(problem).textSelection(.enabled) }
             }
 
             if acceptance.requests.isEmpty {
@@ -170,15 +170,15 @@ struct AcceptLinkSheet: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(.fg)
                 Text("from \(request.sourceIP)")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                 Spacer(minLength: 4)
                 if working == request.id { ProgressView().controlSize(.small) }
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Key").font(.caption).foregroundStyle(.fgSubtle)
+                Text("Key").font(.secondaryText).foregroundStyle(.fgSubtle)
                 Text(DeviceFormat.grouped(request.keyHex))
-                    .font(.caption.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgMuted)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -188,7 +188,7 @@ struct AcceptLinkSheet: View {
                     get: { proxies[request.id] ?? .init() }, set: { proxies[request.id] = $0 }))
             }
             Text("Which code does the other server show?")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
             HStack(spacing: 8) {
                 ForEach(request.codeChoices, id: \.self) { code in
@@ -196,7 +196,7 @@ struct AcceptLinkSheet: View {
                         linked.approve(request, code: code, proxy: proxies[request.id] ?? .init())
                     } label: {
                         Text(LinkRequest.spaced(code))
-                            .font(.system(.title3, design: .monospaced).weight(.semibold))
+                            .font(.groupCode.weight(.semibold))
                             .frame(minWidth: 110)
                             .padding(.vertical, 4)
                     }
@@ -235,7 +235,7 @@ struct AcceptLinkSheet: View {
     private func step(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("\(number)")
-                .font(.caption.weight(.semibold))
+                .font(.secondaryText.weight(.semibold))
                 .foregroundStyle(.accentText)
                 .frame(width: 18, height: 18)
                 .background(.accentSoft, in: Circle())

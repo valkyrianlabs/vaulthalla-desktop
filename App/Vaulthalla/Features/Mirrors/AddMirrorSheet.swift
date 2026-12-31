@@ -87,7 +87,7 @@ struct AddMirrorSheet: View {
                             }
                         }
                     }
-                    .font(.callout)
+                    .font(.bodyText)
                     MirrorChangeNote(change: change)
                 }
             }
@@ -125,12 +125,12 @@ struct AddMirrorSheet: View {
     private func field<Content: View>(_ label: String, hint: String?, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.callout.weight(.medium))
+                .font(.bodyText.weight(.medium))
                 .foregroundStyle(.fg)
             content()
             if let hint {
                 Text(hint)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         }

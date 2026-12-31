@@ -42,12 +42,12 @@ struct ReportSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Report a Problem")
-                .font(.title3.weight(.semibold))
+                .font(.groupTitle)
                 .foregroundStyle(.fg)
             Text("This is everything the report holds. Names of your nodes, vaults, people and devices, addresses and "
                  + "ids were replaced with labels before you saw it. File contents, file names and keys are never "
                  + "collected.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -69,7 +69,7 @@ struct ReportSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 ScrollView {
                     Text(text(of: selected ?? "summary", in: report))
-                        .font(.callout.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fg)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -109,7 +109,7 @@ struct ReportSheet: View {
                         .foregroundStyle(.fgSubtle)
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
             Spacer(minLength: 8)
             Button(receipt == nil ? "Cancel" : "Done") { dismiss() }
                 .keyboardShortcut(.cancelAction)

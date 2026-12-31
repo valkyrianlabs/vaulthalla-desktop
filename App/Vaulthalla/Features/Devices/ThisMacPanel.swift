@@ -16,7 +16,7 @@ struct ThisMacPanel: View {
     @State private var rotatingFrom: String?
     @State private var rotated = false
 
-    private static let termWidth: CGFloat = 120
+    private static let termWidth: CGFloat = 132
 
     var body: some View {
         Panel(title: "This Mac", subtitle: "How this Mac is paired with \(node.displayName).") {
@@ -41,7 +41,7 @@ struct ThisMacPanel: View {
                             }
                         }
                     }
-                    .font(.callout)
+                    .font(.bodyText)
                 }
 
                 ApprovalKeyWatchOffer(node: node)
@@ -49,7 +49,7 @@ struct ThisMacPanel: View {
 
                 if rotated {
                     Label("The node took the new key. This Mac now connects with it.", systemImage: "checkmark.circle")
-                        .font(.callout)
+                        .font(.bodyText)
                         .foregroundStyle(StatusTone.ok.color)
                 }
 
@@ -77,7 +77,7 @@ struct ThisMacPanel: View {
                         .help("Revoke this Mac on \(node.displayName) and delete its key here")
                     Spacer(minLength: 0)
                     Text("The key is rotated every 90 days on its own.")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .controlSize(.small)
@@ -101,7 +101,7 @@ struct ThisMacPanel: View {
                       help: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(term)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
             HStack(spacing: 6) {
                 Text(value)

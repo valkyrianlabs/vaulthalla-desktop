@@ -102,17 +102,17 @@ private struct OutsideEventRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("\(Text(event.vaultName).fontWeight(.medium)) · \([event.provider ?? event.remoteName, event.bucket].compactMap(\.self).joined(separator: " ")) · \(span)")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
             Text(OutsideText.headline(event))
-                .font(.body.weight(.semibold))
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(OutsideText.isPressing(event) ? StatusTone.warn.color : Color.fg)
             Text(([OutsideText.facts(event)] + OutsideText.missing(event)).joined(separator: "\n"))
                 .foregroundStyle(.fgMuted)
             if let jab = OutsideText.jab(event) { Text(jab).foregroundStyle(.fgSubtle) }
             if let deadline = OutsideText.deadline(event, clock: clock, now: now) {
                 Label(deadline, systemImage: "clock")
-                    .font(.callout.weight(.medium))
+                    .font(.bodyText.weight(.medium))
                     .foregroundStyle(StatusTone.warn.color)
                     .padding(.top, 2)
             }
@@ -183,7 +183,7 @@ private struct OutsideFileList: View {
                 Divider()
                 HStack(spacing: 8) {
                     Text(chosen.isEmpty ? "\(files.count.formatted()) of \(total.formatted()) files" : "\(chosen.count.formatted()) selected")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                     Spacer()
                     if !chosen.isEmpty {
@@ -216,7 +216,7 @@ private struct OutsideFileList: View {
                     .toggleStyle(.checkbox)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.callout.weight(.medium)).foregroundStyle(.fg)
+                Text(name).font(.bodyText.weight(.medium)).foregroundStyle(.fg)
                 Text(path.parent.rawValue).foregroundStyle(.fgSubtle)
             }
             .lineLimit(1)
@@ -240,7 +240,7 @@ private struct OutsideFileList: View {
             }
             .frame(width: 170, alignment: .trailing)
         }
-        .font(.caption)
+        .font(.secondaryText)
         .padding(10)
         .help(file.path)
     }

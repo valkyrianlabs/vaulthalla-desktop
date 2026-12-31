@@ -58,7 +58,7 @@ struct RecoverySettingsForm: View {
                          onRevert: { state.revert(); update.reset(); suspend.reset() }, onSave: save) {
             if !saved.warnings.isEmpty {
                 Section {
-                    Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Callout(tone: .warn) {
                         ForEach(saved.warnings, id: \.self) { Text($0) }
                     }
                 }
@@ -163,7 +163,7 @@ struct RecoverySettingsForm: View {
                         Text(title).foregroundStyle(.fg)
                         if saved.mode == mode {
                             Text("Current")
-                                .font(.caption2.weight(.semibold))
+                                .font(.eyebrowText)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1)
                                 .foregroundStyle(.accentText)
@@ -171,12 +171,12 @@ struct RecoverySettingsForm: View {
                         }
                     }
                     Text(hint)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                     if let unavailable {
                         Text(unavailable)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(StatusTone.warn.color)
                     }
                 }
@@ -267,7 +267,7 @@ struct RecoverySettingsForm: View {
         } icon: {
             Image(systemName: applied ? "checkmark.circle" : "clock")
         }
-        .font(.caption)
+        .font(.secondaryText)
         .foregroundStyle(applied ? Color.fgSubtle : StatusTone.warn.color)
     }
 

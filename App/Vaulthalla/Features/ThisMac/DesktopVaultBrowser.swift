@@ -163,10 +163,10 @@ struct DesktopVaultBrowser: View {
 
     private var footer: some View {
         HStack {
-            Text(status).font(.caption).foregroundStyle(.fgSubtle)
+            Text(status).font(.secondaryText).foregroundStyle(.fgSubtle)
             Spacer()
             Text("Read-only here. Names, sizes and dates come from the vault's own records on this Mac.")
-                .font(.caption).foregroundStyle(.fgSubtle)
+                .font(.secondaryText).foregroundStyle(.fgSubtle)
             Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
         }
         .padding(12)
@@ -222,7 +222,7 @@ struct DesktopVaultBrowser: View {
                         Text(item.name).lineLimit(1).truncationMode(.middle)
                         if searching {
                             Text(tree.path(of: item.parent ?? tree.rootUID))
-                                .font(.caption).foregroundStyle(.fgSubtle).lineLimit(1).truncationMode(.head)
+                                .font(.secondaryText).foregroundStyle(.fgSubtle).lineLimit(1).truncationMode(.head)
                         }
                     }
                 }
@@ -230,17 +230,18 @@ struct DesktopVaultBrowser: View {
             TableColumn("Date Modified") { item in
                 Text(item.modified?.formatted(date: .abbreviated, time: .shortened) ?? "--").foregroundStyle(.fgSubtle)
             }
-            .width(min: 110, ideal: 150)
+            .width(min: 124, ideal: 168)
             TableColumn("Size") { item in
                 Text(item.isDirectory ? "--" : item.size.map { Format.bytes(Int64(clamping: $0)) } ?? "--")
                     .foregroundStyle(.fgSubtle)
             }
-            .width(min: 60, ideal: 80)
+            .width(min: 68, ideal: 90)
             TableColumn("Kind") { item in
                 Text(DesktopVaultInfoPane.kind(item)).foregroundStyle(.fgSubtle).lineLimit(1)
             }
-            .width(min: 80, ideal: 130)
+            .width(min: 90, ideal: 146)
         }
+        .font(.secondaryText)
         .contextMenu(forSelectionType: String.self) { _ in
             EmptyView()
         } primaryAction: { ids in
@@ -297,12 +298,12 @@ private struct DesktopVaultInfoPane: View {
                 previewView
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .lineLimit(3)
                         .truncationMode(.middle)
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(1)
                 }

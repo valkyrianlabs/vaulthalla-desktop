@@ -169,7 +169,7 @@ private struct SyncConflictsScreen: View {
         let locked = rows.count - resolvable.count
         return HStack(spacing: 10) {
             Text(countText(rows.count, chosen: chosen.count, locked: locked))
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .monospacedDigit()
             Spacer(minLength: 0)
@@ -217,7 +217,7 @@ private struct SyncConflictsScreen: View {
                         Text(row.conflict.name)
                             .foregroundStyle(row.conflict.canOverwrite ? Color.fg : Color.fgSubtle)
                         Text(row.conflict.path)
-                            .font(.caption.monospaced())
+                            .font(.secondaryCode)
                             .foregroundStyle(.fgSubtle)
                             .truncationMode(.middle)
                     }
@@ -226,31 +226,31 @@ private struct SyncConflictsScreen: View {
                 .padding(.vertical, 3)
                 .help(row.conflict.canOverwrite ? row.conflict.path : ConflictResolution.noOverwrite)
             }
-            .width(min: 200, ideal: 280)
+            .width(min: 224, ideal: 314)
 
             TableColumn("Vault", value: \.sortVault) { row in
                 Text(row.conflict.vaultName)
                     .foregroundStyle(.fgMuted)
                     .lineLimit(1)
             }
-            .width(min: 80, ideal: 120)
+            .width(min: 90, ideal: 134)
 
             TableColumn("Local", value: \.sortLocal) { row in
                 ConflictSideCell(side: row.conflict.local)
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
 
             TableColumn("Remote", value: \.sortRemote) { row in
                 ConflictSideCell(side: row.conflict.remote)
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
 
             TableColumn("Detected", value: \.sortDetected) { row in
                 Text(Format.date(iso: row.conflict.createdAt).map { Format.relative($0) } ?? "Unknown")
                     .foregroundStyle(.fgMuted)
                     .help(Format.moment(iso: row.conflict.createdAt) ?? "")
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 78, ideal: 100)
 
             TableColumn("Resolve") { row in
                 HStack(spacing: 6) {
@@ -267,8 +267,9 @@ private struct SyncConflictsScreen: View {
                 .controlSize(.small)
                 .disabled(!row.conflict.canOverwrite || resolver.busy.contains(row.id))
             }
-            .width(min: 130, ideal: 140)
+            .width(min: 146, ideal: 156)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
@@ -392,7 +393,7 @@ private struct ConflictSideCell: View {
                 .foregroundStyle(.fgMuted)
                 .monospacedDigit()
             Text(Format.date(iso: side.modifiedAt).map { Format.relative($0) } ?? "Unknown")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
         .lineLimit(1)
@@ -418,7 +419,7 @@ private struct ConflictResultsPanel: View {
                             .foregroundStyle(.fgSubtle)
                     }
                 }
-                .font(.callout)
+                .font(.bodyText)
                 .lineLimit(2)
             }
         }
@@ -429,11 +430,11 @@ private struct ConflictResultsPanel: View {
         Panel(title: run.title, size: .card) {
             VStack(alignment: .leading, spacing: 8) {
                 if let stopped = run.stopped {
-                    HeaderBanner(tone: .warn, systemImage: "exclamationmark.triangle", text: stopped)
+                    HeaderBanner(tone: .warn, text: stopped)
                 }
                 if run.failures.isEmpty {
                     Label("Every selected conflict was resolved.", systemImage: "checkmark.circle")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                 } else if run.failures.count > 6 {
                     ScrollView { failures }

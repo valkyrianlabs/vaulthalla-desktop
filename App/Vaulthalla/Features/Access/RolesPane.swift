@@ -94,7 +94,7 @@ struct RolesPane: View {
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 160, ideal: 220)
+            .width(min: 180, ideal: 246)
 
             TableColumn("Description") { row in
                 Text(row.role.description.isEmpty ? "—" : row.role.description)
@@ -102,19 +102,19 @@ struct RolesPane: View {
                     .lineLimit(1)
                     .help(row.role.description)
             }
-            .width(min: 160, ideal: 300)
+            .width(min: 180, ideal: 336)
 
             TableColumn("Permissions", value: \.granted) { row in
                 PermissionMeter(granted: row.granted, total: row.role.permissions.count)
             }
-            .width(min: 110, ideal: 130)
+            .width(min: 124, ideal: 146)
 
             TableColumn("Accounts", value: \.holderSort) { row in
                 Text(row.holders.map(String.init) ?? "—")
                     .foregroundStyle(row.holders == nil ? Color.fgFaint : Color.fgMuted)
                     .monospacedDigit()
             }
-            .width(min: 60, ideal: 80)
+            .width(min: 68, ideal: 90)
             .defaultVisibility(kind == .admin ? .visible : .hidden)
 
             TableColumn("Updated", value: \.updated) { row in
@@ -122,8 +122,9 @@ struct RolesPane: View {
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
@@ -209,19 +210,19 @@ private struct RoleInspector: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(AccessFormat.roleLabel(role.name))
-                                    .font(.title3.weight(.semibold))
+                                    .font(.groupTitle)
                                     .foregroundStyle(.fg)
                                 if AccessRules.isBuiltin(kind, role.name) { Pill(text: "Built-in") }
                             }
                             Text(role.name)
-                                .font(.caption.monospaced())
+                                .font(.secondaryCode)
                                 .foregroundStyle(.fgSubtle)
                                 .textSelection(.enabled)
                         }
                     }
                     if !role.description.isEmpty {
                         Text(role.description)
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -253,7 +254,7 @@ private struct RoleInspector: View {
                     AccessInspectorSection("Accounts") {
                         if holders.isEmpty {
                             Text("No account holds this role.")
-                                .font(.callout)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                         } else {
                             InspectorList {
@@ -274,7 +275,7 @@ private struct RoleInspector: View {
                         ("Created", AccessFormat.day(epoch: createdAt) ?? "—"),
                         ("Updated", AccessFormat.day(epoch: role.updatedAt) ?? "—"),
                         ("Role ID", String(role.id)),
-                    ], termWidth: 96)
+                    ], termWidth: 106)
                 }
             }
             .padding(16)
@@ -299,7 +300,7 @@ private struct GrantSummary: View {
         let values = PermissionCatalog.snapshot(permissions)
         if groups.isEmpty {
             Text("The node sent no permissions for this role.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
@@ -314,7 +315,7 @@ private struct GrantSummary: View {
                     }
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
         }
     }
 }

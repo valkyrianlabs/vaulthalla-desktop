@@ -192,25 +192,24 @@ struct MoneyTile: View {
         let text = CostFormat.money(amount, currency)
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased())
-                .font(.caption2.weight(.medium))
-                .tracking(0.6)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
                 .lineLimit(1)
             if let text {
                 Text(text)
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .monospacedDigit()
                     .foregroundStyle(.fg)
                     .lineLimit(1)
             } else {
                 Text(CostFormat.notEstimated)
-                    .font(.body)
+                    .font(.bodyText)
                     .foregroundStyle(.fgFaint)
                     .frame(minHeight: 24, alignment: .leading)
             }
             if let line = text == nil ? missingHint : hint {
                 Text(line)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(1)
             }

@@ -24,7 +24,7 @@ struct ApprovalKeyWatchOffer: View {
                 if prompt == .touchIDOrPassword {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("This Mac's approval key on \(node.displayName) asks for Touch ID or your Mac's password.")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                         Button(replacing ? "Replacing…" : "Allow Apple Watch Too…") { Task { await replace() } }
                             .controlSize(.small)
@@ -32,12 +32,12 @@ struct ApprovalKeyWatchOffer: View {
                             .help("\(Self.explanation) You confirm the change once with Touch ID or your password; the current key stays in use unless \(node.displayName) takes the new one.")
                     }
                     Text(Self.explanation)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 if let note {
                     Text(note)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .textSelection(.enabled)
                 }

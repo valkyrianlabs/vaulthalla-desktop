@@ -21,8 +21,7 @@ struct ThisMacRecoveryGroup: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("THIS MAC")
-                    .font(.caption2.weight(.semibold))
-                    .tracking(0.8)
+                    .eyebrow()
                     .foregroundStyle(.fgSubtle)
                 Spacer()
                 Button("This Mac’s Vaults") { app.showThisMacVaults() }
@@ -34,7 +33,7 @@ struct ThisMacRecoveryGroup: View {
             }
             if held.isEmpty {
                 Text("This Mac holds no vaults of its own.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             } else {
                 ForEach(held) { record in
@@ -46,7 +45,7 @@ struct ThisMacRecoveryGroup: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(record.name).foregroundStyle(.fg)
                             Text(line.detail)
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

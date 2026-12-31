@@ -42,7 +42,7 @@ struct MirrorTakeoverSheet: View {
                     MirrorBullets(lines: MirrorActions.takeoverLines(p))
                 }
                 Text(MirrorCopy.takeoverSwitchHint(peer))
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
                 MirrorTypedName(label: MirrorCopy.takeoverType(row.vaultName), name: row.vaultName, text: $typed)

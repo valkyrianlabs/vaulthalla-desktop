@@ -205,12 +205,12 @@ struct FileInfoSidebar: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.groupTitle)
                 .foregroundStyle(.fg)
                 .lineLimit(3)
                 .truncationMode(.middle)
             Text(subtitle)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .lineLimit(1)
         }
@@ -261,13 +261,13 @@ struct FileInfoSidebar: View {
                 Text(info.details(for: item, vaultID: vaultID) == .pending
                      ? "The node is reading this file…"
                      : kind == .photo ? "Loading photo details…" : "Loading media details…")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         case .notOnServer:
             ShareInspectorSection(sectionTitle(item, kind)) {
                 Text(BucketFetch.noDetails)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -308,12 +308,12 @@ private struct FileWhereaboutsSection: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
-                .font(.callout)
+                .font(.bodyText)
                 if let note = whereabouts.note {
-                    Text(note).font(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                    Text(note).font(.secondaryText).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
                 }
             } else if let error = query.error {
-                Text(error.message).font(.caption).foregroundStyle(.fgSubtle)
+                Text(error.message).font(.secondaryText).foregroundStyle(.fgSubtle)
             } else {
                 ProgressView().controlSize(.small)
             }
@@ -355,7 +355,7 @@ struct FileInfoFactList: View {
                 }
             }
         }
-        .font(.callout)
+        .font(.bodyText)
     }
 
     static func text(_ value: FileInfoFact.Value) -> String {

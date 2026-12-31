@@ -462,7 +462,7 @@ final class FileGridItem: NSCollectionViewItem {
         nameField.maximumNumberOfLines = 2
         nameField.lineBreakMode = .byWordWrapping
         nameField.cell?.truncatesLastVisibleLine = true
-        nameField.font = .systemFont(ofSize: 12)
+        nameField.font = .systemFont(ofSize: 13)
         nameField.textColor = .labelColor
         for subview in [highlight, picture, nameField] {
             subview.translatesAutoresizingMaskIntoConstraints = false
@@ -518,9 +518,9 @@ final class FileGridItem: NSCollectionViewItem {
 
     private func updateHighlight() {
         highlight.layer?.backgroundColor = isSelected
-            ? NSColor(srgbRed: 0.13, green: 0.83, blue: 0.93, alpha: 0.16).cgColor : NSColor.clear.cgColor
+            ? NSColor(Color.selection).cgColor : NSColor.clear.cgColor
         highlight.layer?.borderWidth = isSelected ? 1 : 0
-        highlight.layer?.borderColor = NSColor(srgbRed: 0.13, green: 0.83, blue: 0.93, alpha: 0.45).cgColor
+        highlight.layer?.borderColor = NSColor(Color.accentFill.opacity(0.45)).cgColor
     }
 
     override func mouseDown(with event: NSEvent) {

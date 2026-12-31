@@ -112,7 +112,7 @@ struct NewVaultSheet: View {
                 .padding(.horizontal, 20)
             if pricingRefused, add.error != nil {
                 Text("Create the vault again to continue without choosing a pricing source.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .padding(.horizontal, 20)
                     .padding(.top, 6)
@@ -122,7 +122,7 @@ struct NewVaultSheet: View {
                 if add.isRunning {
                     ProgressView().controlSize(.small)
                     Text(draft.isS3 ? "Checking the bucket and creating the vault…" : "Creating the vault…")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 Spacer()
@@ -175,7 +175,7 @@ struct NewVaultSheet: View {
         } header: {
             VStack(alignment: .leading, spacing: 2) {
                 Text("New vault on \(node.displayName)")
-                    .font(.headline)
+                    .font(.groupTitle)
                 Text("Pick where the files live, then name it. Everything except the storage type can be changed later.")
                     .foregroundStyle(.fgSubtle)
             }
@@ -299,7 +299,7 @@ struct NewVaultSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(choice.title)
                         Text(choice.hint)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .fixedSize(horizontal: false, vertical: true)
                     }

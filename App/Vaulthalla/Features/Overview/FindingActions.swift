@@ -124,14 +124,14 @@ struct FindingStateLine: View {
 
     var body: some View {
         if let node, case .failed(let message)? = model.findingActivity(for: alert, on: node) {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
+            Label(message, systemImage: "xmark.octagon.fill")
+                .font(.secondaryText)
                 .foregroundStyle(StatusTone.danger.color)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         } else if let text = FindingWording.state(alert) {
             Label(text, systemImage: FindingWording.symbol(alert.state))
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .lineLimit(1)
                 .labelStyle(FindingLabelStyle())
@@ -225,8 +225,7 @@ struct SilencedFindingsList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("SILENCED")
-                .font(.caption2.weight(.semibold))
-                .kerning(0.6)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
                 .padding(.horizontal, 8)
                 .padding(.top, 8)
@@ -240,7 +239,7 @@ struct SilencedFindingsList: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(entry.nodeName)
-                                    .font(.caption.weight(.medium))
+                                    .font(.eyebrowText)
                                     .foregroundStyle(.fgMuted)
                                     .padding(.horizontal, 6)
                                     .frame(height: 18)
@@ -250,14 +249,14 @@ struct SilencedFindingsList: View {
                                     .foregroundStyle(.fgMuted)
                                     .lineLimit(1)
                                 Text(Severity.text(entry.alert.severity))
-                                    .font(.caption)
+                                    .font(.secondaryText)
                                     .foregroundStyle(StatusTone(severity: entry.alert.severity).color)
                             }
                             FindingStateLine(alert: entry.alert, node: entry.node)
                         }
                         Spacer(minLength: 4)
                     }
-                    .font(.callout)
+                    .font(.bodyText)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     FindingActionsMenu(alert: entry.alert, node: entry.node)
