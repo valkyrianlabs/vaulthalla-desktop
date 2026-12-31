@@ -45,7 +45,7 @@ public final class NodePulse {
     public let conflicts: NodeQuery<Ws.Sync.Conflicts.Summary>
     /// The findings with their state (`health.findings.list`), on a node that has the command: the background check
     /// asks it instead of the four numbers, since it carries them too.
-    public let findings: NodeQuery<Ws.Health.Findings.List>
+    public let findings: NodeQuery<HealthFindingsRead>
 
     public private(set) var activity: NodeDigest.Part<NodeDigest.Activity> = .loading
     public private(set) var isFetchingActivity = false
@@ -95,7 +95,7 @@ public final class NodePulse {
     /// The node's findings as last reported, when it has the command; nil otherwise (older Vaulthalla, no answer).
     public var healthFindings: HealthFindings? {
         guard queries.hasHealthFindings, let value = findings.value else { return nil }
-        return HealthFindings(value.health)
+        return HealthFindings(value)
     }
 
     /// The node's figures as they stand.
@@ -335,7 +335,7 @@ public final class NodePulse {
     public func perform(_ action: HealthFindingAction, findingClass: String, subject: String = "") async -> WsError? {
         switch await queries.perform(action, findingClass: findingClass, subject: subject) {
         case .success(let health):
-            findings.seed(.init(health: health))
+            findings.seed(.init(health: health, keeping: findings.value))
             return nil
         case .failure(let error):
             return error

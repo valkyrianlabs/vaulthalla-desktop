@@ -1,0 +1,119 @@
+public import Foundation
+public import VHContract
+
+/// One recorded series, ready to draw.
+public struct HealthTrend: Sendable, Hashable, Identifiable {
+    public struct Point: Sendable, Hashable {
+        public var date: Date
+        public var value: Double
+
+        public init(date: Date, value: Double) {
+            self.date = date
+            self.value = value
+        }
+    }
+
+    public var key: String
+    public var label: String
+    public var unit: String
+    /// In time order.
+    public var points: [Point]
+
+    public var id: String { key }
+
+    public init(key: String, label: String, unit: String, points: [Point]) {
+        self.key = key
+        self.label = label
+        self.unit = unit
+        self.points = points.sorted { $0.date < $1.date }
+    }
+
+    public init(_ serie: WsModel.StatsTrends.Serie) {
+        self.init(key: serie.key, label: serie.label.isEmpty ? serie.key : serie.label, unit: serie.unit,
+                  points: serie.points.filter(\.value.isFinite).map {
+                      Point(date: Date(timeIntervalSince1970: TimeInterval($0.createdAt)), value: $0.value)
+                  })
+    }
+
+    /// From zero, so a quiet line is low and flat instead of filling its box with noise.
+    public var domain: ClosedRange<Double> {
+        let lowest = min(0, points.map(\.value).min() ?? 0)
+        let highest = max(0, points.map(\.value).max() ?? 0)
+        return lowest...(highest > lowest ? highest : lowest + 1)
+    }
+
+    /// The points in unbroken runs. A silence longer than two and a half times the usual distance between samples ends one:
+    /// a sample that is late isn't a gap, one that is missing is.
+    public var runs: [[Point]] {
+        let steps = zip(points.dropFirst(), points).map { $0.date.timeIntervalSince($1.date) }.filter { $0 > 0 }.sorted()
+        guard !steps.isEmpty else { return points.isEmpty ? [] : [points] }
+        let limit = steps[(steps.count - 1) / 2] * 2.5
+        var runs: [[Point]] = []
+        for point in points {
+            if let last = runs.last?.last, point.date.timeIntervalSince(last.date) <= limit {
+                runs[runs.count - 1].append(point)
+            } else {
+                runs.append([point])
+            }
+        }
+        return runs
+    }
+}
+
+/// What the server recorded in the last day (`stats.system.trends`), and which series belongs to what.
+public struct DayTrends: Sendable, Hashable {
+    public static let hours: Int64 = 24
+
+    public var window: ClosedRange<Date>
+    public var series: [String: HealthTrend]
+
+    public init(until: Date, series: [HealthTrend]) {
+        window = until.addingTimeInterval(-Double(Self.hours) * 3_600)...until
+        self.series = Dictionary(series.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    public init(_ stats: WsModel.StatsTrends) {
+        self.init(until: Date(timeIntervalSince1970: TimeInterval(stats.checkedAt)), series: stats.series.map(HealthTrend.init))
+    }
+
+    /// A series there is something to draw of: one sample is no trend.
+    public func drawable(_ key: String) -> HealthTrend? { series[key].flatMap { $0.points.count > 1 ? $0 : nil } }
+
+    /// A card's metric and the series that recorded the same thing: more than one where a rule may compare another unit of it.
+    private static let recorded: [String: [String]] = [
+        "system.threadpools|pressure": ["threadpool_pressure"],
+        "system.threadpools|queue": ["threadpool_queue_depth"],
+        "system.connections|sessions": ["connections_active_ws"],
+        "system.connections|unauthenticated": ["connections_unauthenticated"],
+        "system.fuse|alertable_error_rate": ["fuse_error_rate"],
+        "system.fuse|avg_latency": ["fuse_latency_avg_ms"],
+        "system.db|connections": ["db_connection_pressure", "db_connections_total"],
+        "system.db|oldest_tx": ["db_oldest_transaction_age_seconds"],
+        "system.db|cache_hit": ["db_cache_hit_ratio"],
+        "system.retention|overdue": ["retention_trash_overdue_count"],
+        "system.retention|sync_backlog": ["retention_sync_backlog"],
+        "system.retention|audit_backlog": ["retention_audit_backlog"],
+        "system.retention|cache_expired": ["retention_cache_expired"],
+        "system.operations|pending": ["operations_pending"],
+        "system.operations|in_progress": ["operations_in_progress"],
+        "system.operations|stalled": ["operations_stalled"],
+        "system.operations|failed_24h": ["operations_failed_24h"],
+    ]
+
+    /// The series behind a finding's metric; `unit` prefers the one a rule's threshold can be drawn on.
+    public func trend(cardID: String, metricKey: String?, unit: String? = nil) -> HealthTrend? {
+        guard let metricKey else { return nil }
+        let found = (Self.recorded["\(cardID)|\(metricKey)"] ?? []).compactMap(drawable)
+        return found.first { $0.unit == unit } ?? found.first
+    }
+
+    /// The chart of a finding: the first value of its rule that was recorded, with the limit when both are in one unit.
+    public func chart(of finding: HealthFindings.Finding) -> (trend: HealthTrend, limit: FindingWhy.Evidence?)? {
+        for evidence in finding.why.evidence {
+            guard let trend = trend(cardID: finding.cardID, metricKey: evidence.metricKey, unit: evidence.unit) else { continue }
+            let drawable = evidence.unit == trend.unit && FindingWords.limit(evidence) != nil
+            return (trend, drawable ? evidence : nil)
+        }
+        return trend(cardID: finding.cardID, metricKey: finding.metricKey).map { ($0, nil) }
+    }
+}
