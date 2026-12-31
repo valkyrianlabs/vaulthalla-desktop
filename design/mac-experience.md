@@ -2,7 +2,7 @@
 
 Design for the epic of the same name (2026-11-26). It covers the menu bar item, running in the background, opening
 at login, the fleet summary, favourites, native notifications, acting on findings (acknowledge, silence, remedy)
-and filing a report. The server half is `design/health/findings.md` in `valkyrianlabs/vaulthalla-server`.
+and filing a report. The server half is `design/health/findings.md` in `vaulthalla/server`.
 
 It is built in three stages. Stage 1 needs nothing from the server. Each section says which stage it belongs to.
 
@@ -206,7 +206,7 @@ The state is the server's, so the console and every Mac agree. The server docume
 
 Decided by the maintainer (2026-11-26): a report goes to his own service, vaulthalla.cloud, directly, and only when
 the person chooses to send it; the service may open a draft item for triage in a private project. The contract
-both ends build to is `docs/design/report-intake.md` in valkyrianlabs/vaulthalla-cloud (`vh-report/1`). This
+both ends build to is `docs/design/report-intake.md` in vaulthalla/cloud (`vh-report/1`). This
 section is Desktop's half.
 
 **Where a report starts.** Any finding (panel, Overview, a notification's action), any error sheet, and Help ▸

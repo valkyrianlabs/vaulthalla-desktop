@@ -9,7 +9,7 @@ import VHFinder
 import VHNodes
 import VHVaultEngine
 
-/// Vaulthalla's File Provider extension: one domain per vault the operator selects (valkyrianlabs/vaulthalla-desktop#1, #4).
+/// Vaulthalla's File Provider extension: one domain per vault the operator selects (vaulthalla/desktop#1, #4).
 ///
 /// A thin adapter (design/architecture.md §7): every call goes to the domain's ``FinderReplica``: a ``VaultReplica``
 /// (VHFinder) for a vault on a server, or VHVault's ``EngineReplica`` for a Desktop-held vault (`desktop-<uid>`,

@@ -6,7 +6,7 @@ import VHCore
 import VHKeykit
 import VHRecovery
 
-/// The cloud's documented vectors (valkyrianlabs/vaulthalla-cloud docs/design/installation-requests.md and
+/// The cloud's documented vectors (vaulthalla/cloud docs/design/installation-requests.md and
 /// recovery-restore.md), which the cloud's and the server's own tests pin too.
 ///
 /// Worth: catches request signatures and restore codes that drift from the cloud's documented vectors.

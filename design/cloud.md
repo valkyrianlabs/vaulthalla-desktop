@@ -2,7 +2,7 @@
 
 Optional, and hidden until vaulthalla.cloud opens: `defaults write sh.vaulthalla.app cloud.enabled -bool YES` shows
 the **Vaulthalla Cloud** section in the sidebar (a Mac already linked shows it too). Nothing else in Desktop needs it.
-The design is [`cloud-storage.md`](cloud-storage.md); the protocols are valkyrianlabs/vaulthalla-cloud
+The design is [`cloud-storage.md`](cloud-storage.md); the protocols are vaulthalla/cloud
 `docs/design/installation-linking.md`, `installation-requests.md`, `key-manager.md`, `billing.md` and
 `recovery-restore.md`.
 

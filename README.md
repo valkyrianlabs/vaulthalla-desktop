@@ -1,6 +1,6 @@
 # Vaulthalla Desktop
 
-The native macOS cockpit for [Vaulthalla](https://github.com/valkyrianlabs/vaulthalla-server) deployments: pair your Mac with
+The native macOS cockpit for [Vaulthalla](https://github.com/vaulthalla/server) deployments: pair your Mac with
 each server once, then manage every node, browse vault files, show vaults in Finder, back up vault keys to 1Password,
 and give AI agents a safe MCP surface. Swift 6 and SwiftUI, macOS 27+, Apple Silicon.
 
@@ -58,7 +58,7 @@ account recovery key's formats come from vl-keykit's C API as `VLKeykit.xcframew
 `tools/keykit/openssl.pin`, checks its SHA-256 and OpenPGP signature, and links libcrypto statically. The library uses an
 isolated configuration directory, disables automatic configuration loading and cannot load external provider modules.
 CI checks reproducibility of the archive and checks the built app for dynamic OpenSSL links. The vl-keykit source
-tarball is committed under `tools/keykit/vendor/`, so no access to the private `valkyrianlabs/vl-keykit` repository is needed. The vault format
+tarball is committed under `tools/keykit/vendor/`, so no access to the private `vaulthalla/keykit` repository is needed. The vault format
 and the engine for Desktop-held vaults come the same way from vl-vaultfmt as `VLVaultfmt.xcframework`
 (`tools/vaultfmt/`, built into `build/vlvaultfmt/` against VLKeykit's vl-keykit source; its tarball is under
 `tools/vaultfmt/vendor/`). The vault permission rules that decide what AI apps may do in this Mac's vaults come from
@@ -297,7 +297,7 @@ its device keys in the login keychain, so macOS may ask whether `vaulthalla-mcp`
 
 ## Cryptographic sovereignty
 
-Vaulthalla's [Declaration of Sovereign Intent](https://github.com/valkyrianlabs/vaulthalla-server/blob/main/SOVEREIGNTY.md)
+Vaulthalla's [Declaration of Sovereign Intent](https://github.com/vaulthalla/server/blob/main/SOVEREIGNTY.md)
 (in the vaulthalla-server repository) is binding here too, for contributors and coding agents alike. The objective is
 cryptographic sovereignty, not compliance with an institutional profile: independently developed, publicly analysed,
 published constructions; as few dependencies on government-selected parameters and agency-designed primitives as

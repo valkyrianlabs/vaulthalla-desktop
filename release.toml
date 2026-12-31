@@ -6,7 +6,7 @@ requires = ">=0.8.0,<1"
 [project]
 name = "Vaulthalla Desktop"
 package = "vaulthalla-desktop"
-repository = "valkyrianlabs/vaulthalla-desktop"
+repository = "vaulthalla/desktop"
 
 [version]
 canonical = "VERSION"

@@ -7,7 +7,7 @@
 # The tarball is committed (as tools/rbac/vendor holds vl-rbac's), so no build, CI included, needs a token for the
 # vl-mcp repository. This one is
 # `git archive --format=tar.gz --prefix=vl-mcp-0.3.0/ c20dc8635f4f7b95317795026269a75e14d703b6`
-# of valkyrianlabs/vl-mcp (0.3.0, pull request #3: Host::open asks for the one vault a call names, and a callback may
+# of vaulthalla/mcp (0.3.0, pull request #3: Host::open asks for the one vault a call names, and a callback may
 # return a refusal; released as v0.3.0; the archive is reproducible from it).
 #
 # vl-mcp carries its own dependency (the committed nlohmann/json 3.12.0, checked by meson) and its xcframework script
