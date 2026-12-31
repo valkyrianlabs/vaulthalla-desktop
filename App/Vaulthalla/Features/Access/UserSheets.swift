@@ -65,7 +65,7 @@ struct FieldProblem: View {
         if let text {
             Text(text)
                 .font(.secondaryText)
-                .foregroundStyle(StatusTone.danger.color)
+                .toned(.danger)
         }
     }
 }

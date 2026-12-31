@@ -463,12 +463,15 @@ private struct PanelFigure: View {
             Text(label)
                 .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
-            Text(value ?? "–")
-                .font(.bodyText.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(value == nil ? Color.fgFaint : tone?.color ?? Color.fg)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            HStack(spacing: 4) {
+                if value != nil, let tone { StatusSymbol(tone: tone) }
+                Text(value ?? "–")
+                    .font(.bodyText.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(value == nil ? Color.fgFaint : tone?.color ?? Color.fg)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

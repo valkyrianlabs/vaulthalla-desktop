@@ -7,32 +7,52 @@ import VHNodes
 /// errnos behind them, how the error rates moved, and the filesystem and preview caches.
 struct FilesystemHealthPage: View {
     var queries: NodeQueries
-    var overview: WsModel.DashboardOverview?
+    var reading: HealthReading
 
     var body: some View {
         let fuse = queries.query(Ws.Stats.System.Fuse.self)
         let fsCache = queries.query(Ws.Stats.Fs.Cache.self)
         let httpCache = queries.query(Ws.Stats.Http.Cache.self)
         VStack(alignment: .leading, spacing: Theme.stackSpacing) {
-            HealthDetailSection(anchor: .fuse, title: "FUSE filesystem", overview: overview, query: fuse,
-                                subject: "FUSE statistics") { response in
-                FuseBody(stats: response.stats, card: overview?.cards.first { $0.id == HealthAnchor.fuse.cardID },
-                         queries: queries)
+            HealthLead(reading: reading, checks: [.filesystem], figures: [
+                .init(label: "Operations that failed", value: reading.card("system.fuse")?.metric("alertable_error_rate")?.display,
+                      trendKey: "fuse_error_rate"),
+                .init(label: "Average response", value: reading.card("system.fuse")?.metric("avg_latency")?.display,
+                      trendKey: "fuse_latency_avg_ms"),
+                .init(label: "Operations", value: reading.card("system.fuse")?.metric("ops")?.display,
+                      trendKey: "fuse_ops_per_second"),
+                .init(label: "Reads from cache", value: reading.card("system.fs_cache")?.metric("hit_rate")?.display,
+                      trendKey: "fs_cache_hit_rate"),
+            ])
+            .padding(.bottom, 8)
+            HealthDetailSection(anchor: .fuse, title: "Operations and errors", reading: reading, query: fuse,
+                                subject: "filesystem statistics", summary: { Self.describe($0.stats) }) { response in
+                FuseBody(stats: response.stats, card: reading.card(HealthAnchor.fuse.cardID), queries: queries)
             }
-            AdaptiveColumns(minColumnWidth: 520, spacing: Theme.stackSpacing) {
-                HealthDetailSection(anchor: .fsCache, title: "FS cache", overview: overview, query: fsCache,
-                                    subject: "cache statistics") { response in
-                    CacheBody(stats: response.stats)
-                }
-                HealthDetailSection(anchor: .httpCache, title: "Preview cache", overview: overview, query: httpCache,
-                                    subject: "cache statistics") { response in
-                    CacheBody(stats: response.stats)
-                }
+            HealthDetailSection(anchor: .fsCache, title: "Filesystem cache", reading: reading, query: fsCache,
+                                subject: "cache statistics", summary: { Self.describe($0.stats) }) { response in
+                CacheBody(stats: response.stats)
+            }
+            HealthDetailSection(anchor: .httpCache, title: "Preview cache", reading: reading, query: httpCache,
+                                subject: "cache statistics", summary: { Self.describe($0.stats) }) { response in
+                CacheBody(stats: response.stats)
             }
         }
         .observing(fuse, polling: HealthPolling.detail)
         .observing(fsCache, polling: HealthPolling.detail)
         .observing(httpCache, polling: HealthPolling.detail)
+    }
+
+    private static func describe(_ stats: WsModel.FuseStatsSnapshot) -> String {
+        guard stats.totalOps > 0 else { return "No traffic since the server started" }
+        return "\(Format.count(stats.totalOps)) operations since the server started, \(Format.count(stats.openHandlesCurrent)) files open"
+    }
+
+    private static func describe(_ stats: WsModel.CacheStatsSnapshot) -> String {
+        let requests = stats.hits + stats.misses
+        guard requests > 0 else { return "Not used yet" }
+        return "\(Format.percent(Double(stats.hits) / Double(requests), digits: 1)) of \(Format.count(requests)) reads served, "
+            + "\(Format.bytes(stats.usedBytes)) kept"
     }
 }
 
@@ -351,7 +371,7 @@ private struct FuseTrend: View {
         VStack(alignment: .leading, spacing: 8) {
             SubHeading("Error rates, last 24 hours")
             if let stats = trends.value?.stats {
-                let series = TrendSeries.pick(["fuse_error_rate", "fuse_expected_error_rate"], from: stats)
+                let series = HealthTrend.pick(["fuse_error_rate", "fuse_expected_error_rate"], from: stats)
                 if series.isEmpty {
                     Text("No snapshots in this window yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 } else {

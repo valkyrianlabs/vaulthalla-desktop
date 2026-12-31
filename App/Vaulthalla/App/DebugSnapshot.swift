@@ -32,6 +32,8 @@ import VHCore
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
 /// `-VHDebugServerSpaceSheet keep|stopKeeping|free|disk|cloud` opens that sheet for the item, and
 /// `-VHDebugFilesMenu YES` writes its menu (as icons) to `<name>.menu.txt`;
+/// `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading` sets what the Overview's health shows
+/// (`HealthScene`); `inspector` and `older` open the finding beside it;
 /// `-VHDebugSetupGuide <question id>|summary` opens a new server's setup guide there, `-VHDebugSetupGuideAnswered YES` with
 /// the recommended answers given (`SetupGuidePreviewData`);
 /// `-VHDebugVaultTrash YES`, with `-VHDebugVault <id>`, opens its settings on its trash;
@@ -149,6 +151,20 @@ enum DebugSnapshot {
                     }
                     try? await Task.sleep(for: .milliseconds(700))
                     print("VHDebugState after click \(point):", state(model))
+                }
+            }
+            // `-VHDebugHealth`: opens the finding, or lets the server go on, once the first answers are on screen.
+            if let scene = HealthScene.current, let node = model.selectedNode {
+                try? await Task.sleep(for: .seconds(1.5))
+                switch scene {
+                case .inspector, .older: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .resolved, .unreachable:
+                    HealthScene.moved.withLock { $0 = true }
+                    if let queries = model.liveQueries(for: node) {
+                        await HealthReading.overview(queries).refresh()
+                        await queries.healthFindings(includeCatalog: true).refresh()
+                    }
+                default: break
                 }
             }
             // `-VHDebugSnapshotDelay <seconds>`: wait longer before the capture (a sheet that runs a few steps first).

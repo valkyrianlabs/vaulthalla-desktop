@@ -87,6 +87,11 @@ private struct VaultsScreen: View {
         .observing(storage, polling: .seconds(30))
         .observing(users)
         .task(id: finderChoices.observation) { await finderChoices.observe() }
+        .task(id: model.vaultFocus) {
+            guard let vault = model.vaultFocus else { return }
+            model.vaultFocus = nil
+            (selection, showsInspector) = (vault, true)
+        }
         .task {
             if model.sessions != nil { await model.finderVaults.refresh() }
         }
@@ -97,7 +102,7 @@ private struct VaultsScreen: View {
         .frame(minWidth: 0, maxWidth: .infinity)
         .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
             inspector(rows: rows, finderEligible: finderEligible)
-                .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
+                .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -238,6 +243,7 @@ private struct VaultsScreen: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {

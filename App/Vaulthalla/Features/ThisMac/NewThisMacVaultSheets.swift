@@ -152,7 +152,7 @@ struct OwnBucketVaultForm: View {
             }
             if let step = desktop.creating, creating { Text(DesktopVaultsModel.words(step)).font(.secondaryText).foregroundStyle(.fgMuted) }
             if let problem = problem ?? (creating ? nil : desktop.problem) {
-                Text(problem).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                Text(problem).toned(.danger).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()
@@ -350,7 +350,7 @@ struct RecoverVaultSheet: View {
             Text("Its bucket").font(.bodyText.weight(.semibold))
             fields
             TextField("Name on this Mac (optional)", text: $name).textFieldStyle(.roundedBorder)
-            if let problem { Text(problem).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true) }
+            if let problem { Text(problem).toned(.danger).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 if working { ProgressView().controlSize(.small) }
                 Spacer()

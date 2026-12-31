@@ -139,7 +139,7 @@ private struct BudgetWindows: View {
                 if CostFormat.isPositive(trend.projectedOverage), let over = CostFormat.money(trend.projectedOverage, trend.currency) {
                     Text("over by \(over)")
                         .font(.secondaryText)
-                        .foregroundStyle(StatusTone.warn.color)
+                        .toned(.warn)
                 }
             }
             .font(.bodyText)

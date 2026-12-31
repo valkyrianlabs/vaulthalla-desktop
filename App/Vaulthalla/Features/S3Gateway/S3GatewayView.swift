@@ -129,7 +129,7 @@ private struct GatewayScreen: View {
                         .frame(maxHeight: .infinity)
                 }
             }
-            .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
+            .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar {
             if tab == .keys {

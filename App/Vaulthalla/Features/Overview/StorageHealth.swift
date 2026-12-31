@@ -6,29 +6,38 @@ import VHNodes
 /// The web console's Health → Storage: each vault's backend, the database, and retention cleanup.
 struct StorageHealthPage: View {
     var queries: NodeQueries
-    var overview: WsModel.DashboardOverview?
+    var reading: HealthReading
 
     var body: some View {
         let storage = queries.query(Ws.Stats.System.Storage.self)
         let db = queries.query(Ws.Stats.System.Db.self)
         let retention = queries.query(Ws.Stats.System.Retention.self)
         VStack(alignment: .leading, spacing: Theme.stackSpacing) {
-            HealthDetailSection(anchor: .storageBackend, title: "Storage backends", overview: overview, query: storage,
-                                subject: "storage backends") { response in
+            HealthLead(reading: reading, checks: [.storage, .database], figures: [
+                .init(label: "Vaults", value: reading.card("system.storage")?.metric("vaults")?.display),
+                .init(label: "Database size", value: reading.card("system.db")?.metric("size")?.display, trendKey: "db_size_bytes"),
+                .init(label: "Database connections", value: reading.card("system.db")?.metric("connections")?.display,
+                      trendKey: "db_connections_total"),
+                .init(label: "Reads from cache", value: reading.card("system.db")?.metric("cache_hit")?.display,
+                      trendKey: "db_cache_hit_ratio"),
+            ])
+            .padding(.bottom, 8)
+            HealthDetailSection(anchor: .storageBackend, title: "Vaults and their storage", reading: reading, query: storage,
+                                subject: "storage backends", summary: { Self.describe($0.stats) }) { response in
                 StorageBody(stats: response.stats)
             }
             if queries.supports(command: .trashServerGet) != .no { ServerTrashPanel(queries: queries) }
-            AdaptiveColumns(weights: [1.2, 1], minColumnWidth: 520, spacing: Theme.stackSpacing) {
-                HealthDetailSection(anchor: .database, title: "Database", overview: overview, query: db,
-                                    subject: "database statistics") { response in
+            Group {
+                HealthDetailSection(anchor: .database, title: "Database", reading: reading, query: db,
+                                    subject: "database statistics", summary: { $0.stats.map(Self.describe) }) { response in
                     if let stats = response.stats {
                         DatabaseBody(stats: stats)
                     } else {
                         Text("The daemon has no database statistics yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                     }
                 }
-                HealthDetailSection(anchor: .retention, title: "Retention & cleanup", overview: overview,
-                                    query: retention, subject: "retention") { response in
+                HealthDetailSection(anchor: .retention, title: "Retention and cleanup", reading: reading,
+                                    query: retention, subject: "retention", summary: { $0.stats.map(Self.describe) }) { response in
                     if let stats = response.stats {
                         RetentionBody(stats: stats)
                     } else {
@@ -40,6 +49,24 @@ struct StorageHealthPage: View {
         .observing(storage, polling: HealthPolling.detail)
         .observing(db, polling: HealthPolling.detail)
         .observing(retention, polling: HealthPolling.detail)
+    }
+
+    private static func describe(_ stats: WsModel.StorageBackendStats) -> String {
+        "\(Format.count(stats.activeVaultCount)) active, \(Format.count(stats.localVaultCount)) on this server only, "
+            + "\(Format.count(stats.s3VaultCount)) with a bucket"
+    }
+
+    private static func describe(_ stats: WsModel.DbStats) -> String {
+        guard stats.connected else { return "Not connected" }
+        return "\(Format.bytes(stats.dbSizeBytes)), \(Format.count(stats.connectionsTotal))"
+            + (stats.connectionsMax.map { " of \(Format.count($0))" } ?? "") + " connections"
+            + (stats.cacheHitRatio.map { ", \(Format.percent($0, digits: 1)) of reads from cache" } ?? "")
+    }
+
+    private static func describe(_ stats: WsModel.RetentionStats) -> String {
+        let late = stats.trashedFilesPastRetentionCount + stats.syncEventsPastRetentionCount + stats.auditLogEntriesPastRetentionCount
+        return "\(Format.count(stats.trashedFilesCount)) in the trash, "
+            + (late == 0 ? "nothing kept too long" : "\(Format.count(late)) kept longer than they should be")
     }
 }
 
@@ -193,7 +220,7 @@ private struct DatabaseBody: View {
                 StatTile(label: "Idle in transaction", value: Format.count(stats.connectionsIdleInTransaction))
                 StatTile(label: "Cache hit ratio", value: stats.cacheHitRatio.map { Format.percent($0) })
                 StatTile(label: "Oldest transaction",
-                         value: stats.oldestTransactionAgeSeconds.map { Format.duration(seconds: $0) })
+                         value: stats.oldestTransactionAgeSeconds.map { FindingWords.duration($0) })
                 StatTile(label: "Deadlocks", value: Format.count(stats.deadlocks))
                 StatTile(label: "Temp files", value: Format.bytes(stats.tempBytes))
                 StatTile(label: "Slow queries", value: stats.slowQueryCount.map(Format.count),
@@ -271,7 +298,7 @@ private struct RetentionBody: View {
         let days = { (value: Int64) in "\(value) days" }
         let withBytes = { (count: Int64, size: Int64) in "\(Format.count(count)) · \(Format.bytes(size))" }
         let age = { (count: Int64, seconds: Int64?) in
-            count == 0 ? "none" : seconds.map { Format.duration(seconds: $0) } ?? "—"
+            count == 0 ? "none" : seconds.map { FindingWords.duration($0) } ?? "—"
         }
         return [
             Row(key: "trash", label: "Trash", kept: withBytes(stats.trashedFilesCount, stats.trashedBytesTotal),

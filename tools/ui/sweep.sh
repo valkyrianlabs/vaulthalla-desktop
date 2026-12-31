@@ -22,6 +22,17 @@ for size in 980x640 1100x700 1600x1000; do
             failures=$((failures + 1))
         fi
     done
+    # The states of a server's health (`HealthScene`).
+    for scene in quiet one many inspector older resolved unreachable loading; do
+        png="$out/$size-health-$scene.png"
+        perl -e 'alarm 90; exec @ARGV' "$app" -VHDebugPreviewData YES -VHDebugSelect 1:overview -VHDebugHealth "$scene" \
+            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
+        status=$?
+        if [ ! -s "$png" ]; then
+            echo "FAIL $size health $scene (exit $status)"
+            failures=$((failures + 1))
+        fi
+    done
 done
 echo "renders in $out"
 [ "$failures" -eq 0 ]

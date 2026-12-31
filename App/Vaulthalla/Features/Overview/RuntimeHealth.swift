@@ -7,31 +7,63 @@ import VHNodes
 /// worker pools; the connected sessions.
 struct RuntimeHealthPage: View {
     var queries: NodeQueries
-    var overview: WsModel.DashboardOverview?
+    var reading: HealthReading
 
     var body: some View {
         let health = queries.query(Ws.Stats.System.Health.self)
         let pools = queries.query(Ws.Stats.System.Threadpools.self)
         let connections = queries.query(Ws.Stats.System.Connections.self)
         VStack(alignment: .leading, spacing: Theme.stackSpacing) {
-            HealthDetailSection(anchor: .systemHealth, title: "System health", overview: overview, query: health,
-                                subject: "system health") { response in
+            HealthLead(reading: reading, checks: [.runtime], figures: [
+                .init(label: "Sessions", value: reading.card("system.connections")?.metric("sessions")?.display,
+                      trendKey: "connections_active_ws"),
+                .init(label: "Tasks waiting", value: reading.card("system.threadpools")?.metric("queue")?.display,
+                      trendKey: "threadpool_queue_depth"),
+                .init(label: "Busiest pool", value: reading.card("system.threadpools")?.metric("pressure")?.display,
+                      trendKey: "threadpool_pressure"),
+            ])
+            .padding(.bottom, 8)
+            HealthDetailSection(anchor: .connections, title: "Connections", reading: reading, query: connections,
+                                subject: "connections", summary: { Self.describe($0.stats) }) { response in
+                ConnectionsBody(stats: response.stats)
+            }
+            HealthDetailSection(anchor: .systemHealth, title: "Services and dependencies", reading: reading, query: health,
+                                subject: "system health", summary: { Self.describe($0.stats.summary) }) { response in
                 SystemHealthBody(stats: response.stats)
             }
-            AdaptiveColumns(weights: [1.25, 1], minColumnWidth: 520, spacing: Theme.stackSpacing) {
-                HealthDetailSection(anchor: .threadPools, title: "Thread pools", overview: overview, query: pools,
-                                    subject: "thread pools") { response in
-                    ThreadPoolsBody(stats: response.stats)
-                }
-                HealthDetailSection(anchor: .connections, title: "Connections", overview: overview, query: connections,
-                                    subject: "connections") { response in
-                    ConnectionsBody(stats: response.stats)
-                }
+            HealthDetailSection(anchor: .threadPools, title: "Thread pools", reading: reading, query: pools,
+                                subject: "thread pools", summary: { Self.describe($0.stats) }) { response in
+                ThreadPoolsBody(stats: response.stats)
             }
         }
         .observing(health, polling: HealthPolling.detail)
         .observing(pools, polling: HealthPolling.detail)
         .observing(connections, polling: HealthPolling.detail)
+    }
+
+    /// "4 people, 3 on share links; the oldest for 6 h 12 min"
+    private static func describe(_ stats: WsModel.ConnectionStats) -> String {
+        guard stats.activeWsSessionsTotal > 0 else { return "Nobody is connected" }
+        let (people, shares) = (stats.activeHumanSessions, stats.activeShareSessions)
+        var parts: [String] = []
+        if people > 0 { parts.append("\(Format.count(people)) \(people == 1 ? "person" : "people")") }
+        if shares > 0 { parts.append("\(Format.count(shares)) on share links") }
+        if stats.activeUnauthenticatedSessions > 0 {
+            parts.append("\(Format.count(stats.activeUnauthenticatedSessions)) not signed in")
+        }
+        if parts.isEmpty { parts.append("\(Format.count(stats.activeWsSessionsTotal)) connected") }
+        return parts.joined(separator: ", ")
+            + (stats.oldestSessionAgeSeconds.map { "; the oldest for \(FindingWords.duration($0))" } ?? "")
+    }
+
+    private static func describe(_ summary: WsModel.SystemHealth.Summary) -> String {
+        "\(summary.servicesReady) of \(summary.servicesTotal) services running, \(summary.protocolsReady) of "
+            + "\(summary.protocolsTotal) protocols and \(summary.depsReady) of \(summary.depsTotal) dependencies ready"
+    }
+
+    private static func describe(_ stats: WsModel.ThreadPoolManagerSnapshot) -> String {
+        "\(Format.count(stats.totalIdleWorkerCount)) of \(Format.count(stats.totalWorkerCount)) workers idle, "
+            + (stats.totalQueueDepth == 0 ? "nothing waiting" : "\(Format.count(stats.totalQueueDepth)) waiting")
     }
 }
 
@@ -276,14 +308,14 @@ private struct ConnectionsBody: View {
                 center: Format.count(stats.activeWsSessionsTotal), caption: "sessions",
                 label: "Websocket sessions by kind")
             StatGrid(minimum: 170, uniformHeight: true) {
-                StatTile(label: "Oldest session", value: stats.oldestSessionAgeSeconds.map { Format.duration(seconds: $0) })
+                StatTile(label: "Oldest session", value: stats.oldestSessionAgeSeconds.map { FindingWords.duration($0) })
                 StatTile(label: "Oldest unauthenticated",
                          value: stats.activeUnauthenticatedSessions == 0 ? "none"
-                            : stats.oldestUnauthenticatedSessionAgeSeconds.map { Format.duration(seconds: $0) },
+                            : stats.oldestUnauthenticatedSessionAgeSeconds.map { FindingWords.duration($0) },
                          highlighted: focus?.metricKey == "unauthenticated")
-                StatTile(label: "Idle timeout", value: Format.duration(seconds: stats.idleTimeoutMinutes * 60))
-                StatTile(label: "Unauthenticated timeout", value: Format.duration(seconds: stats.unauthenticatedTimeoutSeconds))
-                StatTile(label: "Sweep interval", value: Format.duration(seconds: stats.sweepIntervalSeconds))
+                StatTile(label: "Idle timeout", value: FindingWords.duration(stats.idleTimeoutMinutes * 60))
+                StatTile(label: "Unauthenticated timeout", value: FindingWords.duration(stats.unauthenticatedTimeoutSeconds))
+                StatTile(label: "Sweep interval", value: FindingWords.duration(stats.sweepIntervalSeconds))
                 StatTile(label: "Errors (24 h)", value: stats.connectionErrors24h.map(Format.count))
             }
         }

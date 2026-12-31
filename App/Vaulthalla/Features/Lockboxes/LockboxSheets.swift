@@ -224,7 +224,7 @@ private struct LockboxFieldEditor: View {
             if let problem {
                 Text(problem.text)
                     .font(.secondaryText)
-                    .foregroundStyle(StatusTone.warn.color)
+                    .toned(.warn)
             }
         }
         .padding(.vertical, 4)

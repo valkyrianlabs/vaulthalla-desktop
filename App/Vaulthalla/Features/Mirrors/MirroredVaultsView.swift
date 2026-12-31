@@ -239,6 +239,7 @@ private struct MirrorListScreen: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: MirrorListRow.ID.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }), row.vault.vaultID > 0 {
@@ -270,7 +271,7 @@ private struct MirrorListScreen: View {
             Text("—").foregroundStyle(.fgFaint)
         } else if vault.pendingChanges > 0 {
             Text(Format.count(vault.pendingChanges))
-                .foregroundStyle(StatusTone.warn.color)
+                .toned(.warn)
                 .monospacedDigit()
                 .help(vault.role == .core ? "Changes numbered here that the mirror hasn't acknowledged yet"
                     : "Changes made here that the core hasn't confirmed yet")

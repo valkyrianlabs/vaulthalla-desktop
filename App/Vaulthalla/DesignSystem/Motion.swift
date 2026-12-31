@@ -48,6 +48,14 @@ enum Motion {
     /// A measured amount catching up with its latest reading.
     static var progress: Animation? { isReduced ? nil : .linear(duration: Duration.long.rawValue) }
 
+    /// How far a move has come after `elapsed` seconds, 0 to 1: for what is placed frame by frame (``TitleTravel``).
+    static func progress(after elapsed: Double, of duration: Duration, _ curve: Curve = .enter) -> Double {
+        let (x1, y1, x2, y2) = curve.points
+        return UnitCurve.bezier(startControlPoint: UnitPoint(x: Double(x1), y: Double(y1)),
+                                endControlPoint: UnitPoint(x: Double(x2), y: Double(y2)))
+            .value(at: min(max(elapsed / duration.rawValue, 0), 1))
+    }
+
     /// The live marker's ring: one long breath out and a rest as long. Nil under Reduce Motion.
     static var loop: Animation? {
         isReduced ? nil : animation(.long, .enter).delay(Duration.long.rawValue).repeatForever(autoreverses: false)

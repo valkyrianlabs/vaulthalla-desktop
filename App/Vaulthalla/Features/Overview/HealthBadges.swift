@@ -107,7 +107,7 @@ struct NodeHealthPill: View {
     }
 }
 
-/// The overview's attention items, worst first, each leading to its panel.
+/// What needs attention, worst first, each opening beside the Overview.
 private struct AttentionPopover: View {
     var node: Node
     var dismiss: () -> Void
@@ -118,24 +118,25 @@ private struct AttentionPopover: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Needs attention").font(.bodyText.weight(.semibold)).foregroundStyle(.fg)
             if let queries = model.liveQueries(for: node) {
-                let overview = queries.query(Ws.Stats.Dashboard.Overview.self, .init())
+                let reading = HealthReading(queries, syncing: nil)
                 Group {
-                    if let stats = overview.value?.stats {
+                    if let findings = reading.findings {
                         VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(AttentionOrder.sorted(stats.attention).enumerated()), id: \.offset) { _, item in
-                                IssueRow(severity: item.severity, title: item.title, message: item.message) {
-                                    model.openHealth(item)
+                            ForEach(FindingStack(findings).attention) { finding in
+                                IssueRow(severity: finding.severity, title: finding.name, message: finding.message) {
+                                    model.openHealth(.summary)
+                                    model.inspect(finding.id, on: node.id)
                                     dismiss()
                                 }
                             }
                         }
-                    } else if let error = overview.error {
+                    } else if let error = reading.failure {
                         InlineProblem(error: error, subject: "health")
                     } else {
                         ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 50)
                     }
                 }
-                .observing(overview)
+                .observingHealth(queries)
             }
             Divider()
             Button("Show Overview") {
@@ -146,15 +147,5 @@ private struct AttentionPopover: View {
         }
         .padding(14)
         .frame(width: 420)
-    }
-}
-
-/// Attention items worst first, the daemon's order within a severity.
-enum AttentionOrder {
-    static func sorted(_ items: [WsModel.DashboardOverview.AttentionItem]) -> [WsModel.DashboardOverview.AttentionItem] {
-        items.enumerated().sorted { lhs, rhs in
-            let (l, r) = (Severity.rank(lhs.element.severity), Severity.rank(rhs.element.severity))
-            return l == r ? lhs.offset < rhs.offset : l < r
-        }.map(\.element)
     }
 }

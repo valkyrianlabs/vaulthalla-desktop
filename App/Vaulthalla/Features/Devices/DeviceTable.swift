@@ -152,6 +152,7 @@ struct DeviceTable: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {

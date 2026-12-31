@@ -177,7 +177,7 @@ struct RecoverySettingsForm: View {
                     if let unavailable {
                         Text(unavailable)
                             .font(.secondaryText)
-                            .foregroundStyle(StatusTone.warn.color)
+                            .toned(.warn)
                     }
                 }
                 Spacer(minLength: 0)

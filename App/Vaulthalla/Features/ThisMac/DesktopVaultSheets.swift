@@ -47,7 +47,7 @@ struct RenameDesktopVaultSheet: View {
             Text("The new name shows here, in Finder, in the portal and on your other devices. It is sealed to your recovery key: Vaulthalla Cloud stores it without being able to read it.")
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Vault name", text: $name).textFieldStyle(.roundedBorder)
-            if let problem { Text(problem).foregroundStyle(StatusTone.danger.color) }
+            if let problem { Text(problem).toned(.danger) }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
@@ -103,7 +103,7 @@ struct OwnKeySheet: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let problem { Text(problem).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true) }
+            if let problem { Text(problem).toned(.danger).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 if checking { ProgressView().controlSize(.small) }
                 Spacer()
@@ -180,19 +180,19 @@ struct ManagedVaultForm: View {
             case .ready?:
                 TextField("Vault name", text: $name).textFieldStyle(.roundedBorder)
             case .offlineCopyNeeded?, .noAccountKey?:
-                Text(desktop.readiness!.sentence).foregroundStyle(StatusTone.warn.color).fixedSize(horizontal: false, vertical: true)
+                Text(desktop.readiness!.sentence).toned(.warn).fixedSize(horizontal: false, vertical: true)
                 Button("Go to Recovery Key") {
                     // From the This Mac space too, not only from a Vaulthalla Cloud pane.
                     app.showCloud(.recoveryKey)
                     done()
                 }
             case let r?:
-                Text(r.sentence).foregroundStyle(StatusTone.warn.color).fixedSize(horizontal: false, vertical: true)
+                Text(r.sentence).toned(.warn).fixedSize(horizontal: false, vertical: true)
             case nil:
                 ProgressView().controlSize(.small)
             }
             if let step = desktop.creating { Text(DesktopVaultsModel.words(step)).font(.secondaryText).foregroundStyle(.fgMuted) }
-            if let problem = desktop.problem { Text(problem).foregroundStyle(StatusTone.danger.color) }
+            if let problem = desktop.problem { Text(problem).toned(.danger) }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { done() }

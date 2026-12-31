@@ -4,48 +4,48 @@ import VHCore
 import VHIdentity
 import VHNodes
 
-/// The node's health once it's connected (`HealthPages`: the summary and the Runtime, Filesystem, Storage and
-/// Activity drill-downs, switched in the toolbar), how this Mac reaches it (`ConnectionPanel`), what Desktop itself
-/// knows about it, and the vault keys this Mac backs up for it (`KeyBackupPanel`). Without access to stats, the health part shows a calm denied state; the node's identity still shows.
+/// The node's health once it's connected: the state in words, what needs attention and one row per check, or one of the
+/// Runtime, Filesystem, Storage and Activity pages behind them (switched in the toolbar); a finding opens beside any of
+/// them. How this Mac reaches the node, its identity, its devices and the key backup are below, each behind its name.
+/// Without access to stats, the health part shows a calm denied state; the rest still shows.
 struct NodeOverviewView: View {
     var node: Node
 
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let page = model.healthPage
         let queries = model.liveQueries(for: node)
-        NodePage(node: node, section: .overview, title: page == .summary ? nil : page.title,
-                 subtitle: page == .summary ? nil : page.subtitle) {
-            if page == .summary, node.pairing.isPaired, let queries {
-                SetupGuidePanel(node: node, queries: queries, place: .first)
-            }
-            if let queries {
-                HealthPages(node: node, queries: queries, page: page)
-                    .environment(queries)
-            } else {
-                NodeUnavailablePanel(node: node, section: .overview)
-            }
-            if page == .summary {
-                AdaptiveColumns(minColumnWidth: 460, spacing: Theme.stackSpacing) {
-                    if node.pairing.isPaired {
-                        ConnectionPanel(node: node)
-                    }
-                    NodeIdentityPanel(node: node, queries: queries)
-                    if let queries, node.pairing.isPaired {
-                        DevicesSummaryPanel(node: node, queries: queries)
-                    }
-                }
-                if node.pairing.isPaired, let queries {
-                    SetupGuidePanel(node: node, queries: queries, place: .last)
-                    KeyBackupPanel(node: node, queries: queries)
+        ScrollViewReader { proxy in
+            Group {
+                if let queries, model.healthPage == .summary, !isDenied(queries) {
+                    summary(queries)
+                } else {
+                    page(queries)
                 }
             }
+            .task(id: model.healthTarget?.id) {
+                guard let anchor = model.healthTarget?.anchor else { return }
+                // Let the page lay out (it may have just switched) before scrolling to its part.
+                try? await Task.sleep(for: .milliseconds(180))
+                withAnimation(Motion.move(.slow)) { proxy.scrollTo(anchor, anchor: .top) }
+            }
+        }
+        // The content's own minimum width must not reach the inspector's split view.
+        .frame(minWidth: 0, maxWidth: .infinity)
+        .inspector(isPresented: inspecting) {
+            Group {
+                if let queries, let inspected = model.inspectedFinding {
+                    FindingInspector(inspected: inspected, node: node, queries: queries).environment(queries)
+                } else {
+                    Color.clear
+                }
+            }
+            .inspectorColumn(min: 320, ideal: 380, max: 480)
         }
         .background {
             if node.pairing.isPaired, let queries { SetupGuideRefresher(queries: queries) }
         }
-        // An All Nodes alert names the card it's about (`healthFocus`): open its panel and mark what's behind it.
+        // An area of an All Nodes card names the card it's about (`healthFocus`): open its part and mark what's behind it.
         .task(id: model.healthFocus) {
             guard let cardID = model.healthFocus else { return }
             model.healthFocus = nil
@@ -53,8 +53,162 @@ struct NodeOverviewView: View {
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
-                HealthPagePicker(overview: queries.flatMap { $0.query(Ws.Stats.Dashboard.Overview.self, .init()).value?.stats })
+                HealthPagePicker(overview: queries.flatMap { HealthReading.overview($0).value?.stats })
             }
+        }
+    }
+
+    private var inspecting: Binding<Bool> {
+        Binding(get: { model.inspectedFinding?.node == node.id }, set: { if !$0 { model.inspectedFinding = nil } })
+    }
+
+    /// Every health read needs the same permission: one calm state, not a page of refusals.
+    private func isDenied(_ queries: NodeQueries) -> Bool {
+        guard let error = HealthReading.overview(queries).error, case .denied = QueryProblem(error) else { return false }
+        return true
+    }
+
+    // MARK: The first page
+
+    private func summary(_ queries: NodeQueries) -> some View {
+        let reading = reading(queries)
+        let overview = HealthReading.overview(queries)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
+                HealthHeader(reading: reading, node: node, query: overview)
+                if node.pairing.isPaired { SetupGuidePanel(node: node, queries: queries, place: .first) }
+                if reading.overview == nil, reading.isReachable, let error = reading.failure {
+                    ProblemPanel(problem: QueryProblem(error), node: node, subject: "health") {
+                        Task { await overview.refresh() }
+                    }
+                } else {
+                    HealthSummary(reading: reading, node: node)
+                }
+                ServerDetails(node: node, queries: queries)
+                if node.pairing.isPaired { SetupGuidePanel(node: node, queries: queries, place: .last) }
+            }
+            .padding(Theme.pagePadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .topTrailing) { HealthArt(isLit: reading.isReachable && reading.headline != nil) }
+        }
+        .scrollContentBackground(.hidden)
+        .observingHealth(queries)
+        .environment(queries)
+    }
+
+    private func reading(_ queries: NodeQueries) -> HealthReading {
+        HealthReading(queries, syncing: model.syncFeed(for: node.id)?.sign?.text)
+    }
+
+    // MARK: The pages behind it
+
+    private func page(_ queries: NodeQueries?) -> some View {
+        let page = model.healthPage
+        return NodePage(node: node, section: .overview, title: page == .summary ? nil : page.title,
+                        subtitle: page == .summary ? nil : page.subtitle) {
+            if let queries {
+                Group {
+                    if isDenied(queries), let error = HealthReading.overview(queries).error {
+                        ProblemPanel(problem: QueryProblem(error), node: node, subject: "health") {}
+                    } else {
+                        detail(page, queries, reading(queries))
+                    }
+                }
+                .observingHealth(queries)
+                .environment(queries)
+            } else {
+                NodeUnavailablePanel(node: node, section: .overview)
+            }
+            if page == .summary { ServerDetails(node: node, queries: queries, startsOpen: queries == nil) }
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ page: HealthPage, _ queries: NodeQueries, _ reading: HealthReading) -> some View {
+        switch page {
+        case .summary: EmptyView()
+        case .runtime: RuntimeHealthPage(queries: queries, reading: reading)
+        case .filesystem: FilesystemHealthPage(queries: queries, reading: reading)
+        case .storage: StorageHealthPage(queries: queries, reading: reading)
+        case .activity: ActivityHealthPage(queries: queries, reading: reading)
+        }
+    }
+}
+
+/// What there is to know about the server besides its health, each part behind its name with the one thing it comes to.
+private struct ServerDetails: View {
+    var node: Node
+    var queries: NodeQueries?
+    /// Without a connection, how this Mac tries to reach the node is the answer: it is open then.
+    var startsOpen = false
+
+    @Environment(AppModel.self) private var model
+    @State private var connection: Bool?
+    @State private var identity: Bool?
+    @State private var devices = false
+    @State private var backup: Bool?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("This server").font(.groupTitle).foregroundStyle(.fg)
+                .padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+            if node.pairing.isPaired {
+                NamedDisclosure(title: "Connection", summary: route, systemImage: "network", isOpen: open($connection, startsOpen)) {
+                    ConnectionPanel(node: node)
+                }
+            }
+            NamedDisclosure(title: "Identity", summary: node.endpoint.description, systemImage: "server.rack",
+                            isOpen: open($identity, startsOpen || !node.pairing.isPaired)) {
+                NodeIdentityPanel(node: node, queries: queries)
+            }
+            if let queries, node.pairing.isPaired {
+                NamedDisclosure(title: "Devices", summary: deviceLine(queries), systemImage: "laptopcomputer.and.iphone", isOpen: $devices) {
+                    DevicesSummaryPanel(node: node, queries: queries)
+                }
+                let state = backupState(queries)
+                NamedDisclosure(title: "Key backup", summary: state.text, systemImage: "key", isOpen: open($backup, state.needsLook)) {
+                    if state.needsLook { StatusSymbol(tone: .warn, size: 13) }
+                } content: {
+                    KeyBackupPanel(node: node, queries: queries)
+                }
+            }
+        }
+        .environment(\.isNestedPanel, true)
+        .task(id: queries.map(ObjectIdentifier.init)) {
+            guard node.pairing.isPaired else { return }
+            await queries?.keyBackupGrants().observe()
+        }
+    }
+
+    private func open(_ choice: Binding<Bool?>, _ initially: Bool) -> Binding<Bool> {
+        Binding(get: { choice.wrappedValue ?? initially }, set: { choice.wrappedValue = $0 })
+    }
+
+    /// "VPN, 23 ms", "Local network, connecting"
+    private var route: String {
+        guard let route = model.route(for: node.id) else { return model.status(for: node).label }
+        let pace = route.isConnected ? route.rtt.map(ConnectionWords.milliseconds) : "connecting"
+        return [Optional(ConnectionWords.routeLabel(route)), pace].compactMap(\.self).joined(separator: ", ")
+    }
+
+    private func deviceLine(_ queries: NodeQueries) -> String {
+        guard let devices = PairingOffer.devices(queries).value?.devices else { return "Macs paired with your account" }
+        let live = devices.filter { !$0.revoked }.count
+        return "\(live) paired with your account"
+    }
+
+    private func backupState(_ queries: NodeQueries) -> (text: String?, needsLook: Bool) {
+        switch queries.keyBackupGrantStatus {
+        case .grant(let grant):
+            let needs = switch grant.state {
+            case .suspended, .inactive: true
+            case .revoked(_, let why): why != .turnedOff
+            case .active: false
+            }
+            return (KeyBackupGrantCopy.stateTitle(grant.state), needs)
+        case .none: return ("Off", false)
+        case .unsupported, .unknown: return (nil, false)
         }
     }
 }

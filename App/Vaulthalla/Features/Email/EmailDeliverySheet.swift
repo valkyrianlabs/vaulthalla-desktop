@@ -162,7 +162,7 @@ struct EmailDeliverySheet: View {
         if let problem {
             Text(problem)
                 .font(.bodyText)
-                .foregroundStyle(StatusTone.danger.color)
+                .toned(.danger)
         }
     }
 

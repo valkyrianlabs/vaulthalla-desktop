@@ -131,6 +131,7 @@ struct GatewayBucketsTab: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: String.self) { names in
             if let name = names.first, let row = rows.first(where: { $0.id == name }) {
@@ -216,7 +217,7 @@ private struct BucketNameField: View {
         if let problem = GatewayFormat.bucketNameProblem(name.trimmingCharacters(in: .whitespaces)) {
             Text(problem)
                 .font(.secondaryText)
-                .foregroundStyle(StatusTone.danger.color)
+                .toned(.danger)
         } else if let hint {
             Text(hint)
                 .font(.secondaryText)

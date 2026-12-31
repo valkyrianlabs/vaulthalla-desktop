@@ -138,7 +138,7 @@ private struct SharesScreen: View {
         .frame(minWidth: 0, maxWidth: .infinity)
         .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
             inspector(rows: rows)
-                .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
+                .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar { toolbar(vaults: vaults.value?.vaults ?? [], policy: policy) }
         .sheet(isPresented: $creating) {
@@ -288,7 +288,7 @@ private struct SharesScreen: View {
                     if row.refused != nil {
                         Text("Refused: no room")
                             .font(.secondaryText)
-                            .foregroundStyle(StatusTone.warn.color)
+                            .toned(.warn)
                     } else if let latest = row.share.transfers?.latest {
                         Text(ShareTransferText.brief(latest))
                             .font(.secondaryText)
@@ -324,6 +324,7 @@ private struct SharesScreen: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {

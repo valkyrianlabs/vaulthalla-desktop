@@ -8,7 +8,7 @@ import VHNodes
 /// snapshots, charted by unit with a value readout under the pointer.
 struct ActivityHealthPage: View {
     var queries: NodeQueries
-    var overview: WsModel.DashboardOverview?
+    var reading: HealthReading
 
     @State private var windowHours: Int64 = 168
 
@@ -16,16 +16,27 @@ struct ActivityHealthPage: View {
         let operations = queries.query(Ws.Stats.System.Operations.self)
         let trends = queries.query(Ws.Stats.System.Trends.self, .init(windowHours: windowHours))
         VStack(alignment: .leading, spacing: Theme.stackSpacing) {
-            HealthDetailSection(anchor: .operationQueue, title: "Operation queue", overview: overview,
-                                query: operations, subject: "operations") { response in
+            HealthLead(reading: reading, checks: [.operations], figures: [
+                .init(label: "Running", value: reading.card("system.operations")?.metric("in_progress")?.display,
+                      trendKey: "operations_in_progress"),
+                .init(label: "Waiting", value: reading.card("system.operations")?.metric("pending")?.display,
+                      trendKey: "operations_pending"),
+                .init(label: "Failed in 24 hours", value: reading.card("system.operations")?.metric("failed_24h")?.display,
+                      trendKey: "operations_failed_24h"),
+                .init(label: "Stuck", value: reading.card("system.operations")?.metric("stalled")?.display,
+                      trendKey: "operations_stalled"),
+            ])
+            .padding(.bottom, 8)
+            HealthDetailSection(anchor: .operationQueue, title: "Queue and recent failures", reading: reading,
+                                query: operations, subject: "operations", summary: { $0.stats.map(Self.describe) }) { response in
                 if let stats = response.stats {
                     OperationsBody(stats: stats)
                 } else {
                     Text("The daemon has no operation statistics yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
-            HealthDetailSection(anchor: .trends, title: "Trends", overview: overview, query: trends,
-                                subject: "trends") {
+            HealthDetailSection(anchor: .trends, title: "Trends", reading: reading, query: trends, subject: "trends",
+                                startsOpen: true, summary: { $0.stats.map(Self.describe) }) {
                 Picker("Window", selection: $windowHours) {
                     Text("24 h").tag(Int64(24))
                     Text("7 days").tag(Int64(168))
@@ -40,6 +51,17 @@ struct ActivityHealthPage: View {
         }
         .observing(operations, polling: HealthPolling.detail)
         .observing(trends, polling: HealthPolling.trends)
+    }
+
+    private static func describe(_ stats: WsModel.OperationStats) -> String {
+        let failures = stats.recentOperationErrors.count
+        let latest = stats.recentOperationErrors.compactMap(\.occurredAt).max()
+        guard failures > 0 else { return "No recent failure" }
+        return "\(failures) recent failure\(failures == 1 ? "" : "s")" + (latest.map { ", the last \(Format.relative(epoch: $0))" } ?? "")
+    }
+
+    private static func describe(_ stats: WsModel.StatsTrends) -> String {
+        "\(stats.series.count) recorded over \(stats.windowHours > 24 ? "\(stats.windowHours / 24) days" : "\(stats.windowHours) hours")"
     }
 }
 
@@ -58,11 +80,11 @@ private struct OperationsBody: View {
         VStack(alignment: .leading, spacing: 20) {
             StatGrid(minimum: 180, uniformHeight: true) {
                 StatTile(label: "Queued", value: Format.count(stats.pendingOperations),
-                         hint: stats.oldestPendingOperationAgeSeconds.map { "oldest \(Format.duration(seconds: $0))" })
+                         hint: stats.oldestPendingOperationAgeSeconds.map { "oldest \(FindingWords.duration($0))" })
                 StatTile(label: "In progress", value: Format.count(stats.inProgressOperations),
-                         hint: stats.oldestInProgressOperationAgeSeconds.map { "oldest \(Format.duration(seconds: $0))" })
+                         hint: stats.oldestInProgressOperationAgeSeconds.map { "oldest \(FindingWords.duration($0))" })
                 StatTile(label: "Stalled", value: Format.count(stats.stalledOperations),
-                         hint: "no progress for \(Format.duration(seconds: stats.staleThresholdSeconds))",
+                         hint: "no progress for \(FindingWords.duration(stats.staleThresholdSeconds))",
                          tone: stats.stalledOperations > 0 && (tone == .warn || tone == .danger) ? tone : nil,
                          highlighted: focus?.metricKey == "stalled" || focus?.code == "system.operations.stalled")
                 StatTile(label: "Failed (24 h)", value: Format.count(stats.failedOperations24h),
@@ -91,7 +113,7 @@ private struct OperationsBody: View {
                             .tint(.accentFill)
                         Text("\(Format.bytes(stats.uploadBytesReceivedActive)) of "
                              + "\(Format.bytes(stats.uploadBytesExpectedActive))"
-                             + (stats.oldestActiveUploadAgeSeconds.map { " · oldest \(Format.duration(seconds: $0))" } ?? ""))
+                             + (stats.oldestActiveUploadAgeSeconds.map { " · oldest \(FindingWords.duration($0))" } ?? ""))
                             .font(.secondaryText).monospacedDigit().foregroundStyle(.fgMuted)
                     } else {
                         Text(stats.activeShareUploads == 0 ? "No share uploads in flight." : "Upload progress isn't reported.")
@@ -161,31 +183,10 @@ private struct FailureRow {
 
 // MARK: - Trends
 
-/// One trend line, ready to chart.
-struct TrendSeries: Identifiable, Hashable {
-    struct Point: Hashable {
-        var date: Date
-        var value: Double
-    }
-
-    var key: String
-    var label: String
-    var unit: String
-    var points: [Point]
-    var id: String { key }
-
-    init(_ serie: WsModel.StatsTrends.Serie) {
-        key = serie.key
-        label = serie.label
-        unit = serie.unit
-        points = serie.points
-            .filter(\.value.isFinite)
-            .map { Point(date: Date(timeIntervalSince1970: TimeInterval($0.createdAt)), value: $0.value) }
-    }
-
+extension HealthTrend {
     /// The series named by `keys` that share the first one's unit, in that order.
-    static func pick(_ keys: [String], from stats: WsModel.StatsTrends) -> [TrendSeries] {
-        let found = keys.compactMap { key in stats.series.first { $0.key == key }.map(TrendSeries.init) }
+    static func pick(_ keys: [String], from stats: WsModel.StatsTrends) -> [HealthTrend] {
+        let found = keys.compactMap { key in stats.series.first { $0.key == key }.map { HealthTrend($0) } }
         guard let unit = found.first?.unit else { return [] }
         return found.filter { $0.unit == unit && !$0.points.isEmpty }
     }
@@ -197,7 +198,7 @@ struct TrendSeries: Identifiable, Hashable {
         case "bytes": Format.bytes(Int64(value.rounded()))
         case "bytes/s", "bytes_per_second": Format.bytes(Int64(value.rounded())) + "/s"
         case "ms": Format.milliseconds(value)
-        case "seconds", "s": Format.duration(seconds: Int64(value.rounded()))
+        case "seconds", "s": FindingWords.duration(Int64(value.rounded()))
         case "count", "": value.formatted(.number.precision(.fractionLength(0...1)))
         default: value.formatted(.number.precision(.fractionLength(0...2))) + " " + unit
         }
@@ -206,7 +207,7 @@ struct TrendSeries: Identifiable, Hashable {
 
 /// Lines over time with axes and a pointer readout: hover the chart to read every series at that moment.
 struct TrendChart: View {
-    var series: [TrendSeries]
+    var series: [HealthTrend]
     var height: CGFloat = 150
 
     @State private var selected: Date?
@@ -220,7 +221,7 @@ struct TrendChart: View {
                         Capsule().fill(color(index)).frame(width: 12, height: 3)
                         Text(serie.label).lineLimit(1)
                         if let value = value(of: serie, at: selected) ?? serie.points.last?.value {
-                            Text(TrendSeries.format(value, unit: unit))
+                            Text(HealthTrend.format(value, unit: unit))
                                 .monospacedDigit()
                                 .foregroundStyle(.fg)
                         }
@@ -257,7 +258,7 @@ struct TrendChart: View {
                     AxisGridLine().foregroundStyle(Color.line)
                     AxisValueLabel {
                         if let number = value.as(Double.self) {
-                            Text(TrendSeries.format(number, unit: unit)).foregroundStyle(Color.fgSubtle)
+                            Text(HealthTrend.format(number, unit: unit)).foregroundStyle(Color.fgSubtle)
                         }
                     }
                 }
@@ -278,7 +279,7 @@ struct TrendChart: View {
     }
 
     /// The series' value nearest to `date`.
-    private func value(of serie: TrendSeries, at date: Date?) -> Double? {
+    private func value(of serie: HealthTrend, at date: Date?) -> Double? {
         guard let date else { return nil }
         return serie.points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }?.value
     }
@@ -309,7 +310,7 @@ private struct TrendsBody: View {
 
     var body: some View {
         if let stats, !stats.series.isEmpty {
-            let charts = Self.charts.map { ($0.title, TrendSeries.pick($0.keys, from: stats)) }.filter { !$1.isEmpty }
+            let charts = Self.charts.map { ($0.title, HealthTrend.pick($0.keys, from: stats)) }.filter { !$1.isEmpty }
             VStack(alignment: .leading, spacing: 14) {
                 FillingGrid(minimum: 380, spacing: 12) {
                     ForEach(charts, id: \.0) { title, series in
@@ -328,7 +329,7 @@ private struct TrendsBody: View {
                         .font(.secondaryText).monospacedDigit().foregroundStyle(.fgSubtle)
                 }
                 if let extra, let serie = stats.series.first(where: { $0.key == extra }) {
-                    ChartCard(title: serie.label, series: [TrendSeries(serie)])
+                    ChartCard(title: serie.label, series: [HealthTrend(serie)])
                 }
             }
         } else {
@@ -341,7 +342,7 @@ private struct TrendsBody: View {
 
     private struct ChartCard: View {
         var title: String
-        var series: [TrendSeries]
+        var series: [HealthTrend]
 
         var body: some View {
             VStack(alignment: .leading, spacing: 8) {

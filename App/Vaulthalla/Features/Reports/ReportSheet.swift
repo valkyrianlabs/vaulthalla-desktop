@@ -64,6 +64,7 @@ struct ReportSheet: View {
                 }
             }
             .listStyle(.sidebar)
+            .vaulthallaSelection(selected)
             .frame(minWidth: 170, idealWidth: 190, maxWidth: 240)
 
             VStack(alignment: .leading, spacing: 10) {

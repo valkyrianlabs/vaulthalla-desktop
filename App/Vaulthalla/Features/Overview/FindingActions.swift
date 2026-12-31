@@ -54,10 +54,8 @@ extension AppModel {
         switch route {
         case .health(let page, let anchor):
             openHealth(page, anchor: anchor, code: alert.code, metricKey: alert.metricKey)
-        case .section(let section):
-            select(section)
-        case .priceCatalog:
-            openPriceCatalog()
+        case let route:
+            follow(route)
         }
     }
 }
@@ -248,9 +246,12 @@ struct SilencedFindingsList: View {
                                     .fontWeight(.medium)
                                     .foregroundStyle(.fgMuted)
                                     .lineLimit(1)
-                                Text(Severity.text(entry.alert.severity))
-                                    .font(.secondaryText)
-                                    .foregroundStyle(StatusTone(severity: entry.alert.severity).color)
+                                HStack(spacing: 3) {
+                                    StatusSymbol(tone: StatusTone(severity: entry.alert.severity))
+                                    Text(Severity.text(entry.alert.severity))
+                                }
+                                .font(.secondaryText)
+                                .foregroundStyle(StatusTone(severity: entry.alert.severity).color)
                             }
                             FindingStateLine(alert: entry.alert, node: entry.node)
                         }

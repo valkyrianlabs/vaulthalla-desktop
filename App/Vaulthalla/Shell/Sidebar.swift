@@ -91,6 +91,7 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .vaulthallaSelection(selection.wrappedValue)
         .scrollContentBackground(.hidden)
         .background { Color.rail.ignoresSafeArea() }
         // The list fills the column and never decides the window's minimum height, as the detail's page doesn't

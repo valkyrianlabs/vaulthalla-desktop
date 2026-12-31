@@ -48,6 +48,10 @@ struct SettingsView: View {
             }
         }
         .frame(width: 520)
+        // The panel colour, not the system's grey, behind every pane's own groups.
+        .scrollContentBackground(.hidden)
+        .background { Color.canvasRaised.ignoresSafeArea() }
+        .containerBackground(Color.canvasRaised, for: .window)
         .preferredColorScheme(.dark)
         .tint(.accentFill)
     }
@@ -109,7 +113,7 @@ private struct MenuBarSettingsSection: View {
             if let problem = login.problem {
                 Text(problem)
                     .font(.bodyText)
-                    .foregroundStyle(StatusTone.warn.color)
+                    .toned(.warn)
             }
         }
         .onChange(of: scenePhase) { _, _ in login.refresh() }

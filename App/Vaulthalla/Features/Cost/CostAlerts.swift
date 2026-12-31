@@ -122,6 +122,7 @@ struct CostAlertsList: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let alert = alerts.first(where: { $0.id == id }), alert.acknowledgedAt == nil {

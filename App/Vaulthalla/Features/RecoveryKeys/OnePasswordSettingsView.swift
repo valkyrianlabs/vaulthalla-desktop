@@ -53,7 +53,7 @@ struct OnePasswordSettingsView: View {
                 if notificationsDenied {
                     Text("macOS didn't allow notifications. Turn them on for Vaulthalla in System Settings → Notifications.")
                         .font(.bodyText)
-                        .foregroundStyle(StatusTone.warn.color)
+                        .toned(.warn)
                 }
             } footer: {
                 Text("Vaulthalla checks every paired node every 5 minutes while it runs. Keys themselves only move when you back up or restore.")

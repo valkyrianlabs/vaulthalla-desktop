@@ -225,7 +225,7 @@ nonisolated enum HealthPreviewData: PreviewFeature {
         let wave = { (t: Double, period: Double) in (sin(t * .pi * 2 * period) + 1) / 2 }
         return WsModel.StatsTrends(scope: "system", windowHours: hours, series: [
             serie("fuse_ops_per_second", "FUSE ops/sec", "ops/s") { 40 + 220 * wave($0, 7) },
-            serie("fuse_error_rate", "FUSE alertable error rate", "ratio") { $0 > 0.82 ? 0.004 + 0.02 * wave($0, 30) : 0.0004 },
+            serie("fuse_error_rate", "FUSE alertable error rate", "ratio") { $0 > 0.82 && HealthScene.active?.isEmpty != true ? 0.021 + 0.004 * wave($0, 30) : 0.0004 + 0.002 * wave($0, 9) },
             serie("fuse_expected_error_rate", "FUSE expected error rate", "ratio") { 0.04 + 0.03 * wave($0, 7) },
             serie("fuse_latency_avg_ms", "FUSE latency", "ms") { 0.4 + 1.6 * wave($0, 5) },
             serie("operations_pending", "Pending operations", "count") { (4 * wave($0, 3)).rounded() },
@@ -233,6 +233,9 @@ nonisolated enum HealthPreviewData: PreviewFeature {
             serie("threadpool_pressure", "Max thread pool pressure", "ratio") { 0.05 + 0.2 * wave($0, 6) },
             serie("fs_cache_hit_rate", "FS cache hit rate", "ratio") { 0.95 + 0.04 * wave($0, 2) },
             serie("db_cache_hit_ratio", "DB cache hit ratio", "ratio") { 0.99 + 0.009 * wave($0, 3) },
+            serie("db_connections_total", "Database connections", "count") {
+                HealthScene.current == .many ? 60 + 26 * $0 : (11 + 3 * wave($0, 5)).rounded()
+            },
             serie("db_size_bytes", "Database size", "bytes") { 380_000_000 + 32_000_000 * $0 },
             serie("connections_active_ws", "Active sessions", "count") { (3 + 6 * wave($0, 7)).rounded() },
         ], checkedAt: now - 5)
