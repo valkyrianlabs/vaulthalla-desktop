@@ -116,12 +116,12 @@ apps in Settings › Agents too.
 Quit Vaulthalla, then drag it from Applications to the Trash. With Homebrew:
 
 ```bash
-brew uninstall --cask valkyrianlabs/tap/vaulthalla-desktop
+brew uninstall --cask vaulthalla/tap/vaulthalla-desktop
 ```
 
 ### Remove its data (optional)
 
-`brew uninstall --zap --cask valkyrianlabs/tap/vaulthalla-desktop` also removes the paired-node registry, settings,
+`brew uninstall --zap --cask vaulthalla/tap/vaulthalla-desktop` also removes the paired-node registry, settings,
 the Finder extension's container and the update downloads: Vaulthalla's folders under `~/Library` (Application
 Support, Caches, Containers, Group Containers, HTTPStorages, Preferences and Saved Application State).
 

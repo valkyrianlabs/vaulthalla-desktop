@@ -30,7 +30,7 @@ paths give you the same app, which then updates itself.
 
 :::tab[DMG]{value="dmg"}
 Download `Vaulthalla-<version>.dmg` and its `.sha256` from the
-[latest release](https://github.com/valkyrianlabs/vaulthalla-desktop-releases/releases/latest). To check the
+[latest release](https://github.com/vaulthalla/desktop-releases/releases/latest). To check the
 download before opening it:
 
 ```bash
@@ -45,10 +45,10 @@ the disk image: the [AI app integration](/ai-apps) needs a path that lasts.
 For Macs that manage nodes on other machines:
 
 ```bash
-brew install --cask valkyrianlabs/tap/vaulthalla-desktop
+brew install --cask vaulthalla/tap/vaulthalla-desktop
 ```
 
-Naming the cask in full taps `valkyrianlabs/tap` and trusts that cask. The cask installs the same DMG into
+Naming the cask in full taps `vaulthalla/tap` and trusts that cask. The cask installs the same DMG into
 `/Applications`.
 :::
 
@@ -58,8 +58,8 @@ itself and depends on `vaulthalla-desktop` and `vaulthalla-server`, so each inst
 release. Homebrew loads dependency casks only from a trusted tap, so trust the tap once:
 
 ```bash
-brew trust valkyrianlabs/tap
-brew install --cask valkyrianlabs/tap/vaulthalla
+brew trust vaulthalla/tap
+brew install --cask vaulthalla/tap/vaulthalla
 ```
 
 The server part asks for your password and sets up the service. The install ends by opening Vaulthalla Desktop

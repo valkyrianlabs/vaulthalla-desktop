@@ -241,7 +241,7 @@ remove-all-domains`, `vh device revoke` on each node, `--developer unpair <node 
 ## Finder E2E matrix (desktop#9)
 
 The matrix runs on a **Release** build installed the way users get it (`brew install --cask
-valkyrianlabs/tap/vaulthalla-desktop`, or the DMG, into `/Applications`), never a build from `build/`. File Provider
+vaulthalla/tap/vaulthalla-desktop`, or the DMG, into `/Applications`), never a build from `build/`. File Provider
 starts no extension until a person allows the provider in System Settings, so none of this runs in CI. CI covers the
 layer underneath with `swift test`: `ConsentGate`, `FreshnessPlan`, `RemovalLog`, `PinStore`, the replica store and
 its mapping, and `VaultReplica` against the mock daemon.
