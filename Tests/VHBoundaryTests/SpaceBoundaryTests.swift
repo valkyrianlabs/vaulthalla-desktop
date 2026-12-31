@@ -46,6 +46,8 @@ import Testing
         "VHLockbox": .nodes, "VHKeyBackup": .nodes, "VHMCP": .nodes,
         "VHOnePassword": .appOnly, "VHAgents": .appOnly,
         "VHHome": .composition,
+        // The GPU-drawn realm and header art: values in, pixels out. Knows neither space, uses AppKit, linked by the app only.
+        "VHFlow": .composition,
     ]
 
     struct Edge: Hashable, CustomStringConvertible {

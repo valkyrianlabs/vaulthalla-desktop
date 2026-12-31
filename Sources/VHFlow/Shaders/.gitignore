@@ -1,0 +1,2 @@
+# What tools/flow/build-shaders.sh makes; SwiftPM copies this folder into the package's bundle.
+*.metallib

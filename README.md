@@ -73,6 +73,7 @@ tools/keykit/build-vlkeykit.sh                              # once, and after th
 tools/vaultfmt/build-vlvaultfmt.sh                          # VLVaultfmt.xcframework (after VLKeykit); same tools
 tools/rbac/build-vlrbac.sh                                  # VLRbac.xcframework; meson, ninja, pkg-config
 tools/mcp/build-vlmcp.sh                                    # VLMcp.xcframework; the same tools
+tools/flow/build-shaders.sh                                 # optional: VHFlow's shaders ahead of time; needs the Metal toolchain
 swift test                                                  # VaulthallaKit
 VH_LIVE_NODE=<host>:36982 swift test --filter Live         # against a live daemon (design/interop-testing.md)
 open App/Vaulthalla.xcodeproj                               # or:

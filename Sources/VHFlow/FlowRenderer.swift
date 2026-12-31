@@ -1,0 +1,200 @@
+import Foundation
+package import Metal
+import MetalPerformanceShaders
+import simd
+
+/// Draws the realm: one pass in linear light (backdrop, plane, strands, particles, nodes, words), the spill of what is
+/// bright through Metal Performance Shaders' blurs, and one pass to the screen. Used by ``FlowView`` and, offscreen, by
+/// `vhflow-render`.
+@MainActor
+package final class FlowRenderer {
+    struct Frame { var matrix: simd_float4x4, right, up, size, lens: SIMD4<Float> }
+    struct Glyph { var place, box, uv, color: SIMD4<Float> }
+    struct Finish { var bloom, range: SIMD4<Float> }
+
+    private let gpu: FlowGPU
+    private(set) var simulation = FlowSimulation()
+    private let words = FlowWords()
+    private var targets: Targets?
+    private var buffers: [Slot: [(any MTLBuffer)?]] = [:]
+    private var turn = 0
+    /// How many frames the GPU may be behind; the buffers rotate with it.
+    static let inFlight = 3
+    /// The light that spills over; off only to measure what it costs.
+    package var hasBloom = true
+    package var showsLabels = true
+
+    private enum Slot { case nodes, links, glyphs }
+
+    private struct Targets {
+        var width: Int, height: Int
+        var scene, backdrop: any MTLTexture
+        /// A quarter, an eighth and a sixteenth of the size: what is bright, then blurred.
+        var bright, blurred: [any MTLTexture]
+    }
+
+    // Light spreads by three wide Gaussians, each on a smaller image. MPS picks the kernel for the GPU at hand and
+    // works in tile memory; a hand-written separable blur of these widths would take six more passes to maintain.
+    private let blurs: [MPSImageGaussianBlur]
+    private let halve: MPSImageBilinearScale
+
+    package init(gpu: FlowGPU) {
+        self.gpu = gpu
+        blurs = [Float(2.6), 4.2, 6.5].map { sigma in
+            let blur = MPSImageGaussianBlur(device: gpu.device, sigma: sigma)
+            blur.edgeMode = .clamp
+            return blur
+        }
+        halve = MPSImageBilinearScale(device: gpu.device)
+    }
+
+    // MARK: Input
+
+    package func show(_ scene: FlowScene) { simulation.show(scene) }
+
+    package func step(_ elapsed: Double) {
+        words.isSettled = false
+        simulation.step(elapsed)
+        words.step(min(max(elapsed, 0), 0.1))
+    }
+
+    /// The composed still: everything in place, particles resting where their flow is.
+    package func settle() {
+        simulation.settle()
+        words.isSettled = true
+        words.settle()
+    }
+
+    /// The view's size in points: what is too much for its width folds away.
+    package func resize(width: Double, height: Double) {
+        guard width > 0, height > 0 else { return }
+        simulation.setWidth(width)
+        simulation.setAspect(width / height)
+    }
+
+    var isMoving: Bool { simulation.isMoving || words.isMoving }
+
+    // Points are 0 to 1 from the view's top left.
+    package func node(at point: SIMD2<Double>) -> FlowNode.ID? { simulation.node(at: point) }
+    package func hover(_ id: FlowNode.ID?) { simulation.hover(id) }
+    package func select(_ id: FlowNode.ID?) { simulation.select(id) }
+    package func focus(on id: FlowNode.ID?) { simulation.focus(on: id) }
+    package func zoom(by factor: Double, at point: SIMD2<Double>) -> Bool { simulation.zoom(by: factor, at: point) }
+    func pan(by delta: SIMD2<Double>) -> Bool { simulation.pan(by: delta) }
+    func resetZoom() { simulation.resetZoom() }
+
+    // MARK: Drawing
+
+    /// Encodes one frame into `output`. `scale` is pixels per point. `headroom` is how far above SDR white the output may
+    /// go (1: not at all); above 1, `output` is `FlowGPU.brightFormat`.
+    package func draw(into output: any MTLTexture, scale: Double, headroom: Double = 1, commands: any MTLCommandBuffer) {
+        let width = output.width, height = output.height, top = FlowRange.top(headroom)
+        resize(width: Double(width) / scale, height: Double(height) / scale)
+        guard let t = targets(width, height) else { return }
+        turn = (turn + 1) % Self.inFlight
+
+        let scene = simulation.instances(), camera = simulation.camera, basis = camera.basis
+        let lit = simulation.nodes.isEmpty ? 1 : simulation.nodes.values.map(\.light).reduce(0, +) / Double(simulation.nodes.count)
+        let moving = FlowRate.intensity(simulation.scene.bytesPerSecond)
+        var frame = Frame(
+            matrix: camera.matrix,
+            right: SIMD4(SIMD3<Float>(basis.right), Float(simulation.time)), up: SIMD4(SIMD3<Float>(basis.up), Float(moving)),
+            size: SIMD4(Float(width), Float(height), Float(FlowRange.glow(top)), Float(scale)),
+            lens: SIMD4(Float(Double(height) / 2 / tan(FlowCamera.fieldOfView / 2)), Float(lit), Float(width) / Float(height), 0))
+        let glyphs = showsLabels ? self.words.glyphs(simulation, scene, width: width, height: height, scale: scale, gpu: gpu, commands: commands) : []
+        let nodes = buffer(.nodes, scene.nodes), links = buffer(.links, scene.links), words = buffer(.glyphs, glyphs)
+
+        commands.pass("backdrop", into: t.backdrop) { e in
+            e.setRenderPipelineState(gpu.pipeline(.backdrop))
+            e.setFragmentBytes(&frame, length: MemoryLayout<Frame>.stride, index: 0)
+            e.setFragmentTexture(gpu.noise, index: 0)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        commands.pass("realm", into: t.scene) { e in
+            e.setRenderPipelineState(gpu.pipeline(.placeBackdrop))
+            e.setFragmentTexture(t.backdrop, index: 0)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+
+            e.setVertexBytes(&frame, length: MemoryLayout<Frame>.stride, index: 0)
+            e.setFragmentBytes(&frame, length: MemoryLayout<Frame>.stride, index: 0)
+            e.setFragmentTexture(gpu.noise, index: 0)
+            e.setRenderPipelineState(gpu.pipeline(.plane))
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            if let nodes, !scene.ids.isEmpty {
+                e.setRenderPipelineState(gpu.pipeline(.pool))
+                e.setVertexBuffer(nodes, offset: 0, index: 1)
+                e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: scene.ids.count)
+            }
+            if let links, !scene.links.isEmpty {
+                e.setRenderPipelineState(gpu.pipeline(.strand))
+                e.setVertexBuffer(links, offset: 0, index: 1)
+                e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 98, instanceCount: scene.links.count)
+                e.setRenderPipelineState(gpu.pipeline(.particle))
+                for var flow in scene.flows {
+                    let count = Int(flow.params.y.rounded(.up))
+                    guard count > 0 else { continue }
+                    e.setVertexBytes(&flow, length: MemoryLayout<FlowSimulation.FlowInstance>.stride, index: 2)
+                    e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 26, instanceCount: count)
+                }
+            }
+            if let nodes {
+                e.setRenderPipelineState(gpu.pipeline(.node))
+                e.setVertexBuffer(nodes, offset: 0, index: 1)
+                e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: scene.nodes.count)
+            }
+            if let words, let atlas = self.words.texture {
+                e.setRenderPipelineState(gpu.pipeline(.label))
+                e.setVertexBuffer(words, offset: 0, index: 1)
+                e.setFragmentTexture(atlas, index: 0)
+                e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: glyphs.count)
+            }
+        }
+        if hasBloom {
+            commands.pass("bright", into: t.bright[0]) { e in
+                e.setRenderPipelineState(gpu.pipeline(.bright))
+                e.setFragmentTexture(t.scene, index: 0)
+                e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            }
+            for i in blurs.indices {
+                if i > 0 { halve.encode(commandBuffer: commands, sourceTexture: t.blurred[i - 1], destinationTexture: t.bright[i]) }
+                blurs[i].encode(commandBuffer: commands, sourceTexture: t.bright[i], destinationTexture: t.blurred[i])
+            }
+        }
+        var finish = Finish(bloom: hasBloom ? SIMD4(0.32, 0.26, 0.22, 0) : .zero, range: SIMD4(Float(top), 0, 0, 0))
+        commands.pass("finish", into: output) { e in
+            e.setRenderPipelineState(gpu.pipeline(output.pixelFormat == FlowGPU.brightFormat ? .finishBright : .finish))
+            e.setFragmentBytes(&finish, length: MemoryLayout<Finish>.stride, index: 0)
+            for (i, texture) in [t.scene, t.blurred[0], t.blurred[1], t.blurred[2], gpu.noise].enumerated() {
+                e.setFragmentTexture(texture, index: i)
+            }
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+    }
+
+    // MARK: Memory
+
+    private func targets(_ width: Int, _ height: Int) -> Targets? {
+        if let t = targets, t.width == width, t.height == height { return t }
+        func small(_ by: Int, _ format: MTLPixelFormat, write: Bool) -> (any MTLTexture)? {
+            gpu.target((width + by - 1) / by, (height + by - 1) / by, format, write: write)
+        }
+        guard let scene = gpu.target(width, height, FlowGPU.sceneFormat), let backdrop = small(4, FlowGPU.lightFormat, write: false) else { return nil }
+        let bright = [4, 8, 16].compactMap { small($0, FlowGPU.lightFormat, write: true) }
+        let blurred = [4, 8, 16].compactMap { small($0, FlowGPU.lightFormat, write: true) }
+        guard bright.count == 3, blurred.count == 3 else { return nil }
+        targets = Targets(width: width, height: height, scene: scene, backdrop: backdrop, bright: bright, blurred: blurred)
+        return targets
+    }
+
+    /// This frame's buffer for `values`, grown when they no longer fit.
+    private func buffer<T>(_ slot: Slot, _ values: [T]) -> (any MTLBuffer)? {
+        guard !values.isEmpty else { return nil }
+        let length = values.count * MemoryLayout<T>.stride
+        var ring = buffers[slot] ?? Array(repeating: nil, count: Self.inFlight)
+        if (ring[turn]?.length ?? 0) < length { ring[turn] = gpu.device.makeBuffer(length: length * 2, options: .storageModeShared) }
+        buffers[slot] = ring
+        guard let buffer = ring[turn] else { return nil }
+        values.withUnsafeBytes { buffer.contents().copyMemory(from: $0.baseAddress!, byteCount: length) }
+        return buffer
+    }
+}
