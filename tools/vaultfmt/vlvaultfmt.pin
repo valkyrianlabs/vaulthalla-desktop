@@ -6,12 +6,12 @@
 #
 # The tarball is committed (as tools/keykit/vendor holds vl-keykit's), so no build, CI included, needs a token for the
 # private vl-vaultfmt repository. This one is
-# `git archive --format=tar.gz --prefix=vl-vaultfmt-0.4.1/ 200e3bf913512b638a3cd7c1797854626631830a`
-# of vl-vaultfmt, version 0.4.1, untagged (shared opaque generation addressing, conditional
-# commits and explicit history copy from provider-versioned stores).
+# `git archive --format=tar.gz --prefix=vl-vaultfmt-0.5.0/ 15a35f47870a1317c36bf218467b1c2314de6d74`
+# of vaulthalla/vaultfmt, the commit released as v0.5.0 (0.4.1 plus the read-only recovery plan of an opaque vault,
+# vl_vaultfmt_opaque_recovery_plan, which Desktop doesn't call yet); the archive is reproducible from it.
 #
 # vl-vaultfmt is built against the vl-keykit source pinned in tools/keykit/vlkeykit.pin (not the 0.2.0 its own wrap
 # names), and VLVaultfmt.xcframework holds vl-vaultfmt alone: vl-keykit and libcrypto come from VLKeykit.xcframework,
 # so the app links exactly one copy of each.
-VLVAULTFMT_VERSION=0.4.1
-VLVAULTFMT_SOURCE=file:tools/vaultfmt/vendor/vl-vaultfmt-0.4.1-200e3bf9.tar.gz#sha256=84faa76b4eb5e19acedf969acd230545f412c7d377d0011c8ebd24a080ee43ac
+VLVAULTFMT_VERSION=0.5.0
+VLVAULTFMT_SOURCE=file:tools/vaultfmt/vendor/vl-vaultfmt-0.5.0-15a35f47.tar.gz#sha256=60f8492e68458073d9cc3681df2b9be3ddd7ca847297214e8de4257e792eff1b
