@@ -41,4 +41,39 @@ enum FlowPalette {
     }
 
     static func linear(_ v: Float) -> Float { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+
+    // MARK: Derived colours
+
+    /// Relative luminance (WCAG) of a colour in linear light.
+    static func luminance(_ c: SIMD3<Float>) -> Double { 0.2126 * Double(c.x) + 0.7152 * Double(c.y) + 0.0722 * Double(c.z) }
+
+    /// Linear sRGB to OKLab (Ottosson).
+    static func oklab(_ c: SIMD3<Float>) -> SIMD3<Double> {
+        let c = SIMD3<Double>(c)
+        let l = cbrt(0.4122214708 * c.x + 0.5363325363 * c.y + 0.0514459929 * c.z)
+        let m = cbrt(0.2119034982 * c.x + 0.6806995451 * c.y + 0.1073969566 * c.z)
+        let s = cbrt(0.0883024619 * c.x + 0.2817188376 * c.y + 0.6299787005 * c.z)
+        return SIMD3(0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+                     1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                     0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+    }
+
+    static func fromOKLab(_ c: SIMD3<Double>) -> SIMD3<Double> {
+        let l = pow(c.x + 0.3963377774 * c.y + 0.2158037573 * c.z, 3)
+        let m = pow(c.x - 0.1055613458 * c.y - 0.0638541728 * c.z, 3)
+        let s = pow(c.x - 0.0894841775 * c.y - 1.2914855480 * c.z, 3)
+        return SIMD3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                     -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+    }
+
+    /// The colour with its hue turned, lightness and chroma kept; chroma is lowered only as far as sRGB needs.
+    static func turned(_ color: SIMD3<Float>, degrees: Double) -> SIMD3<Float> {
+        let lab = oklab(color), chroma = hypot(lab.y, lab.z), hue = atan2(lab.z, lab.y) + degrees * .pi / 180
+        for part in stride(from: 1.0, through: 0, by: -0.01) {
+            let c = fromOKLab(SIMD3(lab.x, cos(hue) * chroma * part, sin(hue) * chroma * part))
+            if c.min() >= -1e-4, c.max() <= 1.0001 { return SIMD3<Float>(simd_clamp(c, .zero, .one)) }
+        }
+        return color
+    }
 }

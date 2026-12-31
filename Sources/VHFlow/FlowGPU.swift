@@ -10,6 +10,10 @@ package final class FlowGPU: @unchecked Sendable {
     package let device: any MTLDevice
     package let queue: any MTLCommandQueue
     let noise: any MTLTexture
+    /// The shaders came compiled with the app (`tools/flow/build-shaders.sh`); otherwise they were compiled just now.
+    package let shadersAreBuilt: Bool
+    /// The file such a library has for this source (`tools/flow/build-shaders.sh --name` prints the same).
+    package static var shaderLibraryName: String { FlowShaders.builtName }
     private let pipelines: [Pass: any MTLRenderPipelineState]
 
     /// `nil` where there is no usable GPU: the views then show the plain canvas.
@@ -20,12 +24,15 @@ package final class FlowGPU: @unchecked Sendable {
     /// Smaller and still above white: the backdrop and what spills over.
     static let lightFormat = MTLPixelFormat.rg11b10Float
     package static let outputFormat = MTLPixelFormat.bgra8Unorm
+    /// The same sRGB curve carried on above white, for a display that can show it (`extendedSRGB`).
+    package static let brightFormat = MTLPixelFormat.rgba16Float
 
     enum Pass: String, CaseIterable {
-        case backdrop, placeBackdrop, plane, pool, strand, particle, node, label, bright, finish, headerArt
+        case backdrop, placeBackdrop, plane, pool, strand, particle, node, label, bright, finish, finishBright, headerArt
 
         var functions: (vertex: String, fragment: String) {
             switch self {
+            case .finishBright: ("fullscreen", "finish")
             case .backdrop, .placeBackdrop, .bright, .finish, .headerArt: ("fullscreen", rawValue)
             default: (rawValue + "Vertex", rawValue + "Fragment")
             }
@@ -35,6 +42,7 @@ package final class FlowGPU: @unchecked Sendable {
             switch self {
             case .backdrop, .bright: FlowGPU.lightFormat
             case .finish, .headerArt: FlowGPU.outputFormat
+            case .finishBright: FlowGPU.brightFormat
             default: FlowGPU.sceneFormat
             }
         }
@@ -52,7 +60,10 @@ package final class FlowGPU: @unchecked Sendable {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { throw Failure.noDevice }
         self.device = device
         self.queue = queue
-        let library = try device.makeLibrary(source: FlowShaders.source, options: nil)
+        let library: any MTLLibrary
+        if let built = FlowShaders.built(for: device) { (library, shadersAreBuilt) = (built, true) } else {
+            (library, shadersAreBuilt) = (try device.makeLibrary(source: FlowShaders.source, options: nil), false)
+        }
         func function(_ name: String) throws -> any MTLFunction {
             guard let f = library.makeFunction(name: name) else { throw Failure.noFunction(name) }
             return f
@@ -109,8 +120,8 @@ package final class FlowGPU: @unchecked Sendable {
     package func target(width: Int, height: Int) -> (any MTLTexture)? { target(width, height, Self.outputFormat) }
 
     /// A texture whose pixels can be read back, for the offscreen renders.
-    package func readableTarget(width: Int, height: Int) -> (any MTLTexture)? {
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.outputFormat, width: width, height: height, mipmapped: false)
+    package func readableTarget(width: Int, height: Int, bright: Bool = false) -> (any MTLTexture)? {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: bright ? Self.brightFormat : Self.outputFormat, width: width, height: height, mipmapped: false)
         d.usage = [.renderTarget, .shaderRead]
         d.storageMode = .shared
         return device.makeTexture(descriptor: d)

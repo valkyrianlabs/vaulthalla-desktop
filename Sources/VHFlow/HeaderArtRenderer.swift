@@ -7,7 +7,7 @@ import simd
 /// Draws a page header's backdrop: one full-screen triangle, no targets of its own.
 @MainActor
 package final class HeaderArtRenderer {
-    struct Header { var size, tint, mood, alarm, art, falls: SIMD4<Float> }
+    struct Header { var size, tint, mood, alarm, art, falls, words, limit: SIMD4<Float> }
 
     private let gpu: FlowGPU
     private var plate: (any MTLTexture)?
@@ -81,7 +81,9 @@ package final class HeaderArtRenderer {
             tint: SIMD4(tint, 1), mood: SIMD4(Float(life), Float(activity), Float(alarm), plate == nil ? 0 : 1),
             alarm: SIMD4(alarmColor, Float(breath)),
             art: SIMD4(ratio, Float(art.plate.focus.x), Float(art.plate.focus.y), Float(scroll)),
-            falls: SIMD4(Float(falls.minX), Float(falls.minY), Float(falls.maxX), Float(falls.maxY)))
+            falls: SIMD4(Float(falls.minX), Float(falls.minY), Float(falls.maxX), Float(falls.maxY)),
+            words: SIMD4(Float(art.words.minX), Float(art.words.minY), Float(art.words.maxX), Float(art.words.maxY)),
+            limit: SIMD4(Float(HeaderArt.mostLightUnderWords), 0, 0, 0))
         commands.pass("header", into: output) { e in
             e.setRenderPipelineState(gpu.pipeline(.headerArt))
             e.setFragmentBytes(&header, length: MemoryLayout<Header>.stride, index: 0)

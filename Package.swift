@@ -173,8 +173,10 @@ let package = Package(
         .target(name: "VHHome", dependencies: ["VHCore", "VHCloud", "VHNodes", "VHVault"], swiftSettings: strict),
         // The realm, drawn on the GPU (Metal, MetalKit, Metal Performance Shaders): this Mac, its servers, their vaults and
         // buckets as a live graph whose particles follow real figures, and the backdrop of page headers. It takes plain
-        // values (FlowScene, HeaderArt) and knows nothing of either space; only the app links it.
-        .target(name: "VHFlow", swiftSettings: strict),
+        // values (FlowScene, HeaderArt) and knows nothing of either space; only the app links it. Shaders/ holds the
+        // compiled Metal library when tools/flow/build-shaders.sh has made one (never committed); without it the shaders
+        // are compiled at first use.
+        .target(name: "VHFlow", resources: [.copy("Shaders")], swiftSettings: strict),
         // Renders VHFlow's preview scenes offscreen to PNG and MP4 and measures its frames: judging it without the app.
         .executableTarget(name: "vhflow-render", dependencies: ["VHFlow"], swiftSettings: strict),
         // Not linked by anything: the app compiles this folder of its design system itself (a synchronized folder). It

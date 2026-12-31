@@ -11,7 +11,7 @@ extension FlowScene {
             FlowNode(id: "ns-archive", name: "Archive", detail: "812 GB", kind: .vault, home: "northstar"),
             FlowNode(id: "ns-photos", name: "Photos", detail: "214 GB", kind: .vault, home: "northstar"),
             FlowNode(id: "ns-family", name: "Family tapes", detail: "96 GB", kind: .vault, home: "northstar"),
-            FlowNode(id: "ns-more", name: "15 more vaults", kind: .vault, state: .idle, home: "northstar"),
+            FlowNode(id: "ns-more", name: "15 more vaults", kind: .vault, state: .idle, home: "northstar", count: 15),
             FlowNode(id: "st-design", name: "Design", detail: "5.1 GB", kind: .vault, home: "studio"),
             FlowNode(id: "st-notes", name: "Notes", detail: "38 MB", kind: .vault, state: .idle, home: "studio"),
             FlowNode(id: "at-backups", name: "Backups", detail: "48 GB", kind: .vault, home: "atlas"),

@@ -40,14 +40,17 @@ public struct FlowNode: Sendable, Hashable, Identifiable {
     public var state: State
     /// The node this one lives on: a vault's server, or this Mac. Buckets need none; they stand behind their vaults.
     public var home: String?
+    /// How many vaults this one stands for: 1, or as many as were folded into it.
+    public var count: Int
 
-    public init(id: String, name: String, detail: String? = nil, kind: Kind, state: State = .healthy, home: String? = nil) {
+    public init(id: String, name: String, detail: String? = nil, kind: Kind, state: State = .healthy, home: String? = nil, count: Int = 1) {
         self.id = id
         self.name = name
         self.detail = detail
         self.kind = kind
         self.state = state
         self.home = home
+        self.count = count
     }
 }
 
@@ -132,7 +135,7 @@ extension FlowScene {
             for vault in quiet { folded[vault.id] = id }
             let state: FlowNode.State = quiet.allSatisfy { $0.state == .offline } ? .offline
                 : quiet.contains { $0.state == .unknown } ? .unknown : .idle
-            stands[id] = FlowNode(id: id, name: "\(quiet.count) more vaults", kind: .vault, state: state, home: home)
+            stands[id] = FlowNode(id: id, name: "\(quiet.count) more vaults", kind: .vault, state: state, home: home, count: quiet.count)
         }
         guard !folded.isEmpty else { return self }
 
@@ -151,22 +154,80 @@ extension FlowScene {
         return out
     }
 
-    /// The scene in words, for VoiceOver: one line per node, then one per link that moves or needs attention.
-    public var spokenLines: [(id: String, text: String)] {
+    /// The scene for a narrow view: every quiet vault folds into its server (or this Mac), which then says how many it
+    /// holds ("+17 vaults"). What moves or needs attention stays, and so do the vaults of `open` and the nodes in `keep`.
+    func foldingQuietVaults(open: FlowNode.ID? = nil, keep: Set<FlowNode.ID> = []) -> FlowScene {
+        var busy = keep
+        for link in links where link.bytesPerSecond > 0 || link.state == .stalled || link.state == .failing {
+            busy.formUnion([link.from, link.to])
+        }
+        let homes = Dictionary(nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var folded: [FlowNode.ID: Int] = [:], gone: Set<FlowNode.ID> = []
+        for vault in nodes where vault.kind == .vault && !busy.contains(vault.id) {
+            guard let id = vault.home, id != open, let home = homes[id], vault.state != .warning, vault.state != .error,
+                  vault.state != .offline || home.state == .offline else { continue }
+            folded[id, default: 0] += max(vault.count, 1)
+            gone.insert(vault.id)
+        }
+        guard !gone.isEmpty else { return self }
+        var out = self
+        out.links.removeAll { gone.contains($0.from) || gone.contains($0.to) }
+        let wasLinked = Set(links.flatMap { [$0.from, $0.to] }), stillLinked = Set(out.links.flatMap { [$0.from, $0.to] }).union(keep)
+        out.nodes.removeAll { gone.contains($0.id) || ($0.kind == .bucket && wasLinked.contains($0.id) && !stillLinked.contains($0.id)) }
+        for i in out.nodes.indices {
+            guard let count = folded[out.nodes[i].id], !out.nodes[i].state.isTrouble else { continue }
+            out.nodes[i].detail = "+\(count) vault\(count == 1 ? "" : "s")"
+        }
+        return out
+    }
+
+    // MARK: What belongs together
+
+    /// A node and what lives on it: the links that touch one of these are its links.
+    func core(of id: FlowNode.ID) -> Set<FlowNode.ID> { Set(nodes.filter { $0.id == id || $0.home == id }.map(\.id)) }
+
+    /// What stays lit when `id` is selected: the node, its home, its vaults, and what any of them is linked to.
+    func related(to id: FlowNode.ID) -> Set<FlowNode.ID> {
+        let core = core(of: id)
+        var out = core
+        if let home = nodes.first(where: { $0.id == id })?.home { out.insert(home) }
+        for link in links where core.contains(link.from) || core.contains(link.to) { out.formUnion([link.from, link.to]) }
+        return out
+    }
+
+    /// The order Tab and VoiceOver walk: this Mac and its vaults, each server followed by its vaults, then the buckets.
+    var readingOrder: [FlowNode.ID] {
+        let hosts = nodes.filter { $0.kind == .thisMac } + nodes.filter { $0.kind == .server }
+        var out = hosts.flatMap { host in [host.id] + nodes.filter { $0.kind == .vault && $0.home == host.id }.map(\.id) }
+        let seen = Set(out)
+        out += nodes.filter { !seen.contains($0.id) && $0.kind == .vault }.map(\.id) + nodes.filter { $0.kind == .bucket }.map(\.id)
+        return out
+    }
+
+    /// One node in words, for VoiceOver: name, kind, state, the line under it, where it lives, and each of its links that
+    /// moves or needs attention.
+    public func summary(of id: FlowNode.ID) -> String? {
+        guard let node = nodes.first(where: { $0.id == id }) else { return nil }
         let names = Dictionary(nodes.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        var lines = nodes.map { node in
-            (id: node.id, text: [node.name, node.kind.words, node.state.words, node.detail].compactMap { $0 }.joined(separator: ", "))
-        }
-        for link in links {
+        var words = [node.name]
+        // "This Mac, this Mac" says nothing twice.
+        if node.name.lowercased() != node.kind.words.lowercased() { words.append(node.kind.words) }
+        words.append(node.state.words)
+        if let detail = node.detail, !detail.isEmpty { words.append(detail) }
+        if node.kind == .vault, let home = node.home.flatMap({ names[$0] }) { words.append("on \(home)") }
+        var sentences = [words.joined(separator: ", ")]
+        for link in links where link.from == id || link.to == id {
             guard let from = names[link.from], let to = names[link.to] else { continue }
-            var parts = link.state == .connected ? [] : [link.note ?? link.state.words]
-            if link.state == .connected {
-                parts += link.flows.filter { FlowRate.clean($0.bytesPerSecond) > 0 }
-                    .map { "\($0.activity.words) \(FlowRate.text($0.bytesPerSecond))" }
+            var parts: [String] = []
+            if link.state != .connected {
+                parts.append(link.note ?? link.state.words)
+                if link.waiting > 0 { parts.append("\(link.waiting) waiting") }
+            } else {
+                parts = link.flows.filter { FlowRate.clean($0.bytesPerSecond) > 0 }.map { "\($0.activity.words) \(FlowRate.text($0.bytesPerSecond))" }
             }
-            if !parts.isEmpty { lines.append((id: link.id, text: "\(from) to \(to): \(parts.joined(separator: ", "))")) }
+            if !parts.isEmpty { sentences.append("\(from) to \(to): \(parts.joined(separator: ", "))") }
         }
-        return lines
+        return sentences.joined(separator: ". ")
     }
 }
 

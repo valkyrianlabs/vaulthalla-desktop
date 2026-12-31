@@ -78,7 +78,7 @@ import simd
         #expect(layout.positions["new"] != nil && layout.positions["s1/new"] != nil)
     }
 
-    @Test func aDepartureMovesNobody() {
+    @Test func aServerThatLeavesMovesNobody() {
         var layout = RealmLayout()
         var scene = Self.scene(servers: 3, vaults: 4)
         layout.update(scene)
@@ -88,6 +88,33 @@ import simd
         layout.update(scene)
         #expect(layout.positions.keys.allSatisfy { !$0.hasPrefix("s2") })
         for (id, place) in layout.positions { #expect(place == was[id], "\(id)") }
+    }
+
+    /// Worth: catches a gap left open where a vault was, neighbours that run into each other closing it, and a realm that
+    /// is another one when the vault comes back.
+    @Test func aVaultThatLeavesLetsItsNeighboursCloseUpUntilItIsBack() {
+        var layout = RealmLayout()
+        let whole = Self.scene(servers: 3, vaults: 5)
+        layout.update(whole)
+        let was = layout.positions, gap = was["s1/2"]!
+        var scene = whole
+        scene.nodes.removeAll { $0.id == "s1/2" }
+        layout.update(scene)
+        let moved = layout.positions.filter { $0.value != was[$0.key] }
+        #expect(!moved.isEmpty && moved.keys.allSatisfy { $0.hasPrefix("s1/") })
+        for (id, place) in moved {
+            #expect(simd_distance(place, gap) < simd_distance(was[id]!, gap), "\(id)")
+            #expect(simd_distance(place, was[id]!) <= RealmLayout.largestLean + 1e-9, "\(id)")
+        }
+        for (i, a) in scene.nodes.enumerated() {
+            for b in scene.nodes[(i + 1)...] {
+                let touching = FlowSimulation.radius(a.kind) + FlowSimulation.radius(b.kind)
+                #expect(simd_distance(layout.positions[a.id]!, layout.positions[b.id]!) > touching * 1.15, "\(a.id) and \(b.id)")
+            }
+        }
+        for _ in 0..<20 { layout.update(whole); layout.update(scene) }
+        layout.update(whole)
+        #expect(layout.positions == was)
     }
 
     /// Worth: catches a layout that depends on hashing order, or creeps a little with every poll until nothing is where it
@@ -276,10 +303,31 @@ import simd
 
     /// Worth: catches a state VoiceOver leaves out: the picture has no other text for it.
     @Test func voiceOverHearsWhatIsWrongAndWhatMoves() {
-        let lines = FlowScene.previewTrouble.spokenLines.map(\.text)
-        #expect(lines.contains("Atlas, server, offline, Offline since 14:02"))
-        #expect(lines.contains("Archive to vh-archive: Stalled 4 min"))
-        #expect(lines.contains { $0.hasPrefix("This Mac to Northstar: uploading 22") })
+        let scene = FlowScene.previewTrouble
+        #expect(scene.summary(of: "atlas") == "Atlas, server, offline, Offline since 14:02. This Mac to Atlas: not connected")
+        #expect(scene.summary(of: "ns-archive") == "Archive, vault, warning, 148 files waiting, on Northstar. Archive to vh-archive: Stalled 4 min, 148 waiting")
+        #expect(scene.summary(of: "mac")?.hasPrefix("This Mac, healthy, 2 vaults. This Mac to Northstar: uploading 22") == true)
+        #expect(scene.summary(of: "nobody") == nil)
+        #expect(scene.nodes.allSatisfy { scene.summary(of: $0.id)?.contains($0.state.words) == true })
+    }
+
+    /// Worth: catches a narrow view that hides a transfer or a problem, or loses count of what it folded away.
+    @Test func foldingKeepsWhatMovesOrIsWrongAndCountsTheRest() {
+        let small = FlowScene.previewTrouble.foldingQuietVaults()
+        let ids = Set(small.nodes.map(\.id))
+        #expect(ids.isSuperset(of: ["mac", "northstar", "studio", "atlas", "ns-archive", "st-design", "b2-archive", "r2-design"]))
+        #expect(ids.isDisjoint(with: ["ns-photos", "ns-more", "aws-photos", "own-ledger", "at-sites"]))
+        #expect(small.nodes.first { $0.id == "northstar" }?.detail == "+17 vaults")  // two and the fifteen already folded
+        #expect(small.nodes.first { $0.id == "studio" }?.detail == "1 warning")
+        #expect(small.links.allSatisfy { ids.contains($0.from) && ids.contains($0.to) })
+        let open = FlowScene.previewTrouble.foldingQuietVaults(open: "northstar", keep: ["own-ledger"])
+        #expect(open.nodes.filter { $0.home == "northstar" }.count == 4 && open.nodes.contains { $0.id == "own-ledger" })
+    }
+
+    @Test func detailGoesInStepsAndDoesNotFlicker() {
+        #expect([1440, 1000, 999, 760, 759].map { FlowDetail(width: $0) } == [.full, .full, .names, .names, .folded])
+        #expect(FlowDetail(width: 990, now: .full) == .full && FlowDetail(width: 1010, now: .names) == .names)
+        #expect(FlowDetail(width: 750, now: .names) == .names && FlowDetail(width: 770, now: .folded) == .folded)
     }
 }
 
@@ -319,5 +367,31 @@ import simd
         #expect(HeaderArt.Tint(nodeID: "northstar") == HeaderArt.Tint(nodeID: "northstar"))
         let tints = (0..<200).map { HeaderArt.Tint(nodeID: "node-\($0)") }
         #expect(Set(tints).count == HeaderArt.Tint.allCases.count)
+    }
+
+    /// Worth: catches a tint picked by eye: every one is cyan's lightness with its hue turned by the rule, tells itself
+    /// from its neighbours and is nowhere near a colour that means something.
+    @Test func everyTintFollowsTheRule() {
+        let cyan = FlowPalette.oklab(FlowPalette.cyan), hue = atan2(cyan.z, cyan.y)
+        let status = [FlowPalette.healthy, FlowPalette.warning, FlowPalette.error].map(FlowPalette.oklab)
+        #expect(HeaderArt.Tint.cyan.color == FlowPalette.cyan)
+        for tint in HeaderArt.Tint.allCases {
+            let c = FlowPalette.oklab(tint.color), turned = remainder(atan2(c.z, c.y) - hue, 2 * .pi) * 180 / .pi
+            #expect(abs(c.x - cyan.x) < 0.005, "\(tint)")
+            #expect(abs(turned - Double(tint.steps) * HeaderArt.Tint.degreesPerStep) < 0.6, "\(tint)")
+            #expect(hypot(c.y, c.z) <= hypot(cyan.y, cyan.z) + 0.002, "\(tint)")
+            for s in status { #expect(simd_distance(s, c) > 0.075, "\(tint)") }
+            for other in HeaderArt.Tint.allCases where other != tint {
+                #expect(simd_distance(FlowPalette.oklab(other.color), c) > 0.025, "\(tint) and \(other)")
+            }
+        }
+    }
+
+    /// Worth: catches a ceiling under the words that no longer gives the faintest text 4.5:1.
+    @Test func theCeilingUnderWordsLeavesTextReadable() {
+        for text in [FlowPalette.textFaint, FlowPalette.textMuted, FlowPalette.text] {
+            #expect((FlowPalette.luminance(text) + 0.05) / (HeaderArt.mostLightUnderWords + 0.05) >= 4.5)
+        }
+        #expect(HeaderArt.mostLightUnderWords > 3 * FlowPalette.luminance(FlowPalette.canvas))
     }
 }

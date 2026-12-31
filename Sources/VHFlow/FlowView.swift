@@ -1,75 +1,43 @@
+public import AppKit
 public import SwiftUI
 
 /// The realm, live: what is connected, what is moving and what is wrong. Give it a new ``FlowScene`` whenever the
 /// figures change; it eases from one to the next and rests when there is nothing to show.
 ///
-/// Under Reduce Motion, in Low Power Mode and on a hot Mac it is one composed still, redrawn when the figures change.
-/// VoiceOver reads the scene as a list.
-public struct FlowView: View {
+/// Pointing at a node shows its figures and a click selects it (`onSelect`, `nil` when nothing is selected any more). A
+/// double click or Return flies to a server and opens its vaults and buckets, Escape flies back; on anything else it
+/// asks the host to open it (`onOpen`). Pinching and scrolling zoom, dragging moves a zoomed view, the arrow keys and
+/// Tab walk from node to node.
+///
+/// Under Reduce Motion, in Low Power Mode and on a hot Mac it is one composed still, redrawn when something changes.
+/// VoiceOver finds every node where it stands, with its state and figures in words.
+public struct FlowView: NSViewRepresentable {
     private let scene: FlowScene
-    private let onSelect: ((FlowNode.ID) -> Void)?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let zoomsOnScroll: Bool
+    private let onSelect: ((FlowNode.ID?) -> Void)?
+    private let onOpen: ((FlowNode.ID) -> Void)?
 
-    public init(_ scene: FlowScene, onSelect: ((FlowNode.ID) -> Void)? = nil) {
+    /// `zoomsOnScroll`: off where the realm stands in a page that scrolls, so the page keeps its scrolling.
+    public init(_ scene: FlowScene, zoomsOnScroll: Bool = true, onSelect: ((FlowNode.ID?) -> Void)? = nil,
+                onOpen: ((FlowNode.ID) -> Void)? = nil) {
         self.scene = scene
+        self.zoomsOnScroll = zoomsOnScroll
         self.onSelect = onSelect
+        self.onOpen = onOpen
     }
 
-    public var body: some View {
-        Realm(scene: scene, reduceMotion: reduceMotion, onSelect: onSelect)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Servers, vaults and transfers")
-            .accessibilityChildren {
-                VStack {
-                    ForEach(scene.spokenLines, id: \.id) { line in
-                        if let onSelect, scene.nodes.contains(where: { $0.id == line.id }) {
-                            Button(line.text) { onSelect(line.id) }
-                        } else {
-                            Text(line.text)
-                        }
-                    }
-                }
-            }
+    public func makeNSView(context: Context) -> NSView { FlowCanvas() }
+
+    public func updateNSView(_ view: NSView, context: Context) {
+        guard let canvas = view as? FlowCanvas else { return }
+        canvas.zoomsOnScroll = zoomsOnScroll
+        canvas.onSelect = onSelect
+        canvas.onOpen = onOpen
+        canvas.reduceMotion = context.environment.accessibilityReduceMotion
+        canvas.show(scene)
     }
 
-    private struct Realm: NSViewRepresentable {
-        var scene: FlowScene
-        var reduceMotion: Bool
-        var onSelect: ((FlowNode.ID) -> Void)?
-
-        @MainActor final class Coordinator {
-            var scene = FlowScene()
-            var renderer: FlowRenderer?
-            var onSelect: ((FlowNode.ID) -> Void)?
-        }
-
-        func makeCoordinator() -> Coordinator { Coordinator() }
-
-        func makeNSView(context: Context) -> MetalCanvas {
-            let coordinator = context.coordinator
-            return MetalCanvas { gpu in
-                let renderer = FlowRenderer(gpu: gpu)
-                renderer.show(coordinator.scene)
-                coordinator.renderer = renderer
-                return renderer
-            }
-        }
-
-        func updateNSView(_ view: MetalCanvas, context: Context) {
-            let coordinator = context.coordinator
-            coordinator.onSelect = onSelect
-            view.onClick = onSelect == nil ? nil : { [weak coordinator] point in
-                if let coordinator, let id = coordinator.renderer?.node(at: point) { coordinator.onSelect?(id) }
-            }
-            view.reduceMotion = reduceMotion
-            guard coordinator.scene != scene else { return }
-            coordinator.scene = scene
-            coordinator.renderer?.show(scene)
-            view.contentChanged()
-        }
-
-        static func dismantleNSView(_ view: MetalCanvas, coordinator: Coordinator) { view.stop() }
-    }
+    public static func dismantleNSView(_ view: NSView, coordinator: ()) { (view as? FlowCanvas)?.stop() }
 }
 
 /// A page header's living backdrop: the plate (or a realm drawn from nothing) with slow light through mist, tinted for

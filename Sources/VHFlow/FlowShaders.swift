@@ -1,8 +1,31 @@
-/// The Metal source, compiled when the first view appears (off the main thread: under a second the first time,
-/// then tens of milliseconds from the system's cache). Source rather than a `.metal` file on purpose: `swift build` doesn't compile those, and Xcode
-/// needs the separately downloaded Metal Toolchain, which the CI machines don't have.
+import CryptoKit
+import Foundation
+import Metal
+
+/// The Metal source. `tools/flow/build-shaders.sh` compiles it ahead of time where the Metal toolchain is installed
+/// (release builds); without the result it is compiled when the first view appears, off the main thread: under a second
+/// the first time, then tens of milliseconds from the system's cache. Source in Swift rather than a `.metal` file on
+/// purpose: `swift build` doesn't compile those, and Xcode fails on them without the separately downloaded toolchain.
 enum FlowShaders {
     static let source = common + realm + post + header
+
+    /// The name of the compiled library: it carries the source's fingerprint, so one built from other source is never used.
+    static let builtName: String = {
+        let digest = SHA256.hash(data: Data(source.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "vhflow-\(digest.prefix(16)).metallib"
+    }()
+
+    /// The library compiled ahead of time, if this build carries it. (Not `Bundle.module`: that stops the app when the
+    /// bundle isn't there.)
+    static func built(for device: any MTLDevice, in folders: [URL] = [Bundle.main.resourceURL, Bundle.main.bundleURL].compactMap { $0 })
+        -> (any MTLLibrary)? {
+        for folder in folders {
+            guard let bundle = Bundle(url: folder.appending(path: "VaulthallaKit_VHFlow.bundle")), let resources = bundle.resourceURL else { continue }
+            let file = resources.appending(path: "Shaders/\(builtName)")
+            if FileManager.default.fileExists(atPath: file.path), let library = try? device.makeLibrary(URL: file) { return library }
+        }
+        return nil
+    }
 
     private static let common = #"""
     #include <metal_stdlib>
@@ -79,11 +102,11 @@ enum FlowShaders {
         float4x4 matrix;
         float4 right;     // xyz, w: time
         float4 up;        // xyz, w: how much moves in all, 0...1
-        float4 size;      // pixels, w: pixels per point
+        float4 size;      // pixels, z: how bright heads and hearts are, w: pixels per point
         float4 lens;      // x: world units to pixels at depth 1, y: how much of the realm is lit, z: aspect
     };
-    struct Node { float4 place, color, params, extra; };
-    struct Link { float4 p0, p1, p2, p3, color, params; };
+    struct Node { float4 place, color, params, extra, more; };
+    struct Link { float4 p0, p1, p2, p3, color, params, was; };
     struct Flow { float4 color, params, extra; };
 
     /// 1 inside, 0 at the view's border.
@@ -170,7 +193,7 @@ enum FlowShaders {
         float2 q = float2(id & 1, id >> 1) * 2 - 1;
         float reach = node.place.w * 5.6 + 0.35;
         float3 p = float3(node.place.x + q.x * reach * 1.1, -0.36, node.place.z + q.y * reach);
-        float light = node.color.w * (0.030 + 0.135 * node.params.z) * node.extra.x;
+        float light = node.color.w * (0.030 + 0.135 * node.params.z) * node.extra.x * node.more.x * smoothstep(0.35, 0.9, node.extra.w) * (1 - smoothstep(0.0, 0.8, node.more.y));
         return { frame.matrix * float4(p, 1), q, p.xz, float4(node.color.rgb * light, 0) };
     }
 
@@ -190,6 +213,9 @@ enum FlowShaders {
 
     struct Bent { float4 clip; float2 normal; float pixels; };
 
+    /// How far from the middle a strand that was cut is whole again, 0 to 0.56, for 0 to 1 since it recovered.
+    static float mended(float change) { return 0.56 * smoothstep(0.30, 0.95, change); }
+
     /// The curve at `s` in clip space, the direction across it on screen, and pixels per world unit there.
     static Bent bend(constant Frame &frame, Link l, float s) {
         float4 a = frame.matrix * float4(bezier(l, s), 1), b = frame.matrix * float4(bezier(l, s + 0.004), 1);
@@ -198,7 +224,7 @@ enum FlowShaders {
         return { a, float2(-along.y, along.x), frame.lens.x / a.w };
     }
 
-    struct StrandOut { float4 position [[position]]; float across; float s; float half_ [[flat]]; float4 color [[flat]]; float4 params [[flat]]; float4 trim [[flat]]; };
+    struct StrandOut { float4 position [[position]]; float across; float s; float half_ [[flat]]; float4 color [[flat]]; float4 params [[flat]]; float4 trim [[flat]]; float4 was [[flat]]; };
 
     constant uint STRAND_STEPS = 48;
 
@@ -211,7 +237,7 @@ enum FlowShaders {
         float4 position = at.clip;
         position.xy += at.normal * side * wide * 2 / frame.size.xy * position.w;
         return { position, side * wide, s, wide, l.color, float4(l.params.x, l.p2.w, at.pixels, length(l.p3.xyz - l.p0.xyz)),
-                 float4(l.p0.w, l.p3.w, 0, 0) };
+                 float4(l.p0.w, l.p3.w, l.params.y, l.params.z), l.was };
     }
 
     fragment float4 strandFragment(StrandOut in [[stage_in]], constant Frame &frame [[buffer(0)]]) {
@@ -236,10 +262,36 @@ enum FlowShaders {
             float cell = abs(fract(units * 15) - 0.5) * 2;
             line = 0.30 * smoothstep(0.62, 0.74, cell);
         }
-        return float4(in.color.rgb * (core * line + sheath * haze) * ends * in.params.y, 0);
+        // A change of state: colour and light run out from the middle, where a cut strand grows together.
+        float grown = in.trim.z, change = in.trim.w, middle = abs(t - 0.5);
+        float3 tone = in.color.rgb;
+        if (change < 1) {
+            int former = int(in.was.w + 0.5);
+            if (state == 0 && former != 0) {
+                float gap = former == 3 ? 0.0 : 0.09 * (1 - smoothstep(0.0, 0.38, change));
+                float front = mended(change), reached = smoothstep(front + 0.02, front - 0.03, middle);
+                float open = gap > 0.001 ? smoothstep(gap - 0.012, gap + 0.012, middle) : 1.0;
+                line = mix(former == 3 ? 0.10 : 0.62, line, reached) * open;
+                haze = mix(0.05, haze, reached) * open;
+                tone = mix(in.was.rgb, tone, reached);
+                float flash = exp(-pow((middle - front) / 0.030, 2.0)) * smoothstep(0.26, 0.36, change) * (1 - smoothstep(0.80, 1.0, change));
+                line += flash * 1.6; haze += flash * 0.5;
+            } else {
+                float in_ = smoothstep(0.0, 0.45, change);
+                tone = mix(in.was.rgb, tone, in_); line *= mix(0.45, 1.0, in_); haze *= in_;
+            }
+        }
+        // A strand grows from what it hangs on, a light at its tip, and goes back the same way.
+        float reach = abs(grown), from = grown < 0 ? 1 - t : t;
+        if (reach < 0.999) {
+            line = line * smoothstep(reach + 0.004, reach - 0.012, from) + 0.9 * exp(-pow((from - reach) / 0.022, 2.0)) * smoothstep(0.0, 0.1, reach);
+            haze = haze * smoothstep(reach + 0.01, reach - 0.03, from) + 0.35 * exp(-pow((from - reach) / 0.030, 2.0)) * smoothstep(0.0, 0.1, reach);
+            ends = max(ends, smoothstep(0.0, 0.02, from) * step(from, 0.98));
+        }
+        return float4(tone * (core * line + sheath * haze) * ends * in.params.y, 0);
     }
 
-    struct ParticleOut { float4 position [[position]]; float2 q; float3 color [[flat]]; float2 shape [[flat]]; };
+    struct ParticleOut { float4 position [[position]]; float2 q; float3 color [[flat]]; float3 shape [[flat]]; };
 
     constant uint TAIL_STEPS = 12;
 
@@ -278,19 +330,22 @@ enum FlowShaders {
         position.xy += at.normal * (offset * at.pixels + across) * 2 / frame.size.xy * position.w;
         float ends = smoothstep(0.0, 0.045, t) * smoothstep(1.0, 0.955, t);
         if (style == 3) ends = 1;
+        ends *= abs(l.params.y) > 0.999 ? 1.0 : step(l.params.y < 0 ? 1 - head : head, abs(l.params.y));   // only as far as the strand has grown
+        // On a strand that was cut, what travels follows the light that mends it.
+        if (l.params.x < 0.5 && l.was.w > 0.5 && l.params.z < 1) ends *= smoothstep(mended(l.params.z) + 0.01, mended(l.params.z) - 0.05, abs(head - 0.5));
         float light = presence * ends * l.p2.w * (style == 3 ? 0.9 : (0.80 + 1.0 * flow.color.w) * (0.50 + 0.70 * dice));
         // q.x: along, 0 at the head and 1 at the tail's end, negative ahead of it. q.y: across, in head radii.
         float3 color = mix(flow.color.rgb, float3(1), style == 3 ? 0.0 : 0.04 + 0.10 * dice);
-        return { position, float2(behind * reach * pixels / thick, side * 3.0), color * light, float2(tail * reach * pixels / thick, float(style)) };
+        return { position, float2(behind * reach * pixels / thick, side * 3.0), color * light, float3(tail * reach * pixels / thick, float(style), frame.size.z) };
     }
 
     fragment float4 particleFragment(ParticleOut in [[stage_in]]) {
         float along = in.q.x, across = in.q.y, r = length(float2(along, across));
         if (in.shape.y == 1.0 || in.shape.y == 3.0) {       // a bead: a bright rim and a soft heart
             float rim = smoothstep(0.45, 0.0, abs(r - 1.05)), heart = exp(-r * r * 1.6);
-            return float4(in.color * (rim * 0.95 + heart * 0.8 + 0.10 * exp(-r * 0.9)), 0);
+            return float4(in.color * (rim * 0.95 + heart * 0.8 * in.shape.z + 0.10 * exp(-r * 0.9)), 0);
         }
-        float core = exp(-r * r * 1.15) * 1.7 + 0.10 * exp(-r * 1.15) * smoothstep(3.0, 1.5, r);
+        float core = exp(-r * r * 1.15) * 1.7 * in.shape.z + 0.10 * exp(-r * 1.15) * smoothstep(3.0, 1.5, r);
         float x = saturate(along / max(in.shape.x, 0.001));
         float trail = along > 0 ? pow(1 - x, 1.7) * exp(-pow(across / mix(0.75, 0.32, x), 2.0)) * 0.78 : 0;
         return float4(in.color * (core + trail), 0);
@@ -298,14 +353,14 @@ enum FlowShaders {
 
     // MARK: nodes
 
-    struct NodeOut { float4 position [[position]]; float2 q; float4 color [[flat]]; float4 params [[flat]]; float4 extra [[flat]]; };
+    struct NodeOut { float4 position [[position]]; float2 q; float4 color [[flat]]; float4 params [[flat]]; float4 extra [[flat]]; float4 more [[flat]]; };
 
     vertex NodeOut nodeVertex(uint id [[vertex_id]], uint n [[instance_id]], constant Frame &frame [[buffer(0)]],
                               const device Node *nodes [[buffer(1)]]) {
         Node node = nodes[n];
         float2 q = (float2(id & 1, id >> 1) * 2 - 1) * 3.4;
         float3 p = node.place.xyz + (frame.right.xyz * q.x + frame.up.xyz * q.y) * node.place.w;
-        return { frame.matrix * float4(p, 1), q, node.color, node.params, node.extra };
+        return { frame.matrix * float4(p, 1), q, node.color, node.params, node.extra, node.more };
     }
 
     static float diamond(float2 q, float size) { return (abs(q.x) + abs(q.y) - size) * 0.7071; }
@@ -341,14 +396,25 @@ enum FlowShaders {
                                      : FILL(cross_(q, 0.48, 0.11));
             out = float4(CANVAS * 1.6 * disc, disc);
             out.rgb += tone * (ring * 0.9 + glyph * 1.15 + 0.10 * exp(-max(r - 1, 0.0) * 2.4) * smoothstep(3.3, 1.5, r));
-            return out * in.extra.x;
+            out.rgb *= in.more.x;
+            return out * in.extra.x * (1 - smoothstep(0.0, 0.6, in.more.y));
         }
+
+        // Arriving: the ring draws both ways from where its strand lands, the glass fills, the glyph settles.
+        float made = in.extra.w, drawing = smoothstep(0.22, 0.72, made), filled = smoothstep(0.20, 0.55, made), settled = smoothstep(0.52, 0.95, made);
+        float release = in.more.y, hover = in.more.w, chosen = in.extra.z;
+        #define TIP(a) (2 * abs(fract((a) - in.more.z + 0.5) - 0.5))
 
         bool offline = state == 4, unknown = state == 5, trouble = state == 2 || state == 3;
         float angle = atan2(q.x, q.y);      // 0 at the top, clockwise
         float turn = angle / (2 * M_PI_F) + 0.5;
         float edge = kind == 3 ? hexagon(q, 0.90) + 0.98 : r;     // buckets are hexagons
         float small = kind >= 2 ? 1.0 : 0.0;
+        // Out here there is only its light on the air: most of the pixels, so none of the rest is worked out for them.
+        if (r > 2.0 && release <= 0 && chosen <= 0.003) {
+            float halo = exp(-(edge - 1.0) * mix(2.4, 1.7, busy)) * smoothstep(3.35, 1.3, r);
+            return float4(tone * light * (0.040 + 0.17 * busy + 0.14 * hover) * halo * filled * in.more.x * in.extra.x, 0);
+        }
 
         // Dark glass, lit from its own heart and along the rim.
         float body = FILL(edge - 0.98);
@@ -358,7 +424,7 @@ enum FlowShaders {
         glass += tone * light * (0.020 + 0.13 * busy) * nz * smoothstep(0.25, 0.9, swirl) * 1.6;
         glass += tone * (0.05 + 0.30 * light) * pow(1 - nz, 3.0) * 0.55;
         glass += float3(0.55, 0.75, 0.85) * 0.050 * smoothstep(0.32, 0.0, length((q - float2(-0.30, 0.52)) * float2(0.8, 1.7)));
-        out = float4(glass * body, body);
+        out = float4(glass * body, body) * filled;
 
         // The ring: its shape is the state.
         float width = mix(0.050, 0.085, small), whole = 1;
@@ -367,7 +433,13 @@ enum FlowShaders {
         if (unknown) whole = smoothstep(0.26, 0.34, abs(fract(turn * 8) - 0.5) * 2);
         if (state == 3) whole = smoothstep(0.16, 0.21, abs(fract(turn * 4 + 0.5) - 0.5) * 2);
         float ring = LINE(edge - 0.98, width) * whole;
+        if (made < 1) {
+            float tip = TIP(turn), drawnTo = drawing * 1.04;
+            ring *= smoothstep(drawnTo + 0.004, drawnTo - 0.012, tip);
+            out.rgb += CYAN_LIGHT * LINE(edge - 0.98, width * 1.5) * exp(-pow((tip - drawing) / 0.035, 2.0)) * 1.5 * smoothstep(0.0, 0.06, drawing) * (1 - smoothstep(0.90, 1.0, drawing));
+        }
         float ringLight = offline ? 0.20 : unknown ? 0.34 : 0.42 + 0.72 * light + 0.9 * busy;
+        ringLight += 0.60 * hover;
         out.rgb += tone * ring * ringLight;
         out.a = max(out.a, ring);
         if (kind < 2) {     // a second, engraved ring with graduations, turning so slowly it is felt more than seen
@@ -376,12 +448,16 @@ enum FlowShaders {
             float near = abs(fract(turning / each + 0.5) - 0.5) * each * r;
             float major = step(abs(fract(turning / (each * 6) + 0.5) - 0.5), 0.084);
             float ticks = saturate(0.5 + (0.011 - near) / aa) * FILL(r - outer) * FILL(mix(outer - 0.07, outer - 0.13, major) - r);
-            out.rgb += tone * (LINE(r - outer, 0.016) * 0.30 + ticks * 0.42) * (0.25 + 0.75 * light);
-            if (kind == 0) out.rgb += tone * LINE(r - 1.42, 0.012) * 0.16 * (0.2 + 0.8 * light);
+            out.rgb += tone * (LINE(r - outer, 0.016) * 0.30 + ticks * 0.42) * (0.25 + 0.75 * light) * settled;
+            if (kind == 0) out.rgb += tone * LINE(r - 1.42, 0.012) * 0.16 * (0.2 + 0.8 * light) * settled;
         }
 
         // What it is: the gate's keyhole, a server's shelves, a vault's stone, a bucket's bands.
         float glyph = 0, heart = offline ? 0.16 : unknown ? 0.30 : 0.42 + 0.50 * light + 0.75 * busy;
+        heart *= settled * mix(1.0, frame.size.z, 0.35 + 0.65 * busy) * (1 + 0.6 * hover);
+        heart *= 1 + 2.2 * smoothstep(0.0, 0.18, release);
+        float2 outer_ = q;
+        q /= mix(1.45, 1.0, settled);       // it comes from a little nearer
         if (kind == 0) {
             float stone = FILL(diamond(q, 0.52)), rim = LINE(diamond(q, 0.68), 0.030);
             float hole = min(length(q - float2(0, 0.085)) - 0.105, max(abs(q.x) - 0.045 - 0.10 * saturate(-q.y), abs(q.y + 0.09) - 0.155));
@@ -399,11 +475,12 @@ enum FlowShaders {
                   + LINE(length((q - float2(0, -0.02)) * float2(1, 1.7)) - 0.46, 0.08) * FILL(q.y + 0.10) * 0.8
                   + LINE(length((q - float2(0, -0.22)) * float2(1, 1.7)) - 0.46, 0.08) * FILL(q.y + 0.30) * 0.8;
         }
+        q = outer_;
         out.rgb += mix(tone, float3(0.72, 0.93, 1.0), offline ? 0.0 : 0.25) * glyph * heart * body;
 
         // Its light on the air.
         float halo = exp(-max(edge - 1.0, 0.0) * mix(2.4, 1.7, busy)) * smoothstep(3.35, 1.3, r) * (1 - body);
-        out.rgb += tone * light * (0.040 + 0.17 * busy) * halo;
+        out.rgb += tone * light * (0.040 + 0.17 * busy + 0.14 * hover) * halo * filled;
 
         // Back online: one light once round the ring.
         if (in.extra.y < 1) {
@@ -414,7 +491,7 @@ enum FlowShaders {
         if (trouble) {      // the badge: a triangle for a warning, a cross for an error
             float size = mix(0.36, 0.62, small);
             float2 b = q - mix(float2(0.80, 0.80), float2(0.92, 0.92), small);
-            float cover = FILL(length(b) - size);
+            float cover = FILL(length(b) - size) * settled;
             out.rgb = mix(out.rgb, CANVAS * 1.4, cover);
             out.a = max(out.a, cover);
             float mark;
@@ -425,14 +502,28 @@ enum FlowShaders {
             } else {
                 mark = FILL(length(b) - size * 0.80) * (1 - FILL(cross_(b, size * 0.40, size * 0.10)));
             }
-            out.rgb += tone * mark * 0.95;
+            out.rgb += tone * mark * 0.95 * settled;
+        }
+        // Leaving: a last glow, then its light opens outward and is gone.
+        if (release > 0) {
+            float wide = 0.98 + 1.55 * (1 - pow(1 - release, 2.0));
+            out *= 1 - smoothstep(0.12, 0.70, release);
+            out.rgb += tone * (0.35 + 0.65 * light) * LINE(r - wide, 0.05) * pow(1 - release, 1.6) * 1.1;
+        }
+        out.rgb *= in.more.x;
+        // Selected: a clear ring of its own, open at the diagonals, closing in on the node.
+        if (chosen > 0.003) {
+            float at = (kind == 0 ? 1.60 : kind == 1 ? 1.44 : 1.44) * mix(1.22, 1.0, chosen);
+            float open = smoothstep(0.060, 0.075, abs(fract(turn * 4) - 0.5));
+            out.rgb += CYAN_LIGHT * LINE(r - at, small > 0.5 ? 0.075 : 0.036) * open * chosen * 1.05;
+            out.rgb += CYAN_LIGHT * exp(-abs(r - at) * (small > 0.5 ? 7.0 : 11.0)) * open * chosen * 0.10;
         }
         return out * in.extra.x;
     }
 
     // MARK: words
 
-    struct Glyph { float4 place; float4 box; float4 uv; float4 color; };   // place.w: lift in pixels
+    struct Glyph { float4 place; float4 box; float4 uv; float4 color; };   // box: from the place on screen, in pixels
     struct GlyphOut { float4 position [[position]]; float2 uv; float4 color [[flat]]; };
 
     vertex GlyphOut labelVertex(uint id [[vertex_id]], uint n [[instance_id]], constant Frame &frame [[buffer(0)]],
@@ -441,7 +532,6 @@ enum FlowShaders {
         float2 corner = float2(id & 1, id >> 1);
         float4 at = frame.matrix * float4(g.place.xyz, 1);
         float2 anchor = (at.xy / at.w * float2(0.5, -0.5) + 0.5) * frame.size.xy;
-        anchor.y += g.place.w * frame.lens.x / at.w;
         // Whole pixels, so text stays sharp while the camera drifts.
         float2 pixel = round(anchor + g.box.xy) + corner * g.box.zw;
         float2 clip = (pixel / frame.size.xy * 2 - 1) * float2(1, -1);
@@ -501,6 +591,8 @@ enum FlowShaders {
         float4 alarm;    // the colour of the alarm, w: breath
         float4 art;      // art width over height, focus x and y in the art, w: scroll 0...1
         float4 falls;    // the rectangle of falling water in the art: x0, y0, x1, y1
+        float4 words;    // where text stands: x0, y0, x1, y1 of the view
+        float4 limit;    // x: the most light under it
     };
 
     static float3 curtains(float2 p, float time, float3 tint, texture2d<float> noise, float hang) {
@@ -616,6 +708,10 @@ enum FlowShaders {
         color = CANVAS + max(color - CANVAS, 0.0) * page;
         float peak = max3(color.r, color.g, color.b);
         if (peak > 0.6) color *= (0.6 + 0.4 * (1 - exp(-(peak - 0.6) / 0.4))) / peak;
+        // Under words the light has a ceiling, so text reads whatever the plate shows there; what is darker keeps its detail.
+        float2 inside = smoothstep(h.words.xy - float2(0.05, 0.08), h.words.xy, uv) * smoothstep(h.words.zw + float2(0.05, 0.08), h.words.zw, uv);
+        float light = luminance(color), under = h.limit.x * 0.55, rest = h.limit.x - under;
+        if (light > under) color *= mix(1.0, (under + rest * (1 - exp(-(light - under) / rest))) / light, inside.x * inside.y);
         float grain = noise.sample(tiled, in.position.xy / 512, level(0)).a - 0.5;
         return float4(encodeSRGB(color) + grain / 255, 1);
     }

@@ -1,36 +1,48 @@
 import Foundation
 import simd
 
-/// The realm between two frames: places and colours ease towards what the scene says, and each flow's particles advance
-/// by the time that passed. No GPU here, so its rules are tested in milliseconds.
+/// The realm between two frames: places and colours ease towards what the scene says, nodes assemble and let go, the
+/// camera follows, and each flow's particles advance by the time that passed. No GPU here, so its rules are tested in
+/// milliseconds.
 struct FlowSimulation: Sendable {
-    // MARK: What the GPU reads (float4 only, so Swift and Metal agree on the layout)
-
-    struct NodeInstance { var place, color, params, extra: SIMD4<Float> }
-    struct LinkInstance { var p0, p1, p2, p3, color, params: SIMD4<Float> }
-    struct FlowInstance { var color, params, extra: SIMD4<Float> }
-    /// A mark drawn like a node: what is wrong on a link, where its strand is cut.
-    enum Mark: Float { case pause = 10, cross = 11 }
-    enum ParticleStyle: Float { case comet = 0, bead = 1, helix = 2, held = 3 }
-
     struct NodeState: Sendable {
         var node: FlowNode
         var place: SIMD2<Double>
+        var velocity = SIMD2<Double>.zero
         var target: SIMD2<Double>
-        var presence = 0.0
+        /// Seconds since it began to assemble; below zero it waits for what it hangs on.
+        var age = 0.0
         var leaving = false
+        /// 0 to 1 while it leaves: its light lets go.
+        var release = 0.0
         var color: SIMD3<Float>
         var light = 0.0
         var activity = 0.0
         /// 0 to 1 once after coming back online: a light runs round the ring.
         var sweep = 1.0
+        /// Under the pointer, selected, lit (1) or receding, in view (0 while the camera is with another server): eased.
+        var lift = 0.0, chosen = 0.0, emphasis = 1.0, shown = 1.0
+        /// Out of view while the camera is with a server it doesn't belong to.
+        var isAway = false
+
+        /// 0 to 1: the ring draws itself, then the glyph settles.
+        var assembly: Double { min(max(age / FlowSimulation.assembling, 0), 1) }
+        var world: SIMD3<Double> { FlowSimulation.world(place, node.kind) + SIMD3(0, 0.10 * lift, 0) }
+        var radius: Double { FlowSimulation.radius(node.kind) * (1 + 0.14 * lift) }
     }
 
     struct LinkState: Sendable {
         var link: FlowLink
-        var presence = 0.0
+        var age = 0.0
         var leaving = false
+        var release = 0.0
         var activity = 0.0
+        /// What it was before its state last changed, and 0 to 1 since: a cut strand reconnects, a strand comes apart.
+        var former = FlowLink.State.connected
+        var change = 1.0
+        var emphasis = 1.0
+        /// Between two others while the camera is with one server: out of view, as the nodes that don't belong to it.
+        var shown = 1.0, isAway = false
     }
 
     struct FlowKey: Hashable, Sendable { var link: String, activity: FlowLink.Activity }
@@ -44,6 +56,19 @@ struct FlowSimulation: Sendable {
         var targetIntensity = 0.0
     }
 
+    /// Seconds: a strand grows (`growing`), and from there the ring draws and the glyph settles (`assembling` in all).
+    static let growing = 0.34, assembling = 0.80
+    /// A node that leaves is gone after this; what stays has closed up by then too.
+    static let releasing = 0.46
+    /// A cut strand grows together and its light runs out to both ends.
+    static let mending = 0.90
+    /// What waits for the node it hangs on starts this much after it.
+    static let stagger = 0.16
+    /// Springs, per second: 98% there after 5.8 over this. Places close in half a second, the camera flies in 0.9.
+    static let placing = 11.0, flying = 6.5, zooming = 18.0
+
+    /// What the host gave, all of it; `scene` is what is drawn of it at this width.
+    private(set) var given = FlowScene()
     private(set) var scene = FlowScene()
     private(set) var layout = RealmLayout()
     private(set) var nodes: [String: NodeState] = [:]
@@ -51,78 +76,157 @@ struct FlowSimulation: Sendable {
     private(set) var flows: [FlowKey: FlowState] = [:]
     private(set) var camera = FlowCamera()
     private(set) var time = 0.0
+    private(set) var detail = FlowDetail.full
+    private(set) var hovered: FlowNode.ID?
+    private(set) var selected: FlowNode.ID?
+    /// The server (or this Mac) the camera is with; `nil` for the whole realm.
+    private(set) var focus: FlowNode.ID?
+    private(set) var zoom = 1.0
+    private var pan = SIMD2<Double>.zero
+    /// Goes up whenever words may need new places: they are placed for where things come to rest, once.
+    private(set) var revision = 0
+
     /// How far each strand bows, by its two ends: where it hangs now, and where it is going.
     private var bows: [[String]: (now: Double, target: Double)] = [:]
-    private var fitted = (distance: 0.0, target: SIMD3<Double>.zero)
+    private var fitted = (distance: 14.0, target: SIMD3<Double>.zero)
+    private var cameraVelocity = SIMD4<Double>.zero
+    private var cameraPace = FlowSimulation.flying
     private var aspect = 1.6
+    private var nodeThroughput: [String: Double] = [:]
 
     /// The nodes in drawing order (their first appearance), so equal scenes give equal frames.
-    private var nodeOrder: [String] = []
-    private var linkOrder: [String] = []
+    private(set) var nodeOrder: [String] = []
+    private(set) var linkOrder: [String] = []
 
     // MARK: Input
 
     mutating func show(_ new: FlowScene) {
-        guard new != scene else { return }
-        let places = layout.positions
-        scene = new
-        layout.update(new)
-        let ids = Set(new.nodes.map(\.id))
+        guard new != given else { return }
+        given = new
+        if let focus, !new.nodes.contains(where: { $0.id == focus }) { self.focus = nil }
+        if let selected, !new.nodes.contains(where: { $0.id == selected }) { self.selected = nil }
+        if let hovered, !new.nodes.contains(where: { $0.id == hovered }) { self.hovered = nil }
+        arrange()
+    }
+
+    /// How wide the view is, in points: what is too much for it folds away.
+    mutating func setWidth(_ points: Double) {
+        let next = FlowDetail(width: points, now: isMeasured ? detail : nil)
+        isMeasured = true
+        guard next != detail else { return }
+        detail = next
+        arrange()
+    }
+
+    private mutating func arrange() {
+        scene = detail == .folded ? given.foldingQuietVaults(open: focus, keep: Set([selected, focus].compactMap { $0 })) : given
+        revision += 1
+        // Everybody keeps a place, folded or not, so the realm is the same one when the view is widened again.
+        layout.update(given)
+        let focused = focus.map { FocusLayout.places(scene, on: $0, from: layout.positions) }
+        let ids = Set(scene.nodes.map(\.id)), givenIDs = Set(given.nodes.map(\.id))
         var through: [String: Double] = [:]
-        for link in new.links {
+        for link in scene.links {
             through[link.from, default: 0] += link.bytesPerSecond
             through[link.to, default: 0] += link.bytesPerSecond
         }
-        for node in new.nodes {
-            let place = layout.positions[node.id] ?? .zero
+        nodeThroughput = through
+
+        let waits = arrivals(ids)
+        for node in scene.nodes {
+            let home = layout.positions[node.id] ?? .zero, place = focused?[node.id] ?? home
+            let away = focused != nil && focused![node.id] == nil
             if var state = nodes[node.id] {
                 if state.node.state == .offline, node.state != .offline, node.state != .unknown { state.sweep = 0 }
-                state.node = node
-                state.target = place
-                state.leaving = false
+                if state.leaving { (state.leaving, state.release) = (false, 0) }
+                (state.node, state.target, state.isAway) = (node, place, away)
                 nodes[node.id] = state
             } else {
-                nodes[node.id] = NodeState(node: node, place: place, target: place, color: FlowPalette.color(node.state))
+                // A vault that was folded into its server comes out of it.
+                let start = wasFolded.contains(node.id) ? node.home.flatMap { nodes[$0]?.place } ?? place : place
+                nodes[node.id] = NodeState(node: node, place: start, target: place, age: -(waits[node.id] ?? 0),
+                                           color: FlowPalette.color(node.state), shown: away ? 0 : 1, isAway: away)
                 nodeOrder.append(node.id)
             }
-            nodes[node.id]!.activity = max(nodes[node.id]!.activity, 0)
         }
-        nodeThroughput = through
-        for id in nodes.keys where !ids.contains(id) { nodes[id]!.leaving = true }
+        wasFolded = givenIDs.subtracting(ids)
+        for id in nodes.keys where !ids.contains(id) {
+            nodes[id]!.leaving = true
+            // Folded, not gone: it goes into its server.
+            if givenIDs.contains(id), let home = nodes[id]!.node.home, let target = nodes[home]?.target { nodes[id]!.target = target }
+        }
 
-        let drawn = new.links.filter { ids.contains($0.from) && ids.contains($0.to) && $0.from != $0.to }
+        let drawn = scene.links.filter { ids.contains($0.from) && ids.contains($0.to) && $0.from != $0.to }
         let linkIDs = Set(drawn.map(\.id))
         for link in drawn {
             if var state = links[link.id] {
-                if state.link.state != link.state { state.presence = 0 }
+                if state.link.state != link.state { (state.former, state.change) = (state.link.state, 0) }
+                if state.leaving { (state.leaving, state.release) = (false, 0) }
                 state.link = link
-                state.leaving = false
                 links[link.id] = state
             } else {
-                links[link.id] = LinkState(link: link)
+                links[link.id] = LinkState(link: link, age: min(nodes[link.from]!.age, nodes[link.to]!.age, 0))
                 linkOrder.append(link.id)
             }
         }
         for id in links.keys where !linkIDs.contains(id) { links[id]!.leaving = true }
+        let core = focus.map { scene.core(of: $0) }
+        for link in drawn { links[link.id]!.isAway = core.map { !$0.contains(link.from) && !$0.contains(link.to) } ?? false }
 
-        let spans = Set(drawn.map { [$0.from, $0.to] } + new.nodes.compactMap { n in n.home.map { [$0, n.id] } })
-        if layout.positions != places || !spans.isSubset(of: bows.keys) {
-            // A strand that is fading out keeps its shape until it is gone.
-            let leaving = Set(links.values.filter(\.leaving).map { [$0.link.from, $0.link.to] })
-            bows = bows.filter { spans.contains($0.key) || leaving.contains($0.key) }
-            for span in spans {
-                let bow = clearBow(span[0], span[1], keeping: bows[span]?.target)
-                bows[span] = (bows[span]?.now ?? bow, bow)
+        hangStrands(drawn)
+        aimFlows(drawn)
+        refit()
+    }
+
+    /// Vaults the host gave that this width folds away.
+    private var wasFolded: Set<String> = []
+    private var isMeasured = false
+
+    /// How long each newcomer waits: a server for this Mac, a vault for its server, a bucket for its vault.
+    private func arrivals(_ ids: Set<String>) -> [String: Double] {
+        var waits: [String: Double] = [:]
+        let new = scene.nodes.filter { nodes[$0.id] == nil }
+        let mac = scene.nodes.first { $0.kind == .thisMac }?.id
+        for kind in [FlowNode.Kind.thisMac, .server, .vault, .bucket] {
+            for node in new where node.kind == kind {
+                let parent: String? = switch kind {
+                case .thisMac: nil
+                case .server: mac
+                case .vault: node.home
+                case .bucket: scene.links.lazy.compactMap { $0.from == node.id ? $0.to : $0.to == node.id ? $0.from : nil }.first
+                }
+                waits[node.id] = parent.flatMap { waits[$0] }.map { $0 + Self.stagger + 0.08 * Self.hash(node.id) } ?? 0
             }
         }
+        return waits
+    }
 
+    private mutating func hangStrands(_ drawn: [FlowLink]) {
+        let spans = Set((drawn.filter { links[$0.id]?.isAway == false }.map { [$0.from, $0.to] } + scene.nodes.compactMap { n in n.home.map { [$0, n.id] } })
+            .filter { nodes[$0[0]]?.isAway != true && nodes[$0[1]]?.isAway != true })
+        // A strand that is fading out keeps its shape until it is gone.
+        let leaving = Set(links.values.filter { $0.leaving || $0.isAway || nodes[$0.link.from]?.isAway == true || nodes[$0.link.to]?.isAway == true }
+            .map { [$0.link.from, $0.link.to] })
+        bows = bows.filter { spans.contains($0.key) || leaving.contains($0.key) }
+        let places = nodes.mapValues(\.target)
+        guard places != hungFor || !spans.isSubset(of: bows.keys) else { return }
+        hungFor = places
+        for span in spans {
+            let bow = clearBow(span[0], span[1], keeping: bows[span]?.target)
+            bows[span] = (bows[span]?.now ?? bow, bow)
+        }
+    }
+
+    private var hungFor: [String: SIMD2<Double>] = [:]
+
+    private mutating func aimFlows(_ drawn: [FlowLink]) {
         for key in flows.keys { flows[key]!.target = 0 }
         for link in drawn where link.state == .connected {
+            guard let a = nodes[link.from], let b = nodes[link.to], !a.isAway, !b.isAway, links[link.id]?.isAway == false else { continue }
             for (activity, rates) in Dictionary(grouping: link.flows, by: \.activity) {
                 let rate = rates.reduce(0) { $0 + FlowRate.clean($1.bytesPerSecond) }
                 guard rate > 0 else { continue }
-                let length = simd_distance(layout.positions[link.from] ?? .zero, layout.positions[link.to] ?? .zero)
-                let travel = FlowRate.travelTime(rate) * min(max(length / 1.5, 0.4), 2.2), speed = 1 / travel
+                let travel = FlowRate.travelTime(rate) * min(max(simd_distance(a.target, b.target) / 1.5, 0.4), 2.2), speed = 1 / travel
                 let key = FlowKey(link: link.id, activity: activity)
                 var state = flows[key] ?? FlowState(phase: Self.hash(link.id + activity.words), speed: speed, targetSpeed: speed)
                 // A bead is larger than a comet and stands for more; a mirror's two strands share the count.
@@ -132,59 +236,195 @@ struct FlowSimulation: Sendable {
                 flows[key] = state
             }
         }
-        refit()
     }
 
-    private var nodeThroughput: [String: Double] = [:]
+    // MARK: Pointing, selecting, moving the camera
+
+    mutating func hover(_ id: FlowNode.ID?) {
+        guard id != hovered else { return }
+        hovered = id
+        revision += 1
+    }
+
+    mutating func select(_ id: FlowNode.ID?) {
+        guard id != selected, id == nil || nodes[id!].map({ !$0.leaving && !$0.isAway }) == true else { return }
+        selected = id
+        revision += 1
+    }
+
+    static func canFocus(_ kind: FlowNode.Kind) -> Bool { kind == .server || kind == .thisMac }
+
+    /// Flies to a server and opens its vaults and buckets around it, or back to the whole realm.
+    mutating func focus(on id: FlowNode.ID?) {
+        guard id != focus, id == nil || given.nodes.contains(where: { $0.id == id && Self.canFocus($0.kind) }) else { return }
+        focus = id
+        hovered = nil
+        (zoom, pan, cameraPace) = (1, .zero, Self.flying)
+        arrange()
+        if let selected, nodes[selected]?.isAway != false { self.selected = nil }
+    }
+
+    static let zoomLimits = 1.0...3.2
+
+    /// Zooms about a point of the view (0 to 1 from the top left), which stays where it is. False at the limits.
+    @discardableResult
+    mutating func zoom(by factor: Double, at point: SIMD2<Double>) -> Bool {
+        let next = min(max(zoom * factor, Self.zoomLimits.lowerBound), Self.zoomLimits.upperBound)
+        guard factor.isFinite, abs(next - zoom) > 1e-6 else { return false }
+        let goal = goalCamera, held = goal.ground(at: SIMD2(point.x * 2 - 1, 1 - point.y * 2))
+        let target = held + (goal.target - held) * (zoom / next)
+        zoom = next
+        movePan(to: SIMD2(target.x - fitted.target.x, target.z - fitted.target.z))
+        return true
+    }
+
+    /// Drags the realm by a part of the view's height. Zoomed out there is nowhere to go.
+    @discardableResult
+    mutating func pan(by delta: SIMD2<Double>) -> Bool {
+        guard zoom > 1 else { return false }
+        let height = 2 * goalCamera.distance * tan(FlowCamera.fieldOfView / 2)
+        movePan(to: pan - SIMD2(delta.x * height, delta.y * height / sin(FlowCamera.pitch)))
+        return true
+    }
+
+    /// Back to where everything is in view.
+    mutating func resetZoom() {
+        guard zoom != 1 else { return }
+        (zoom, pan, cameraPace) = (1, .zero, Self.flying)
+        revision += 1
+    }
+
+    /// The realm can't be pushed out of the view: the camera stays over what is drawn, and home at zoom 1.
+    private mutating func movePan(to wanted: SIMD2<Double>) {
+        let places = nodes.values.filter { !$0.leaving && !$0.isAway }.map(\.target)
+        guard let first = places.first else { pan = .zero; return }
+        let low = places.reduce(first) { simd_min($0, $1) }, high = places.reduce(first) { simd_max($0, $1) }
+        let slack = 1 - 1 / zoom, home = SIMD2(fitted.target.x, fitted.target.z)
+        pan = simd_clamp(wanted, (low - home) * slack, (high - home) * slack)
+        // Nor over a corner where nothing stands: some node stays well in view.
+        let center = home + pan, reach = 0.7 * fitted.distance / zoom * tan(FlowCamera.fieldOfView / 2)
+        if let near = places.min(by: { simd_distance($0, center) < simd_distance($1, center) }), simd_distance(near, center) > reach {
+            pan += (near - center) * (1 - reach / simd_distance(near, center))
+        }
+        cameraPace = Self.zooming
+        revision += 1
+    }
+
+    /// Where the camera comes to rest.
+    private var goalCamera: FlowCamera {
+        var goal = FlowCamera()
+        goal.aspect = aspect
+        goal.distance = fitted.distance / zoom
+        goal.target = fitted.target + SIMD3(pan.x, 0, pan.y)
+        return goal
+    }
 
     mutating func setAspect(_ value: Double) {
         guard value > 0, abs(value - aspect) > 0.001 else { return }
         aspect = value
         refit()
-        camera.aspect = value
-        camera.distance = fitted.distance
-        camera.target = fitted.target
+        restCamera()
+        revision += 1
+    }
+
+    private mutating func restCamera() {
+        let goal = goalCamera
+        (camera.aspect, camera.distance, camera.target, cameraVelocity) = (aspect, goal.distance, goal.target, .zero)
     }
 
     private mutating func refit() {
         var probe = FlowCamera()
         // A plain scene is not blown up to fill the window, and a node that comes or goes barely moves the camera.
-        probe.fit(nodes.values.filter { !$0.leaving }.map { Self.world($0.target, $0.node.kind) }, aspect: aspect)
+        let shown = nodes.values.filter { !$0.leaving && !$0.isAway }
+        probe.fit(shown.map { Self.world($0.target, $0.node.kind) }, aspect: aspect, closest: focus == nil ? 6.5 : 5.2, fill: focus == nil ? 1 : 0.88)
         fitted = (probe.distance, probe.target)
-        if time == 0 { (camera.distance, camera.target, camera.aspect) = (fitted.distance, fitted.target, aspect) }
+        cameraPace = Self.flying
+        if time == 0 { restCamera() }
     }
 
     // MARK: Time
 
     /// Something travels, or a change is still easing.
     var isMoving: Bool {
-        !flows.isEmpty || links.values.contains { $0.presence < 0.99 || $0.leaving }
-            || nodes.values.contains { $0.presence < 0.99 || $0.leaving || $0.sweep < 1 || simd_distance($0.place, $0.target) > 0.002 }
+        if !flows.isEmpty { return true }
+        let goal = goalCamera
+        if abs(goal.distance - camera.distance) > 0.01 || simd_distance(goal.target, camera.target) > 0.004 { return true }
+        let marks = emphasis()
+        return links.values.contains { $0.leaving || $0.age < Self.growing || $0.change < 1 || abs($0.shown - ($0.isAway ? 0 : 1)) > 0.01 } || nodes.values.contains { s in
+            s.leaving || s.age < Self.assembling || s.sweep < 1 || simd_distance(s.place, s.target) > 0.002
+                || abs(s.lift - (s.node.id == hovered ? 1 : 0)) > 0.01 || abs(s.chosen - (s.node.id == selected ? 1 : 0)) > 0.01
+                || abs(s.shown - (s.isAway ? 0 : 1)) > 0.01 || abs(s.emphasis - marks.of(s.node.id)) > 0.01
+        }
+    }
+
+    /// Who is lit while something is selected.
+    private struct Emphasis {
+        var core: Set<String>?, related: Set<String> = [], beside: Set<String> = []
+        func of(_ id: String) -> Double { core == nil ? (beside.contains(id) ? 0.55 : 1) : related.contains(id) ? 1 : 0.15 }
+        func of(_ link: FlowLink) -> Double { core.map { $0.contains(link.from) || $0.contains(link.to) } ?? true ? 1 : 0.12 }
+    }
+
+    private func emphasis() -> Emphasis {
+        guard let selected else {
+            // With one server, this Mac and the others it is linked to stand back a little.
+            guard let focus else { return Emphasis() }
+            let core = scene.core(of: focus)
+            return Emphasis(beside: Set(scene.nodes.filter { ($0.kind == .server || $0.kind == .thisMac) && !core.contains($0.id) }.map(\.id)))
+        }
+        return Emphasis(core: scene.core(of: selected), related: scene.related(to: selected))
     }
 
     mutating func step(_ elapsed: Double) {
         // A pause is not caught up on: at most a few frames' worth passes at once.
         let dt = min(max(elapsed, 0), 0.1)
         time += dt
-        ease(1 - exp(-dt / 0.28), dt: dt)
+        ease(1 - exp(-dt / 0.28), quick: 1 - exp(-dt / 0.09), dt: dt)
         for key in flows.keys {
             flows[key]!.phase = (flows[key]!.phase + flows[key]!.speed * dt).truncatingRemainder(dividingBy: 1)
         }
-        camera.yaw = 0.050 * sin(time * 2 * .pi / 70)
-        camera.pitchOffset = 0.016 * sin(time * 2 * .pi / 53)
+        // The drift is a few points on screen, however near the camera is.
+        let drift = fitted.distance > 0 ? min(camera.distance / fitted.distance, 1) : 1
+        camera.yaw = 0.050 * drift * sin(time * 2 * .pi / 70)
+        camera.pitchOffset = 0.016 * drift * sin(time * 2 * .pi / 53)
     }
 
     /// Everything where the scene says, at once: the still frame. Time doesn't pass, so playing on from it is seamless.
     mutating func settle() {
-        for id in nodes.keys { nodes[id]!.sweep = 1 }
-        ease(1, dt: 0)
+        for id in nodes.keys {
+            (nodes[id]!.sweep, nodes[id]!.age, nodes[id]!.place, nodes[id]!.velocity) = (1, Self.assembling, nodes[id]!.target, .zero)
+            if nodes[id]!.leaving { nodes[id]!.release = 1 }
+        }
+        for id in links.keys {
+            (links[id]!.age, links[id]!.change) = (Self.growing, 1)
+            if links[id]!.leaving { links[id]!.release = 1 }
+        }
+        restCamera()
+        ease(1, quick: 1, dt: 0)
     }
 
-    private mutating func ease(_ k: Double, dt: Double) {
+    /// The realm as it comes to rest, seen without the camera's drift: what words are placed for.
+    func atRest() -> FlowSimulation {
+        var rest = self
+        rest.settle()
+        (rest.camera.yaw, rest.camera.pitchOffset) = (0, 0)
+        return rest
+    }
+
+    /// A critically damped spring, solved exactly, so any frame rate gives the same motion: it sets off gently from
+    /// rest, and a new goal bends it instead of jerking it.
+    static func spring<V: SIMD>(_ x: inout V, _ v: inout V, to goal: V, pace w: Double, dt: Double) where V.Scalar == Double {
+        let fade = exp(-w * dt), d = x - goal, c = v + d * w
+        x = goal + (d + c * dt) * fade
+        v = (v - c * (w * dt)) * fade
+    }
+
+    private mutating func ease(_ k: Double, quick: Double, dt: Double) {
+        let lit = emphasis()
         for id in nodeOrder {
             var s = nodes[id]!
-            s.presence += ((s.leaving ? 0 : 1) - s.presence) * k
-            s.place += (s.target - s.place) * k
+            s.age = min(s.age + dt, Self.assembling)
+            if s.leaving { s.release = min(s.release + dt / Self.releasing, 1) }
+            Self.spring(&s.place, &s.velocity, to: s.target, pace: Self.placing, dt: dt)
             s.color += (FlowPalette.color(s.node.state) - s.color) * Float(k)
             let light: Double = switch s.node.state {
             case .healthy: 1
@@ -196,14 +436,22 @@ struct FlowSimulation: Sendable {
             s.light += (light - s.light) * k
             s.activity += (FlowRate.intensity(nodeThroughput[id] ?? 0) - s.activity) * k
             s.sweep = min(s.sweep + dt / 0.62, 1)
-            nodes[id] = s.leaving && s.presence < 0.01 ? nil : s
+            s.lift += ((id == hovered ? 1 : 0) - s.lift) * quick
+            s.chosen += ((id == selected ? 1 : 0) - s.chosen) * quick
+            s.emphasis += (lit.of(id) - s.emphasis) * (1 - pow(1 - quick, 0.6))
+            s.shown += ((s.isAway ? 0 : 1) - s.shown) * quick
+            nodes[id] = s.leaving && s.release >= 1 ? nil : s
         }
         nodeOrder.removeAll { nodes[$0] == nil }
         for id in linkOrder {
             var s = links[id]!
-            s.presence += ((s.leaving ? 0 : 1) - s.presence) * k
+            s.age = min(s.age + dt, Self.growing)
+            if s.leaving || nodes[s.link.from]?.leaving == true || nodes[s.link.to]?.leaving == true { s.release = min(s.release + dt / Self.releasing, 1) }
+            s.change = min(s.change + dt / Self.mending, 1)
             s.activity += (FlowRate.intensity(s.link.bytesPerSecond) - s.activity) * k
-            links[id] = (s.leaving && s.presence < 0.01) || nodes[s.link.from] == nil || nodes[s.link.to] == nil ? nil : s
+            s.emphasis += (lit.of(s.link) - s.emphasis) * (1 - pow(1 - quick, 0.6))
+            s.shown += ((s.isAway ? 0 : 1) - s.shown) * quick
+            links[id] = (s.leaving && s.release >= 1) || nodes[s.link.from] == nil || nodes[s.link.to] == nil ? nil : s
         }
         linkOrder.removeAll { links[$0] == nil }
         for key in Array(flows.keys) {
@@ -215,13 +463,14 @@ struct FlowSimulation: Sendable {
             s.intensity += (s.targetIntensity - s.intensity) * k
             flows[key] = links[key.link] == nil || (ending && s.underWay < 0.05) ? nil : s
         }
-        for span in bows.keys { bows[span]!.now += (bows[span]!.target - bows[span]!.now) * k }
-        camera.distance += (fitted.distance - camera.distance) * k
-        camera.target += (fitted.target - camera.target) * k
-        camera.aspect = aspect
+        for span in bows.keys { bows[span]!.now += (bows[span]!.target - bows[span]!.now) * (1 - pow(1 - k, 1.7)) }
+        let goal = goalCamera
+        var at = SIMD4(camera.target, camera.distance)
+        Self.spring(&at, &cameraVelocity, to: SIMD4(goal.target, goal.distance), pace: cameraPace, dt: dt)
+        (camera.target, camera.distance, camera.aspect) = (SIMD3(at.x, at.y, at.z), at.w, aspect)
     }
 
-    // MARK: Output
+    // MARK: Places
 
     static func radius(_ kind: FlowNode.Kind) -> Double {
         switch kind {
@@ -243,210 +492,29 @@ struct FlowSimulation: Sendable {
         return SIMD3(p.x, height, p.y)
     }
 
-    /// 0.90 to 1: a live node breathes over six seconds, a troubled one holds still, an offline one has no light.
-    private func breath(_ s: NodeState) -> Double {
-        guard s.node.state == .healthy || s.node.state == .idle else { return 1 }
-        return 0.93 + 0.07 * sin(time * 2 * .pi / 6 + Self.hash(s.node.id) * 2 * .pi)
-    }
-
-    struct Instances {
-        var nodes: [NodeInstance] = []
-        /// The nodes `nodes` starts with, in the same order (marks follow them).
-        var ids: [String] = []
-        var links: [LinkInstance] = []
-        var flows: [FlowInstance] = []
-        /// Where a link's words go: its id, the middle of its arc, how present it is.
-        var notes: [(link: FlowLink, place: SIMD3<Double>, ahead: SIMD3<Double>, presence: Double)] = []
-    }
-
-    func instances() -> Instances {
-        var out = Instances()
-        let ordered = nodeOrder.map { nodes[$0]! }.sorted { $0.place.y < $1.place.y }  // back to front
-        for s in ordered {
-            let place = Self.world(s.place, s.node.kind), present = Self.smooth(s.presence)
-            let kind: Float = switch s.node.kind { case .thisMac: 0; case .server: 1; case .vault: 2; case .bucket: 3 }
-            out.ids.append(s.node.id)
-            out.nodes.append(NodeInstance(
-                place: SIMD4(SIMD3<Float>(place), Float(Self.radius(s.node.kind) * (0.82 + 0.18 * present))),
-                color: SIMD4(s.color, Float(s.light * breath(s))),
-                params: SIMD4(kind, Float(s.node.state.rawValue), Float(s.activity), Float(Self.hash(s.node.id))),
-                extra: SIMD4(Float(present), Float(s.sweep), 0, 0)))
-        }
-        var index: [String: Int] = [:]
-        var marks: [NodeInstance] = []
-        for id in linkOrder {
-            let s = links[id]!
-            guard let a = nodes[s.link.from], let b = nodes[s.link.to] else { continue }
-            let curve = Self.curve(a, b, bow: bow(a.node.id, b.node.id))
-            let present = Self.smooth(s.presence) * min(Self.smooth(a.presence), Self.smooth(b.presence))
-            let color: SIMD3<Float> = switch s.link.state {
-            case .connected: mix(FlowPalette.textFaint, FlowPalette.cyan, t: 0.55)
-            case .stalled: FlowPalette.warning
-            case .failing: FlowPalette.error
-            case .down: FlowPalette.textFaint
-            }
-            index[id] = out.links.count
-            out.links.append(LinkInstance(
-                p0: SIMD4(SIMD3<Float>(curve.points.0), Float(curve.trim.0)), p1: SIMD4(SIMD3<Float>(curve.points.1), 0),
-                p2: SIMD4(SIMD3<Float>(curve.points.2), Float(present)), p3: SIMD4(SIMD3<Float>(curve.points.3), Float(curve.trim.1)),
-                color: SIMD4(color, Float(s.activity)), params: SIMD4(Float(s.link.state.rawValue), 0, 0, 0)))
-            let middle = curve.at(0.5)
-            if s.link.state == .stalled || s.link.state == .failing {
-                marks.append(NodeInstance(
-                    place: SIMD4(SIMD3<Float>(middle), 0.105), color: SIMD4(color, 1),
-                    params: SIMD4((s.link.state == .stalled ? Mark.pause : .cross).rawValue, 0, 0, 0),
-                    extra: SIMD4(Float(present), 1, 0, 0)))
-                let beads = s.link.state == .stalled ? FlowRate.queuedBeads(waiting: s.link.waiting) : 0
-                if beads > 0 {
-                    out.flows.append(FlowInstance(
-                        color: SIMD4(color, 0.5), params: SIMD4(0, Float(beads), 1, ParticleStyle.held.rawValue),
-                        extra: SIMD4(Float(index[id]!), 0.02, 0, 1)))
-                }
-            }
-            out.notes.append((s.link, middle, curve.at(0.54), present))
-        }
-        out.nodes += marks
-        // The structure without a figure: a vault hangs on its home, unless a link already says more.
-        let linked = Set(links.values.flatMap { [[$0.link.from, $0.link.to], [$0.link.to, $0.link.from]] })
-        for s in ordered {
-            guard let home = s.node.home, let h = nodes[home], !linked.contains([home, s.node.id]) else { continue }
-            let curve = Self.curve(h, s, bow: bow(h.node.id, s.node.id)), off = s.node.state == .offline || h.node.state == .offline
-            out.links.append(LinkInstance(
-                p0: SIMD4(SIMD3<Float>(curve.points.0), Float(curve.trim.0)), p1: SIMD4(SIMD3<Float>(curve.points.1), 0),
-                p2: SIMD4(SIMD3<Float>(curve.points.2), Float(Self.smooth(min(s.presence, h.presence)))),
-                p3: SIMD4(SIMD3<Float>(curve.points.3), Float(curve.trim.1)),
-                color: SIMD4(mix(FlowPalette.textFaint, FlowPalette.cyan, t: off ? 0 : 0.4), 0),
-                params: SIMD4(off ? Float(FlowLink.State.down.rawValue) : 9, 0, 0, 0)))
-        }
-        for id in linkOrder {
-            guard let i = index[id] else { continue }
-            for activity in FlowLink.Activity.allCases {
-                guard let f = flows[FlowKey(link: id, activity: activity)] else { continue }
-                let style: ParticleStyle = switch activity {
-                case .uploading, .downloading: .comet
-                case .syncing: .bead
-                case .mirroring: .helix
-                }
-                let directions: [Float] = switch activity {
-                case .uploading, .mirroring: [1]
-                case .downloading: [-1]
-                case .syncing: [1, -1]
-                }
-                // Up and down on one link keep to their own side of it.
-                let both = flows[FlowKey(link: id, activity: .uploading)] != nil && flows[FlowKey(link: id, activity: .downloading)] != nil
-                let side: Float = both && style == .comet ? (activity == .uploading ? 1 : -1) : 0
-                for direction in directions {
-                    out.flows.append(FlowInstance(
-                        color: SIMD4(FlowPalette.color(activity), Float(f.intensity)),
-                        params: SIMD4(Float(f.phase), Float(f.underWay) / Float(directions.count), direction, style.rawValue),
-                        extra: SIMD4(Float(i), Float(0.10 + 0.34 * f.intensity), side, 1)))
-                }
-            }
-        }
-        return out
-    }
-
-    // MARK: Curves
-
-    struct Curve {
-        var points: (SIMD3<Double>, SIMD3<Double>, SIMD3<Double>, SIMD3<Double>)
-        /// Where the strand leaves one node's rim and meets the other's, in curve parameters.
-        var trim: (Double, Double)
-
-
-
-
-
-        func at(_ s: Double) -> SIMD3<Double> {
-            let u = 1 - s
-            return points.0 * (u * u * u) + points.1 * (3 * u * u * s) + points.2 * (3 * u * s * s) + points.3 * (s * s * s)
-        }
-    }
-
-    /// A bridge between two nodes: it rises from the plane and bows to one side by `bow` times its length.
-    static func curve(_ a: NodeState, _ b: NodeState, bow: Double) -> Curve {
-        curve(from: world(a.place, a.node.kind), to: world(b.place, b.node.kind), bow: bow, radii: (radius(a.node.kind), radius(b.node.kind)))
-    }
-
-    static func curve(from p0: SIMD3<Double>, to p3: SIMD3<Double>, bow: Double, radii: (Double, Double)) -> Curve {
-        let along = p3 - p0, length = max(simd_length(along), 0.001)
-        let rise = SIMD3(0, 0.16 * length + 0.06, 0) + SIMD3(-along.z, 0, along.x) * bow
-        let p1 = p0 + along * 0.30 + rise, p2 = p0 + along * 0.70 + rise
-        let start = 1.10 * radii.0 / (3 * simd_distance(p0, p1)), end = 1.10 * radii.1 / (3 * simd_distance(p2, p3))
-        return Curve(points: (p0, p1, p2, p3), trim: (min(start, 0.4), 1 - min(end, 0.4)))
-    }
-
-    /// The bow that keeps a strand clear of every node and name it doesn't belong to; the gentlest one that does.
-    private func clearBow(_ from: String, _ to: String, keeping current: Double?) -> Double {
-        guard let a = nodes[from], let b = nodes[to] else { return 0 }
-        let start = Self.world(a.target, a.node.kind), end = Self.world(b.target, b.node.kind)
-        let others = nodes.values.filter { !$0.leaving && $0.node.id != from && $0.node.id != to }
-        let spans = scene.links.compactMap { link -> (SIMD2<Double>, SIMD2<Double>)? in
-            guard Set([link.from, link.to]).isDisjoint(with: [from, to]), let c = nodes[link.from], let d = nodes[link.to] else { return nil }
-            return (c.target, d.target)
-        }
-        func cost(_ bow: Double) -> Double {
-            let curve = Self.curve(from: start, to: end, bow: bow, radii: (0, 0))
-            // Where the camera sees the bridge over the plane: height reads as distance.
-            let path = (0...16).map { i -> SIMD2<Double> in
-                let p = curve.at(Double(i) / 16)
-                return SIMD2(p.x, p.z - p.y / tan(FlowCamera.pitch))
-            }
-            var worst: [Double] = []
-            for other in others {
-                // The name hangs in front of the node: count both as one round.
-                let middle = other.target + SIMD2(0, 0.6 * Self.radius(other.node.kind)), need = Self.radius(other.node.kind) * 2 + 0.20
-                let nearest = path[1..<16].map { simd_distance($0, middle) }.min() ?? need
-                if nearest < need { worst.append((need - nearest) / need * (other.node.kind == .thisMac ? 2.5 : 1)) }
-            }
-            // Its own ends' names too.
-            for end in [a, b] {
-                let name = end.target + SIMD2(0, Self.radius(end.node.kind) * 1.3 + 0.17), need = 0.24
-                let nearest = path.map { simd_length(($0 - name) * SIMD2(0.7, 1)) }.min() ?? need
-                if nearest < need { worst.append((need - nearest) / need * 0.45) }
-            }
-            // Crossing another link is the smaller evil, but one all the same.
-            let crossings = spans.reduce(0) { n, span in
-                n + (zip(path, path.dropFirst()).contains { Self.cross($0, $1, span.0, span.1) } ? 1 : 0)
-            }
-            return worst.sorted().reduce(0, +) + Double(crossings) * 0.8 + abs(bow) * 0.35
-        }
-        let lean = Self.hash(from + to) < 0.5 ? -1.0 : 1.0
-        var best = (bow: 0.10 * lean, cost: cost(0.10 * lean))
-        for size in stride(from: 0.10, through: 0.90, by: 0.08) {
-            for side in [lean, -lean] {
-                let c = cost(size * side)
-                if c < best.cost - 0.02 { best = (size * side, c) }
-            }
-        }
-        // What already hangs well stays.
-        if let current, cost(current) < best.cost + 0.12 { return current }
-        return best.bow
-    }
-
     /// How far the strand between two nodes bows now.
     func bow(_ from: String, _ to: String) -> Double { bows[[from, to]]?.now ?? 0 }
 
-    /// Whether two segments cross.
-    static func cross(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ c: SIMD2<Double>, _ d: SIMD2<Double>) -> Bool {
-        func side(_ p: SIMD2<Double>, _ q: SIMD2<Double>, _ r: SIMD2<Double>) -> Double { (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) }
-        return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
+    /// 1 while a strand swings to a new side or a node travels, 0 near rest: words wait for them to arrive.
+    func swing(_ link: FlowLink) -> Double {
+        let bow = bows[[link.from, link.to]] ?? (0, 0)
+        return max(Self.smooth((abs(bow.now - bow.target) - 0.012) / 0.06), max(travel(link.from), travel(link.to)))
+    }
+    func travel(_ id: String) -> Double { nodes[id].map { Self.smooth((simd_distance($0.place, $0.target) - 0.05) / 0.25) } ?? 0 }
+
+    /// What can be pointed at, in view heights from the top left.
+    var targets: FlowTargets {
+        FlowTargets(all: scene.readingOrder.compactMap { id in
+            guard let s = nodes[id], !s.leaving, !s.isAway else { return nil }
+            let c = camera.project(s.world)
+            return .init(id: id, center: SIMD2((c.x + 1) / 2 * aspect, (1 - c.y) / 2), radius: s.radius / tan(FlowCamera.fieldOfView / 2) / c.z / 2)
+        })
     }
 
-    /// The node under a point (0 to 1, from the top left), for clicks.
-    func node(at point: SIMD2<Double>) -> String? {
-        var best: (id: String, distance: Double)?
-        for id in nodeOrder {
-            guard let s = nodes[id], !s.leaving else { continue }
-            let c = camera.project(Self.world(s.place, s.node.kind))
-            let d = SIMD2((point.x * 2 - 1 - c.x) * aspect, 1 - point.y * 2 - c.y)
-            let reach = Self.radius(s.node.kind) / tan(FlowCamera.fieldOfView / 2) / c.z * 1.5
-            if simd_length(d) < reach, simd_length(d) < best?.distance ?? .infinity { best = (id, simd_length(d)) }
-        }
-        return best?.id
-    }
+    /// The node under a point (0 to 1, from the top left).
+    func node(at point: SIMD2<Double>) -> String? { targets.hit(SIMD2(point.x * aspect, point.y)) }
 
-    static func smooth(_ x: Double) -> Double { x * x * (3 - 2 * x) }
+    static func smooth(_ x: Double) -> Double { let x = min(max(x, 0), 1); return x * x * (3 - 2 * x) }
 
     /// 0 to 1, the same for the same text on every run (`Hasher` isn't).
     static func hash(_ text: String) -> Double {
@@ -454,5 +522,17 @@ struct FlowSimulation: Sendable {
         for byte in text.utf8 { h = (h ^ UInt64(byte)) &* 0x100_0000_01b3 }
         h ^= h >> 32
         return Double((h &* 0x9E37_79B9_7F4A_7C15) >> 11) / Double(1 << 53)
+    }
+}
+
+/// How much a view of some width shows: second lines go first, then quiet vaults fold into their servers.
+enum FlowDetail: Sendable, Hashable {
+    case full, names, folded
+
+    /// A width that wavers round a limit changes nothing until it is 20 points past it.
+    init(width: Double, now: FlowDetail? = nil) {
+        let slack: (FlowDetail) -> Double = { now == $0 ? 20 : 0 }
+        self = width >= 1_000 - slack(.full) + (now == .names ? 20 : 0) ? .full
+            : width >= 760 - slack(.names) + (now == .folded ? 20 : 0) ? .names : .folded
     }
 }

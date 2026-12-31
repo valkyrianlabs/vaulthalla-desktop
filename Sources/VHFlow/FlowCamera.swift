@@ -28,6 +28,13 @@ struct FlowCamera: Sendable {
         return SIMD3(simd_dot(d, b.right) * f / aspect / depth, simd_dot(d, b.up) * f / depth, depth)
     }
 
+    /// Where the plane lies under a point of the view (clip coordinates): what a pinch holds in place.
+    func ground(at point: SIMD2<Double>) -> SIMD3<Double> {
+        let b = basis, e = eye, f = tan(Self.fieldOfView / 2)
+        let ray = b.forward + b.right * (point.x * aspect * f) + b.up * (point.y * f)
+        return ray.y < -0.05 ? e - ray * (e.y / ray.y) : target
+    }
+
     var matrix: simd_float4x4 {
         let b = basis, e = eye, f = 1 / tan(Self.fieldOfView / 2)
         let row0 = SIMD4(b.right * f / aspect, -simd_dot(b.right, e) * f / aspect)
@@ -38,7 +45,7 @@ struct FlowCamera: Sendable {
     }
 
     /// The distance and target that hold every point inside the margins, names included.
-    mutating func fit(_ points: [SIMD3<Double>], aspect: Double) {
+    mutating func fit(_ points: [SIMD3<Double>], aspect: Double, closest: Double = 6.5, fill: Double = 1) {
         self.aspect = aspect
         yaw = 0
         pitchOffset = 0
@@ -50,8 +57,8 @@ struct FlowCamera: Sendable {
             let minX = shown.map(\.x).min()!, maxX = shown.map(\.x).max()!
             let minY = shown.map(\.y).min()!, maxY = shown.map(\.y).max()!
             // Room for the names: sideways, and more below than above.
-            let scale = max((maxX - minX) / 1.72, (maxY - minY) / 1.60, 0.25)
-            distance = min(max(distance * (0.25 + 0.75 * scale), 6.5), 40)
+            let scale = max((maxX - minX) / (1.72 * fill), (maxY - minY) / (1.60 * fill), 0.25)
+            distance = min(max(distance * (0.25 + 0.75 * scale), closest), 40)
             let half = distance * tan(Self.fieldOfView / 2)
             target.x += (minX + maxX) / 2 * half * aspect * 0.8
             target.z -= ((minY + maxY) / 2 - 0.07) * half / sin(Self.pitch) * 0.8

@@ -9,7 +9,10 @@ protocol Painter: AnyObject {
     var isMoving: Bool { get }
     func step(_ elapsed: Double)
     func settle()
-    func draw(into output: any MTLTexture, scale: Double, commands: any MTLCommandBuffer)
+    /// The view's size in points, before anything is laid out for it.
+    func resize(width: Double, height: Double)
+    /// `headroom`: how far above SDR white the output may go; 1 is SDR.
+    func draw(into output: any MTLTexture, scale: Double, headroom: Double, commands: any MTLCommandBuffer)
 }
 
 extension FlowRenderer: Painter {}
@@ -17,11 +20,15 @@ extension FlowRenderer: Painter {}
 extension HeaderArtRenderer: Painter {
     /// The backdrop only ever drifts; half the frames are enough for it, a change included.
     var isMoving: Bool { false }
+    func resize(width: Double, height: Double) {}
+    func draw(into output: any MTLTexture, scale: Double, headroom: Double, commands: any MTLCommandBuffer) {
+        draw(into: output, scale: scale, commands: commands)
+    }
 }
 
 /// The layer both views draw into. It asks for frames only while there is a reason to: see ``FlowPlayback``.
 @MainActor
-final class MetalCanvas: NSView {
+class MetalCanvas: NSView {
     private var painter: (any Painter)?
     private var gpu: FlowGPU?
     private var link: CADisplayLink?
@@ -34,13 +41,16 @@ final class MetalCanvas: NSView {
     private var loading: Task<Void, Never>?
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
 
-    var onClick: ((SIMD2<Double>) -> Void)?
+    /// Asks for light above SDR white on a display that has it (``FlowRange``).
+    private let mayBeBright: Bool
+    private var isBright = false
     var reduceMotion = false { didSet { if oldValue != reduceMotion { conditionsChanged() } } }
 
     /// More pixels than this are not worth their heat: larger views are drawn a little smaller and scaled up.
     static let maximumPixels = 3840.0 * 2400
 
-    init(make: @escaping @MainActor (FlowGPU) -> any Painter) {
+    init(mayBeBright: Bool = false, make: @escaping @MainActor (FlowGPU) -> any Painter) {
+        self.mayBeBright = mayBeBright
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
@@ -49,6 +59,7 @@ final class MetalCanvas: NSView {
             self.gpu = gpu
             metalLayer.device = gpu.device
             painter = make(gpu)
+            painter?.resize(width: bounds.width, height: bounds.height)
             conditionsChanged()
         }
     }
@@ -115,7 +126,20 @@ final class MetalCanvas: NSView {
         conditions.isHot = info.thermalState == .serious || info.thermalState == .critical
         conditions.maximumFramesPerSecond = window?.screen?.maximumFramesPerSecond ?? 60
         checkBattery()
+        chooseRange()
         apply()
+    }
+
+    /// Half-float drawables above white only while the display can show them and the Mac isn't saving power.
+    private func chooseRange() {
+        let potential = Double(window?.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1)
+        let next = mayBeBright && FlowRange.isWanted(potential: potential, lowPowerMode: conditions.lowPowerMode, isHot: conditions.isHot)
+        guard next != isBright else { return }
+        isBright = next
+        metalLayer.pixelFormat = next ? FlowGPU.brightFormat : FlowGPU.outputFormat
+        metalLayer.colorspace = CGColorSpace(name: next ? CGColorSpace.extendedSRGB : CGColorSpace.sRGB)
+        metalLayer.wantsExtendedDynamicRangeContent = next
+        needsStill = true
     }
 
     private func checkBattery() {
@@ -183,6 +207,7 @@ final class MetalCanvas: NSView {
         let backing = Double(window?.backingScaleFactor ?? 2), pixels = bounds.width * bounds.height * backing * backing
         let scale = backing * min(1, (Self.maximumPixels / pixels).squareRoot())
         metalLayer.contentsScale = scale
+        painter?.resize(width: bounds.width, height: bounds.height)
         metalLayer.drawableSize = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
         // A playing view draws at its next tick; one that holds still has to be asked.
         if case .playing = mode { return }
@@ -199,7 +224,9 @@ final class MetalCanvas: NSView {
             slots.signal()
             return false
         }
-        painter.draw(into: drawable.texture, scale: metalLayer.contentsScale, commands: commands)
+        // What the display gives now: it falls with the brightness setting and the light in the room.
+        let headroom = isBright ? Double(window?.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1) : 1
+        painter.draw(into: drawable.texture, scale: metalLayer.contentsScale, headroom: headroom, commands: commands)
         commands.addCompletedHandler { [slots] _ in slots.signal() }
         commands.present(drawable)
         commands.commit()
@@ -213,13 +240,6 @@ final class MetalCanvas: NSView {
         NotificationCenter.default.removeObserver(self)
     }
 
-    // MARK: Clicks
-
-    override func mouseUp(with event: NSEvent) {
-        guard let onClick, bounds.width > 0, bounds.height > 0 else { return super.mouseUp(with: event) }
-        let p = convert(event.locationInWindow, from: nil)
-        onClick(SIMD2(p.x / bounds.width, 1 - p.y / bounds.height))
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { onClick == nil ? nil : super.hitTest(point) }
+    /// Decoration takes no clicks; ``FlowCanvas`` does.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

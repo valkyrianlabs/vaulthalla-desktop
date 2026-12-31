@@ -13,8 +13,8 @@ package final class FlowRenderer {
     struct Finish { var bloom, range: SIMD4<Float> }
 
     private let gpu: FlowGPU
-    private var simulation = FlowSimulation()
-    private let labels = FlowLabels()
+    private(set) var simulation = FlowSimulation()
+    private let words = FlowWords()
     private var targets: Targets?
     private var buffers: [Slot: [(any MTLBuffer)?]] = [:]
     private var turn = 0
@@ -50,22 +50,46 @@ package final class FlowRenderer {
 
     // MARK: Input
 
-    package func show(_ scene: FlowScene) {
-        simulation.show(scene)
-        sidesAreStale = true
+    package func show(_ scene: FlowScene) { simulation.show(scene) }
+
+    package func step(_ elapsed: Double) {
+        words.isSettled = false
+        simulation.step(elapsed)
+        words.step(min(max(elapsed, 0), 0.1))
     }
-    package func step(_ elapsed: Double) { simulation.step(elapsed) }
+
     /// The composed still: everything in place, particles resting where their flow is.
-    package func settle() { simulation.settle() }
-    var isMoving: Bool { simulation.isMoving }
-    func node(at point: SIMD2<Double>) -> String? { simulation.node(at: point) }
+    package func settle() {
+        simulation.settle()
+        words.isSettled = true
+        words.settle()
+    }
+
+    /// The view's size in points: what is too much for its width folds away.
+    package func resize(width: Double, height: Double) {
+        guard width > 0, height > 0 else { return }
+        simulation.setWidth(width)
+        simulation.setAspect(width / height)
+    }
+
+    var isMoving: Bool { simulation.isMoving || words.isMoving }
+
+    // Points are 0 to 1 from the view's top left.
+    package func node(at point: SIMD2<Double>) -> FlowNode.ID? { simulation.node(at: point) }
+    package func hover(_ id: FlowNode.ID?) { simulation.hover(id) }
+    package func select(_ id: FlowNode.ID?) { simulation.select(id) }
+    package func focus(on id: FlowNode.ID?) { simulation.focus(on: id) }
+    package func zoom(by factor: Double, at point: SIMD2<Double>) -> Bool { simulation.zoom(by: factor, at: point) }
+    func pan(by delta: SIMD2<Double>) -> Bool { simulation.pan(by: delta) }
+    func resetZoom() { simulation.resetZoom() }
 
     // MARK: Drawing
 
-    /// Encodes one frame into `output`. `scale` is pixels per point.
-    package func draw(into output: any MTLTexture, scale: Double, commands: any MTLCommandBuffer) {
-        let width = output.width, height = output.height
-        simulation.setAspect(Double(width) / Double(max(height, 1)))
+    /// Encodes one frame into `output`. `scale` is pixels per point. `headroom` is how far above SDR white the output may
+    /// go (1: not at all); above 1, `output` is `FlowGPU.brightFormat`.
+    package func draw(into output: any MTLTexture, scale: Double, headroom: Double = 1, commands: any MTLCommandBuffer) {
+        let width = output.width, height = output.height, top = FlowRange.top(headroom)
+        resize(width: Double(width) / scale, height: Double(height) / scale)
         guard let t = targets(width, height) else { return }
         turn = (turn + 1) % Self.inFlight
 
@@ -75,9 +99,9 @@ package final class FlowRenderer {
         var frame = Frame(
             matrix: camera.matrix,
             right: SIMD4(SIMD3<Float>(basis.right), Float(simulation.time)), up: SIMD4(SIMD3<Float>(basis.up), Float(moving)),
-            size: SIMD4(Float(width), Float(height), 0, Float(scale)),
+            size: SIMD4(Float(width), Float(height), Float(FlowRange.glow(top)), Float(scale)),
             lens: SIMD4(Float(Double(height) / 2 / tan(FlowCamera.fieldOfView / 2)), Float(lit), Float(width) / Float(height), 0))
-        let glyphs = showsLabels ? glyphs(scene, scale: scale, commands: commands) : []
+        let glyphs = showsLabels ? self.words.glyphs(simulation, scene, width: width, height: height, scale: scale, gpu: gpu, commands: commands) : []
         let nodes = buffer(.nodes, scene.nodes), links = buffer(.links, scene.links), words = buffer(.glyphs, glyphs)
 
         commands.pass("backdrop", into: t.backdrop) { e in
@@ -118,7 +142,7 @@ package final class FlowRenderer {
                 e.setVertexBuffer(nodes, offset: 0, index: 1)
                 e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: scene.nodes.count)
             }
-            if let words, let atlas = labels.texture {
+            if let words, let atlas = self.words.texture {
                 e.setRenderPipelineState(gpu.pipeline(.label))
                 e.setVertexBuffer(words, offset: 0, index: 1)
                 e.setFragmentTexture(atlas, index: 0)
@@ -136,102 +160,14 @@ package final class FlowRenderer {
                 blurs[i].encode(commandBuffer: commands, sourceTexture: t.bright[i], destinationTexture: t.blurred[i])
             }
         }
-        var finish = Finish(bloom: hasBloom ? SIMD4(0.32, 0.26, 0.22, 0) : .zero, range: SIMD4(1, 0, 0, 0))
+        var finish = Finish(bloom: hasBloom ? SIMD4(0.32, 0.26, 0.22, 0) : .zero, range: SIMD4(Float(top), 0, 0, 0))
         commands.pass("finish", into: output) { e in
-            e.setRenderPipelineState(gpu.pipeline(.finish))
+            e.setRenderPipelineState(gpu.pipeline(output.pixelFormat == FlowGPU.brightFormat ? .finishBright : .finish))
             e.setFragmentBytes(&finish, length: MemoryLayout<Finish>.stride, index: 0)
             for (i, texture) in [t.scene, t.blurred[0], t.blurred[1], t.blurred[2], gpu.noise].enumerated() {
                 e.setFragmentTexture(texture, index: i)
             }
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        }
-    }
-
-    // MARK: Words
-
-    private func glyphs(_ scene: FlowSimulation.Instances, scale: Double, commands: any MTLCommandBuffer) -> [Glyph] {
-        struct Word { var key: FlowLabels.Key, place: SIMD4<Float>, lines: Double, beside: SIMD2<Float>? = nil, clear = 14.0, color: SIMD4<Float> }
-        var words: [Word] = []
-        let isSmall = Double(targets?.width ?? 0) / scale < 1_000
-        for (id, instance) in zip(scene.ids, scene.nodes) {
-            guard let state = simulation.nodes[id] else { continue }
-            let node = state.node, present = instance.extra.x, big = node.kind == .thisMac || node.kind == .server
-            let dim = node.state == .offline || node.state == .unknown
-            // The name hangs under the ring, by as much as the ring is tall there.
-            let reach: Float = node.kind == .thisMac ? 1.46 : node.kind == .server ? 1.28 : 1.12
-            let place = SIMD4(instance.place.x, instance.place.y, instance.place.z, instance.place.w * reach)
-            let name = big ? FlowPalette.text : mix(FlowPalette.text, FlowPalette.textMuted, t: 0.35)
-            words.append(Word(key: .init(text: node.name, style: big ? .title : .name), place: place, lines: 0,
-                              color: SIMD4(dim ? FlowPalette.textFaint : name, present)))
-            // A small view keeps the second line for servers and for what needs attention.
-            let quiet = !big && node.state != .warning && node.state != .error
-            if let detail = node.detail, !detail.isEmpty, !(quiet && isSmall) {
-                let tone = node.state == .warning || node.state == .error ? FlowPalette.color(node.state) : FlowPalette.textFaint
-                words.append(Word(key: .init(text: detail, style: .detail), place: place, lines: big ? 18 : 15.5, color: SIMD4(tone, present)))
-            }
-        }
-        for (link, at, ahead, present) in scene.notes {
-            let place = SIMD3<Float>(at)
-            // Words stand beside the strand, on the side that is free (`chooseSides`).
-            let a = simulation.camera.project(at), b = simulation.camera.project(ahead), aspect = simulation.camera.aspect
-            var across = simd_normalize(SIMD2(b.y - a.y, (b.x - a.x) * aspect) + SIMD2(1e-9, 0))  // y down
-            if (across.y > 0) != sides[link.id, default: false] { across = -across }
-            if let note = link.note, link.state != .connected {
-                let tone = link.state == .stalled ? FlowPalette.warning : link.state == .failing ? FlowPalette.error : FlowPalette.textFaint
-                words.append(Word(key: .init(text: note, style: .note), place: SIMD4(place, 0), lines: 0,
-                                  beside: SIMD2<Float>(across), clear: 25, color: SIMD4(tone, Float(present))))
-            } else if link.bytesPerSecond >= 1_000_000 {
-                // Figures only where much moves; the rest is one hover or click away in the app.
-                words.append(Word(key: .init(text: FlowRate.text(link.bytesPerSecond), style: .note), place: SIMD4(place, 0), lines: 0,
-                                  beside: SIMD2<Float>(across), color: SIMD4(FlowPalette.cyanLight, Float(present))))
-            }
-        }
-        labels.prepare(Set(words.map(\.key)), scale: CGFloat(scale), gpu: gpu, commands: commands)
-        if sidesAreStale { chooseSides(scene, scale: scale) }
-        let margin = Float(FlowLabels.margin * scale)
-        return words.compactMap { word in
-            guard let entry = labels.entries[word.key] else { return nil }
-            if let across = word.beside {
-                let half = entry.size / 2, clear = Float(word.clear * scale) + abs(across.x) * (half.x - margin) + abs(across.y) * (half.y - margin)
-                let center = across * clear
-                return Glyph(place: word.place, box: SIMD4(lowHalf: center - half, highHalf: entry.size), uv: entry.uv, color: word.color)
-            }
-            let top = Float(word.lines * scale) - margin + Float(3 * scale)
-            return Glyph(place: word.place, box: SIMD4(-entry.size.x / 2, top, entry.size.x, entry.size.y), uv: entry.uv, color: word.color)
-        }
-    }
-
-    /// Which links carry their words on the lower side, because a node or its name stands on the upper one. Chosen once
-    /// per scene, not per frame: words that changed sides while the camera drifts would be motion that means nothing.
-    private var sides: [String: Bool] = [:]
-    private var sidesAreStale = true
-
-    private func chooseSides(_ scene: FlowSimulation.Instances, scale: Double) {
-        sidesAreStale = false
-        let camera = simulation.camera, half = SIMD2(Double(targets?.width ?? 1), Double(targets?.height ?? 1)) / 2 / scale
-        let lens = half.y / tan(FlowCamera.fieldOfView / 2)
-        func onScreen(_ p: SIMD3<Double>) -> (at: SIMD2<Double>, depth: Double) {
-            let c = camera.project(p)
-            return (SIMD2(c.x + 1, 1 - c.y) * half, c.z)
-        }
-        // Each node with its name, as one box, in points.
-        let taken: [(center: SIMD2<Double>, half: SIMD2<Double>)] = zip(scene.ids, scene.nodes).map { _, node in
-            let (at, depth) = onScreen(SIMD3(Double(node.place.x), Double(node.place.y), Double(node.place.z)))
-            let reach = Double(node.place.w) * 1.1 / depth * lens
-            return (at + SIMD2(0, 18), SIMD2(max(reach, 46), reach + 20))
-        }
-        for (link, at, ahead, _) in scene.notes {
-            let a = onScreen(at).at, b = onScreen(ahead).at
-            var across = simd_normalize(SIMD2(a.y - b.y, b.x - a.x) + SIMD2(1e-9, 0))
-            if across.y > 0 { across = -across }
-            func overlap(_ side: Double) -> Double {
-                let center = a + across * side * ((link.state == .connected ? 20 : 32) + abs(across.x) * 34)
-                return taken.reduce(0) { sum, box in
-                    let over = box.half + SIMD2(38, 8) - abs(center - box.center)
-                    return over.x > 0 && over.y > 0 ? sum + over.x * over.y : sum
-                }
-            }
-            sides[link.id] = overlap(-1) + 15 < overlap(1)
         }
     }
 
@@ -246,7 +182,6 @@ package final class FlowRenderer {
         let bright = [4, 8, 16].compactMap { small($0, FlowGPU.lightFormat, write: true) }
         let blurred = [4, 8, 16].compactMap { small($0, FlowGPU.lightFormat, write: true) }
         guard bright.count == 3, blurred.count == 3 else { return nil }
-        sidesAreStale = true
         targets = Targets(width: width, height: height, scene: scene, backdrop: backdrop, bright: bright, blurred: blurred)
         return targets
     }
