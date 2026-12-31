@@ -24,14 +24,14 @@ If the server runs on the same Mac, the last step happens on its own.
 ### Install Desktop
 
 Download the DMG from the
-[releases page](https://github.com/valkyrianlabs/vaulthalla-desktop-releases/releases/latest) and drag Vaulthalla
+[releases page](https://github.com/vaulthalla/desktop-releases/releases/latest) and drag Vaulthalla
 into Applications, or use Homebrew:
 
 ```bash
-brew install --cask valkyrianlabs/tap/vaulthalla-desktop
+brew install --cask vaulthalla/tap/vaulthalla-desktop
 ```
 
-To install the server on this Mac too, use the `valkyrianlabs/tap/vaulthalla` cask instead. See
+To install the server on this Mac too, use the `vaulthalla/tap/vaulthalla` cask instead. See
 [Install](/getting-started/installation).
 
 ### Open it

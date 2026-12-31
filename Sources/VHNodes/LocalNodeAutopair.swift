@@ -3,7 +3,7 @@ public import VHCore
 import VHIdentity
 
 /// Sets this Mac up with the Vaulthalla server installed on it, with no code to compare and nothing to click: what
-/// `brew install --cask valkyrianlabs/tap/vaulthalla` (server and Desktop together) ends with.
+/// `brew install --cask vaulthalla/tap/vaulthalla` (server and Desktop together) ends with.
 ///
 /// The trust comes from the macOS account (an authenticated space): `vh` runs as this process's user over the daemon's
 /// Unix socket, where the daemon names the caller from the kernel's peer credentials and acts as the Vaulthalla user

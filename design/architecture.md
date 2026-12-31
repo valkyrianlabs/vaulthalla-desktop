@@ -432,7 +432,7 @@ docs/                   this plan, the pairing protocol, release notes
     state) or the server's install id is already saved, never after the person removed this Mac's server
     (`localNode.autopairDeclined`), and never with Keep me signed in off. The `vaulthalla` meta cask opens Desktop
     once on its first install (Homebrew sandboxes install steps away from the home folder, so the app does this
-    itself), which is how `brew install --cask valkyrianlabs/tap/vaulthalla` ends with the server already in Desktop.
+    itself), which is how `brew install --cask vaulthalla/tap/vaulthalla` ends with the server already in Desktop.
 - **AI apps' own pairings** (desktop#69 follow-up). Each AI app the bridge is added to (Claude Code, Claude, Codex)
   can have its own pairing with each node: a device of its own, listed by name ("Claude Code on Cooper's Mac Studio")
   and revocable alone. It is a device of the **same account** this Mac was paired by, with the same permissions: it
@@ -1307,5 +1307,5 @@ Xcode MCP (`xcrun mcpbridge`) for previews and UI checks once it is enabled.
 - **D7. Real restoration.** Backup verification and export to a file (preferred over the clipboard) are the first
   milestones; full recovery support is not claimed until the daemon has `vh vault keys import` (workstream S6).
 - **D8. AGPL-3.0, direct distribution:** a signed, notarized DMG with Sparkle updates and an optional Homebrew cask,
-  both served from the public assets-only repository `valkyrianlabs/vaulthalla-desktop-releases`, so the source
+  both served from the public assets-only repository `vaulthalla/desktop-releases`, so the source
   repository may be private. Local development signing until a paid Apple Developer membership exists.

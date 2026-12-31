@@ -10,7 +10,7 @@ business logic: every action is an operation the daemon authorizes.
 **Documentation:** [vaulthalla.io/docs/desktop](https://vaulthalla.io/docs/desktop), written in [`docs/`](docs/) and
 published from it on every release tag by the docs workflow (`.github/workflows/docs.yml`, also runnable by hand).
 
-**Status:** released (0.x), see [releases](https://github.com/valkyrianlabs/vaulthalla-desktop-releases/releases). The
+**Status:** released (0.x), see [releases](https://github.com/vaulthalla/desktop-releases/releases). The
 architecture, the pairing protocol and the decisions are in [`design/architecture.md`](design/architecture.md).
 
 ## Menu bar
@@ -163,12 +163,12 @@ so from the release that carries them on, every feed must be signed with that ke
 EdDSA check (or, failing that, the Developer ID check of the DMG) before it is extracted. Releases before it update as
 they did. Pushing a tag `v<VERSION>` publishes the DMG, its `.sha256`
 and the appcast as the latest release of the public, assets-only repository
-[`valkyrianlabs/vaulthalla-desktop-releases`](https://github.com/valkyrianlabs/vaulthalla-desktop-releases) (with
+[`vaulthalla/desktop-releases`](https://github.com/vaulthalla/desktop-releases) (with
 `RELEASE_FINALIZE_TOKEN`), then as this repository's latest release too, which copies up to 0.5.0 still read for
 updates. The app's update feed is that repository's `releases/latest/download/appcast.xml`, so a release is never
-marked prerelease. It then commits the rendered cask to `valkyrianlabs/homebrew-tap`
-(`brew install --cask valkyrianlabs/tap/vaulthalla-desktop`; template `tools/release/homebrew/vaulthalla-desktop.rb.in`,
-checked with `brew style` and `brew audit` in every run). That cask is the app alone. The `valkyrianlabs/tap/vaulthalla`
+marked prerelease. It then commits the rendered cask to `vaulthalla/homebrew-tap`
+(`brew install --cask vaulthalla/tap/vaulthalla-desktop`; template `tools/release/homebrew/vaulthalla-desktop.rb.in`,
+checked with `brew style` and `brew audit` in every run). That cask is the app alone. The `vaulthalla/tap/vaulthalla`
 meta cask (published by vaulthalla-server) depends on it and on `vaulthalla-server`, so each upgrades to its own latest
 release. A pull request that touches the release tooling rehearses everything except publishing. The build number is
 the commit count. Debug builds never check for updates.
@@ -214,7 +214,7 @@ key, and pairing then refuses any other server. You still approve with the six-d
 this Mac, the pairing sheet can do the approving for you through `vh`, once you agree.
 
 **This Mac's own server needs no pairing at all.** When Vaulthalla's server is installed on this Mac (the
-`valkyrianlabs/tap/vaulthalla` cask installs both and opens Desktop once), Desktop sets it up on its own at launch, or
+`vaulthalla/tap/vaulthalla` cask installs both and opens Desktop once), Desktop sets it up on its own at launch, or
 as soon as the server appears while it runs: your macOS account is the proof, so there's no code to compare, and the
 node acts as the Vaulthalla user that account is bound to (the person who installed the server is `admin`). Remove
 the node and Desktop leaves it removed; with Keep me signed in off it isn't added either.
