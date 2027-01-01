@@ -40,6 +40,21 @@ The node keeps this state, so every Mac, the web console and `vh health` see the
 
 Click a finding to see what's behind it.
 
+## What was behind a finding
+
+On nodes running Vaulthalla 1.46 or later, a finding's details also show:
+
+- **Around that time**: restarts, version and configuration changes, other findings and failed syncs, from an hour before the
+  finding opened until now, or until it cleared. The chart marks each of them. They are near in time, which doesn't make any of
+  them the cause. Click a failed sync to see its run. Configuration changes need the permission to view the audit trail.
+- **What it is about**: a vault leads to the vault, and a failed operation to its place under **Activity**, with its path and
+  error.
+
+A vault with a bucket lists its **sync runs** under **Sync** beside the Vaults page, one mark for each, the newest on the right.
+Point at a mark for a summary, click it for everything about the run, and choose **Show Older** for earlier ones. The node keeps
+runs up to 30 days, and fewer when it is busy. A run marked **No sign of life** never said that it ended: the node most likely
+stopped in the middle of it.
+
 ## What a finding's state means
 
 | State | The line under it | Menu bar icon and notifications | You can |
@@ -78,6 +93,6 @@ When a finding looks like a defect rather than a setting, choose **File a Report
 
 On a node older than 1.28, findings show without states or actions, and Settings › Notifications uses the switch
 **A node reports any other warning** for every warning (off by default, since older nodes raise one during every
-upload).
+upload). On one older than 1.46, a finding's details leave out what happened around it, and a vault shows only its latest sync run.
 
 AI apps can read findings but can't acknowledge, silence or turn them back on, on any path.

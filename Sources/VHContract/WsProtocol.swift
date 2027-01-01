@@ -82,6 +82,10 @@ public struct WsCapability: RawRepresentable, Hashable, Sendable, ExpressibleByS
     public static let syncProgress: WsCapability = "sync.progress"
     /// The setup guide (`setup.guide.*`), and that a full-access device saves its answers on its own session.
     public static let setupGuide: WsCapability = "setup.guide"
+    /// Why a finding was raised, and what happened around it (`health.events.list`).
+    public static let healthEvidence: WsCapability = "health.evidence"
+    /// From a finding to its records: `stats.vault.sync.runs`, the ids of failed operations, the range behind a trend.
+    public static let healthDrilldown: WsCapability = "health.drilldown"
 
     /// What became of the downloads of share links and gifts (the server's design/sharing/transfers.md):
     /// `share.transfer.list`/`.notices`, the `share.transfer.noticed` push, and `transfers` and `notify` on a link. A node

@@ -6,11 +6,21 @@ public struct HealthTrend: Sendable, Hashable, Identifiable {
     public struct Point: Sendable, Hashable {
         public var date: Date
         public var value: Double
+        /// The lowest and highest in the point's time, where the server kept them (`health.drilldown`).
+        public var range: ClosedRange<Double>?
 
-        public init(date: Date, value: Double) {
+        public init(date: Date, value: Double, range: ClosedRange<Double>? = nil) {
             self.date = date
             self.value = value
+            self.range = range
         }
+    }
+
+    /// How many there were from one time to another.
+    public struct Bar: Sendable, Hashable {
+        public var from: Date
+        public var to: Date
+        public var value: Double
     }
 
     public var key: String
@@ -31,14 +41,16 @@ public struct HealthTrend: Sendable, Hashable, Identifiable {
     public init(_ serie: WsModel.StatsTrends.Serie) {
         self.init(key: serie.key, label: serie.label.isEmpty ? serie.key : serie.label, unit: serie.unit,
                   points: serie.points.filter(\.value.isFinite).map {
-                      Point(date: Date(timeIntervalSince1970: TimeInterval($0.createdAt)), value: $0.value)
+                      var range: ClosedRange<Double>?
+                      if let low = $0.min?.wrapped, let high = $0.max?.wrapped, low <= high { range = low...high }
+                      return Point(date: Date(timeIntervalSince1970: TimeInterval($0.createdAt)), value: $0.value, range: range)
                   })
     }
 
     /// From zero, so a quiet line is low and flat instead of filling its box with noise.
     public var domain: ClosedRange<Double> {
-        let lowest = min(0, points.map(\.value).min() ?? 0)
-        let highest = max(0, points.map(\.value).max() ?? 0)
+        let lowest = min(0, points.map { min($0.value, $0.range?.lowerBound ?? $0.value) }.min() ?? 0)
+        let highest = max(0, points.map { max($0.value, $0.range?.upperBound ?? $0.value) }.max() ?? 0)
         return lowest...(highest > lowest ? highest : lowest + 1)
     }
 
@@ -58,6 +70,29 @@ public struct HealthTrend: Sendable, Hashable, Identifiable {
         }
         return runs
     }
+
+    /// The stretches with a range behind the line. None is drawn towards a point without one, or across a gap.
+    public var bands: [[Point]] {
+        runs.flatMap { run in run.split { $0.range == nil }.map(Array.init) }.filter { $0.count > 1 }
+    }
+
+    /// Each point says how many there were in its time, not how things stood: bars, not a line.
+    public var isCount: Bool { key == "operations_failed" }
+
+    /// The counts of a window in bars wide enough to see: an hour each in a day, six in a week. A time nobody measured has none.
+    public func bars(in window: ClosedRange<Date>) -> [Bar] {
+        let length = window.upperBound.timeIntervalSince(window.lowerBound)
+        guard isCount, length > 0 else { return [] }
+        let width = [1, 2, 3, 6, 12].map { $0 * 3_600.0 }.first { length / $0 <= 30 } ?? 86_400
+        // A point stands at the end of its time; the bars end with the window.
+        let sums = points.filter { window.contains($0.date) }.reduce(into: [Int: Double]()) { sums, point in
+            sums[Int(window.upperBound.timeIntervalSince(point.date) / width), default: 0] += point.value
+        }
+        return sums.sorted { $0.key > $1.key }.map { back, value in
+            let to = window.upperBound.addingTimeInterval(-Double(back) * width)
+            return Bar(from: max(to.addingTimeInterval(-width), window.lowerBound), to: to, value: value)
+        }
+    }
 }
 
 /// What the server recorded in the last day (`stats.system.trends`), and which series belongs to what.
@@ -74,6 +109,12 @@ public struct DayTrends: Sendable, Hashable {
 
     public init(_ stats: WsModel.StatsTrends) {
         self.init(until: Date(timeIntervalSince1970: TimeInterval(stats.checkedAt)), series: stats.series.map(HealthTrend.init))
+    }
+
+    /// The time an answer is about, whatever its length.
+    public static func window(_ stats: WsModel.StatsTrends) -> ClosedRange<Date> {
+        let until = Date(timeIntervalSince1970: TimeInterval(stats.checkedAt))
+        return until.addingTimeInterval(-Double(max(stats.windowHours, 1)) * 3_600)...until
     }
 
     /// A series there is something to draw of: one sample is no trend.
@@ -97,7 +138,8 @@ public struct DayTrends: Sendable, Hashable {
         "system.operations|pending": ["operations_pending"],
         "system.operations|in_progress": ["operations_in_progress"],
         "system.operations|stalled": ["operations_stalled"],
-        "system.operations|failed_24h": ["operations_failed_24h"],
+        // When they failed, where the server recorded it, rather than how many a rolling day had.
+        "system.operations|failed_24h": ["operations_failed", "operations_failed_24h"],
     ]
 
     /// The series behind a finding's metric; `unit` prefers the one a rule's threshold can be drawn on.
@@ -111,7 +153,8 @@ public struct DayTrends: Sendable, Hashable {
     public func chart(of finding: HealthFindings.Finding) -> (trend: HealthTrend, limit: FindingWhy.Evidence?)? {
         for evidence in finding.why.evidence {
             guard let trend = trend(cardID: finding.cardID, metricKey: evidence.metricKey, unit: evidence.unit) else { continue }
-            let drawable = evidence.unit == trend.unit && FindingWords.limit(evidence) != nil
+            // A limit on a whole day says nothing about an hour's bar.
+            let drawable = !trend.isCount && evidence.unit == trend.unit && FindingWords.limit(evidence) != nil
             return (trend, drawable ? evidence : nil)
         }
         return trend(cardID: finding.cardID, metricKey: finding.metricKey).map { ($0, nil) }

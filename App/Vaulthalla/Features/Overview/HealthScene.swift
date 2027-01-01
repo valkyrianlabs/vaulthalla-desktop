@@ -5,13 +5,16 @@ import VHContract
 import VHNodes
 import VHTransport
 
-/// PREVIEW DATA scenes of "Home lab"'s health: `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading`.
+/// PREVIEW DATA scenes of "Home lab"'s health: `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading|run|cleared|
+/// failures|failure|failureOlder`.
 /// Without it, three findings, of which one is acknowledged and one silenced.
 ///
 /// `inspector` is `one` with the finding open; `older` the same from a server that sends no reasons; `resolved` is `one`,
-/// whose finding clears at the next read; `unreachable` answers once and never again; `loading` never answers.
+/// whose finding clears at the next read; `unreachable` answers once and never again; `loading` never answers. `run` is
+/// `inspector` with the run of a failed sync open, `cleared` the same finding once it cleared. `failures` is a finding about
+/// failed operations, `failure` what one of them leads to and `failureOlder` one the list doesn't have any more.
 nonisolated enum HealthScene: String {
-    case quiet, one, many, inspector, older, resolved, unreachable, loading
+    case quiet, one, many, inspector, older, resolved, unreachable, loading, run, cleared, failures, failure, failureOlder
 
     static let current = UserDefaults.standard.string(forKey: "VHDebugHealth").flatMap(HealthScene.init)
 
@@ -39,8 +42,9 @@ nonisolated enum HealthScene: String {
         switch current {
         case nil: nil
         case .quiet: []
-        case .resolved where hasMoved: []
-        case .one, .inspector, .older, .resolved, .unreachable, .loading: ["system.fuse.error_rate_elevated"]
+        case .resolved where hasMoved, .cleared where hasMoved: []
+        case .one, .inspector, .older, .resolved, .unreachable, .loading, .run, .cleared: ["system.fuse.error_rate_elevated"]
+        case .failures, .failure, .failureOlder: ["system.operations.failed_recent"]
         case .many: ["system.operations.stalled", "system.fuse.error_rate_elevated", "system.storage.degraded_vaults",
                      "system.db.connections_high", "system.pricing.warnings"]
         }
@@ -101,10 +105,51 @@ nonisolated enum HealthScene: String {
         return overview
     }
 
+    static let olderFailure = OperationReference(source: "share_upload", id: "5f0c")
+
+    // MARK: What happened around a finding (`health.events.list`)
+
+    static func events(_ ask: Ws.Health.Events.List.Payload?, now: Int64) -> Ws.Health.Events.List.Response {
+        typealias Event = WsModel.HealthEvent
+        func event(_ kind: String, _ ago: Int64, _ message: String = "", severity: String? = nil, before: String? = nil,
+                   class name: String? = nil, title: String? = nil, vault: (Int64, String)? = nil, error: String? = nil, run: Int64? = nil) -> Event {
+            .init(kind: kind, at: now - ago, message: message, severity: severity, previousSeverity: before, class: name,
+                  subject: name == nil ? nil : "", title: title, evidence: [], subjects: [], version: "1.46.0", previousVersion: "1.45.0",
+                  vaultID: vault?.0, vaultName: vault?.1, error: error, runID: run)
+        }
+        let backup: (Int64, String) = (3, "Offsite Backup (preview)")
+        let fuse = ("system.fuse.error_rate_elevated", "Filesystem errors are elevated")
+        let slow = "The bucket answered 503 Slow Down five times in a row"
+        var events = [
+            event(Event.Kind.syncFailed, 7_400, severity: "error", vault: backup, error: slow, run: 897),
+            event(Event.Kind.syncFailed, 10_900, severity: "error", vault: backup, error: slow, run: 896),
+            event(Event.Kind.findingCleared, 12_300, severity: "warning", class: "system.db.connections_high",
+                  title: "The database is running out of connections"),
+            event(Event.Kind.findingSeverityChanged, 13_600, severity: "error", before: "warning", class: "system.db.connections_high",
+                  title: "The database is running out of connections"),
+            event(Event.Kind.findingOpened, 15_660, severity: "warning", class: fuse.0, title: fuse.1),
+            event(Event.Kind.configChanged, 16_400, "cooper changed sync.max_parallel from 4 to 16"),
+            event(Event.Kind.versionChanged, 17_200),
+            event(Event.Kind.findingOpened, 17_900, severity: "warning", class: "system.db.connections_high",
+                  title: "The database is running out of connections"),
+            event(Event.Kind.findingOpened, 61_000, severity: "warning", class: "system.operations.failed_recent",
+                  title: "Operations failed in the last day"),
+            event(Event.Kind.serverStarted, 63_200),
+        ]
+        if hasMoved { events.insert(event(Event.Kind.findingCleared, 5, severity: "warning", class: fuse.0, title: fuse.1), at: 0) }
+        if current == .failures { events.removeAll { $0.kind == Event.Kind.configChanged } }
+        let since = ask?.since?.wrapped ?? now - 86_400
+        return .init(events: events.filter { $0.at >= since }, since: since, until: now, limit: 200, truncated: false,
+                     omitted: current == .failures ? [Event.Kind.configChanged] : [])
+    }
+
     private static let more: [WsModel.DashboardOverview.AttentionItem] = [
         .init(code: "system.operations.stalled", severity: "error", cardID: "system.operations", title: "Operation Queue",
               message: "3 operations have made no progress for more than 15 minutes.",
               href: "/health/activity#operation-queue", metricKey: "stalled"),
+        .init(code: "system.operations.failed_recent", severity: "warning", cardID: "system.operations", title: "Operation Queue",
+              message: "3 operation(s) or upload(s) failed in the last 24 hours.",
+              href: "/health/activity#operation-queue", metricKey: "failed_24h"),
         .init(code: "system.db.connections_high", severity: "warning", cardID: "system.db", title: "Database Health",
               message: "86 of 100 database connections are in use.", href: "/health/storage#database",
               metricKey: "connections"),
@@ -141,6 +186,19 @@ nonisolated enum HealthScene: String {
                                  value: 3, comparison: "gt", threshold: 0)],
                 subjects: [.init(kind: "operation", id: "8812", name: "Move of /2026/Q3", detail: "Offsite Backup (preview)", at: at(1_500))],
                 openedAt: at(1_500), openedOften: 1)
+        case "system.operations.failed_recent":
+            return FindingWhy(
+                evidence: [.init(rule: "operations.failed", label: "Failed operations and uploads", metricKey: "failed_24h",
+                                 value: 3, comparison: "gt", threshold: 0, windowSeconds: 86_400)],
+                subjects: [
+                    .init(kind: "operation", id: "operation", name: "move", detail: "Upstream returned 503 Slow Down", at: at(3_400), recordID: "8812"),
+                    .init(kind: "operation", id: "operation", name: "copy", detail: "No space left on the device", at: at(9_900), recordID: "8790"),
+                    .init(kind: "operation", id: "share_upload", name: "upload", detail: "The visitor’s connection was lost", at: at(61_000), recordID: olderFailure.id),
+                ],
+                openedAt: at(61_000), openedOften: 2,
+                explanation: .init(meaning: "Something asked of the server was given up. Each one says why.",
+                                   causes: ["A bucket refused the request or was too slow.", "The server’s disk is full."],
+                                   steps: ["Open the failed operation and read its error."]))
         case "system.storage.degraded_vaults":
             return FindingWhy(
                 subjects: [.init(kind: "vault", id: "3", name: "Offsite Backup (preview)", detail: "Upstream returned 503 Slow Down", at: at(3_400))],

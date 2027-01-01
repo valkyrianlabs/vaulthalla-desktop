@@ -1,9 +1,9 @@
 {
-  "server_version": "1.43.0",
-  "server_commit": "82225214",
-  "server_branch": "claude/proxy-mirror-quota",
+  "server_version": "1.45.0",
+  "server_commit": "241b49ef",
+  "server_branch": "main",
   "source": "web/src/util/generated/wsContract.json",
   "contract_version": 3,
-  "ws_hash": "4ec0994f19d772cf731626f03edf68ef40772234014770083f034c7c3a6111d7",
-  "models_hash": "8ac41034900a111726ef0455e947d3799c87fed956d90038910fbf40612b4c07"
+  "ws_hash": "a76c19a77e1e793feff42b6af71f1d59039eb61a83685c828a4e4740d1d25f47",
+  "models_hash": "b46fbb8129e2818d58619e6583f438a3386fd2cbb306cfeff2108c6db9462a35"
 }

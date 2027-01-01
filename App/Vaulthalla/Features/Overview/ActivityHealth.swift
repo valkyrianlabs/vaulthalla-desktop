@@ -30,7 +30,7 @@ struct ActivityHealthPage: View {
             HealthDetailSection(anchor: .operationQueue, title: "Queue and recent failures", reading: reading,
                                 query: operations, subject: "operations", summary: { $0.stats.map(Self.describe) }) { response in
                 if let stats = response.stats {
-                    OperationsBody(stats: stats)
+                    OperationsBody(stats: stats, reading: reading)
                 } else {
                     Text("The daemon has no operation statistics yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
@@ -69,13 +69,16 @@ struct ActivityHealthPage: View {
 
 private struct OperationsBody: View {
     var stats: WsModel.OperationStats
+    var reading: HealthReading
 
     @Environment(AppModel.self) private var model
+    @Environment(\.scrollToFailures) private var scrollToFailures
     @State private var sort: DataSort? = DataSort(column: "when", ascending: false)
-    @State private var selection: Int?
+    @State private var selection: String?
 
     var body: some View {
         let focus = model.healthTarget(on: .operationQueue)
+        let rows = Array(stats.recentOperationErrors.enumerated()).map { FailureRow(index: $0, error: $1) }
         let tone = StatusTone(severity: stats.overallStatus)
         VStack(alignment: .leading, spacing: 20) {
             StatGrid(minimum: 180, uniformHeight: true) {
@@ -124,12 +127,21 @@ private struct OperationsBody: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 SubHeading("Recent failures")
-                let rows = Array(stats.recentOperationErrors.enumerated()).map { FailureRow(index: $0, error: $1) }
-                DataTable(rows: rows, id: \.index, columns: Self.columns, sort: $sort, selection: $selection,
+                if let operation = focus?.operation { OpenedFailure(operation: operation, rows: rows, reading: reading) }
+                DataTable(rows: rows, id: \.id, columns: Self.columns, sort: $sort, selection: $selection,
                           tone: { StatusTone(severity: $0.error.status) == .danger ? .danger : nil },
                           help: \.description, copyText: \.description,
                           empty: "No failed or cancelled operations recently.")
             }
+            .id(FailuresAnchor.failures)
+        }
+        // Led here from a finding: that operation is the selected one, and in view.
+        .task(id: focus?.id) {
+            guard let operation = focus?.operation else { return }
+            selection = FailureRow.id(operation)
+            // After the page has scrolled to this part.
+            try? await Task.sleep(for: .milliseconds(450))
+            scrollToFailures()
         }
     }
 
@@ -166,9 +178,22 @@ private struct OperationsBody: View {
     ]
 }
 
-private struct FailureRow {
+/// Where a failed operation a finding leads to is shown.
+enum FailuresAnchor { case failures }
+
+extension EnvironmentValues {
+    /// Scrolls the page to the recent failures.
+    @Entry var scrollToFailures: () -> Void = {}
+}
+
+private struct FailureRow: Identifiable {
     var index: Int
     var error: WsModel.OperationStats.RecentOperationError
+
+    /// An older server doesn't say which row it is.
+    var id: String { error.id.map { Self.id(OperationReference(source: error.source, id: $0)) } ?? "#\(index)" }
+
+    static func id(_ operation: OperationReference) -> String { "\(operation.source)|\(operation.id)" }
 
     var description: String {
         var parts = ["\(Format.words(error.operation)) \(error.status)"]
@@ -181,7 +206,85 @@ private struct FailureRow {
     }
 }
 
+/// The failure a finding led to, whole. The finding counts a day and the list has only the latest, so it may not be among
+/// them: then there is what the finding itself says.
+private struct OpenedFailure: View {
+    var operation: OperationReference
+    var rows: [FailureRow]
+    var reading: HealthReading
+
+    var body: some View {
+        let listed = rows.first { $0.id == FailureRow.id(operation) }?.error
+        let subject = reading.findings?.findings.lazy.flatMap(\.why.subjects).first { $0.operation == operation }
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                StatusSymbol(tone: StatusTone(severity: listed?.status ?? "failed"))
+                Text(Format.words(listed?.operation ?? subject?.name ?? "Operation")).fontWeight(.medium).foregroundStyle(.fg)
+                Text(Format.words(listed?.status ?? "failed")).foregroundStyle(.fgMuted)
+                Spacer(minLength: 0)
+                if let at = listed?.occurredAt.map({ Date(timeIntervalSince1970: TimeInterval($0)) }) ?? subject?.at {
+                    Text(FindingWords.moment(at)).foregroundStyle(.fgSubtle).monospacedDigit()
+                }
+            }
+            if let place = listed.map({ $0.path.isEmpty ? $0.target : $0.path }), !place.isEmpty {
+                Text(place).font(.secondaryCode).foregroundStyle(.fgMuted)
+            }
+            if let error = listed?.error ?? subject?.detail { Text(error).foregroundStyle(.fg) }
+            if listed == nil {
+                Text(subject == nil ? "The failure you opened is no longer among the latest ones."
+                    : "The failure you opened is older than the list below, so its path isn’t shown.")
+                    .foregroundStyle(.fgSubtle)
+            }
+        }
+        .font(.secondaryText)
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.selection, in: RoundedRectangle(cornerRadius: Theme.radiusControl + 2, style: .continuous))
+    }
+}
+
 // MARK: - Trends
+
+/// The range a figure moved in behind its line, where the server kept it.
+struct TrendBand: ChartContent {
+    var trend: HealthTrend
+    var color: Color
+    /// As the line it is behind.
+    var isSmooth: Bool
+
+    var body: some ChartContent {
+        ForEach(Array((trend.isCount ? [] : trend.bands).enumerated()), id: \.offset) { index, band in
+            ForEach(band, id: \.date) { point in
+                if let range = point.range {
+                    AreaMark(x: .value("Time", point.date), yStart: .value("Lowest", range.lowerBound),
+                             yEnd: .value("Highest", range.upperBound), series: .value("Range", "\(trend.key) \(index)"))
+                        .foregroundStyle(color.opacity(0.16))
+                        .interpolationMethod(isSmooth ? .monotone : .linear)
+                }
+            }
+        }
+    }
+}
+
+/// How many there were, a bar for each stretch of time.
+struct TrendBars: ChartContent {
+    var bars: [HealthTrend.Bar]
+    var color: Color
+    var selected: Date?
+
+    var body: some ChartContent {
+        ForEach(bars, id: \.from) { bar in
+            let gap = bar.to.timeIntervalSince(bar.from) * 0.1
+            RectangleMark(xStart: .value("From", bar.from.addingTimeInterval(gap)), xEnd: .value("To", bar.to.addingTimeInterval(-gap)),
+                          yStart: .value("None", 0), yEnd: .value("Count", bar.value))
+                .foregroundStyle(color.opacity(selected.map { bar.from < $0 && $0 <= bar.to } ?? true ? 0.9 : 0.5))
+                .cornerRadius(1.5)
+        }
+    }
+}
 
 extension HealthTrend {
     /// The series named by `keys` that share the first one's unit, in that order.
@@ -205,22 +308,26 @@ extension HealthTrend {
     }
 }
 
-/// Lines over time with axes and a pointer readout: hover the chart to read every series at that moment.
+/// Lines over time with axes and a pointer readout: hover the chart to read every series at that moment. A series that counts
+/// has bars instead and is charted by itself.
 struct TrendChart: View {
     var series: [HealthTrend]
+    /// What the bars divide; without it, the time there are points for.
+    var window: ClosedRange<Date>?
     var height: CGFloat = 150
 
     @State private var selected: Date?
 
     var body: some View {
         let unit = series.first?.unit ?? ""
+        let bars = bars
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 ForEach(Array(series.enumerated()), id: \.element.key) { index, serie in
                     HStack(spacing: 5) {
                         Capsule().fill(color(index)).frame(width: 12, height: 3)
                         Text(serie.label).lineLimit(1)
-                        if let value = value(of: serie, at: selected) ?? serie.points.last?.value {
+                        if let value = serie.isCount ? count(bars, at: selected) : value(of: serie, at: selected) ?? serie.points.last?.value {
                             Text(HealthTrend.format(value, unit: unit))
                                 .monospacedDigit()
                                 .foregroundStyle(.fg)
@@ -237,8 +344,14 @@ struct TrendChart: View {
             .foregroundStyle(.fgSubtle)
 
             Chart {
+                TrendBars(bars: bars, color: color(0), selected: selected)
+                // One or two of them get whole numbers beside them.
+                if !bars.isEmpty { RuleMark(y: .value("Count", 2)).opacity(0) }
                 ForEach(Array(series.enumerated()), id: \.element.key) { index, serie in
-                    ForEach(serie.points, id: \.date) { point in
+                    TrendBand(trend: serie, color: color(index), isSmooth: true)
+                }
+                ForEach(Array(series.enumerated()), id: \.element.key) { index, serie in
+                    ForEach(serie.isCount ? [] : serie.points, id: \.date) { point in
                         LineMark(x: .value("Time", point.date), y: .value(serie.label, point.value),
                                  series: .value("Series", serie.key))
                             .foregroundStyle(color(index))
@@ -274,6 +387,17 @@ struct TrendChart: View {
         }
     }
 
+    private var bars: [HealthTrend.Bar] {
+        guard let serie = series.first, serie.isCount, let first = serie.points.first?.date, let last = serie.points.last?.date else { return [] }
+        return serie.bars(in: window ?? first...last)
+    }
+
+    /// How many in the bar under the pointer, or in all.
+    private func count(_ bars: [HealthTrend.Bar], at date: Date?) -> Double {
+        guard let date else { return bars.reduce(0) { $0 + $1.value } }
+        return bars.first { $0.from < date && date <= $0.to }?.value ?? 0
+    }
+
     private func color(_ index: Int) -> Color {
         Color.series[index % Color.series.count]
     }
@@ -293,6 +417,8 @@ private struct TrendsBody: View {
 
     private static let charts: [(title: String, keys: [String])] = [
         ("Operation queue", ["operations_pending", "operations_in_progress", "operations_stalled"]),
+        ("Failed operations", ["operations_failed"]),
+        // Of a server that doesn't say when they failed.
         ("Failed operations (24 h)", ["operations_failed_24h"]),
         ("Thread pool pressure", ["threadpool_pressure"]),
         ("Thread pool queue depth", ["threadpool_queue_depth"]),
@@ -310,11 +436,14 @@ private struct TrendsBody: View {
 
     var body: some View {
         if let stats, !stats.series.isEmpty {
-            let charts = Self.charts.map { ($0.title, HealthTrend.pick($0.keys, from: stats)) }.filter { !$1.isEmpty }
+            let counts = stats.series.contains { $0.key == "operations_failed" }
+            let window = DayTrends.window(stats)
+            let charts = Self.charts.filter { !counts || $0.keys != ["operations_failed_24h"] }
+                .map { ($0.title, HealthTrend.pick($0.keys, from: stats)) }.filter { !$1.isEmpty }
             VStack(alignment: .leading, spacing: 14) {
                 FillingGrid(minimum: 380, spacing: 12) {
                     ForEach(charts, id: \.0) { title, series in
-                        ChartCard(title: title, series: series)
+                        ChartCard(title: title, series: series, window: window)
                     }
                 }
                 HStack(spacing: 12) {
@@ -329,7 +458,7 @@ private struct TrendsBody: View {
                         .font(.secondaryText).monospacedDigit().foregroundStyle(.fgSubtle)
                 }
                 if let extra, let serie = stats.series.first(where: { $0.key == extra }) {
-                    ChartCard(title: serie.label, series: [HealthTrend(serie)])
+                    ChartCard(title: serie.label, series: [HealthTrend(serie)], window: window)
                 }
             }
         } else {
@@ -343,11 +472,12 @@ private struct TrendsBody: View {
     private struct ChartCard: View {
         var title: String
         var series: [HealthTrend]
+        var window: ClosedRange<Date>
 
         var body: some View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.bodyText.weight(.semibold)).foregroundStyle(.fg)
-                TrendChart(series: series, height: 140)
+                TrendChart(series: series, window: window, height: 140)
             }
             .padding(14)
             .background(.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))

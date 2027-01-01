@@ -25,6 +25,7 @@ struct NodeOverviewView: View {
                     page(queries)
                 }
             }
+            .environment(\.scrollToFailures) { withAnimation(Motion.move(.slow)) { proxy.scrollTo(FailuresAnchor.failures, anchor: .top) } }
             .task(id: model.healthTarget?.id) {
                 guard let anchor = model.healthTarget?.anchor else { return }
                 // Let the page lay out (it may have just switched) before scrolling to its part.

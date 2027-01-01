@@ -41,8 +41,39 @@ nonisolated enum SyncPreviewData: PreviewFeature {
             return Ws.Sync.Outside.List.Response(now: now, events: full ? events : [], often: full && scene == "advice"
                 ? [.init(vaultID: 4, vaultName: "Documents", events: 4)] : [])
         case .syncOutsideFiles: return WsModel.OutsideFiles(total: Int64(outsideFiles.count), offset: 0, files: outsideFiles)
+        case .statsVaultSyncRuns:
+            guard full, let ask = payload as? Ws.Stats.Vault.Sync.Runs.Payload else { throw .denied("Needs the vault's stats.") }
+            let limit = Int(ask.limit?.wrapped ?? 100), before = ask.beforeID?.wrapped ?? .max
+            let older = ask.vaultID == 3 ? runs.filter { $0.id < before } : []
+            return Ws.Stats.Vault.Sync.Runs.Response(stats: .init(
+                vaultID: ask.vaultID, runs: Array(older.prefix(limit)), limit: Int64(limit),
+                nextBefore: older.count > limit ? older[limit - 1].id : nil))
         default: return nil
         }
+    }
+
+    // MARK: Recorded runs (`-VHDebugVault 3`, `-VHDebugRun <id>` opens one; vault 4 has none)
+
+    /// 71 runs, an hour apart: 900 still runs, 897 and 896 failed, 893 stalled, 889 was cancelled and 884 never ended.
+    private static let runs: [WsModel.SyncRun] = (830...900).reversed().map { (id: Int64) in
+        let started = now - (900 - id) * 3_500 - 240, busy = id % 3 == 0
+        var run = WsModel.SyncRun(
+            id: id, runUUID: "preview-\(id)", remoteID: 1, status: "success", trigger: id == 889 ? "manual" : "schedule", retryAttempt: 0,
+            startedAt: started, endedAt: started + 42 + id % 7 * 31, heartbeatAt: started + 40, durationSeconds: 42 + id % 7 * 31,
+            numOpsTotal: busy ? 12 : 0, numFailedOps: 0, numConflicts: 0, bytesUp: busy ? bytes(1.2) : 0, bytesDown: 0)
+        switch id {
+        case 900:
+            (run.status, run.endedAt, run.durationSeconds, run.heartbeatAt) = ("running", nil, nil, now - 15)
+        case 896, 897:
+            (run.status, run.numOpsTotal, run.numFailedOps, run.bytesUp) = ("error", 14, 3, bytes(0.4))
+            (run.errorCode, run.errorMessage) = ("upstream_slow_down", "The bucket answered 503 Slow Down five times in a row")
+            if id == 897 { (run.trigger, run.retryAttempt) = ("retry", 1) }
+        case 893: (run.status, run.stallReason) = ("stalled", "The month’s budget for this bucket is used up")
+        case 889: run.status = "cancelled"
+        case 884: (run.status, run.endedAt, run.durationSeconds, run.heartbeatAt) = ("running", nil, nil, started + 95)
+        default: break
+        }
+        return run
     }
 
     // MARK: Changed outside Vaulthalla (`-VHDebugOutside small|large|both|advice`, `-VHDebugOutsideFiles YES`)

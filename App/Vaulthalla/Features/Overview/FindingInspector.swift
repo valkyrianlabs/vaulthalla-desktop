@@ -6,7 +6,7 @@ import VHCore
 import VHNodes
 
 /// One finding, beside the page: what and since when, the rule and its values, the last day of the metric with the
-/// moment it opened, what it is about, what can be done, and the actions. What the server didn't send has no heading and
+/// moment it opened, what happened around then, what it is about, what can be done, and the actions. What the server didn't send has no heading and
 /// no sentence.
 struct FindingInspector: View {
     var inspected: InspectedFinding
@@ -109,9 +109,11 @@ private struct FindingDetails: View {
     var node: Node
 
     @Environment(AppModel.self) private var model
+    @Environment(NodeQueries.self) private var queries
 
     var body: some View {
         let why = finding.why
+        let events = FindingTimelineRead(of: finding, queries: queries)
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 10) {
                 if isRaised {
@@ -136,14 +138,15 @@ private struct FindingDetails: View {
             }
 
             evidence(why)
-            chart
+            chart(events?.timeline?.moments ?? [])
+            if let events { FindingTimelineSection(read: events, node: node).id(finding.id) }
 
             if !why.subjects.isEmpty {
                 section("What it is about") {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(why.subjects.enumerated()), id: \.offset) { index, subject in
                             if index > 0 { Rectangle().fill(Color.line).frame(height: 1) }
-                            SubjectRow(subject: subject)
+                            SubjectRow(subject: subject, finding: finding)
                         }
                     }
                 }
@@ -164,6 +167,7 @@ private struct FindingDetails: View {
                 .foregroundStyle(.fgFaint)
                 .textSelection(.enabled)
         }
+        .observing(events, isRaised: isRaised)
     }
 
     // MARK: The rule
@@ -200,7 +204,8 @@ private struct FindingDetails: View {
 
     // MARK: The metric
 
-    @ViewBuilder private var chart: some View {
+    @ViewBuilder
+    private func chart(_ moments: [HealthMoment]) -> some View {
         if let day = reading.day, let found = day.chart(of: finding) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
@@ -209,7 +214,7 @@ private struct FindingDetails: View {
                     Text("24 hours").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
                 FindingChart(trend: found.trend, window: day.window, limit: found.limit, openedAt: finding.why.openedAt,
-                             tone: finding.healthState.tone)
+                             tone: finding.healthState.tone, moments: moments)
             }
             .padding(14)
             .overlay { RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous).strokeBorder(Color.line, lineWidth: 1) }
@@ -242,32 +247,46 @@ private struct FindingDetails: View {
     }
 }
 
-/// What the finding is about: a vault leads to the vault.
+/// What the finding is about: a vault leads to the vault, a failed operation to its place among the recent failures.
 private struct SubjectRow: View {
     var subject: FindingWhy.Subject
+    var finding: HealthFindings.Finding
 
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if let vault = subject.vaultID {
-            Button { model.follow(.vault(vault)) } label: {
-                HStack {
-                    words
-                    Image(systemName: "chevron.forward").font(.system(size: 10, weight: .semibold)).foregroundStyle(.accentText)
-                }
-                .contentShape(Rectangle())
+            leading("Open the vault") { model.follow(.vault(vault)) }
+        } else if let operation = subject.operation {
+            leading("Show the failed operation") {
+                model.openHealth(.activity, anchor: .operationQueue, code: finding.findingClass, operation: operation)
             }
-            .buttonStyle(.plain)
-            .help("Open the vault")
         } else {
             words
         }
     }
 
+    private func leading(_ help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                words
+                Image(systemName: "chevron.forward").font(.system(size: 10, weight: .semibold)).foregroundStyle(.accentText)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .rowFocus(radius: 4)
+        .help(help)
+    }
+
+    /// An operation's name is the server's word for it ("share_upload").
+    private var title: String { subject.kind == "operation" ? Format.words(subject.title) : subject.title }
+
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
-                Text(subject.title).fontWeight(.medium).foregroundStyle(.fg)
+                Text(title).fontWeight(.medium).foregroundStyle(.fg)
                 Spacer(minLength: 8)
                 if let at = subject.at {
                     Text(FindingWords.moment(at)).font(.secondaryText).foregroundStyle(.fgSubtle).monospacedDigit()
@@ -316,24 +335,31 @@ private struct ShellLineRow: View {
     }
 }
 
-/// The last day of the metric behind a finding, with the rule's limit when both are in one unit and the moment the finding
-/// opened. The line draws once.
+/// The last day of the metric behind a finding, with the rule's limit when both are in one unit, the moment the finding
+/// opened and, along its foot, what else happened. What is counted has bars, everything else a line with the range it moved
+/// in behind it. It draws once.
 struct FindingChart: View {
     var trend: HealthTrend
     var window: ClosedRange<Date>
     var limit: FindingWhy.Evidence?
     var openedAt: Date?
     var tone: StatusTone
+    var moments: [HealthMoment] = []
 
     @State private var drawn = false
     @State private var selected: Date?
 
     var body: some View {
         let opened = openedAt.flatMap { window.contains($0) ? $0 : nil }
+        let moments = moments.filter { window.contains($0.date) }
+        let bars = trend.bars(in: window)
         Chart {
-            ForEach(Array(trend.runs.enumerated()), id: \.offset) { index, run in
+            TrendBars(bars: bars, color: .accentFill, selected: selected)
+            TrendBand(trend: trend, color: .accentFill, isSmooth: false)
+            ForEach(Array((trend.isCount ? [] : trend.runs).enumerated()), id: \.offset) { index, run in
                 ForEach(run, id: \.date) { point in
-                    AreaMark(x: .value("Time", point.date), y: .value(trend.label, point.value), series: .value("Run", index))
+                    AreaMark(x: .value("Time", point.date), y: .value(trend.label, point.value), series: .value("Run", index),
+                             stacking: .unstacked)
                         .foregroundStyle(LinearGradient(colors: [Color.accentFill.opacity(0.2), .clear], startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("Time", point.date), y: .value(trend.label, point.value), series: .value("Run", index))
                         .foregroundStyle(Color.accentFill)
@@ -353,12 +379,12 @@ struct FindingChart: View {
                         Text("opened \(FindingWords.moment(opened))").font(.eyebrowText).foregroundStyle(.fgMuted)
                     }
             }
-            if let selected, let point = nearest(selected) {
+            if let selected, let point = nearest(selected, bars) {
                 PointMark(x: .value("Time", point.date), y: .value(trend.label, point.value))
                     .foregroundStyle(Color.accentText)
-                    .symbolSize(36)
+                    .symbolSize(trend.isCount ? 0 : 36)
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        Text("\(FindingWords.value(point.value, unit: trend.unit)) at \(FindingWords.moment(point.date))")
+                        Text("\(FindingWords.value(point.value, unit: trend.unit)) \(point.when)")
                             .font(.eyebrowText).monospacedDigit().foregroundStyle(.fg)
                             .padding(.horizontal, 7).padding(.vertical, 4)
                             .background(Color.canvas, in: Capsule())
@@ -367,10 +393,11 @@ struct FindingChart: View {
             }
         }
         .chartXScale(domain: window)
-        .chartYScale(domain: domain)
+        // The events have the foot of the chart to themselves.
+        .chartYScale(domain: domain(bars), range: .plotDimension(startPadding: moments.isEmpty ? 0 : MomentLane.height))
         .chartXSelection(value: $selected)
         .chartYAxis {
-            AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+            AxisMarks(position: .leading, values: .automatic(desiredCount: trend.isCount ? 2 : 4)) { value in
                 AxisGridLine().foregroundStyle(Color.line)
                 AxisValueLabel {
                     if let number = value.as(Double.self) {
@@ -388,10 +415,20 @@ struct FindingChart: View {
             // Wider than the plot, for the words above it.
             plot.mask { Rectangle().padding(-40).scaleEffect(x: drawn ? 1 : 0, anchor: .leading) }
         }
-        .frame(height: 170)
+        .chartOverlay { chart in
+            GeometryReader { space in
+                if !moments.isEmpty, let plot = chart.plotFrame.map({ space[$0] }) {
+                    MomentLane(moments: moments) { chart.position(forX: $0) }
+                        .frame(width: plot.width, height: MomentLane.height)
+                        .offset(x: plot.minX, y: plot.maxY - MomentLane.height)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .frame(height: moments.isEmpty ? 170 : 170 + MomentLane.height)
         .padding(.top, opened == nil ? 0 : 12)
         .onAppear { withAnimation(Motion.move(.long)) { drawn = true } }
-        .accessibilityLabel(summary(opened))
+        .accessibilityLabel(summary(opened, bars))
         if let limit, let words = FindingWords.limit(limit) {
             HStack(spacing: 7) {
                 Line().stroke(tone.color, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 18, height: 1)
@@ -403,18 +440,30 @@ struct FindingChart: View {
     }
 
     /// From zero, with the limit inside even when the line never reached it.
-    private var domain: ClosedRange<Double> {
-        let own = trend.domain
+    private func domain(_ bars: [HealthTrend.Bar]) -> ClosedRange<Double> {
+        let own = trend.isCount ? 0...max(bars.map(\.value).max() ?? 0, 2) : trend.domain
         return own.lowerBound...max(own.upperBound, limit?.threshold ?? own.upperBound) * 1.12
     }
 
-    private func nearest(_ date: Date) -> HealthTrend.Point? {
-        trend.points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
+    /// The reading nearest to `date`, or the bar it is in.
+    private func nearest(_ date: Date, _ bars: [HealthTrend.Bar]) -> (date: Date, value: Double, when: String)? {
+        if trend.isCount {
+            return bars.first { $0.from < date && date <= $0.to }.map {
+                ($0.from.addingTimeInterval($0.to.timeIntervalSince($0.from) / 2), $0.value,
+                 "from \(FindingWords.moment($0.from)) to \(FindingWords.moment($0.to))")
+            }
+        }
+        return trend.points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
+            .map { ($0.date, $0.value, "at \(FindingWords.moment($0.date))") }
     }
 
-    private func summary(_ opened: Date?) -> String {
+    private func summary(_ opened: Date?, _ bars: [HealthTrend.Bar]) -> String {
         var parts = ["\(trend.label), last 24 hours"]
-        if let now = trend.points.last { parts.append("now \(FindingWords.value(now.value, unit: trend.unit))") }
+        if trend.isCount {
+            parts.append("\(FindingWords.value(bars.reduce(0) { $0 + $1.value }, unit: trend.unit)) in all")
+        } else if let now = trend.points.last {
+            parts.append("now \(FindingWords.value(now.value, unit: trend.unit))")
+        }
         if let limit, let words = FindingWords.limit(limit) { parts.append(words) }
         if let opened { parts.append("opened \(FindingWords.moment(opened))") }
         return parts.joined(separator: ", ")

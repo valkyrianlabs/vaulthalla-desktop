@@ -42,18 +42,26 @@ public struct FindingWhy: Sendable, Hashable {
         public var name: String?
         public var detail: String?
         public var at: Date?
+        /// The one record it is about (`health.drilldown`), where `id` only names its table.
+        public var recordID: String?
 
-        public init(kind: String, id: String, name: String? = nil, detail: String? = nil, at: Date? = nil) {
+        public init(kind: String, id: String, name: String? = nil, detail: String? = nil, at: Date? = nil,
+                    recordID: String? = nil) {
             self.kind = kind
             self.id = id
             self.name = name
             self.detail = detail
             self.at = at
+            self.recordID = recordID
         }
 
         public var title: String { name ?? (kind == "vault" ? "Vault \(id)" : id) }
         /// The vault it is, when it is one.
         public var vaultID: Int64? { kind == "vault" ? Int64(id) : nil }
+        /// The failed operation it is, when the server names it.
+        public var operation: OperationReference? {
+            kind == "operation" ? recordID.map { OperationReference(source: id, id: $0) } : nil
+        }
     }
 
     public struct Explanation: Sendable, Hashable {
@@ -113,7 +121,7 @@ public struct FindingWhy: Sendable, Hashable {
             let (id, name) = (Self.text(item["id"]), Self.text(item["name"]))
             guard id != nil || name != nil else { return nil }
             return Subject(kind: Self.text(item["kind"]) ?? "", id: id ?? "", name: name, detail: Self.text(item["detail"]),
-                           at: Self.date(item["at"]))
+                           at: Self.date(item["at"]), recordID: Self.text(item["record_id"]))
         }
         openedAt = Self.date(finding["opened_at"])
         openedOften = Self.whole(finding["opened_count_7d"])
@@ -152,7 +160,18 @@ public struct FindingWhy: Sendable, Hashable {
     }
 }
 
-/// `health.findings.list`, with what the generated contract doesn't have yet (``FindingWhy``) read next to it. The one
+/// One failed operation or upload: its row, and the table that row is in (`recent_operation_errors[].source`).
+public struct OperationReference: Sendable, Hashable {
+    public var source: String
+    public var id: String
+
+    public init(source: String, id: String) {
+        self.source = source
+        self.id = id
+    }
+}
+
+/// `health.findings.list`, with the reasons (``FindingWhy``) read loosely next to it. The one
 /// request type the app asks this command with: the query layer keeps an answer by command and payload.
 public enum HealthFindingsRead: WsRequest {
     public static let command = Ws.Health.Findings.List.command
@@ -181,9 +200,10 @@ public enum HealthFindingsRead: WsRequest {
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            health = try container.decode(WsModel.HealthFindings.self, forKey: .health)
+            let raw = try container.decode(JSONValue.self, forKey: .health)
+            // The contract's types take a reason as it should be or not at all, and with it every finding.
+            health = try JSONDecoder().decode(WsModel.HealthFindings.self, from: JSONEncoder().encode(Self.withoutReasons(raw)))
             why = [:]
-            guard let raw = try? container.decode(JSONValue.self, forKey: .health) else { return }
             let entries = Dictionary((raw["catalog"]?.arrayValue ?? []).map { ($0["class"]?.stringValue ?? "", $0) },
                                      uniquingKeysWith: { first, _ in first })
             for finding in raw["findings"]?.arrayValue ?? [] {
@@ -193,6 +213,19 @@ public enum HealthFindingsRead: WsRequest {
                     why[HealthFindings.key(name, finding["subject"]?.stringValue ?? "")] = told
                 }
             }
+        }
+
+        private static func withoutReasons(_ health: JSONValue) -> JSONValue {
+            guard var all = health.objectValue else { return health }
+            for list in ["findings", "catalog"] {
+                guard let items = all[list]?.arrayValue else { continue }
+                all[list] = .array(items.map { item in
+                    guard var fields = item.objectValue else { return item }
+                    for reason in ["evidence", "subjects", "opened_at", "opened_count_7d", "explanation"] { fields[reason] = nil }
+                    return .object(fields)
+                })
+            }
+            return .object(all)
         }
     }
 }

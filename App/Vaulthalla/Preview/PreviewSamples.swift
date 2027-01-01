@@ -107,7 +107,9 @@ enum PreviewSamples {
     static let negotiated = NodeProtocol(
         state: .negotiated, version: 1, serverName: "vaulthalla", serverVersion: "1.19.0", serverRange: 1...1,
         capabilities: Set(WsContract.capabilities.keys)
-            .subtracting(UserDefaults.standard.bool(forKey: "VHDebugEmailOlder") ? [WsCapability.emailSettings.rawValue] : []),
+            .subtracting(UserDefaults.standard.bool(forKey: "VHDebugEmailOlder") ? [WsCapability.emailSettings.rawValue] : [])
+            // `-VHDebugHealth older`: a server that says neither why, nor what happened, nor which records.
+            .subtracting(HealthScene.current == .older ? [WsCapability.healthEvidence.rawValue, WsCapability.healthDrilldown.rawValue] : []),
         commands: Set(WsCommand.allCases.map(\.rawValue)),
         contract: .init(contractVersion: WsContract.contractVersion, contractHash: "preview", wsHash: WsContract.wsHash,
                         modelsHash: WsContract.modelsHash),
