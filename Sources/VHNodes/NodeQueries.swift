@@ -192,7 +192,7 @@ public final class NodeQueries {
 // MARK: - Query
 
 /// Where a query stands. A refresh of a loaded value stays `.loaded` (stale-while-revalidate); its failure is
-/// ``NodeQuery/refreshError``.
+/// ``NodeQuery/refreshError``. A refusal stays `.failed` while it is asked again, as a value does.
 public enum QueryState<Value: Sendable>: Sendable {
     case idle
     case loading
@@ -218,8 +218,8 @@ public final class NodeQuery<R: WsRequest> {
     @ObservationIgnored private var observers: [UUID: Duration?] = [:]
     @ObservationIgnored private var poller: (task: Task<Void, Never>, interval: Duration)?
     @ObservationIgnored private(set) var lastObserved: Duration
-    /// Monotonic time of the last answer (``ClockTime``), for staleness (`state` carries the wall-clock time for
-    /// display).
+    /// Monotonic time of the last answer (``ClockTime``), a refusal included, for staleness (`state` carries the
+    /// wall-clock time for display).
     @ObservationIgnored private var answeredAt: Duration?
 
     init(key: QueryKey, payload: R.Payload, store: NodeQueries) {
@@ -309,6 +309,7 @@ public final class NodeQuery<R: WsRequest> {
         isFetching = true
         defer { isFetching = false }
         switch state {
+        case .failed(let error) where error.isRefusal: break
         case .idle, .failed: state = .loading
         case .loading, .loaded: break
         }
@@ -325,6 +326,11 @@ public final class NodeQuery<R: WsRequest> {
             case (.cancelled, _): break
             case (_, .loaded): refreshError = error
             default: state = .failed(error)
+            }
+            // A view that shows a refusal in place of the page observes the query anew: that is no reason to ask again.
+            if error.isRefusal {
+                answeredAt = store.time.now()
+                answeredRevision = requestedRevision
             }
         }
     }
@@ -357,6 +363,14 @@ public final class NodeQuery<R: WsRequest> {
             }
         }
         poller = (task, wanted)
+    }
+}
+
+private extension WsError {
+    /// The node answered, and says the same until something changes there: as good as a value, unlike a fault or silence.
+    var isRefusal: Bool {
+        if case .denied = self { return true }
+        return isUnknownCommand
     }
 }
 
