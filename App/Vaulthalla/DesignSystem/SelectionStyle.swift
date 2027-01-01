@@ -60,6 +60,11 @@ struct InspectorButton: View {
 /// SwiftUI has no say over either on macOS.
 private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
     var value: Value
+    /// Never the same: the rows can change under a selection that doesn't (a filter takes the selected one away), and its mark
+    /// must not stay behind.
+    private let drawn = UUID()
+
+    init(value: Value) { self.value = value }
 
     func makeNSView(context: Context) -> Probe { Probe() }
     func updateNSView(_ probe: Probe, context: Context) { probe.refreshSoon() }
