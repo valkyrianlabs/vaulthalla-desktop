@@ -34,7 +34,8 @@ homes=(
     "models:-homePresentation map"
 )
 failures=0
-# shoot <name> <other pictures it must leave, such as "sheet", or what must be in view: "shown=failure"> <flags...>
+# shoot <name> <other pictures it must leave, such as "sheet", or what must be in view: "shown=failure", or "table" for
+# every column of its table> <flags...>
 shoot() {
     local name="$1" others="$2" png="$out/$size-$1.png" missing="" status kind said
     shift 2
@@ -45,7 +46,9 @@ shoot() {
         -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" 2>/dev/null)"
     status=$?
     for kind in "" $others; do
-        if [[ $kind == shown=* ]]; then
+        if [[ $kind == table ]]; then
+            grep -a '^VHDebugTable ' <<<"$said" | grep -q . && ! grep -aq '^VHDebugTable past=[1-9]' <<<"$said" || missing+=" columns"
+        elif [[ $kind == shown=* ]]; then
             [ "$(grep -a "^VHDebugShown ${kind#shown=}=" <<<"$said" | tail -1)" = "VHDebugShown ${kind#shown=}=true" ] || missing+=" ${kind#shown=}"
         else
             [ -s "${png%png}${kind:+$kind.}png" ] || missing+=" ${kind:-window}"
@@ -67,7 +70,9 @@ for size in ${3:-980x640 1100x700 1600x1000}; do
         shoot "home-${home%%:*}" "" -VHDebugSelect home "${flags[@]}" -VHDebugSnapshotDelay 6
     done
     for section in $sections; do
-        shoot "${section//:/-}" "" -VHDebugSelect "$section"
+        # These fit the smallest window; the others keep more columns than it has room for.
+        case "$section" in allKeys | 1:lockboxes | 1:syncConflicts | 1:s3Gateway | 1:recoveryKeys) whole=table ;; *) whole="" ;; esac
+        shoot "${section//:/-}" "$whole" -VHDebugSelect "$section"
     done
     # This Mac's own vaults, tables with their inspector open, and the tallest sheets. A `sheet-` one must
     # leave the sheet's own picture too.

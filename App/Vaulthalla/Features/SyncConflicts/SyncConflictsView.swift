@@ -224,31 +224,31 @@ private struct SyncConflictsScreen: View {
                 .padding(.vertical, 3)
                 .help(row.conflict.canOverwrite ? row.conflict.path : ConflictResolution.noOverwrite)
             }
-            .width(min: 224, ideal: 314)
+            .width(min: 168, ideal: 314)
 
             TableColumn("Vault", value: \.sortVault) { row in
                 Text(row.conflict.vaultName)
                     .foregroundStyle(.fgMuted)
                     .lineLimit(1)
             }
-            .width(min: 90, ideal: 134)
+            .width(min: 78, ideal: 134)
 
             TableColumn("Local", value: \.sortLocal) { row in
                 ConflictSideCell(side: row.conflict.local)
             }
-            .width(min: 100, ideal: 124)
+            .width(min: 74, ideal: 124)
 
             TableColumn("Remote", value: \.sortRemote) { row in
                 ConflictSideCell(side: row.conflict.remote)
             }
-            .width(min: 100, ideal: 124)
+            .width(min: 74, ideal: 124)
 
             TableColumn("Detected", value: \.sortDetected) { row in
                 Text(Format.date(iso: row.conflict.createdAt).map { Format.relative($0) } ?? "Unknown")
                     .foregroundStyle(.fgMuted)
                     .help(Format.moment(iso: row.conflict.createdAt) ?? "")
             }
-            .width(min: 78, ideal: 100)
+            .width(min: 68, ideal: 100)
 
             TableColumn("Resolve") { row in
                 HStack(spacing: 6) {

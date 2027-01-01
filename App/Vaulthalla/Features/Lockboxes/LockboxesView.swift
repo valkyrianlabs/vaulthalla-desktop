@@ -232,7 +232,7 @@ private struct LockboxesScreen: View {
                 .lineLimit(1)
                 .help(row.stateDetail)
             }
-            .width(min: 100, ideal: 124)
+            .width(min: 116, ideal: 124)
 
             TableColumn("Expires", value: \.sortDeadline) { row in
                 Text(row.deadline.date.map(LockboxDate.short) ?? "—")

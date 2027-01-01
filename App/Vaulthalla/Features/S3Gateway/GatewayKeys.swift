@@ -68,7 +68,7 @@ struct GatewayKeysTab: View {
                 .lineLimit(1)
                 .padding(.vertical, 3)
             }
-            .width(min: 202, ideal: 268)
+            .width(min: 180, ideal: 268)
 
             TableColumn("Acts As", value: \.principal) { row in
                 Text(row.principal)
@@ -95,13 +95,13 @@ struct GatewayKeysTab: View {
                 Text(row.credential.lastUsedAt.map { Format.relative(epoch: $0) } ?? "Never")
                     .foregroundStyle(.fgSubtle)
             }
-            .width(min: 90, ideal: 112)
+            .width(min: 78, ideal: 112)
 
             TableColumn("Expires", value: \.expiresSort) { row in
                 Text(GatewayFormat.epoch(row.credential.expiresAt)?.formatted(date: .abbreviated, time: .omitted) ?? "Never")
                     .foregroundStyle(row.credential.isExpired ? StatusTone.warn.color : .fgSubtle)
             }
-            .width(min: 90, ideal: 112)
+            .width(min: 78, ideal: 112)
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
