@@ -103,7 +103,8 @@ struct HealthArt: View {
             .frame(maxWidth: 760)
             .clipped()
             .mask {
-                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.55)],
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.55),
+                                       .init(color: .black, location: 0.94), .init(color: .clear, location: 1)],
                                startPoint: .leading, endPoint: .trailing)
             }
             .mask { LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)],
@@ -112,7 +113,8 @@ struct HealthArt: View {
             .padding(.top, -60)
             .saturation(isLit ? 1 : 0)
             // Under the words on a narrow page, it steps back.
-            .opacity((isLit ? 0.92 : 0.35) * (page < 760 ? 0.3 : 1))
+            .opacity((isLit ? 0.92 : 0.35) * (page < 600 ? 0.3 : 1))
+            .animation(Motion.fade(.slow), value: page < 600)
             .animation(Motion.fade(.long), value: isLit)
             .visualEffect { [still = Motion.isReduced] content, proxy in
                 let scrolled = max(0, -proxy.frame(in: .scrollView).minY)

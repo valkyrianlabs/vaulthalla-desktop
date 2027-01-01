@@ -51,6 +51,7 @@ import VHCore
 /// `-VHDebugClicks "102,171;18,569"` left-clicks those window points (from the top left, at 1x) before the capture,
 /// through the app's own event queue, and prints the shell's state after each (`VHDebugState ...`): how the sidebar's
 /// click behaviour is checked without Accessibility permission.
+/// `-VHDebugScroll <points>` scrolls the page before the capture.
 /// `-VHDebugLockScreen YES` shows the app lock's lock screen (`failed` adds a failed check's reason line) and
 /// `-VHDebugSettings security` opens Settings on the Security pane (any `SettingsPane` name works): both with
 /// throwaway preferences and a check that never really runs (`AppModel.makeGates`), so nothing prompts or changes.
@@ -165,6 +166,16 @@ enum DebugSnapshot {
                         await queries.healthFindings(includeCatalog: true).refresh()
                     }
                 default: break
+                }
+            }
+            // `-VHDebugScroll <points>`: scrolls the page (and an inspector beside it) down that far.
+            let scroll = defaults.double(forKey: "VHDebugScroll")
+            if scroll > 0, let content = NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil })?.contentView {
+                try? await Task.sleep(for: .seconds(1.5))
+                for view in descendants(of: content, ofType: NSScrollView.self) where !(view.documentView is NSTableView) {
+                    let end = max(0, (view.documentView?.frame.height ?? 0) - view.contentView.bounds.height)
+                    view.contentView.scroll(to: NSPoint(x: 0, y: min(scroll, end)))
+                    view.reflectScrolledClipView(view.contentView)
                 }
             }
             // `-VHDebugSnapshotDelay <seconds>`: wait longer before the capture (a sheet that runs a few steps first).

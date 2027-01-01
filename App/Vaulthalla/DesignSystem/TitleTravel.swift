@@ -30,13 +30,19 @@ final class TitleTravel: NSObject {
     func fly(_ title: String, from origin: NSRect, to target: Anchor, landed: @escaping () -> Void) {
         land()
         guard !Motion.isReduced, let place = target.place, let content = place.window.contentView,
-              origin.width > 0 else { return landed() }
-        let view = PassThrough(rootView: Text(title).font(.groupTitle).foregroundStyle(.fg)
-            .frame(width: place.frame.width, alignment: .topLeading))
+              let frame = content.superview, origin.width > 0 else { return landed() }
+        let picture = ImageRenderer(content: Text(title).font(.groupTitle).foregroundStyle(Color.fg)
+            .frame(width: place.frame.width, alignment: .topLeading)
+            .environment(\.colorScheme, .dark))
+        picture.scale = place.window.backingScaleFactor
+        guard let image = picture.nsImage else { return landed() }
+        let view = PassThrough(image: image)
+        view.imageScaling = .scaleNone
+        view.imageAlignment = .alignTopLeft
         view.wantsLayer = true
-        view.sizingOptions = []
         view.setAccessibilityHidden(true)
-        content.addSubview(view, positioned: .above, relativeTo: nil)
+        // Beside the content, not in it: SwiftUI's own view doesn't draw a view it didn't put there.
+        frame.addSubview(view, positioned: .above, relativeTo: content)
         copy = view
         from = origin
         to = target
@@ -75,7 +81,7 @@ final class TitleTravel: NSObject {
         done()
     }
 
-    private final class PassThrough<Content: View>: NSHostingView<Content> {
+    private final class PassThrough: NSImageView {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
