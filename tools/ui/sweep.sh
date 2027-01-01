@@ -130,6 +130,22 @@ for size in 980x640 1100x700 1600x1000; do
             failures=$((failures + 1))
         fi
     done
+    # The command palette: nothing typed, each kind it finds, a long list further down, nothing found, no server, none connected, locked.
+    # It is a window of its own, with a picture of its own.
+    for palette in "idle:-" "vault:doc" "finding:fuse" "trend:cache hit" "person:mara" "action:new" "page:gateway" "forgiving:stngs" \
+        "down:a -VHDebugPaletteDown 14" "nothing:zzqx" "none:- -VHDebugPaletteServers none" "away:- -VHDebugPaletteServers away" \
+        "locked:- -VHDebugLockScreen YES"; do
+        png="$out/$size-palette-${palette%%:*}.png"
+        typed="${palette#*:}"
+        read -ra flags <<<"$([[ $typed == *" -VH"* ]] && echo "-VH${typed#* -VH}")"
+        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:overview \
+            -VHDebugPalette "${typed%% -VH*}" ${flags[@]+"${flags[@]}"} -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
+        status=$?
+        if [ ! -s "$png" ] || [ ! -s "${png%.png}.palette.png" ]; then
+            echo "FAIL $size palette ${palette%%:*} (exit $status)"
+            failures=$((failures + 1))
+        fi
+    done
 done
 echo "renders in $out"
 [ "$failures" -eq 0 ]

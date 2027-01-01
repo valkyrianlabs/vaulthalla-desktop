@@ -76,6 +76,10 @@ import VHNodes
 /// `-VHDebugThisMacSheet new|recover|rename|key|browse|apps|rules|role|roles` opens that sheet (`DesktopVaultsModel.preview`).
 /// `-VHDebugKeys "tab;down;cmd+alt+i;..."` presses those keys before the capture and prints what has the focus after each
 /// (`wheel` turns the wheel over the page's table).
+/// `type:<text>` types, and `cmd+k` opens the command palette;
+/// `-VHDebugPalette <text>` opens the palette with that typed (`-` for nothing), `-VHDebugPaletteDown <rows>` goes down so far, and
+/// `-VHDebugPaletteServers none|away` shows it without a server, or with none of them connected (`PalettePreview`). Its picture goes to
+/// `<name>.palette.png`, and how long it took to gather and to search is printed.
 /// `-VHDebugFrames YES` (any page, no snapshot needed) prints each live picture's frame rate to standard error.
 /// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`, one over it to `<name>.sheet2.png`, a
 /// popover to `<name>.popover.png`), then the app exits. Glass can't be
@@ -232,6 +236,7 @@ enum DebugSnapshot {
                     view.reflectScrolledClipView(view.contentView)
                 }
             }
+            if let typed = defaults.string(forKey: "VHDebugPalette") { await PalettePreview.open(typed, in: model) }
             // `-VHDebugSnapshotDelay <seconds>`: wait longer before the capture (a sheet that runs a few steps first).
             let delay = defaults.double(forKey: "VHDebugSnapshotDelay")
             try? await Task.sleep(for: .seconds(delay > 0 ? delay : 2.5))
@@ -240,7 +245,7 @@ enum DebugSnapshot {
                 $0.isVisible && $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true
             }) ?? NSApp.keyWindow : nil
             if let window = settingsWindow
-                ?? NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil && $0.contentView != nil }) {
+                ?? NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil && $0.contentView != nil && !($0 is PalettePanel) }) {
                 write(window, to: url)
                 // A sheet over a sheet goes to `<name>.sheet2.png`.
                 var above = window.attachedSheet
@@ -253,6 +258,9 @@ enum DebugSnapshot {
                 }
                 for popover in window.childWindows ?? [] where popover.isVisible && String(describing: type(of: popover)).contains("Popover") {
                     write(popover, to: url.deletingPathExtension().appendingPathExtension("popover.png"))
+                }
+                for palette in window.childWindows ?? [] where palette is PalettePanel {
+                    write(palette, to: url.deletingPathExtension().appendingPathExtension("palette.png"))
                 }
                 if defaults.bool(forKey: "VHDebugFilesMenu"), let content = window.contentView {
                     writeMenu(of: content, to: url.deletingPathExtension().appendingPathExtension("menu.txt"))
@@ -287,6 +295,7 @@ enum DebugSnapshot {
 
     /// A key press through the app's own event queue, in the key window (a sheet, while one is up).
     private static func press(_ name: String) {
+        if name.hasPrefix("type:") { return name.dropFirst(5).forEach { press($0 == " " ? "space" : String($0)) } }
         let parts = name.split(separator: "+").map(String.init)
         guard let key = parts.last, let window = NSApp.keyWindow else { return }
         if key == "wheel" {
@@ -316,7 +325,7 @@ enum DebugSnapshot {
             "tab": (48, flags.contains(.shift) ? "\u{19}" : "\t"), "return": (36, "\r"), "esc": (53, "\u{1b}"), "space": (49, " "),
             "left": (123, "\u{F702}"), "right": (124, "\u{F703}"), "down": (125, "\u{F701}"), "up": (126, "\u{F700}"),
         ]
-        let letters: [String: UInt16] = ["a": 0, "s": 1, "f": 3, "i": 34, "l": 37, "n": 45, "r": 15, "w": 13, ",": 43, "[": 33,
+        let letters: [String: UInt16] = ["a": 0, "s": 1, "f": 3, "i": 34, "k": 40, "l": 37, "n": 45, "r": 15, "w": 13, ",": 43, "[": 33,
                                          "0": 29, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23]
         let (code, characters) = named[key] ?? (letters[key] ?? 0, key)
         if (123...126).contains(code) { flags.formUnion([.numericPad, .function]) }

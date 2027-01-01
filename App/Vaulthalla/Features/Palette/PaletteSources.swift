@@ -24,6 +24,9 @@ extension AppModel {
         source.canRefresh = canRefreshVisible
         source.canCheckForUpdates = Updates.shared.updater.canCheckForUpdates
         source.isSidebarHidden = columnVisibility == .detailOnly
+        #if DEBUG
+        PalettePreview.change(&source)
+        #endif
         return source
     }
 
