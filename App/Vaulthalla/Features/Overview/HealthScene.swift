@@ -6,15 +6,15 @@ import VHNodes
 import VHTransport
 
 /// PREVIEW DATA scenes of "Home lab"'s health: `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading|run|cleared|
-/// failures|failure|failureOlder`.
+/// failures|failure|failureOlder|vault`.
 /// Without it, three findings, of which one is acknowledged and one silenced.
 ///
 /// `inspector` is `one` with the finding open; `older` the same from a server that sends no reasons; `resolved` is `one`,
 /// whose finding clears at the next read; `unreachable` answers once and never again; `loading` never answers. `run` is
 /// `inspector` with the run of a failed sync open, `cleared` the same finding once it cleared. `failures` is a finding about
-/// failed operations, `failure` what one of them leads to and `failureOlder` one the list doesn't have any more.
+/// failed operations, `failure` what one of them leads to and `failureOlder` one the list doesn't have any more. `vault` is a vault whose sync fails.
 nonisolated enum HealthScene: String {
-    case quiet, one, many, inspector, older, resolved, unreachable, loading, run, cleared, failures, failure, failureOlder
+    case quiet, one, many, inspector, older, resolved, unreachable, loading, run, cleared, failures, failure, failureOlder, vault
 
     static let current = UserDefaults.standard.string(forKey: "VHDebugHealth").flatMap(HealthScene.init)
 
@@ -45,6 +45,7 @@ nonisolated enum HealthScene: String {
         case .resolved where hasMoved, .cleared where hasMoved: []
         case .one, .inspector, .older, .resolved, .unreachable, .loading, .run, .cleared: ["system.fuse.error_rate_elevated"]
         case .failures, .failure, .failureOlder: ["system.operations.failed_recent"]
+        case .vault: ["system.storage.sync_failing"]
         case .many: ["system.operations.stalled", "system.fuse.error_rate_elevated", "system.storage.degraded_vaults",
                      "system.db.connections_high", "system.pricing.warnings"]
         }
@@ -144,6 +145,9 @@ nonisolated enum HealthScene: String {
     }
 
     private static let more: [WsModel.DashboardOverview.AttentionItem] = [
+        .init(code: "system.storage.sync_failing", severity: "error", cardID: "system.storage", title: "Storage Backend",
+              message: "Vault Offsite Backup (preview) has failed every recent sync. Changes may not be reaching the upstream storage.",
+              href: "/health/storage#storage-backend", metricKey: "vaults"),
         .init(code: "system.operations.stalled", severity: "error", cardID: "system.operations", title: "Operation Queue",
               message: "3 operations have made no progress for more than 15 minutes.",
               href: "/health/activity#operation-queue", metricKey: "stalled"),
@@ -199,6 +203,15 @@ nonisolated enum HealthScene: String {
                 explanation: .init(meaning: "Something asked of the server was given up. Each one says why.",
                                    causes: ["A bucket refused the request or was too slow.", "The server’s disk is full."],
                                    steps: ["Open the failed operation and read its error."]))
+        case "system.storage.sync_failing":
+            return FindingWhy(
+                evidence: [.init(rule: "sync.failing_runs", label: "Syncs that failed in a row", value: 14, comparison: "gte", threshold: 5)],
+                subjects: [.init(kind: "vault", id: "3", name: "Offsite Backup (preview)",
+                                 detail: "AccessDenied: the bucket refused the credential", at: at(900))],
+                openedAt: at(30 * 3_600), openedOften: 1,
+                explanation: .init(meaning: "Files changed here are not in the bucket yet. They are safe on this server.",
+                                   causes: ["The credential was changed or lost its rights at the provider."],
+                                   steps: ["Check the credential the vault uses.", "Look at the newest run for the provider’s own words."]))
         case "system.storage.degraded_vaults":
             return FindingWhy(
                 subjects: [.init(kind: "vault", id: "3", name: "Offsite Backup (preview)", detail: "Upstream returned 503 Slow Down", at: at(3_400))],

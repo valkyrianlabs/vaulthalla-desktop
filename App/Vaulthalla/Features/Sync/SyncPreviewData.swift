@@ -62,6 +62,9 @@ nonisolated enum SyncPreviewData: PreviewFeature {
             startedAt: started, endedAt: started + 42 + id % 7 * 31, heartbeatAt: started + 40, durationSeconds: 42 + id % 7 * 31,
             numOpsTotal: busy ? 12 : 0, numFailedOps: 0, numConflicts: 0, bytesUp: busy ? bytes(1.2) : 0, bytesDown: 0)
         switch id {
+        case 886... where HealthScene.current == .vault:
+            (run.status, run.numOpsTotal, run.numFailedOps, run.bytesUp) = ("error", 3, 3, 0)
+            (run.errorCode, run.errorMessage) = ("AccessDenied", "AccessDenied: the bucket refused the credential")
         case 900:
             (run.status, run.endedAt, run.durationSeconds, run.heartbeatAt) = ("running", nil, nil, now - 15)
         case 896, 897:

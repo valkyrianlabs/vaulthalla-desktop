@@ -95,6 +95,29 @@ for size in 980x640 1100x700 1600x1000; do
             failures=$((failures + 1))
         fi
     done
+    # A vault's page: well, without a bucket, with conflicts, failing, empty, inactive; for a role that sees none or part of it, on an
+    # older server, loading and out of reach; each row's detail, the finding, and the trends.
+    for page in "well:4 -VHDebugHealth quiet" "local:1 -VHDebugHealth quiet" "conflicts:3" "failing:3 -VHDebugHealth vault" \
+        "new:4 -VHDebugHealth quiet -VHDebugVaultScene new" "inactive:5 -VHDebugHealth quiet" "denied:4 -VHDebugVaultScene denied" \
+        "part:4 -VHDebugHealth quiet -VHDebugVaultScene part" "older:4 -VHDebugVaultScene older" "loading:4 -VHDebugHealth loading" \
+        "unreachable:4 -VHDebugHealth unreachable" "sync:3 -VHDebugHealth vault -VHDebugVaultCheck sync" \
+        "sync-none:1 -VHDebugHealth quiet -VHDebugVaultCheck sync" "storage:4 -VHDebugHealth quiet -VHDebugVaultCheck storage" \
+        "activity:3 -VHDebugHealth vault -VHDebugVaultCheck activity" "protection:3 -VHDebugVaultCheck protection" \
+        "shares:4 -VHDebugHealth quiet -VHDebugVaultCheck shares" "cost:4 -VHDebugHealth quiet -VHDebugVaultCheck cost" \
+        "finding:3 -VHDebugHealth vault -VHDebugVaultCheck finding" "trends-24:4 -VHDebugHealth quiet -VHDebugVaultTrends 24 -VHDebugScroll 500" \
+        "trends-720:3 -VHDebugHealth vault -VHDebugVaultTrends 720 -VHDebugScroll 500"; do
+        png="$out/$size-vault-${page%%:*}.png"
+        read -ra flags <<<"${page#*:}"
+        # Opening the trends is remembered, so it is said each time.
+        [[ $page == trends-* ]] && open=YES || open=NO
+        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:vaults \
+            -vaultTrendsOpen "$open" -VHDebugVaultPage "${flags[@]}" -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
+        status=$?
+        if [ ! -s "$png" ]; then
+            echo "FAIL $size vault ${page%%:*} (exit $status)"
+            failures=$((failures + 1))
+        fi
+    done
     # A vault's recorded sync runs: as a strip, one of them open, none on record, and a server that doesn't list them.
     for runs in "strip:-VHDebugVault 3" "open:-VHDebugVault 3 -VHDebugRun 897" "none:-VHDebugVault 4" "older:-VHDebugVault 3 -VHDebugHealth older"; do
         png="$out/$size-runs-${runs%%:*}.png"

@@ -29,7 +29,7 @@ nonisolated enum RecoveryKeysPreviewData: PreviewFeature {
     /// `-VHDebugRecoveryKeys attest`: the Media Archive's key unseals again, so no vault's key is unusable and the
     /// "Back Up Again" banner shows (its v1 has no attestation anywhere).
     static var mediaArchiveReadable: Bool {
-        UserDefaults.standard.string(forKey: "VHDebugRecoveryKeys") == "attest"
+        UserDefaults.standard.string(forKey: "VHDebugRecoveryKeys") == "attest" || VaultPagePreviewData.isWell
     }
 
     /// The node's recorded attestation of a version (public, like the key check).

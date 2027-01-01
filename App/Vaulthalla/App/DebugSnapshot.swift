@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import VHCore
 import VHFlow
+import VHContract
 import VHNodes
 
 /// DEBUG-only hooks so agents and scripts can check the UI without Screen Recording permission:
@@ -35,8 +36,11 @@ import VHNodes
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
 /// `-VHDebugServerSpaceSheet keep|stopKeeping|free|disk|cloud` opens that sheet for the item, and
 /// `-VHDebugFilesMenu YES` writes its menu (as icons) to `<name>.menu.txt`;
-/// `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading|run|cleared|failures|failure|failureOlder` sets
+/// `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading|run|cleared|failures|failure|failureOlder|vault` sets
 /// what the Overview's health shows (`HealthScene`); the ones about a finding open it beside the page;
+/// `-VHDebugVaultPage <id>`, with `1:vaults`, opens that vault's page, `-VHDebugVaultCheck sync|storage|activity|protection|shares|cost`
+/// a row of it (`finding` the finding of `-VHDebugHealth vault`), `-vaultTrendsOpen YES -VHDebugVaultTrends 24|168|720` its trends over that time, and
+/// `-VHDebugVaultScene denied|part|older|new` sets who looks and at what (`VaultPagePreviewData`);
 /// `-VHDebugRun <id>`, with `1:vaults -VHDebugVault 3`, opens one of the vault's recorded sync runs;
 /// `-VHDebugSetupGuide <question id>|summary` opens a new server's setup guide there, `-VHDebugSetupGuideAnswered YES` with
 /// the recommended answers given (`SetupGuidePreviewData`);
@@ -123,6 +127,12 @@ enum DebugSnapshot {
         if let vault = defaults.string(forKey: "VHDebugOpenVault").flatMap({ Int64($0) }), let node = model.selectedNodeID {
             model.open(.vault(node, vault))
         }
+        if let vault = defaults.string(forKey: "VHDebugVaultPage").flatMap({ Int64($0) }), let node = model.selectedNodeID {
+            model.openVaultPage(vault, on: node)
+            let check = defaults.string(forKey: "VHDebugVaultCheck")
+            model.vaultPage?.check = check.flatMap(VaultCheck.init)
+            if check == "finding" { model.inspect("system.storage.sync_failing", on: node) }
+        }
         if let sheet = defaults.string(forKey: "VHDebugSheet") {
             if sheet == "addNode" {
                 model.presentAddNode()
@@ -204,6 +214,9 @@ enum DebugSnapshot {
                     HealthScene.moved.withLock { $0 = true }
                     if let queries = model.liveQueries(for: node) {
                         await HealthReading.overview(queries).refresh()
+                        if let vault = model.vaultPage?.vaultID {
+                            await queries.query(Ws.Stats.Vault.self, .init(vaultID: vault)).refresh()
+                        }
                         await queries.healthFindings(includeCatalog: true).refresh()
                     }
                 default: break

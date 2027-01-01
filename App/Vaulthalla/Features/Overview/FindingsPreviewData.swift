@@ -20,6 +20,7 @@ nonisolated enum FindingsPreviewData: PreviewFeature {
                                             "/health/filesystem#fuse"),
         "system.storage.degraded_vaults": (true, "A vault's storage is degraded", "Open storage",
                                            "/health/storage#storage-backend"),
+        "system.storage.sync_failing": (true, "A vault fails every sync", "Open the vaults", "/vaults"),
         "system.pricing.warnings": (true, "Budget warnings are waiting", "Review cost alerts", "/cost#budget-alerts"),
         "system.operations.stalled": (true, "Operations are stuck", "Open the operation queue",
                                       "/health/activity#operation-queue"),

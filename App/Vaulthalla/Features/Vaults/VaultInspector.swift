@@ -11,6 +11,7 @@ struct VaultInspector: View {
     var node: Node
     var queries: NodeQueries
     var canShowInFinder: Bool
+    var onOpen: () -> Void
     var onSettings: () -> Void
     /// Opens the vault's settings on its buckets; `true` to give a local vault its first one.
     var onBuckets: (Bool) -> Void
@@ -129,6 +130,8 @@ struct VaultInspector: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
+                Button("Open", action: onOpen)
+                    .help("Its page: how it is, and why")
                 Button("Settings…", systemImage: "gearshape", action: onSettings)
                     .help("Name, quota, storage, sync and recovery settings for this vault")
                 Button("Delete…", role: .destructive, action: onDelete)
@@ -209,7 +212,7 @@ struct VaultInspector: View {
     }
 
     private func recoverySummary(_ status: WsModel.RecoveryStatus) -> some View {
-        var items: [(term: String, value: String)] = [("Mode", Self.recoveryMode(status.mode))]
+        var items: [(term: String, value: String)] = [("Mode", status.modeText)]
         let local = status.localVersioning
         items.append(("Local versions", local.enabled
             ? (local.keepLast.map { "Keep last \($0)" } ?? "On") : "Off"))
@@ -235,15 +238,6 @@ struct VaultInspector: View {
                     .foregroundStyle(StatusTone.warn.color)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }
-    }
-
-    private static func recoveryMode(_ mode: String) -> String {
-        switch mode {
-        case WsModel.RecoveryStatus.Mode.off: "Off"
-        case WsModel.RecoveryStatus.Mode.localSnapshots: "Local snapshots"
-        case WsModel.RecoveryStatus.Mode.providerVersioning: "Provider versioning"
-        default: Format.words(mode)
         }
     }
 
