@@ -92,7 +92,7 @@ extension FlowSimulation {
             guard resting || landed >= 0 else { return out }
             if way.far < 1 {
                 // At the cut, where the link's own mark comes.
-                let open = resting ? 0.14 : min(landed / 1.1, 1)
+                let open = resting ? 0.04 : min(landed / 1.1, 1)
                 out.append(MomentInstance(
                     place: SIMD4(SIMD3<Float>(spot(way.far)), 0.13), color: SIMD4(style.color, Float(resting ? 0.8 : 1 - Self.smooth(open))),
                     params: SIMD4(0, style.ring.rawValue, Float(open), 0), extra: SIMD4(shown, 0, 1, resting ? -1 : Float(open)), mark: .zero))
