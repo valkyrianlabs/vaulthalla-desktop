@@ -267,7 +267,7 @@ nonisolated enum HealthPreviewData: PreviewFeature {
                 HealthScene.current == .many ? 60 + 26 * $0 : (11 + 3 * wave($0, 5)).rounded()
             },
             serie("db_size_bytes", "Database size", "bytes") { 380_000_000 + 32_000_000 * $0 },
-            serie("db_oldest_transaction_age_seconds", "Oldest transaction", "seconds") { (20 * wave($0, 6) * wave($0, 11)).rounded() },
+            serie("db_oldest_transaction_age_seconds", "Oldest transaction", "seconds") { (20 * wave($0, 6) * wave($0, 11) * (1 - pow($0, 30))).rounded() },
             serie("retention_trash_bytes", "Trash bytes", "bytes") { 2.3e9 * (0.5 + 0.5 * $0) },
             serie("retention_cache_bytes", "Cache bytes", "bytes") { 3.4e9 * (0.8 + 0.2 * wave($0, 2)) },
             serie("connections_active_ws", "Active sessions", "count") { (3 + 6 * wave($0, 7)).rounded() },

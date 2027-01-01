@@ -22,7 +22,7 @@ struct DatabaseHealthPage: View {
         VStack(alignment: .leading, spacing: Theme.stackSpacing) {
             HealthLead(reading: reading, checks: [.database], figures: [
                 .init(label: "Connections in use", value: card?.metric("connections")?.display, trendKey: "db_connections_total"),
-                .init(label: "Oldest open transaction", value: card?.metric("oldest_tx")?.display, trendKey: "db_oldest_transaction_age_seconds"),
+                .init(label: "Oldest open transaction", value: card?.metric("oldest_tx").flatMap { $0.numericValue == 0 ? "None" : $0.display }, trendKey: "db_oldest_transaction_age_seconds"),
                 .init(label: "Size", value: card?.metric("size")?.display, trendKey: "db_size_bytes"),
                 .init(label: "Reads from cache", value: card?.metric("cache_hit")?.display, trendKey: "db_cache_hit_ratio"),
             ])
@@ -76,7 +76,7 @@ private struct DatabaseReadings: View {
             if let error = stats.error, !error.isEmpty {
                 Text(error).fontDesign(.monospaced).foregroundStyle(.fgMuted).textSelection(.enabled)
             }
-            StatGrid(minimum: 150, uniformHeight: true) {
+            StatGrid(minimum: 172, uniformHeight: true) {
                 StatTile(label: "Connected", value: stats.connected ? "Yes" : "No", hint: stats.databaseName)
                 StatTile(label: "Connections", value: "\(stats.connectionsTotal) / \(stats.connectionsMax.map(String.init) ?? "—")",
                          hint: stats.connectionsMax == nil ? "limit not reported" : "in use / allowed")
@@ -103,7 +103,7 @@ private struct ConnectionPoolReadings: View {
     var pool: WsModel.SystemHealth.Database
 
     var body: some View {
-        StatGrid(minimum: 150, uniformHeight: true) {
+        StatGrid(minimum: 172, uniformHeight: true) {
             StatTile(label: "Database answers", value: pool.reachable ? "Yes" : "No", hint: pool.reachable ? "in \(pool.probeLatencyMs) ms" : nil)
             StatTile(label: "In use", value: Format.count(pool.inUse))
             StatTile(label: "Idle", value: Format.count(pool.idle))

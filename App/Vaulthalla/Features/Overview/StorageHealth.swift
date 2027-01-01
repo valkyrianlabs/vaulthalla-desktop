@@ -184,12 +184,12 @@ private struct StorageBody: View {
             Text(vault.bucket ?? "—").font(.secondaryText).fontDesign(.monospaced).foregroundStyle(.fgMuted)
                 .help(vault.bucket ?? "")
         },
-        DataColumn("provider", "Provider errors", width: .flexible(min: 100), alignment: .trailing, hideBelow: 1040,
+        DataColumn("provider", "Provider errors", width: .flexible(min: 126), alignment: .trailing, hideBelow: 1040,
                    sortKey: { .number($0.providerErrorsTotal.map(Double.init)) }) { vault in
             Text(vault.providerErrorsTotal.map(Format.count) ?? "—").monospacedDigit()
                 .foregroundStyle((vault.providerErrorsTotal ?? 0) > 0 ? .fg : .fgFaint)
         },
-        DataColumn("encryption", "Upstream encryption", width: .flexible(min: 120), hideBelow: 1180) { vault in
+        DataColumn("encryption", "Upstream encryption", width: .flexible(min: 160), hideBelow: 1180) { vault in
             if vault.type == "s3" {
                 FactLabel(value: vault.upstreamEncryptionEnabled, yes: "On", no: "Off")
             } else {
