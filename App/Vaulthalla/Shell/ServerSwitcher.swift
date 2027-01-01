@@ -55,6 +55,9 @@ private struct SwitcherList: View {
         model.nodes.map { .init(id: $0.id, name: $0.displayName, address: $0.endpoint.description, sections: model.sections(for: $0)) }
     }
 
+    /// Where the pointer last was, on the screen: a list that opens or moves under it chooses nothing.
+    @State private var pointer: NSPoint?
+
     var body: some View {
         let rows = choices.rows
         VStack(spacing: 0) {
@@ -153,7 +156,12 @@ private struct SwitcherList: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { open(row) }
-        .onHover { if $0 { choices.point(at: row) } }
+        .onContinuousHover { phase in
+            guard case .active = phase else { return }
+            let now = NSEvent.mouseLocation
+            if let pointer, pointer != now { choices.point(at: row) }
+            pointer = now
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(words(row))
         .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
