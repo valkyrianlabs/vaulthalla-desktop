@@ -48,7 +48,7 @@ extension AppModel {
         server.actor = actor.map { .init(isSuperAdmin: $0.isSuperAdmin, granted: $0.granted) }
         // Said on its own besides the role's permissions.
         if user?.adminRole.s3Gateway.view == true { server.actor?.granted.insert("admin.s3_gateway.view") }
-        let lists = PaletteLists(queries, actor)
+        let lists = PaletteLists(queries, actor, people: lock.sensitiveViewsOpen)
         let managed = lists.vaults.value?.vaults ?? []
         let open = lists.accessible.value?.vaults.map(VaultChoice.init)
         server.vaults = managed.map { vault in
@@ -207,7 +207,8 @@ extension AppModel {
     }
 }
 
-/// The reads the palette's entries come from: the ones the pages show, and only those the account may make.
+/// The reads the palette's entries come from: the ones the pages show, and only those the account may make. People and groups
+/// are read only while the pages that show them are open to whoever sits there (`people`): behind their gate nothing asks for them.
 struct PaletteLists {
     var queries: NodeQueries
     var vaults: NodeQuery<Ws.Storage.Vault.List>
@@ -223,15 +224,15 @@ struct PaletteLists {
     /// The last day's, which the Overview asks for too.
     var trends: NodeQuery<Ws.Stats.System.Trends>?
 
-    init(_ queries: NodeQueries, _ actor: AccessActor?) {
+    init(_ queries: NodeQueries, _ actor: AccessActor?, people: Bool) {
         self.queries = queries
         vaults = queries.query(Ws.Storage.Vault.List.self)
         accessible = queries.query(Ws.Storage.Vault.Accessible.List.self)
         shares = queries.query(Ws.Share.Link.List.self, .mine)
         policy = queries.query(Ws.Settings.Policy.Get.self)
         devices = PairingOffer.devices(queries)
-        if actor?.hasAny(AccessRules.viewUsers) == true { users = queries.query(Ws.Auth.Users.List.self) }
-        if actor?.has("admin.identities.groups.view") == true { groups = queries.query(Ws.Groups.List.self) }
+        if people, actor?.hasAny(AccessRules.viewUsers) == true { users = queries.query(Ws.Auth.Users.List.self) }
+        if people, actor?.has("admin.identities.groups.view") == true { groups = queries.query(Ws.Groups.List.self) }
         if actor?.isSuperAdmin == true, queries.supports(capability: .setupGuide) == .yes { guide = queries.query(Ws.Setup.Guide.Get.self, .init()) }
         if actor?.has("admin.stats.view") == true {
             trends = HealthReading.trends(queries)
@@ -251,7 +252,9 @@ struct PaletteFreshness: View {
         Group {
             if isSettled || model.palette.isOpen {
                 ForEach(model.nodes) { node in
-                    if model.status(for: node) == .online, let queries = model.liveQueries(for: node) { OneServer(queries: queries) }
+                    if model.status(for: node) == .online, let queries = model.liveQueries(for: node) {
+                        OneServer(queries: queries, people: model.lock.sensitiveViewsOpen)
+                    }
                 }
             }
         }
@@ -268,10 +271,12 @@ struct PaletteFreshness: View {
 
     private struct OneServer: View {
         var queries: NodeQueries
+        /// Whether the pages of people and groups are open: shut, their lists aren't read.
+        var people: Bool
 
         var body: some View {
             let session = PairingOffer.session(queries)
-            let lists = PaletteLists(queries, session.value?.user.map(AccessActor.init))
+            let lists = PaletteLists(queries, session.value?.user.map(AccessActor.init), people: people)
             ZStack {
                 Kept(query: session)
                 Kept(query: lists.vaults)
