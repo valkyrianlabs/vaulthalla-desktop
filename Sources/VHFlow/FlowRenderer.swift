@@ -69,8 +69,13 @@ package final class FlowRenderer {
     package func resize(width: Double, height: Double) {
         guard width > 0, height > 0 else { return }
         simulation.setWidth(width)
+        // The corner first: a view that changes size rests at once, a corner that grows moves the camera gently.
+        simulation.setCorner(corner / SIMD2(width, height))
         simulation.setAspect(width / height)
     }
+
+    /// The upper left part of the view, in points, that the host writes in: the realm keeps out of it.
+    package var corner = SIMD2<Double>.zero
 
     var isMoving: Bool { simulation.isMoving || words.isMoving }
 

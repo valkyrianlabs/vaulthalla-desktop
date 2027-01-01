@@ -64,4 +64,46 @@ struct FlowCamera: Sendable {
             target.z -= ((minY + maxY) / 2 - 0.07) * half / sin(Self.pitch) * 0.8
         }
     }
+
+    /// After ``fit(_:aspect:closest:fill:)``: moves aside, and back as little as needed, until no node stands in the upper
+    /// left `corner` (0 to 1 of the view's width and height), where the host writes. The realm is round and a corner is
+    /// mostly empty, so this usually costs a small shift.
+    mutating func clear(corner: SIMD2<Double>, of nodes: [(place: SIMD3<Double>, radius: Double)], fill: Double = 1) {
+        guard corner.x > 0, corner.y > 0, !nodes.isEmpty else { return }
+        let start = (distance: distance, target: target), f = 1 / tan(Self.fieldOfView / 2)
+        let edge = SIMD2(-1 + 2 * corner.x, 1 - 2 * corner.y), side = 0.86 * fill
+        let low = SIMD2(-side, -0.73 * fill), high = SIMD2(side, 0.87 * fill)
+        /// Each node in the view, with how far its rings reach there.
+        func shown() -> [(at: SIMD2<Double>, reach: SIMD2<Double>)] {
+            nodes.map { node in
+                let p = project(node.place), r = node.radius * 1.5 * f / p.z + 0.02
+                return (SIMD2(p.x, p.y), SIMD2(r / aspect, r))
+            }
+        }
+        /// How many stand in the corner or outside the margins once moved by `by`.
+        func wrong(_ all: [(at: SIMD2<Double>, reach: SIMD2<Double>)], _ by: SIMD2<Double>, slack: Double = 0) -> Int {
+            all.count { node in
+                let p = node.at + by
+                if p.x < low.x - slack || p.x > high.x + slack || p.y < low.y - slack || p.y > high.y + slack { return true }
+                return p.x - node.reach.x < edge.x - slack && p.y + node.reach.y > edge.y + slack
+            }
+        }
+        var best = (wrong: Int.max, distance: start.distance, target: start.target)
+        for step in 0..<22 {
+            distance = start.distance * (1 + 0.04 * Double(step))
+            target = start.target
+            let all = shown(), half = distance * tan(Self.fieldOfView / 2)
+            // To the right and down, the shortest way first.
+            var moves: [SIMD2<Double>] = []
+            for x in 0...10 { for y in 0...10 { moves.append(SIMD2(Double(x) * 0.05, Double(y) * -0.05)) } }
+            moves.sort { simd_length_squared($0) < simd_length_squared($1) }
+            guard let move = moves.min(by: { wrong(all, $0) < wrong(all, $1) }) else { return }
+            target = start.target - SIMD3(move.x * half * aspect, 0, -move.y * half / sin(Self.pitch))
+            // Moving in the plane is not quite moving in the view: judged again where it really ends up.
+            let left = wrong(shown(), .zero, slack: 0.02)
+            if left < best.wrong { best = (left, distance, target) }
+            if left == 0 { break }
+        }
+        (distance, target) = (best.distance, best.target)
+    }
 }

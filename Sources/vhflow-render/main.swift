@@ -8,8 +8,9 @@ import VHFlow
 
 // Renders VHFlow's preview scenes offscreen: no window, no app.
 //
-//   vhflow-render <folder> [--only name] [--size 1440x900] [--scale 2] [--plates folder] [--movies] [--measure] [--check]
+//   vhflow-render <folder> [--only name] [--size 1440x900] [--scale 2] [--plates folder] [--corner 420x260] [--movies] [--measure] [--check]
 //
+// --corner: the upper left part, in points, that the realm leaves free (``FlowView``'s `corner`).
 // --check: text contrast on every header, and the range of the brighter-than-white output.
 
 struct Options {
@@ -17,6 +18,7 @@ struct Options {
     var only: String?
     var width = 1440, height = 900
     var scale = 2.0
+    var corner = SIMD2<Double>.zero
     var plates: URL?
     var movies = false, measure = false, check = false
 
@@ -34,6 +36,10 @@ struct Options {
                 let parts = try value(a).split(separator: "x").compactMap { Int($0) }
                 guard parts.count == 2, parts.allSatisfy({ $0 > 0 }) else { throw Problem("--size is WIDTHxHEIGHT in points") }
                 (width, height) = (parts[0], parts[1])
+            case "--corner":
+                let parts = try value(a).split(separator: "x").compactMap { Double($0) }
+                guard parts.count == 2 else { throw Problem("--corner is WIDTHxHEIGHT in points") }
+                corner = SIMD2(parts[0], parts[1])
             case "--scale":
                 guard let s = Double(try value(a)), s > 0 else { throw Problem("--scale is a number above 0") }
                 scale = s
@@ -114,6 +120,7 @@ struct Tool {
 
     func realm(_ scene: FlowScene, seconds: Double, size: (Int, Int)? = nil) -> FlowRenderer {
         let renderer = FlowRenderer(gpu: gpu)
+        renderer.corner = options.corner
         renderer.resize(width: Double(size?.0 ?? options.width), height: Double(size?.1 ?? options.height))
         renderer.show(scene)
         for _ in 0..<Int(seconds * 60) { renderer.step(1 / 60) }

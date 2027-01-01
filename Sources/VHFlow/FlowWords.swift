@@ -123,7 +123,7 @@ final class FlowWords {
 
     private func place(_ blocks: [Block], _ simulation: FlowSimulation, size: SIMD2<Double>, scale: Double) {
         let rest = simulation.atRest(), scene = rest.instances(), view = View(camera: rest.camera, size: size)
-        var layout = LabelLayout(size: size), discs: [String: LabelLayout.Disc] = [:]
+        var layout = LabelLayout(size: size, corner: simulation.corner * size), discs: [String: LabelLayout.Disc] = [:]
         for (i, node) in scene.nodes.enumerated() {
             let (at, perUnit) = view.point(SIMD3(Double(node.place.x), Double(node.place.y), Double(node.place.z))), r = Double(node.place.w) * perUnit
             guard i < scene.ids.count, let s = rest.nodes[scene.ids[i]] else { layout.discs.append(.init(center: at, radius: r * 1.12)); continue }

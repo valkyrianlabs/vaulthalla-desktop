@@ -21,9 +21,15 @@ package final class HeaderArtRenderer {
 
     package init(gpu: FlowGPU) { self.gpu = gpu }
 
+    /// The pictures already on the GPU. The app has a few and keeps them, and every page header shows one: uploading it
+    /// again on each visit would cost a frame or two.
+    private static var plates: [ObjectIdentifier: (image: CGImage, texture: any MTLTexture)] = [:]
+
     /// The picture, or `nil` for the drawn realm. The app decodes it once and passes it in.
     package func setPlate(_ image: CGImage?) {
         guard let image else { plate = nil; return }
+        if let ready = Self.plates[ObjectIdentifier(image)] { plate = ready.texture; return }
+        defer { if let plate { Self.plates[ObjectIdentifier(image)] = (image, plate) } }
         let loader = MTKTextureLoader(device: gpu.device)
         plate = try? loader.newTexture(cgImage: image, options: [
             .SRGB: true, .generateMipmaps: true, .allocateMipmaps: true,

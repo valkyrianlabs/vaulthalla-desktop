@@ -280,6 +280,23 @@ import simd
         }
         #expect(simulation.node(at: SIMD2(0.01, 0.99)) == nil)
     }
+
+    /// Worth: catches a node or a name under the words Home writes in the upper left corner.
+    @Test(arguments: [(860.0, 640.0), (1150, 760), (1600, 1000)])
+    func nothingStandsInTheHostsCorner(width: Double, height: Double) {
+        for scene in [FlowScene.previewBusy, .previewCalm, .previewTrouble] {
+            var simulation = Self.shown(scene)
+            let corner = SIMD2(430 / width, 250 / height)
+            simulation.setCorner(corner)
+            simulation.setAspect(width / height)
+            for (id, state) in simulation.nodes {
+                let p = simulation.camera.project(FlowSimulation.world(state.place, state.node.kind))
+                let at = SIMD2((p.x + 1) / 2, (1 - p.y) / 2)
+                #expect(at.x > corner.x || at.y > corner.y, "\(id)")
+                #expect(abs(p.x) < 0.97 && abs(p.y) < 0.95, "\(id)")
+            }
+        }
+    }
 }
 
 @Suite struct FlowSceneTests {

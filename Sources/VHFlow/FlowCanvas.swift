@@ -4,15 +4,23 @@ import AppKit
 /// ``FlowSimulation`` and ``FlowTargets``, tested without a view.
 @MainActor
 final class FlowCanvas: MetalCanvas {
-    @MainActor private final class Holder { var renderer: FlowRenderer?, scene = FlowScene() }
+    @MainActor private final class Holder { var renderer: FlowRenderer?, scene = FlowScene(), corner = SIMD2<Double>.zero }
 
     var zoomsOnScroll = true
-    var onSelect: ((FlowNode.ID?) -> Void)?
-    var onOpen: ((FlowNode.ID) -> Void)?
+    var onOpen: ((FlowNode.ID) -> Bool)?
+    weak var navigator: FlowNavigator?
+    var corner = CGSize.zero {
+        didSet {
+            guard corner != oldValue else { return }
+            holder.corner = SIMD2(corner.width, corner.height)
+            renderer?.corner = holder.corner
+            contentChanged()
+        }
+    }
 
     private let holder: Holder
     private var renderer: FlowRenderer? { holder.renderer }
-    private var reported: FlowNode.ID?
+    private var reported: (selected: FlowNode.ID?, focused: FlowNode.ID?) = (nil, nil)
     private var dragged = false
     private var elements: [FlowNode.ID: NodeElement] = [:]
 
@@ -21,6 +29,7 @@ final class FlowCanvas: MetalCanvas {
         self.holder = holder
         super.init(mayBeBright: true) { gpu in
             let renderer = FlowRenderer(gpu: gpu)
+            renderer.corner = holder.corner
             renderer.show(holder.scene)
             holder.renderer = renderer
             return renderer
@@ -44,11 +53,30 @@ final class FlowCanvas: MetalCanvas {
     /// Draws what changed, and tells the host when the selection did: later, because this may run inside its own update.
     private func changed() {
         contentChanged()
-        let selected = renderer?.simulation.selected
-        guard selected != reported else { return }
-        reported = selected
+        guard let simulation = renderer?.simulation else { return }
+        let selected = simulation.selected, focused = simulation.focus
+        if selected != reported.selected || focused != reported.focused {
+            let place = selected.flatMap { simulation.restingPlace($0) }.map { CGPoint(x: $0.x, y: $0.y) }
+            Task { [weak self] in self?.navigator?.report(selected: selected, place: place, focused: focused) }
+        }
+        guard selected != reported.selected else { reported.focused = focused; return }
+        reported = (selected, focused)
         if let selected { NSAccessibility.post(element: element(selected), notification: .focusedUIElementChanged) }
-        Task { [weak self] in self?.onSelect?(selected) }
+    }
+
+    // MARK: The host's hand
+
+    func choose(_ id: FlowNode.ID?) {
+        renderer?.select(id)
+        changed()
+    }
+
+    func fly(to id: FlowNode.ID?) {
+        renderer?.focus(on: id)
+        changed()
+        NSAccessibility.post(element: self, notification: .layoutChanged)
+        // The keys go on from here: Escape flies back.
+        window?.makeFirstResponder(self)
     }
 
     // MARK: Pointer
@@ -112,14 +140,15 @@ final class FlowCanvas: MetalCanvas {
         return true
     }
 
-    /// Flies to a server, or back when it is already there; anything else is the host's to open.
+    /// The host's to open; what it has no page for is flown to.
     private func open(_ id: FlowNode.ID) {
-        guard let renderer, let node = holder.scene.nodes.first(where: { $0.id == id }) else { return }
-        if FlowSimulation.canFocus(node.kind) {
-            renderer.focus(on: renderer.simulation.focus == id ? nil : id)
-        } else {
-            onOpen?(id)
-        }
+        if onOpen?(id) != true { lookInside(id) }
+    }
+
+    /// Flies to a server, or back when it is already there.
+    private func lookInside(_ id: FlowNode.ID) {
+        guard let renderer, let node = holder.scene.nodes.first(where: { $0.id == id }), FlowSimulation.canFocus(node.kind) else { return }
+        renderer.focus(on: renderer.simulation.focus == id ? nil : id)
         NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
@@ -159,6 +188,10 @@ final class FlowCanvas: MetalCanvas {
             guard let selected = now.selected else { return super.keyDown(with: event) }
             open(selected)
         default:
+            if event.charactersIgnoringModifiers == " ", let selected = now.selected {
+                lookInside(selected)
+                break
+            }
             guard event.keyCode == 53, back() else { return super.keyDown(with: event) }  // Escape
         }
         if let next { renderer.select(next) }

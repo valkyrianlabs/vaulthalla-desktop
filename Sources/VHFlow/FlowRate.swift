@@ -1,4 +1,5 @@
 import Foundation
+import VHCore
 
 /// How a figure in bytes per second becomes motion. One place, tested, so the picture can be trusted: zero gives nothing,
 /// more bytes always give more and faster particles, and every activity uses the same scale.
@@ -49,6 +50,6 @@ public enum FlowRate {
     }
 
     static func text(_ bytesPerSecond: Double) -> String {
-        Int64(min(clean(bytesPerSecond), 1e18)).formatted(.byteCount(style: .file)) + "/s"
+        ByteSize.rate(clean(bytesPerSecond))
     }
 }

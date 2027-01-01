@@ -1,28 +1,34 @@
 public import AppKit
+public import CoreGraphics
+public import Observation
 public import SwiftUI
 
 /// The realm, live: what is connected, what is moving and what is wrong. Give it a new ``FlowScene`` whenever the
 /// figures change; it eases from one to the next and rests when there is nothing to show.
 ///
-/// Pointing at a node shows its figures and a click selects it (`onSelect`, `nil` when nothing is selected any more). A
-/// double click or Return flies to a server and opens its vaults and buckets, Escape flies back; on anything else it
-/// asks the host to open it (`onOpen`). Pinching and scrolling zoom, dragging moves a zoomed view, the arrow keys and
-/// Tab walk from node to node.
+/// Pointing at a node shows its figures and a click selects it (``FlowNavigator/selected``). A double click or Return
+/// asks the host to open it (`onOpen`); what the host has no page for, and Space on a server, flies there and opens its
+/// vaults and buckets. Escape steps back: out of a zoom, away from the server, then nothing selected. Pinching and
+/// scrolling zoom, dragging moves a zoomed view, the arrow keys and Tab walk from node to node.
 ///
 /// Under Reduce Motion, in Low Power Mode and on a hot Mac it is one composed still, redrawn when something changes.
 /// VoiceOver finds every node where it stands, with its state and figures in words.
 public struct FlowView: NSViewRepresentable {
     private let scene: FlowScene
     private let zoomsOnScroll: Bool
-    private let onSelect: ((FlowNode.ID?) -> Void)?
-    private let onOpen: ((FlowNode.ID) -> Void)?
+    private let corner: CGSize
+    private let navigator: FlowNavigator?
+    private let onOpen: ((FlowNode.ID) -> Bool)?
 
-    /// `zoomsOnScroll`: off where the realm stands in a page that scrolls, so the page keeps its scrolling.
-    public init(_ scene: FlowScene, zoomsOnScroll: Bool = true, onSelect: ((FlowNode.ID?) -> Void)? = nil,
-                onOpen: ((FlowNode.ID) -> Void)? = nil) {
+    /// `zoomsOnScroll`: off where the realm stands in a page that scrolls, so the page keeps its scrolling. `corner`: the
+    /// upper left part of the view the host writes in, in points; no node or name stands there. `onOpen` says whether the
+    /// host had something to open.
+    public init(_ scene: FlowScene, zoomsOnScroll: Bool = true, corner: CGSize = .zero, navigator: FlowNavigator? = nil,
+                onOpen: ((FlowNode.ID) -> Bool)? = nil) {
         self.scene = scene
         self.zoomsOnScroll = zoomsOnScroll
-        self.onSelect = onSelect
+        self.corner = corner
+        self.navigator = navigator
         self.onOpen = onOpen
     }
 
@@ -31,13 +37,39 @@ public struct FlowView: NSViewRepresentable {
     public func updateNSView(_ view: NSView, context: Context) {
         guard let canvas = view as? FlowCanvas else { return }
         canvas.zoomsOnScroll = zoomsOnScroll
-        canvas.onSelect = onSelect
+        canvas.corner = corner
+        canvas.navigator = navigator
+        navigator?.canvas = canvas
         canvas.onOpen = onOpen
         canvas.reduceMotion = context.environment.accessibilityReduceMotion
         canvas.show(scene)
     }
 
     public static func dismantleNSView(_ view: NSView, coordinator: ()) { (view as? FlowCanvas)?.stop() }
+}
+
+/// What the person is looking at in a ``FlowView``, and the host's way to change it (a card's buttons).
+@MainActor
+@Observable
+public final class FlowNavigator {
+    public fileprivate(set) var selected: FlowNode.ID?
+    /// Where the selected node comes to rest, 0 to 1 from the view's top left: a card stands on the other side.
+    public fileprivate(set) var place: CGPoint?
+    /// The server (or this Mac) the camera is with.
+    public fileprivate(set) var focused: FlowNode.ID?
+    @ObservationIgnored weak var canvas: FlowCanvas?
+
+    public init() {}
+
+    public func select(_ id: FlowNode.ID?) { canvas?.choose(id) }
+    /// Flies to a server or this Mac, or back to the whole realm.
+    public func fly(to id: FlowNode.ID?) { canvas?.fly(to: id) }
+
+    func report(selected: FlowNode.ID?, place: CGPoint?, focused: FlowNode.ID?) {
+        if self.selected != selected { self.selected = selected }
+        if self.place != place { self.place = place }
+        if self.focused != focused { self.focused = focused }
+    }
 }
 
 /// A page header's living backdrop: the plate (or a realm drawn from nothing) with slow light through mist, tinted for

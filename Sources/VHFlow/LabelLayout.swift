@@ -52,6 +52,8 @@ struct LabelLayout: Sendable {
     var discs: [Disc] = []
     var paths: [Path] = []
     var size = SIMD2<Double>(1440, 900)
+    /// The upper left corner the host writes in: no words of ours there.
+    var corner = SIMD2<Double>.zero
 
     /// Room kept round words, and between a node's rim and its name. The first also covers the camera's drift.
     static let clear = 4.0, gap = 5.0
@@ -131,6 +133,10 @@ struct LabelLayout: Sendable {
         }
         let out = simd_max(abs(box.center - size / 2) + box.half + (clear < Self.clear ? 4 : 14) - size / 2, .zero)
         blocked += (out.x + out.y) * 3
+        if corner.x > 0, corner.y > 0 {
+            let over = roomy.overlap(Box(center: corner / 2, half: corner / 2))
+            if over > 0 { blocked += 20 + over * 0.05 }
+        }
         return Choice(place: place, box: box, taste: taste, blocked: blocked)
     }
 

@@ -168,15 +168,15 @@ let package = Package(
         // Mac's events). No dependencies.
         .target(name: "VHAppLock", swiftSettings: strict),
         // The app's opening page (Home): what it shows from this Mac's own vaults and the paired servers' figures, and
-        // what needs attention across both. App-level composition (design/lite-node.md): it sees both spaces, and
+        // what needs attention across both, and the live map of it (values for VHFlow). App-level composition (design/lite-node.md): it sees both spaces, and
         // nothing in either space links it. Asks nothing itself.
-        .target(name: "VHHome", dependencies: ["VHCore", "VHCloud", "VHNodes", "VHVault"], swiftSettings: strict),
+        .target(name: "VHHome", dependencies: ["VHCore", "VHCloud", "VHContract", "VHNodes", "VHVault", "VHFlow"], swiftSettings: strict),
         // The realm, drawn on the GPU (Metal, MetalKit, Metal Performance Shaders): this Mac, its servers, their vaults and
         // buckets as a live graph whose particles follow real figures, and the backdrop of page headers. It takes plain
         // values (FlowScene, HeaderArt) and knows nothing of either space; only the app links it. Shaders/ holds the
         // compiled Metal library when tools/flow/build-shaders.sh has made one (never committed); without it the shaders
         // are compiled at first use.
-        .target(name: "VHFlow", resources: [.copy("Shaders")], swiftSettings: strict),
+        .target(name: "VHFlow", dependencies: ["VHCore"], resources: [.copy("Shaders")], swiftSettings: strict),
         // Renders VHFlow's preview scenes offscreen to PNG and MP4 and measures its frames: judging it without the app.
         .executableTarget(name: "vhflow-render", dependencies: ["VHFlow"], swiftSettings: strict),
         // Not linked by anything: the app compiles this folder of its design system itself (a synchronized folder). It
@@ -238,7 +238,7 @@ let package = Package(
         .testTarget(name: "VHAppLockTests", dependencies: ["VHAppLock"], swiftSettings: strict),
         .testTarget(
             name: "VHHomeTests",
-            dependencies: ["VHHome", "VHNodes", "VHVault", "VHCloud", "VHCore", "VHContract"],
+            dependencies: ["VHHome", "VHFlow", "VHNodes", "VHVault", "VHCloud", "VHCore", "VHContract"],
             swiftSettings: strict
         ),
         .testTarget(name: "VHFlowTests", dependencies: ["VHFlow"], swiftSettings: strict),

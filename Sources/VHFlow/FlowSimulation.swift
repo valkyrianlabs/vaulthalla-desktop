@@ -82,6 +82,8 @@ struct FlowSimulation: Sendable {
     /// The server (or this Mac) the camera is with; `nil` for the whole realm.
     private(set) var focus: FlowNode.ID?
     private(set) var zoom = 1.0
+    /// The upper left part of the view the host writes in, 0 to 1 of its width and height: no node or name goes there.
+    private(set) var corner = SIMD2<Double>.zero
     private var pan = SIMD2<Double>.zero
     /// Goes up whenever words may need new places: they are placed for where things come to rest, once.
     private(set) var revision = 0
@@ -327,6 +329,14 @@ struct FlowSimulation: Sendable {
         revision += 1
     }
 
+    mutating func setCorner(_ value: SIMD2<Double>) {
+        let next = simd_clamp(value, .zero, SIMD2(0.7, 0.7))
+        guard simd_distance(next, corner) > 0.002 else { return }
+        corner = next
+        refit()
+        revision += 1
+    }
+
     private mutating func restCamera() {
         let goal = goalCamera
         (camera.aspect, camera.distance, camera.target, cameraVelocity) = (aspect, goal.distance, goal.target, .zero)
@@ -337,6 +347,7 @@ struct FlowSimulation: Sendable {
         // A plain scene is not blown up to fill the window, and a node that comes or goes barely moves the camera.
         let shown = nodes.values.filter { !$0.leaving && !$0.isAway }
         probe.fit(shown.map { Self.world($0.target, $0.node.kind) }, aspect: aspect, closest: focus == nil ? 6.5 : 5.2, fill: focus == nil ? 1 : 0.88)
+        probe.clear(corner: corner, of: shown.map { (Self.world($0.target, $0.node.kind), Self.radius($0.node.kind)) }, fill: focus == nil ? 1 : 0.94)
         fitted = (probe.distance, probe.target)
         cameraPace = Self.flying
         if time == 0 { restCamera() }
@@ -509,6 +520,12 @@ struct FlowSimulation: Sendable {
             let c = camera.project(s.world)
             return .init(id: id, center: SIMD2((c.x + 1) / 2 * aspect, (1 - c.y) / 2), radius: s.radius / tan(FlowCamera.fieldOfView / 2) / c.z / 2)
         })
+    }
+
+    /// Where a node is once everything has arrived, 0 to 1 from the top left.
+    func restingPlace(_ id: String) -> SIMD2<Double>? {
+        let rest = atRest()
+        return rest.nodes[id].map { rest.camera.project($0.world) }.map { SIMD2(($0.x + 1) / 2, (1 - $0.y) / 2) }
     }
 
     /// The node under a point (0 to 1, from the top left).
