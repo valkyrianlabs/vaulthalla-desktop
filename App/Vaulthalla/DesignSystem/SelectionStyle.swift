@@ -57,8 +57,8 @@ struct InspectorButton: View {
     }
 }
 
-/// Finds the `NSTableView` SwiftUI put beside it, turns its own highlight off and draws the selection behind its rows.
-/// SwiftUI has no say over either on macOS.
+/// Finds the `NSTableView` SwiftUI put beside it, turns its own highlight off, draws the selection behind its
+/// rows and fits its columns to its width. SwiftUI has no say over any of that on macOS.
 private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
     var value: Value
     /// Never the same: the rows can change under a selection that doesn't (a filter takes the selected one away), and its mark
@@ -78,6 +78,7 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
 
     final class Probe: NSView {
         private weak var table: NSTableView?
+        private var columns = ColumnFit()
         private var marks: [Mark] = []
         var slides = false, isCursor = false
         private var observers: [any NSObjectProtocol] = []
@@ -116,6 +117,7 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
             guard window != nil else { return }
             if table?.window !== window { attach() }
             guard let table else { return }
+            columns.fit(table)
             // Row by row: `table.selectionHighlightStyle` makes the table build its rows anew, outside SwiftUI's update, and
             // a cell that reads the model from its environment then finds none and brings the app down.
             table.enumerateAvailableRowViews { row, _ in
@@ -168,6 +170,7 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
             observers = []
             marks.forEach { $0.removeFromSuperview() }
             marks = []
+            columns = ColumnFit()
             table = nil
         }
     }

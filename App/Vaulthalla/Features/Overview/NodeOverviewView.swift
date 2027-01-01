@@ -12,6 +12,8 @@ struct NodeOverviewView: View {
     var node: Node
 
     @Environment(AppModel.self) private var model
+    /// The link whose failed operation the page shows by now: what it opens comes later than the page.
+    @State private var failuresShown: UUID?
     /// How far the first page has scrolled under its picture.
     @State private var scroll = ArtScroll()
 
@@ -25,12 +27,18 @@ struct NodeOverviewView: View {
                     page(queries)
                 }
             }
-            .environment(\.scrollToFailures) { withAnimation(Motion.move(.slow)) { proxy.scrollTo(FailuresAnchor.failures, anchor: .top) } }
-            .task(id: model.healthTarget?.id) {
-                guard let anchor = model.healthTarget?.anchor else { return }
-                // Let the page lay out (it may have just switched) before scrolling to its part.
-                try? await Task.sleep(for: .milliseconds(180))
-                withAnimation(Motion.move(.slow)) { proxy.scrollTo(anchor, anchor: .top) }
+            .environment(\.failuresShown, $failuresShown)
+            // One scroll to one place: a second one while the first still moves is sometimes lost.
+            .task(id: Arrival(target: model.healthTarget?.id, failures: failuresShown)) {
+                guard let target = model.healthTarget, let anchor = target.anchor else { return }
+                let showsFailures = failuresShown == target.id
+                // Let the page lay out (it may have just switched) before scrolling to its part. A failed operation is further down
+                // in it, and there only once the server has answered; without an answer, the part itself will do.
+                try? await Task.sleep(for: .milliseconds(target.operation == nil || showsFailures ? 180 : 1500))
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.move(.slow)) {
+                    if showsFailures { proxy.scrollTo(FailuresAnchor.failures, anchor: .top) } else { proxy.scrollTo(anchor, anchor: .top) }
+                }
             }
         }
         .pageInspector(isShown: inspecting) {
@@ -56,6 +64,10 @@ struct NodeOverviewView: View {
                 HealthPagePicker(overview: queries.flatMap { HealthReading.overview($0).value?.stats })
             }
         }
+    }
+
+    private struct Arrival: Equatable {
+        var target, failures: UUID?
     }
 
     private var inspecting: Binding<Bool> {

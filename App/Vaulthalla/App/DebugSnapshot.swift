@@ -222,7 +222,11 @@ enum DebugSnapshot {
             if let scene = HealthScene.current, let node = model.selectedNode {
                 try? await Task.sleep(for: .seconds(1.5))
                 switch scene {
-                case .inspector, .older, .run: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .inspector, .older: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .run:
+                    model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                    // Its row opens the run once the events are there.
+                    for _ in 1...40 where !NSApp.windows.contains(where: isPopover) { try? await Task.sleep(for: .milliseconds(200)) }
                 case .cleared:
                     model.inspect("system.fuse.error_rate_elevated", on: node.id)
                     try? await Task.sleep(for: .seconds(1))
@@ -260,6 +264,7 @@ enum DebugSnapshot {
             // `-VHDebugSnapshotDelay <seconds>`: wait longer before the capture (a sheet that runs a few steps first).
             let delay = defaults.double(forKey: "VHDebugSnapshotDelay")
             try? await Task.sleep(for: .seconds(delay > 0 ? delay : 2.5))
+            if let content = NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil })?.contentView { tellTables(in: content) }
             let url = URL(filePath: path)
             let settingsWindow = showsSettings ? NSApp.windows.first(where: {
                 $0.isVisible && $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true
@@ -276,7 +281,7 @@ enum DebugSnapshot {
                     above = sheet.attachedSheet
                     depth += 1
                 }
-                for popover in window.childWindows ?? [] where popover.isVisible && String(describing: type(of: popover)).contains("Popover") {
+                for popover in window.childWindows ?? [] where isPopover(popover) {
                     write(popover, to: url.deletingPathExtension().appendingPathExtension("popover.png"))
                 }
                 for palette in window.childWindows ?? [] where palette is PalettePanel {
@@ -288,6 +293,15 @@ enum DebugSnapshot {
             }
             // Not `terminate`: AppKit refuses to quit while a sheet is up, and there's nothing to save.
             exit(0)
+        }
+    }
+
+    /// For tools/ui/sweep.sh: how far a table's columns reach past its edge, and how much narrower they may still get.
+    private static func tellTables(in content: NSView) {
+        for table in descendants(of: content, ofType: NSTableView.self) where table.headerView != nil && table.numberOfColumns > 1 {
+            let past = table.rect(ofColumn: table.numberOfColumns - 1).maxX - (table.enclosingScrollView?.contentView.bounds.width ?? 0)
+            let give = table.tableColumns.reduce(0) { $0 + max(0, $1.width - $1.minWidth) }
+            print("VHDebugTable past=\(Int(max(0, past))) give=\(Int(give))")
         }
     }
 
@@ -411,6 +425,10 @@ enum DebugSnapshot {
         return descendants(of: content, ofType: NSCollectionView.self).last.map { grid in
             (0..<grid.numberOfSections).reduce(0) { $0 + grid.numberOfItems(inSection: $1) }
         }
+    }
+
+    private static func isPopover(_ window: NSWindow) -> Bool {
+        window.isVisible && String(describing: type(of: window)).contains("Popover")
     }
 
     private static func hostingLeaves(in view: NSView) -> [NSView] {

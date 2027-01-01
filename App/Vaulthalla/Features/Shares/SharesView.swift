@@ -133,7 +133,7 @@ private struct SharesScreen: View {
         .observing(vaults)
         .observing(users)
         .observing(policyQuery)
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter Links")
+        .toolbarFilter($filter, prompt: "Filter Links")
         .tableInspector(isShown: $showsInspector, subject: rows.first { $0.id == selection }?.id) {
             inspector(rows: rows)
         }

@@ -1,9 +1,10 @@
 #!/bin/bash
 # Renders every section of a DEBUG build with preview data at the minimum, a medium and a large window size, and
-# fails if any render crashes or produces nothing. It catches AppKit layout loops (for example a Table's column
+# fails if any render crashes or leaves out a picture it is meant to make: the window's, and a sheet's, popover's or palette's own
+# where there is one. It catches AppKit layout loops (for example a Table's column
 # minimums fighting an inspector) that unit tests and fixed-size previews miss.
 #
-#   tools/ui/sweep.sh [path/to/Vaulthalla.app] [output dir]
+#   tools/ui/sweep.sh [path/to/Vaulthalla.app] [output dir] [window sizes, "980x640 1100x700 1600x1000"]
 set -u
 app="${1:-build/DerivedData.noindex/Build/Products/Debug/Vaulthalla.app}/Contents/MacOS/Vaulthalla"
 out="${2:-$(mktemp -d "${TMPDIR:-/tmp}/vh-sweep.XXXXXX")}"
@@ -33,30 +34,45 @@ homes=(
     "models:-homePresentation map"
 )
 failures=0
-for size in 980x640 1100x700 1600x1000; do
-    for home in "${homes[@]}"; do
-        png="$out/$size-home-${home%%:*}.png"
-        read -ra flags <<<"${home#*:}"
-        # Long enough for the camera and the links to come to rest.
-        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect home "${flags[@]}" -VHDebugSnapshotDelay 6 \
-            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
-        status=$?
-        if [ ! -s "$png" ]; then
-            echo "FAIL $size home ${home%%:*} (exit $status)"
-            failures=$((failures + 1))
+# shoot <name> <other pictures it must leave, such as "sheet", or what must be in view: "shown=failure", or "table" for
+# every column of its table> <flags...>
+shoot() {
+    local name="$1" others="$2" png="$out/$size-$1.png" missing="" status kind said
+    shift 2
+    for kind in "" sheet. sheet2. popover. palette.; do rm -f "${png%png}${kind}png"; done
+    # Without saved state: after a crash macOS asks whether to reopen the windows, and every later render would wait there.
+    # macOS has no timeout(1); perl's alarm bounds a hung render.
+    said="$(perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES "$@" \
+        -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" 2>/dev/null)"
+    status=$?
+    for kind in "" $others; do
+        if [[ $kind == table ]]; then
+            grep -a '^VHDebugTable ' <<<"$said" | grep -q . && ! grep -aq '^VHDebugTable past=[1-9]' <<<"$said" || missing+=" columns"
+        elif [[ $kind == shown=* ]]; then
+            [ "$(grep -a "^VHDebugShown ${kind#shown=}=" <<<"$said" | tail -1)" = "VHDebugShown ${kind#shown=}=true" ] || missing+=" ${kind#shown=}"
+        else
+            [ -s "${png%png}${kind:+$kind.}png" ] || missing+=" ${kind:-window}"
         fi
     done
+    # A table hangs out of the window only once its columns are as narrow as they may get.
+    while read -r _ past give; do
+        [ "${past#past=}" -gt 0 ] && [ "${give#give=}" -gt 8 ] && missing+=" whole table ($past, $give)"
+    done < <(grep -a '^VHDebugTable ' <<<"$said")
+    if [ -n "$missing" ]; then
+        echo "FAIL $size $name: missing$missing (exit $status)"
+        failures=$((failures + 1))
+    fi
+}
+for size in ${3:-980x640 1100x700 1600x1000}; do
+    for home in "${homes[@]}"; do
+        read -ra flags <<<"${home#*:}"
+        # Long enough for the camera and the links to come to rest.
+        shoot "home-${home%%:*}" "" -VHDebugSelect home "${flags[@]}" -VHDebugSnapshotDelay 6
+    done
     for section in $sections; do
-        png="$out/$size-${section//:/-}.png"
-        # Without saved state: after a crash macOS asks whether to reopen the windows, and every later render would wait there.
-        # macOS has no timeout(1); perl's alarm bounds a hung render.
-        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect "$section" \
-            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
-        status=$?
-        if [ ! -s "$png" ]; then
-            echo "FAIL $size $section (exit $status)"
-            failures=$((failures + 1))
-        fi
+        # These fit the smallest window; the others keep more columns than it has room for.
+        case "$section" in allKeys | 1:lockboxes | 1:syncConflicts | 1:s3Gateway | 1:recoveryKeys) whole=table ;; *) whole="" ;; esac
+        shoot "${section//:/-}" "$whole" -VHDebugSelect "$section"
     done
     # This Mac's own vaults, tables with their inspector open, and the tallest sheets. A `sheet-` one must
     # leave the sheet's own picture too.
@@ -74,26 +90,14 @@ for size in 980x640 1100x700 1600x1000; do
         "sheet-mirror:-VHDebugSelect 1:mirroredVaults -VHDebugMirrorSheet settings-confirm" \
         "sheet-key:-VHDebugSelect 1:s3Gateway -VHDebugGatewayCreate YES"; do
         name="${state%%:*}"
-        png="$out/$size-$name.png"
         read -ra flags <<<"${state#*:}"
-        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES "${flags[@]}" \
-            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
-        status=$?
-        if [ ! -s "$png" ] || { [[ $name == sheet-* ]] && [ ! -s "${png%.png}.sheet.png" ]; }; then
-            echo "FAIL $size $name (exit $status)"
-            failures=$((failures + 1))
-        fi
+        shoot "$name" "$([[ $name == sheet-* ]] && echo sheet)" "${flags[@]}"
     done
     # The states of a server's health (`HealthScene`).
     for scene in quiet one many inspector older resolved unreachable loading run cleared failures failure failureOlder; do
-        png="$out/$size-health-$scene.png"
-        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:overview -VHDebugHealth "$scene" \
-            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
-        status=$?
-        if [ ! -s "$png" ]; then
-            echo "FAIL $size health $scene (exit $status)"
-            failures=$((failures + 1))
-        fi
+        # The run opens beside its event, and the failed operation a finding leads to is scrolled to.
+        case "$scene" in run) others=popover ;; failure | failureOlder) others=shown=failure ;; *) others="" ;; esac
+        shoot "health-$scene" "$others" -VHDebugSelect 1:overview -VHDebugHealth "$scene"
     done
     # A vault's page: well, without a bucket, with conflicts, failing, empty, inactive; for a role that sees none or part of it, on an
     # older server, loading and out of reach; each row's detail, the finding, and the trends.
@@ -106,60 +110,32 @@ for size in 980x640 1100x700 1600x1000; do
         "shares:4 -VHDebugHealth quiet -VHDebugVaultCheck shares" "cost:4 -VHDebugHealth quiet -VHDebugVaultCheck cost" \
         "finding:3 -VHDebugHealth vault -VHDebugVaultCheck finding" "trends-24:4 -VHDebugHealth quiet -VHDebugVaultTrends 24 -VHDebugScroll 500" \
         "trends-720:3 -VHDebugHealth vault -VHDebugVaultTrends 720 -VHDebugScroll 500"; do
-        png="$out/$size-vault-${page%%:*}.png"
         read -ra flags <<<"${page#*:}"
         # Opening the trends is remembered, so it is said each time.
         [[ $page == trends-* ]] && open=YES || open=NO
-        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:vaults \
-            -vaultTrendsOpen "$open" -VHDebugVaultPage "${flags[@]}" -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
-        status=$?
-        if [ ! -s "$png" ]; then
-            echo "FAIL $size vault ${page%%:*} (exit $status)"
-            failures=$((failures + 1))
-        fi
+        shoot "vault-${page%%:*}" "" -VHDebugSelect 1:vaults -vaultTrendsOpen "$open" -VHDebugVaultPage "${flags[@]}"
     done
     # A server's audit trail: each state, and an entry open.
     for state in "entry:full -VHDebugAuditSelect 12426" empty nothing search intact broken checking denied older loading failed lost stuck "unpaired:full -VHDebugSelect 0:audit"; do
         name="${state%%:*}"
-        png="$out/$size-audit-$name.png"
         [[ $state == "$name" ]] && rest="$name" || rest="${state#*:}"
         [[ $rest == *-VHDebugSelect* ]] || rest="$rest -VHDebugSelect 1:audit"
         read -ra flags <<<"$rest"
-        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugAudit "${flags[@]}" \
-            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
-        status=$?
-        if [ ! -s "$png" ]; then
-            echo "FAIL $size audit $name (exit $status)"
-            failures=$((failures + 1))
-        fi
+        shoot "audit-$name" "" -VHDebugAudit "${flags[@]}"
     done
     # A vault's recorded sync runs: as a strip, one of them open, none on record, and a server that doesn't list them.
     for runs in "strip:-VHDebugVault 3" "open:-VHDebugVault 3 -VHDebugRun 897" "none:-VHDebugVault 4" "older:-VHDebugVault 3 -VHDebugHealth older"; do
-        png="$out/$size-runs-${runs%%:*}.png"
         read -ra flags <<<"${runs#*:}"
-        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:vaults "${flags[@]}" \
-            -VHDebugScroll 700 -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
-        status=$?
-        if [ ! -s "$png" ]; then
-            echo "FAIL $size runs ${runs%%:*} (exit $status)"
-            failures=$((failures + 1))
-        fi
+        shoot "runs-${runs%%:*}" "" -VHDebugSelect 1:vaults "${flags[@]}" -VHDebugScroll 700
     done
     # The command palette: nothing typed, each kind it finds, a long list further down, nothing found, no server, none connected, locked.
     # It is a window of its own, with a picture of its own.
     for palette in "idle:." "vault:doc" "finding:fuse" "trend:cache hit" "person:mara" "action:new" "page:gateway" "forgiving:stngs" \
         "down:a -VHDebugPaletteDown 14" "nothing:zzqx" "none:. -VHDebugPaletteServers none" "away:. -VHDebugPaletteServers away" \
         "locked:. -VHDebugLockScreen YES"; do
-        png="$out/$size-palette-${palette%%:*}.png"
         typed="${palette#*:}"
         read -ra flags <<<"$([[ $typed == *" -VH"* ]] && echo "-VH${typed#* -VH}")"
-        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:overview \
-            -VHDebugPalette "${typed%% -VH*}" ${flags[@]+"${flags[@]}"} -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
-        status=$?
-        if [ ! -s "$png" ] || [ ! -s "${png%.png}.palette.png" ]; then
-            echo "FAIL $size palette ${palette%%:*} (exit $status)"
-            failures=$((failures + 1))
-        fi
+        shoot "palette-${palette%%:*}" palette -VHDebugSelect 1:overview -VHDebugPalette "${typed%% -VH*}" ${flags[@]+"${flags[@]}"}
     done
 done
 echo "renders in $out"

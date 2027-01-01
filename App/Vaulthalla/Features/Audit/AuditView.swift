@@ -160,7 +160,7 @@ private struct AuditScreen: View {
             if !search.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
             if !Task.isCancelled { trail.filter.search = search }
         }
-        .searchable(text: $search, placement: .toolbar, prompt: "Search Entries")
+        .toolbarFilter($search, prompt: "Search Entries")
         .tableInspector(isShown: $showsInspector, subject: entries.first { $0.id == selection }?.id, min: 320, ideal: 380, max: 520) {
             if let entry = entries.first(where: { $0.id == selection }) {
                 AuditInspector(entry: entry, node: node, names: names)

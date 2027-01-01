@@ -392,7 +392,7 @@ import VHReplica
         await gate.until(waiting: 1)
         fetch.cancel()
         await #expect(throws: FinderError.cancelled) { _ = try await fetch.value }
-        await Self.spin { source.cancelled > 0 }
+        await reader.settle()
         #expect(source.cancelled == 1, "the download saw the cancellation")
         #expect(await reader.held.isEmpty)
         #expect(Self.extentFiles(in: directory).isEmpty)
@@ -439,14 +439,47 @@ import VHReplica
                                 directory: directory, collect: false)
         #expect(!FileManager.default.fileExists(atPath: leftover.path(percentEncoded: false)))
         #expect(await reader.held.contains { $0.readAhead }, "a sequential read reads ahead")
+        await reader.settle()
         clock.advance(.seconds(29))
         await reader.expire()
         #expect(await !reader.held.isEmpty)
         clock.advance(.seconds(2))
         await reader.expire()
         #expect(await reader.held.isEmpty)
-        // A read-ahead still downloading when it was dropped removes its file when it completes.
-        await Self.spin { Self.extentFiles(in: directory).isEmpty }
+        #expect(Self.extentFiles(in: directory).isEmpty)
+    }
+
+    /// A read-ahead dropped while its download writes, one that goes on all the same: the file it finishes goes too.
+    @Test func aReadAheadDroppedWhileItIsWrittenLeavesNoFile() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let clock = Clock()
+        let gate = Gate()
+        let source = Source(size: 64 * Self.mib, data: false)
+        let (writing, tell) = AsyncStream.makeStream(of: Void.self)
+        let reader = ExtentReader(configuration: Self.testing(), now: { clock.now })
+        // 256 KiB, then 1 MiB: the second continues the first, so the next one is read ahead.
+        for offset in [0, 256 << 10] as [Int64] {
+            let answer = try await reader.read(Self.key, size: source.size, minimal: offset..<offset + 4096, alignment: 4096,
+                                               into: directory) { range, file throws(FinderError) in
+                let covered = try await source.download(range, file)
+                guard range.lowerBound > 256 << 10 else { return covered }
+                tell.yield()
+                // In a task of its own, which the drop doesn't cancel.
+                _ = await Task { await gate.wait() }.value
+                return try await source.download(range, file)
+            }
+            try FileManager.default.removeItem(at: answer.url)
+        }
+        var started = writing.makeAsyncIterator()
+        await started.next()
+        clock.advance(.seconds(31))
+        await reader.expire()
+        #expect(await reader.held.isEmpty)
+        #expect(Self.extentFiles(in: directory).isEmpty, "dropped with its extent")
+        gate.open()
+        await reader.settle()
+        #expect(source.asked.count == 4, "written once more after the drop: \(source.asked)")
         #expect(Self.extentFiles(in: directory).isEmpty)
     }
 

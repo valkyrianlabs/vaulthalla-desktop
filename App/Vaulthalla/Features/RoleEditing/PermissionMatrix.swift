@@ -32,6 +32,7 @@ struct PermissionMatrix: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 TextField("Search permissions", text: $search)
+                    .findField($search)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 240)
                 Picker("Show", selection: $show) {
