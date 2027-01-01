@@ -33,6 +33,7 @@ struct Sidebar: View {
     @State private var hadKeys = false
 
     private var navigation: ServerNavigation { model.navigation }
+    private var isSwitching: Bool { navigation.arrival.map { $0.isSwitch && $0.isUnderWay() } ?? false }
 
     var body: some View {
         let rows = rows
@@ -92,8 +93,8 @@ struct Sidebar: View {
         }
         .listStyle(.sidebar)
         // The other servers fold away and the chosen one's pages take their place. Only the rows move with it: the page beside
-        // them has changed already.
-        .animation(Motion.travel(.slow), value: rows)
+        // them has changed already. Another server's pages stand where the last one's did.
+        .animation(isSwitching ? nil : Motion.travel(.slow), value: rows)
         // The arrow keys walk the pages from the start, and no toolbar button wears the focus ring at launch.
         .focused($isListFocused)
         .onKeyPress(keys: [.leftArrow, .rightArrow, .return, .space], phases: .down) { press in
@@ -188,7 +189,7 @@ struct Sidebar: View {
                             .takesClicks { model.clickSwitcher() }
                     } else {
                         ListedServerRow(node: node, isBrowsed: navigation.browsed == node.id) {
-                            model.open(entry.row)
+                            open(entry.row)
                         } browse: {
                             navigation.browse(node.id, $0)
                         }
@@ -200,17 +201,17 @@ struct Sidebar: View {
                     .lookedAt(!isEntered)
                     .modifier(Cascade(position: entry.position, moves: isEntered && navigation.arrival?.isSwitch == false
                         && navigation.arrival?.isUnderWay() == true))
-                    .takesClicks { model.open(entry.row) }
+                    .takesClicks { open(entry.row) }
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { model.open(entry.row) }
+                    .accessibilityAction { open(entry.row) }
             case .more:
                 Label("More…", systemImage: "ellipsis")
                     .lookedAt(true)
-                    .takesClicks { model.open(entry.row) }
+                    .takesClicks { open(entry.row) }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("All pages of \(node.displayName)")
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { model.open(entry.row) }
+                    .accessibilityAction { open(entry.row) }
             }
         }
         .modifier(shown(.server(entry.row)))
@@ -269,6 +270,12 @@ struct Sidebar: View {
 
     // MARK: Keys and clicks
 
+    /// The keys go with it at once, or the row that was clicked would be outlined for a moment.
+    private func open(_ row: ServerRow) {
+        cursor = nil
+        model.open(row)
+    }
+
     private func key(_ key: KeyEquivalent) -> KeyPress.Result {
         // They come by here on their way to the switcher's open list, too.
         guard !model.isSwitcherOpen, case .server(let row) = cursor ?? shownItem else { return .ignored }
@@ -281,7 +288,7 @@ struct Sidebar: View {
         case nil: return .ignored
         case .browse(let server, let unfolded): navigation.browse(server, unfolded)
         case .stand(let row): cursor = .server(row)
-        case .enter: model.open(row)
+        case .enter: open(row)
         case .openSwitcher: model.openSwitcher()
         }
         return .handled
@@ -330,7 +337,9 @@ struct Sidebar: View {
         }
     }
 
-    private func shown(_ item: SidebarItem) -> ShownRow { ShownRow(item: item, isMarked: cursor != nil && item == shownItem) }
+    private func shown(_ item: SidebarItem) -> ShownRow {
+        ShownRow(item: item, isSelected: item == cursor ?? shownItem, isMarked: cursor != nil && item == shownItem)
+    }
 }
 
 /// The small label over a group of rows.
@@ -351,6 +360,7 @@ private struct SidebarHeading: View {
 /// Tags a row, and keeps the page that shows recognizable while the keys stand on another row.
 private struct ShownRow: ViewModifier {
     var item: SidebarItem
+    var isSelected: Bool
     var isMarked: Bool
 
     func body(content: Content) -> some View {
@@ -361,7 +371,22 @@ private struct ShownRow: ViewModifier {
                 content
             }
         }
+        .labelStyle(RowLabel(isSelected: isSelected))
         .tag(item)
+    }
+
+    /// The list makes its selected row bold and its symbol white by itself, but leaves both on the row before when the rows change
+    /// in the same moment.
+    private struct RowLabel: LabelStyle {
+        var isSelected: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            Label {
+                configuration.title.fontWeight(isSelected ? .semibold : .regular)
+            } icon: {
+                configuration.icon.foregroundStyle(.accentText)
+            }
+        }
     }
 }
 
@@ -422,8 +447,8 @@ private struct Cascade: ViewModifier {
         content
             .opacity(isSettled ? 1 : 0)
             .offset(y: isSettled ? 0 : 8)
-            .animation(Motion.travel(.slow)?.delay(delay), value: isSettled)
-            .onAppear { isSettled = true }
+            // Once it was drawn where it starts: in the same update it would only be there.
+            .onAppear { if !isSettled { Task { withAnimation(Motion.travel(.slow)?.delay(delay)) { isSettled = true } } } }
     }
 }
 

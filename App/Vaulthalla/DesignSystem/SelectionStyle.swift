@@ -105,17 +105,15 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
 
         private var watch: CFRunLoopObserver?
 
-        /// Rows that fold and unfold are built some time after the update, each with the system's highlight: it is taken off the
-        /// selected one before it is drawn, for as long as the list shows.
+        /// Rows that fold and unfold are built some time after the update, each with the system's highlight: it is taken off
+        /// before it is drawn, for as long as the list shows. Off every row: one can be lit before the table calls it selected.
         func watchRows() {
             guard watch == nil, window != nil else { return }
             // Just ahead of Core Animation's own, which draws.
             watch = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 1_999_000) { [weak self] observer, _ in
                 MainActor.assumeIsolated {
                     guard let self, self.window != nil else { return CFRunLoopObserverInvalidate(observer) }
-                    for row in self.table?.selectedRowIndexes ?? [] where row < self.table?.numberOfRows ?? 0 {
-                        if let view = self.table?.rowView(atRow: row, makeIfNecessary: false) { Self.quiet(view) }
-                    }
+                    self.quiet()
                 }
             }
             if let watch { CFRunLoopAddObserver(CFRunLoopGetMain(), watch, .commonModes) }

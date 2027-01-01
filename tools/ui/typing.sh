@@ -4,7 +4,7 @@
 # the focus is in the field, the letters one by one, each deleted again, then the letters once more for the picture. Fails on a
 # page that ends the app, where Cmd-F or Tab doesn't reach the field or Escape doesn't lead back, where the letters don't arrive, or
 # where they narrow nothing. A row that leaves a table is built once more without the window's environment, which renders
-# (sweep.sh) never see.
+# (sweep.sh) never see. Then the server switcher: letters and Return lead to the server they name.
 #
 #   tools/ui/typing.sh [path/to/Vaulthalla.app] [output dir] [window size]
 #
@@ -90,5 +90,21 @@ for page in "${pages[@]}"; do
         echo "ok   $name: '$letters' shows $(rows "$typed") of $(rows "$field") rows, $(sed 's/.*after \([0-9]*\) tabs.*/\1/' <<<"$field") tabs"
     fi
 done
+# The switcher closes on what was chosen, so its state tells, not its rows.
+name=switcher
+log="$out/$name.txt"
+rm -f "$log"
+script -q "$log" perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:overview \
+    -VHDebugSwitcher . -VHDebugWindowSize "$size" -VHDebugSnapshotDelay 1 -VHDebugKeys "type:studio;return" \
+    -VHDebugSnapshot "$out/$name.png" >/dev/null 2>&1 </dev/null
+status=$?
+last="$(grep -a '^VHDebugFocus after return' "$log" | tr -d '\r' | tail -1)"
+if [ "$status" -ne 0 ]; then
+    fail "exit $status"
+elif [[ $last != *" node=3 "*" switcher=false "* ]] || [[ $last != *": AXOutline "* ]]; then
+    fail "'studio' and Return didn't lead to that server and back to the sidebar: $last"
+else
+    echo "ok   $name: 'studio' and Return open that server"
+fi
 echo "pictures and logs in $out"
 [ "$failures" -eq 0 ]
