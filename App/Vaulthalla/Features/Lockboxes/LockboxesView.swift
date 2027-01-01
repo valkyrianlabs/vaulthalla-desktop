@@ -141,6 +141,11 @@ private struct LockboxesScreen: View {
             inspector(rows: rows)
         }
         .toolbar { toolbar(session: session) }
+        .answersPalette(when: session.value != nil) { target in
+            guard target == .run(.newLockbox(node.id)) else { return false }
+            compose(LockboxDraft(from: signer(session)))
+            return true
+        }
         .vaulthallaSheet(item: $composing) { composer in
             CreateLockboxSheet(node: node, flows: flows, draft: composer.draft) { issued, from in
                 fresh = IssuedLockboxLink(issued, from: from)

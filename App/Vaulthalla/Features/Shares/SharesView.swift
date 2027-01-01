@@ -168,6 +168,17 @@ private struct SharesScreen: View {
         .serverConfirmation(rotate, title: "Replace the link?", confirmLabel: "Replace")
         .serverConfirmation(revoke, title: "Revoke the link?", confirmLabel: "Revoke", role: .destructive)
         .onChange(of: scope) { selection = nil }
+        .answersPalette { target in
+            switch target {
+            case .run(.newShare(node.id)): creating = true
+            case .share(node.id, let id):
+                (scope, filter) = (.mine, "")
+                // After the scope's own change, which clears it.
+                Task { (selection, showsInspector) = (id, true) }
+            default: return false
+            }
+            return true
+        }
         #if DEBUG
         .task { await debugHooks() }
         #endif

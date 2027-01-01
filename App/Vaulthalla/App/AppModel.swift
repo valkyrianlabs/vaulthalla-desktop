@@ -185,6 +185,8 @@ final class AppModel {
     /// and pausing AI apps while locked. ``lock`` is observable itself.
     @ObservationIgnored let gates: IdentityGates
     var lock: IdentityLock { gates.lock }
+    /// ⌘K (``PaletteController``).
+    @ObservationIgnored let palette: PaletteController
     /// The nodes' identity checks (protected vaults, node-wide gates): answered on demand, at unlock and ended at lock.
     let identityChecks = NodeIdentityChecks()
     /// While a consumer: follows the owner's changes to the registry and takes the lease over once the owner exits.
@@ -203,6 +205,7 @@ final class AppModel {
         self.recoveryKeys = recoveryKeys
         self.transferStatsBoard = transferStats
         finderVaults = FinderVaults(defaults: defaults)
+        palette = PaletteController(defaults: defaults)
         // Favourites, mutes and the notification switches are this Mac's preferences (`defaults`: previews pass a
         // throwaway suite). What was already notified is kept next to the node list; previews (no keys) keep nothing.
         let preferences = NodePreferences(defaults: defaults)
@@ -222,6 +225,7 @@ final class AppModel {
         agents.app = self
         linkedServers.app = self
         fleet.app = self
+        palette.app = self
         identityChecks.app = self
         gates.lock.onUnlock = { [weak self] context in await self?.identityChecks.unlocked(with: context) }
         gates.lock.onLock = { [weak self] _ in self?.identityChecks.locked() }

@@ -89,6 +89,11 @@ private struct CredentialsScreen: View {
                     .keyboardShortcut("n", modifiers: [.command, .shift])
             }
         }
+        .answersPalette { target in
+            guard target == .run(.addCredential(node.id)) else { return false }
+            sheet = .create
+            return true
+        }
         .vaulthallaSheet(item: $sheet) { mode in
             CredentialSheet(mode: mode, queries: queries)
         }

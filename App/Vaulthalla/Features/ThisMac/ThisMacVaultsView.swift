@@ -51,6 +51,11 @@ struct ThisMacVaultsView: View {
         .vaulthallaSheet(isPresented: $managingRoles) {
             if let aiApps { AIAppRolesSheet(access: aiApps) }
         }
+        .answersPalette { target in
+            guard target == .run(.localRoles) else { return false }
+            managingRoles = true
+            return true
+        }
         .task {
             await desktop.start()
             if let cloud, cloud.phase == .linked, cloud.lastRefresh.map({ Date.now.timeIntervalSince($0) > 30 }) ?? true {
@@ -102,6 +107,15 @@ private struct ThisMacVaultsPanel: View {
                         .help("A vault kept in your own bucket, from the bucket and its recovery kit.")
                 }
             }
+        }
+        .answersPalette { target in
+            switch target {
+            case .run(.newLocalVault): creating = true
+            case .run(.recoverLocalVault): recovering = true
+            case .browseLocal(let uid): browsing = uid
+            default: return false
+            }
+            return true
         }
         .vaulthallaSheet(isPresented: $creating) { NewThisMacVaultSheet(desktop: desktop, cloudShows: cloud != nil) }
         .vaulthallaSheet(isPresented: $recovering) { RecoverVaultSheet(desktop: desktop) }

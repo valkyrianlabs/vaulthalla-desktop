@@ -449,13 +449,9 @@ struct TrendChart: View {
     }
 }
 
-/// Curated charts, each grouping series that share a unit (the web console's list); any other series is one pick away.
-private struct TrendsBody: View {
-    var stats: WsModel.StatsTrends?
-
-    @State private var extra: String?
-
-    private static let charts: [(title: String, keys: [String])] = [
+/// Curated charts, each grouping series that share a unit (the web console's list).
+enum TrendCharts {
+    static let charts: [(title: String, keys: [String])] = [
         ("Operation queue", ["operations_pending", "operations_in_progress", "operations_stalled"]),
         ("Failed operations", ["operations_failed"]),
         // Of a server that doesn't say when they failed.
@@ -474,16 +470,31 @@ private struct TrendsBody: View {
         ("Cleanup backlog", ["retention_trash_overdue_count", "retention_sync_backlog", "retention_audit_backlog"]),
     ]
 
+    /// The charts the server recorded something for.
+    static func recorded(in stats: WsModel.StatsTrends) -> [(title: String, series: [HealthTrend])] {
+        let counts = stats.series.contains { $0.key == "operations_failed" }
+        return charts.filter { !counts || $0.keys != ["operations_failed_24h"] }
+            .map { ($0.title, HealthTrend.pick($0.keys, from: stats)) }.filter { !$0.series.isEmpty }
+    }
+}
+
+/// The charts; any other series is one pick away.
+private struct TrendsBody: View {
+    var stats: WsModel.StatsTrends?
+
+    @Environment(AppModel.self) private var model
+    @State private var extra: String?
+
     var body: some View {
         if let stats, !stats.series.isEmpty {
-            let counts = stats.series.contains { $0.key == "operations_failed" }
             let window = DayTrends.window(stats)
-            let charts = Self.charts.filter { !counts || $0.keys != ["operations_failed_24h"] }
-                .map { ($0.title, HealthTrend.pick($0.keys, from: stats)) }.filter { !$1.isEmpty }
+            let charts = TrendCharts.recorded(in: stats)
+            let focus = model.healthTarget(on: .trends)
             VStack(alignment: .leading, spacing: 14) {
                 FillingGrid(minimum: 380, spacing: 12) {
-                    ForEach(charts, id: \.0) { title, series in
+                    ForEach(charts, id: \.title) { title, series in
                         ChartCard(title: title, series: series, window: window)
+                            .landsHere(series.contains { $0.key == focus?.metricKey } ? focus?.id : nil)
                     }
                 }
                 HStack(spacing: 12) {
@@ -499,7 +510,14 @@ private struct TrendsBody: View {
                 }
                 if let extra, let serie = stats.series.first(where: { $0.key == extra }) {
                     ChartCard(title: serie.label, series: [HealthTrend(serie)], window: window)
+                        .landsHere(extra == focus?.metricKey ? focus?.id : nil)
                 }
+            }
+            // Led here for a series that has no chart of its own: it is picked.
+            .onChange(of: focus?.id, initial: true) {
+                guard let key = focus?.metricKey, !charts.contains(where: { $0.series.contains { $0.key == key } }),
+                      stats.series.contains(where: { $0.key == key }) else { return }
+                extra = key
             }
         } else {
             Text("No snapshots in this window yet. The daemon records one every few minutes while stats snapshots are on.")

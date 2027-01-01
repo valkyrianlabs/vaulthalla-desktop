@@ -43,7 +43,7 @@ public struct PaletteIndex: Sendable {
             let title = PaletteText(entry.title)
             let beside = PaletteText([entry.detail, entry.place, entry.words].compactMap(\.self).joined(separator: " "))
             return Row(entry: entry, title: title, beside: beside,
-                       lift: entry.weight + recents.lift(of: entry.id) + (entry.node != nil && entry.node == here.node ? 6 : 0),
+                       lift: entry.weight + (entry.id == here.place ? 0 : recents.lift(of: entry.id)) + (entry.node != nil && entry.node == here.node ? 6 : 0),
                        mask: title.mask | beside.mask)
         }
     }

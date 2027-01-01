@@ -358,7 +358,7 @@ private struct BucketSection: View {
         note = nil
         change.reset()
         guard let answer = await sync.run(.init(id: vault.id, remoteID: .value(bucket.id))) else { return }
-        note = answer.status == "rerun_queued" ? "A sync is running. Another one follows." : "Sync started"
+        note = answer.words
         queries.refreshBuckets()
     }
 }

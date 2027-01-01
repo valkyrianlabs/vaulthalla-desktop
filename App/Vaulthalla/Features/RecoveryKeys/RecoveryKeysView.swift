@@ -91,6 +91,11 @@ struct RecoveryKeysScreen: View {
             }
         }
         .task(id: nodes.map(\.id)) { await openScreen() }
+        .answersPalette { target in
+            guard case .node(let node) = scope, target == .run(.backUpKeys(node.id)) else { return false }
+            keys.sync(rows.filter(\.wantsSync), title: syncTitle)
+            return true
+        }
         .vaulthallaSheet(item: Binding(get: { keys.run }, set: { keys.run = $0 })) { run in
             KeySyncSheet(run: run)
         }

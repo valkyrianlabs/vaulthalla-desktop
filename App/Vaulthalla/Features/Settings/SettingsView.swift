@@ -9,6 +9,7 @@ enum SettingsPane: String, Hashable {
 
 struct SettingsView: View {
     @State private var pane = SettingsView.initialPane
+    @Environment(AppModel.self) private var model
 
     private static var initialPane: SettingsPane {
         #if DEBUG
@@ -48,6 +49,10 @@ struct SettingsView: View {
             }
         }
         .frame(width: 520)
+        .onChange(of: model.palette.settingsPane, initial: true) { _, asked in
+            guard let asked else { return }
+            (pane, model.palette.settingsPane) = (asked, nil)
+        }
         // The panel colour, not the system's grey, behind every pane's own groups.
         .scrollContentBackground(.hidden)
         .background { Color.canvasRaised.ignoresSafeArea() }

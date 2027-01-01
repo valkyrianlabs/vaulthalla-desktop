@@ -22,7 +22,7 @@ public struct PaletteSource: Sendable, Equatable {
         public var hasPage: Bool
         /// Its files open here.
         public var hasFiles: Bool
-        /// Its buckets, where each syncs for itself: id and name.
+        /// The buckets that can be synced for themselves, of a vault that has several.
         public var buckets: [Bucket]
 
         public struct Bucket: Sendable, Equatable {
@@ -447,7 +447,7 @@ public enum PaletteCatalog {
         if has.contains(.recoveryKeys), server.hasKeysToBackUp { add("backUp", "Back Up Now", "1password vault keys", detail: "Recovery Keys", .backUpKeys(node)) }
         if server.hasSetupGuide { add("guide", "Open Setup Guide", "start questions settings", weight: 3, .setupGuide(node)) }
         if may(.each("admin.vaults", "edit")) {
-            for vault in server.vaults where vault.hasPage && vault.buckets.count > 1 {
+            for vault in server.vaults where vault.hasPage {
                 for bucket in vault.buckets {
                     add("sync|\(vault.id)|\(bucket.id)", "Sync Now", "upload bucket copy", detail: "\(vault.name) with \(bucket.name)", weight: 5,
                         .syncBucket(node, vault: vault.id, bucket: bucket.id))

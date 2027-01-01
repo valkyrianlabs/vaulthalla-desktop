@@ -108,6 +108,11 @@ nonisolated struct SharingPolicy: Equatable {
     }
 }
 
+extension Ws.Share.Link.List.Payload {
+    /// The account's own links, in every vault.
+    nonisolated static let mine = Self(limit: .value(500))
+}
+
 /// A link's address, shown once: when it's made or replaced. A node that knows its links' addresses says which one to
 /// send; for an older one it's put together here from the path and the address the node's web console has.
 nonisolated struct IssuedLink: Hashable, Sendable {
