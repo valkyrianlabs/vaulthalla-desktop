@@ -73,7 +73,6 @@ struct OfferOpaqueCopySheet: View {
                 .padding(.bottom, 22)
             }
             .frame(maxHeight: 560)
-            .fixedSize(horizontal: false, vertical: true)
 
             SheetFooter {
                 if offered != nil {

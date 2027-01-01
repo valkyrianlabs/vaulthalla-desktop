@@ -32,7 +32,7 @@ struct SetupGuideSheet: View {
                 waiting
             }
         }
-        .frame(width: 820, height: 580)
+        .sheetFrame(width: 820, height: 580)
         .task { await load() }
         .interactiveDismissDisabled(isBusy)
         .confirmationDialog("Use the recommended settings?", isPresented: $confirmsRecommended) {

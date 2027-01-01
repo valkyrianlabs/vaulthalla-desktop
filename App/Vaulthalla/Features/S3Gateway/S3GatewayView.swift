@@ -121,11 +121,8 @@ private struct GatewayScreen: View {
         .observing(credentials)
         .observing(buckets)
         .observing(vaults)
-        // The content's own minimum width must not reach the inspector's split view: a Table's column
-        // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
-        .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: Binding(get: { showsInspector && tab == .keys && selectedKey != nil && !(credentials.value?.credentials.isEmpty ?? true) },
-                                        set: { showsInspector = $0 })) {
+        .tableInspector(isShown: $showsInspector,
+                        subject: tab == .keys && !(credentials.value?.credentials.isEmpty ?? true) ? selectedKey : nil) {
             Group {
                 if let id = selectedKey, let credential = credentials.value?.credentials.first(where: { $0.id == id }) {
                     GatewayKeyInspector(credential: credential, queries: queries)
@@ -136,7 +133,6 @@ private struct GatewayScreen: View {
                         .frame(maxHeight: .infinity)
                 }
             }
-            .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar {
             if tab == .keys {

@@ -91,6 +91,19 @@ extension View {
     func rowFocus(radius: CGFloat = 0) -> some View { modifier(RowFocus(radius: radius)) }
 }
 
+extension View {
+    /// A row or card that opens on a click opens by keyboard too: where the system's keyboard navigation reaches buttons it
+    /// reaches this, and Return or Space opens it. Its own buttons keep their keys.
+    func opensByKey(radius: CGFloat = 0, _ action: @escaping () -> Void) -> some View {
+        focusable(interactions: .activate)
+            .rowFocus(radius: radius)
+            .onKeyPress(keys: [.return, .space]) { _ in
+                action()
+                return .handled
+            }
+    }
+}
+
 private struct RowFocus: ViewModifier {
     var radius: CGFloat
     @FocusState private var isFocused: Bool
@@ -99,6 +112,9 @@ private struct RowFocus: ViewModifier {
         content
             .focused($isFocused)
             .focusEffectDisabled()
+            .background {
+                if isFocused { FocusReveal().accessibilityHidden(true) }
+            }
             .overlay {
                 if isFocused {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)

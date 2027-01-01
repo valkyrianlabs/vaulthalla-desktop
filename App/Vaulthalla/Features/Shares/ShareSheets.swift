@@ -132,7 +132,7 @@ struct ShareLinkSheet: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .frame(minHeight: 520)
+            .frame(minHeight: 200, idealHeight: 560)
 
             MutationError(error: create.error ?? update.error)
                 .padding(.horizontal, 20)

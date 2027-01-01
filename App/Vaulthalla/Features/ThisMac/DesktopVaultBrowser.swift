@@ -21,6 +21,7 @@ struct DesktopVaultBrowser: View {
     @State private var selection: Set<String> = []
     @State private var query = ""
     @State private var results: DesktopVaultTree.SearchResult?
+    @FocusState private var isTableFocused: Bool
 
     private struct LoadKey: Equatable {
         var revision: UInt64
@@ -65,10 +66,16 @@ struct DesktopVaultBrowser: View {
         let read = await desktop.tree(uid)
         guard !Task.isCancelled else { return }
         tree = read
+        let isFirst = !loaded
         loaded = true
         treeVersion += 1
         if let folder, read?.item(folder)?.isDirectory != true { self.folder = nil }
         selection = selection.filter { read?.item($0) != nil }
+        // The arrows walk the files from the start.
+        if isFirst {
+            await Task.yield()
+            isTableFocused = true
+        }
     }
 
     /// Searches the tree in memory, off the main actor; a newer query (or a newer tree) cancels this one.
@@ -119,6 +126,7 @@ struct DesktopVaultBrowser: View {
             } label: {
                 Image(systemName: "chevron.left")
             }
+            .keyboardShortcut(.upArrow, modifiers: .command)
             .disabled(folder == nil || searching)
             .help("Enclosing Folder")
             pathBar
@@ -227,21 +235,26 @@ struct DesktopVaultBrowser: View {
                     }
                 }
             }
+            .width(min: 150)
             TableColumn("Date Modified") { item in
                 Text(item.modified?.formatted(date: .abbreviated, time: .shortened) ?? "--").foregroundStyle(.fgSubtle)
             }
-            .width(min: 124, ideal: 168)
+            .width(min: 124, ideal: 152)
             TableColumn("Size") { item in
                 Text(item.isDirectory ? "--" : item.size.map { Format.bytes(Int64(clamping: $0)) } ?? "--")
                     .foregroundStyle(.fgSubtle)
             }
-            .width(min: 68, ideal: 90)
+            .width(min: 68, ideal: 72)
             TableColumn("Kind") { item in
                 Text(DesktopVaultInfoPane.kind(item)).foregroundStyle(.fgSubtle).lineLimit(1)
             }
-            .width(min: 90, ideal: 146)
+            .width(min: 90, ideal: 100)
         }
         .font(.secondaryText)
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
+        .scrollContentBackground(.hidden)
+        .focused($isTableFocused)
         .contextMenu(forSelectionType: String.self) { _ in
             EmptyView()
         } primaryAction: { ids in

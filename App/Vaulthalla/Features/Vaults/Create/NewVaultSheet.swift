@@ -136,7 +136,7 @@ struct NewVaultSheet: View {
             .padding(20)
         }
         .frame(width: 620)
-        .frame(minHeight: 520, idealHeight: 760)
+        .frame(minHeight: 400, idealHeight: 760)
         .observing(credentials)
         .observing(policy)
         .observing(users)

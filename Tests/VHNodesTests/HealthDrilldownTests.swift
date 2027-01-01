@@ -113,8 +113,8 @@ import VHCore
 
     static func run(_ id: Int64 = 1, _ status: String = "success", ended: Bool = true, heartbeat: Int64? = nil, seconds: Int64? = 42,
                     ops: Int64 = 0, failed: Int64 = 0, conflicts: Int64 = 0, up: Int64 = 0, down: Int64 = 0, retry: Int64 = 0,
-                    code: String? = nil, message: String? = nil, stall: String? = nil) -> WsModel.SyncRun {
-        .init(id: id, runUUID: "u\(id)", status: status, trigger: "schedule", retryAttempt: retry, startedAt: now - 2_000,
+                    code: String? = nil, message: String? = nil, stall: String? = nil, trigger: String = "schedule") -> WsModel.SyncRun {
+        .init(id: id, runUUID: "u\(id)", status: status, trigger: trigger, retryAttempt: retry, startedAt: now - 2_000,
               endedAt: ended ? now - 1_958 : nil, heartbeatAt: heartbeat, durationSeconds: ended ? seconds : nil, numOpsTotal: ops,
               numFailedOps: failed, numConflicts: conflicts, bytesUp: up, bytesDown: down, errorCode: code, errorMessage: message,
               stallReason: stall)
@@ -148,6 +148,9 @@ import VHCore
         #expect(Self.run(code: "X", stall: "Over budget").reason == "Over budget")
         #expect(Self.run(code: "X", message: "").reason == "X")
         #expect(Self.run().triggerText == "by the schedule" && Self.run(retry: 2).triggerText == "as retry 2")
+        #expect(Self.run(trigger: "manual").triggerText == "by hand")
+        // Before server 1.46.0 that was "Sync now" too, not only a bucket's notification.
+        #expect(Self.run(trigger: "webhook").triggerText == "outside the schedule")
         let label = Self.run(1, "error", message: "It broke").label(now: Self.noon, calendar: HealthOverviewTests.calendar, locale: locale)
         #expect(label.hasPrefix("Failed, ") && label.hasSuffix(", 42 s, no operations, It broke"))
     }

@@ -427,26 +427,28 @@ private struct OverridesSheet: View {
             SheetTitle(title: "Overrides for \(row.label)", systemImage: "slider.horizontal.3",
                        subtitle: "On top of the “\(AccessFormat.roleLabel(row.role.name))” role in \(vaultName). A matching override wins over the role.")
 
-            if support == .no {
-                noRemoteOverrides
-            } else {
-                switch overrides.state {
-                case .idle, .loading:
-                    ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 80)
-                case .failed(let error):
-                    // A legacy node lists no commands: its "Unknown command" says the same.
-                    if error.isUnknownCommand {
-                        noRemoteOverrides
-                    } else {
-                        InlineProblem(error: error, subject: "this assignment's overrides")
+            SheetScroll(spacing: 16) {
+                if support == .no {
+                    noRemoteOverrides
+                } else {
+                    switch overrides.state {
+                    case .idle, .loading:
+                        ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 80)
+                    case .failed(let error):
+                        // A legacy node lists no commands: its "Unknown command" says the same.
+                        if error.isUnknownCommand {
+                            noRemoteOverrides
+                        } else {
+                            InlineProblem(error: error, subject: "this assignment's overrides")
+                        }
+                    case .loaded(let response, _):
+                        list(response.overrides)
+                        addForm
                     }
-                case .loaded(let response, _):
-                    list(response.overrides)
-                    addForm
                 }
-            }
 
-            MutationError(error: update.error ?? remove.error)
+                MutationError(error: update.error ?? remove.error)
+            }
 
             HStack {
                 Spacer()

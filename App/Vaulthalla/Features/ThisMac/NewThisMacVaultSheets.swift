@@ -125,38 +125,42 @@ struct OwnBucketVaultForm: View {
         VStack(alignment: .leading, spacing: 12) {
             TextField("Vault name", text: $name).textFieldStyle(.roundedBorder)
 
-            Text("1. Where it is stored").font(.bodyText.weight(.semibold))
-            Text("A bucket of your own at an S3-compatible provider, empty and with versioning on, and a key that may read and write it. This Mac checks the provider never lets anything overwrite what a vault stores; it writes a few test objects and deletes them.")
-                .font(.bodyText).fixedSize(horizontal: false, vertical: true)
-            fields.disabled(bucketChecked)
-            HStack {
-                if bucketChecked {
-                    Label("Bucket checked", systemImage: "checkmark.circle.fill").foregroundStyle(StatusTone.ok.color)
-                    Button("Change") { bucketChecked = false }.controlSize(.small)
-                } else {
-                    Button("Check Bucket") { checkBucket() }
-                        .disabled(checking || !fields.filled)
-                    if checking { ProgressView().controlSize(.small) }
+            SheetScroll(spacing: 12) {
+                Text("1. Where it is stored").font(.bodyText.weight(.semibold))
+                Text("A bucket of your own at an S3-compatible provider, empty and with versioning on, and a key that may read and write it. This Mac checks the provider never lets anything overwrite what a vault stores; it writes a few test objects and deletes them.")
+                    .font(.bodyText).fixedSize(horizontal: false, vertical: true)
+                fields.disabled(bucketChecked)
+                HStack {
+                    if bucketChecked {
+                        Label("Bucket checked", systemImage: "checkmark.circle.fill").foregroundStyle(StatusTone.ok.color)
+                        Button("Change") { bucketChecked = false }.controlSize(.small)
+                    } else {
+                        Button("Check Bucket") { checkBucket() }
+                            .disabled(checking || !fields.filled)
+                        if checking { ProgressView().controlSize(.small) }
+                    }
+                }
+
+                Text("2. How it can be recovered").font(.bodyText.weight(.semibold))
+                Text("With its recovery kit: a small document you keep. With the kit and your bucket, Vaulthalla recovers the vault on any Mac, even if this one is gone. Anyone with both can read the vault.")
+                    .font(.bodyText).fixedSize(horizontal: false, vertical: true)
+                kitStep
+
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(DesktopVaultsModel.ownLimits, id: \.self) { line in
+                        Label(line, systemImage: "info.circle").font(.secondaryText).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let step = desktop.creating, creating { Text(DesktopVaultsModel.words(step)).font(.secondaryText).foregroundStyle(.fgMuted) }
+                if let problem = problem ?? (creating ? nil : desktop.problem) {
+                    Text(problem).toned(.danger).fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            Text("2. How it can be recovered").font(.bodyText.weight(.semibold))
-            Text("With its recovery kit: a small document you keep. With the kit and your bucket, Vaulthalla recovers the vault on any Mac, even if this one is gone. Anyone with both can read the vault.")
-                .font(.bodyText).fixedSize(horizontal: false, vertical: true)
-            kitStep
-
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(DesktopVaultsModel.ownLimits, id: \.self) { line in
-                    Label(line, systemImage: "info.circle").font(.secondaryText).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if let step = desktop.creating, creating { Text(DesktopVaultsModel.words(step)).font(.secondaryText).foregroundStyle(.fgMuted) }
-            if let problem = problem ?? (creating ? nil : desktop.problem) {
-                Text(problem).toned(.danger).fixedSize(horizontal: false, vertical: true)
-            }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { cancel() }
+                    .keyboardShortcut(.cancelAction)
                 Button("Create Vault") { create() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(creating || !bucketChecked || kitPlace == nil || (kitOnThisMac && !kitOnThisMacAcknowledged)
@@ -328,33 +332,37 @@ struct RecoverVaultSheet: View {
             Text("Recover a Vault").font(.groupTitle)
             Text("A vault kept in your own bucket comes back on this Mac from the bucket and its recovery kit, even if the Mac that made it is gone. This Mac then holds it and writes to it.")
                 .fixedSize(horizontal: false, vertical: true)
-            Text("The recovery kit").font(.bodyText.weight(.semibold))
-            if let kitLabel {
-                Label(kitLabel, systemImage: "doc.text").fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Button("Choose Kit File\u{2026}") { importing = true }
-                if onePassword {
-                    Button("From 1Password\u{2026}") { loadOnePasswordKits() }.disabled(working)
+            SheetScroll(spacing: 12) {
+                Text("The recovery kit").font(.bodyText.weight(.semibold))
+                if let kitLabel {
+                    Label(kitLabel, systemImage: "doc.text").fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            if let kits = onePasswordKits {
-                if kits.isEmpty {
-                    Text("1Password holds no recovery kit of Vaulthalla.").font(.secondaryText).foregroundStyle(.fgSubtle)
+                HStack {
+                    Button("Choose Kit File\u{2026}") { importing = true }
+                    if onePassword {
+                        Button("From 1Password\u{2026}") { loadOnePasswordKits() }.disabled(working)
+                    }
                 }
-                ForEach(kits) { listing in
-                    Button("\(listing.vaultName)\(listing.savedAt.map { " (saved \($0))" } ?? "")") { readOnePasswordKit(listing) }
-                        .buttonStyle(.link)
+                if let kits = onePasswordKits {
+                    if kits.isEmpty {
+                        Text("1Password holds no recovery kit of Vaulthalla.").font(.secondaryText).foregroundStyle(.fgSubtle)
+                    }
+                    ForEach(kits) { listing in
+                        Button("\(listing.vaultName)\(listing.savedAt.map { " (saved \($0))" } ?? "")") { readOnePasswordKit(listing) }
+                            .buttonStyle(.link)
+                    }
                 }
+                Text("Its bucket").font(.bodyText.weight(.semibold))
+                fields
+                TextField("Name on this Mac (optional)", text: $name).textFieldStyle(.roundedBorder)
+                if let problem { Text(problem).toned(.danger).fixedSize(horizontal: false, vertical: true) }
             }
-            Text("Its bucket").font(.bodyText.weight(.semibold))
-            fields
-            TextField("Name on this Mac (optional)", text: $name).textFieldStyle(.roundedBorder)
-            if let problem { Text(problem).toned(.danger).fixedSize(horizontal: false, vertical: true) }
+
             HStack {
                 if working { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("Cancel", role: .cancel) { close() }
+                    .keyboardShortcut(.cancelAction)
                 Button("Recover Vault") { recover() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(working || kit == nil || !fields.filled)

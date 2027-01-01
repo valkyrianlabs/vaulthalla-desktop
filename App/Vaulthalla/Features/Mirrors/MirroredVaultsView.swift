@@ -11,6 +11,8 @@ struct MirroredVaultsView: View {
     var node: Node
 
     @Environment(AppModel.self) private var model
+    /// The vault whose detail was open last: back on the list, its row has the keyboard.
+    @State private var returnedFrom: Int64?
 
     var body: some View {
         if let queries = model.liveQueries(for: node) {
@@ -19,9 +21,10 @@ struct MirroredVaultsView: View {
                     MirrorDetailView(node: node, queries: queries, vaultID: focus.vaultID)
                         .id(focus.vaultID)
                 } else {
-                    MirrorListScreen(node: node, queries: queries)
+                    MirrorListScreen(node: node, queries: queries, returnedFrom: returnedFrom)
                 }
             }
+            .onChange(of: model.mirrorFocus) { old, _ in returnedFrom = old?.vaultID }
             .environment(queries)
             #if DEBUG
             .task { openDebugMirror() }
@@ -53,9 +56,11 @@ enum MirrorPolling {
 private struct MirrorListScreen: View {
     var node: Node
     var queries: NodeQueries
+    var returnedFrom: Int64?
 
     @Environment(AppModel.self) private var model
     @State private var selection: MirrorListRow.ID?
+    @FocusState private var isTableFocused: Bool
     @State private var sortOrder: [KeyPathComparator<MirrorListRow>] = [KeyPathComparator(\.order)]
     @State private var filter = ""
     @State private var adding = false
@@ -88,7 +93,7 @@ private struct MirrorListScreen: View {
             }
             .padding([.horizontal, .top], Theme.pagePadding)
             .padding(.bottom, 16)
-            // The header, the offers and the settings keep their lines; the table takes what is left.
+            // The header, the offers and the settings keep their lines; a short table takes what is left.
             .layoutPriority(1)
 
             switch list.state {
@@ -123,9 +128,15 @@ private struct MirrorListScreen: View {
                     linkSettings(linked, rows: mirrored)
                     Spacer(minLength: 0)
                 } else {
-                    table(rows(value.vaults))
+                    let shown = rows(value.vaults)
+                    table(shown)
                         .pageTable()
-                        .fillsRemainingHeight(minHeight: Theme.tableHeight(rows: value.vaults.count))
+                        .showsEveryRow(of: shown.count)
+                        .task(id: returnedFrom) {
+                            guard let returnedFrom, let row = shown.first(where: { $0.vault.vaultID == returnedFrom }) else { return }
+                            selection = row.id
+                            isTableFocused = true
+                        }
                     opaqueCopies
                     linkSettings(linked, rows: mirrored)
                 }
@@ -238,6 +249,7 @@ private struct MirrorListScreen: View {
             .width(min: 110, ideal: 124, max: 156)
         }
         .font(.secondaryText)
+        .focused($isTableFocused)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
@@ -252,13 +264,14 @@ private struct MirrorListScreen: View {
         }
     }
 
-    /// A row opens its detail when picked, as the console's rows are links; a start whose vault doesn't exist here
-    /// yet has none and only selects.
+    /// A row opens its detail when clicked, as the console's rows are links; a start whose vault doesn't exist here
+    /// yet has none and only selects. The arrow keys walk the rows, and Return opens one.
     private func selectionOpening(_ rows: [MirrorListRow]) -> Binding<MirrorListRow.ID?> {
         Binding(
             get: { selection },
             set: { id in
                 selection = id
+                if NSApp.currentEvent?.type == .keyDown { return }
                 if let id, let row = rows.first(where: { $0.id == id }), row.vault.vaultID > 0 {
                     model.openMirror(row.vault.vaultID, on: node.id)
                 }

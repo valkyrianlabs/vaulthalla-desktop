@@ -86,6 +86,11 @@ public actor DesktopVaultSession {
         /// Set while the vault's storage is ejected to the person (and after).
         public var leaving: Leaving?
 
+        public init(state: State, unpublished: Bool, lastSynced: Date?, contentConflicts: UInt64, recovered: UInt64) {
+            (self.state, self.unpublished, self.lastSynced) = (state, unpublished, lastSynced)
+            (self.contentConflicts, self.recovered) = (contentConflicts, recovered)
+        }
+
         /// What the person reads about the vault.
         public var sentence: String {
             let ejection = leaving.flatMap { DeviceAccessWording.leaving($0.phase, ejection: $0.ejection, now: Date())?.text }

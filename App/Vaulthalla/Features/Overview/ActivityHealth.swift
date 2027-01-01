@@ -322,22 +322,16 @@ struct TrendChart: View {
         let unit = series.first?.unit ?? ""
         let bars = bars
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                ForEach(Array(series.enumerated()), id: \.element.key) { index, serie in
-                    HStack(spacing: 5) {
-                        Capsule().fill(color(index)).frame(width: 12, height: 3)
-                        Text(serie.label).lineLimit(1)
-                        if let value = serie.isCount ? count(bars, at: selected) : value(of: serie, at: selected) ?? serie.points.last?.value {
-                            Text(HealthTrend.format(value, unit: unit))
-                                .monospacedDigit()
-                                .foregroundStyle(.fg)
-                        }
-                    }
+            // The moment under the pointer keeps its place while there is none, so pointing never moves the chart.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    legend(bars, unit: unit)
+                    Spacer(minLength: 0)
+                    moment
                 }
-                Spacer(minLength: 0)
-                if let selected {
-                    Text(selected.formatted(date: .abbreviated, time: .shortened))
-                        .monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    FlowLayout(spacing: 12) { legend(bars, unit: unit) }
+                    moment
                 }
             }
             .font(.secondaryText)
@@ -379,12 +373,35 @@ struct TrendChart: View {
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                     AxisGridLine().foregroundStyle(Color.line.opacity(0.5))
-                    AxisValueLabel().foregroundStyle(Color.fgSubtle)
+                    // On a narrow card a date gives way to the one before it.
+                    AxisValueLabel(collisionResolution: .greedy(minimumSpacing: 8)).foregroundStyle(Color.fgSubtle)
                 }
             }
             .frame(height: height)
             .accessibilityLabel(series.map(\.label).joined(separator: ", "))
         }
+    }
+
+    private func legend(_ bars: [HealthTrend.Bar], unit: String) -> some View {
+        ForEach(Array(series.enumerated()), id: \.element.key) { index, serie in
+            HStack(spacing: 5) {
+                Capsule().fill(color(index)).frame(width: 12, height: 3)
+                Text(serie.label).lineLimit(1)
+                if let value = serie.isCount ? count(bars, at: selected) : value(of: serie, at: selected) ?? serie.points.last?.value {
+                    Text(HealthTrend.format(value, unit: unit))
+                        .monospacedDigit()
+                        .foregroundStyle(.fg)
+                }
+            }
+        }
+    }
+
+    private var moment: some View {
+        Text((selected ?? .now).formatted(date: .abbreviated, time: .shortened))
+            .monospacedDigit()
+            .lineLimit(1)
+            .opacity(selected == nil ? 0 : 1)
+            .accessibilityHidden(selected == nil)
     }
 
     private var bars: [HealthTrend.Bar] {

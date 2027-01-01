@@ -32,6 +32,7 @@ struct NodePulseCard: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: Theme.radiusPanel, style: .continuous))
         .onTapGesture { model.selectNode(node.id) }
+        .opensByKey(radius: Theme.radiusPanel) { model.selectNode(node.id) }
         .onHover { hovering = $0 }
         .contextMenu { menu }
         .accessibilityAction(named: "Open") { model.selectNode(node.id) }

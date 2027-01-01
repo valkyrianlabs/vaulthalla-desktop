@@ -92,7 +92,7 @@ struct CreateLockboxSheet: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .frame(minHeight: 520)
+            .frame(minHeight: 200, idealHeight: 560)
 
             if let problem {
                 Callout(tone: problem.tone.statusTone) {

@@ -173,19 +173,22 @@ private struct RestorePlanSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(result == nil ? "Restore Preview" : "Restore Result")
                 .font(.groupTitle)
-            if let result {
-                resultView(result)
-            } else if let plan {
-                planView(plan)
-            } else if let planError {
-                InlineProblem(error: planError, subject: "planning this restore")
-                Button("Plan Again") { Task { await makePlan() } }
-            } else {
-                ProgressView("Working out what a restore would change. Nothing is changed yet.")
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, minHeight: 80)
+            SheetScroll(spacing: 14) {
+                if let result {
+                    resultView(result)
+                } else if let plan {
+                    planView(plan)
+                } else if let planError {
+                    InlineProblem(error: planError, subject: "planning this restore")
+                    Button("Plan Again") { Task { await makePlan() } }
+                } else {
+                    ProgressView("Working out what a restore would change. Nothing is changed yet.")
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity, minHeight: 80)
+                }
+                MutationError(error: restore.error)
             }
-            MutationError(error: restore.error)
+
             buttons
         }
         .padding(22)

@@ -111,8 +111,7 @@ struct AddNodeSheet: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .scrollDisabled(true)
-            .fixedSize(horizontal: false, vertical: true)
+            .scrollBounceBehavior(.basedOnSize)
 
             SheetFooter {
                 Button("Cancel", role: .cancel) { dismiss() }

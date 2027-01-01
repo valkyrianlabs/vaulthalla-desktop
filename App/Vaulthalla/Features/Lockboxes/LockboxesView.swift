@@ -137,11 +137,8 @@ private struct LockboxesScreen: View {
         .observing(list)
         .observing(session)
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter Lockboxes")
-        // As on Shares: the content's own minimum width must not reach the inspector's split view.
-        .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: Binding(get: { showsInspector && rows.contains { $0.id == selection } }, set: { showsInspector = $0 })) {
+        .tableInspector(isShown: $showsInspector, subject: rows.first { $0.id == selection }?.id) {
             inspector(rows: rows)
-                .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar { toolbar(session: session) }
         .vaulthallaSheet(item: $composing) { composer in

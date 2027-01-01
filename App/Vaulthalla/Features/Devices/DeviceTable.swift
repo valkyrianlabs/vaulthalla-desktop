@@ -59,7 +59,7 @@ struct DeviceTable: View {
 
             table(rows)
                 .pageTable()
-                .fillsRemainingHeight(minHeight: Theme.tableHeight(rows: rows.count))
+                .showsEveryRow(of: rows.count)
         }
         .vaulthallaSheet(item: $renaming) { row in
             RenameDeviceSheet(device: row.device, queries: queries)

@@ -181,7 +181,7 @@ struct CreateGatewayKeySheet: View {
             }
             .padding(20)
         }
-        .frame(width: 560, height: 640)
+        .sheetFrame(width: 560, height: 640)
         .observing(users)
         .observing(roles)
         .observing(vaults)

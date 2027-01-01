@@ -17,16 +17,21 @@ extension View {
             .inspectorColumnWidth(min: min, ideal: ideal, max: max)
     }
 
-    /// A sheet on the panel colour, not the system's material, which takes its tint from the desktop picture.
+    /// A sheet on the panel colour, not the system's material, which takes its tint from the desktop picture, and never
+    /// taller than its window.
     func vaulthallaSheet(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                          @ViewBuilder content: @escaping () -> some View) -> some View {
-        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().presentationBackground { SheetSurface() } }
+        sheet(isPresented: isPresented, onDismiss: onDismiss) {
+            SheetRoom { content() }.presentationBackground { SheetSurface() }
+        }
     }
 
     /// ``vaulthallaSheet(isPresented:onDismiss:content:)`` for one item.
     func vaulthallaSheet<Item: Identifiable>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                              @ViewBuilder content: @escaping (Item) -> some View) -> some View {
-        sheet(item: item, onDismiss: onDismiss) { content($0).presentationBackground { SheetSurface() } }
+        sheet(item: item, onDismiss: onDismiss) { item in
+            SheetRoom { content(item) }.presentationBackground { SheetSurface() }
+        }
     }
 
     /// A table that is the page: its text starts where the page's title does, not at the sidebar's edge.
@@ -78,7 +83,20 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
 
         /// After SwiftUI has applied the same update to the table.
         func refreshSoon() {
-            Task { [weak self] in self?.refresh() }
+            Task { [weak self] in
+                self?.refresh()
+                self?.straighten()
+            }
+        }
+
+        /// A table that scrolls to a row selected before it showed puts that row's inset edge at its own: every column
+        /// stands that far left of its page until something scrolls it back.
+        private func straighten() {
+            guard let table, let scroll = table.enclosingScrollView else { return }
+            let clip = scroll.contentView
+            guard clip.bounds.minX > 0, clip.bounds.minX <= 10 else { return }
+            clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY))
+            scroll.reflectScrolledClipView(clip)
         }
 
         private func refresh() {
@@ -129,23 +147,6 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
             marks.forEach { $0.removeFromSuperview() }
             marks = []
             table = nil
-        }
-
-        /// The table this view is the background of: the first one in the nearest ancestor that has any.
-        private func nearestTable() -> NSTableView? {
-            var ancestor = superview
-            while let view = ancestor {
-                let own = convert(bounds, to: nil)
-                if let table = Self.tables(in: view).first(where: { $0.enclosingScrollView.map { $0.convert($0.bounds, to: nil).intersects(own) } ?? false }) {
-                    return table
-                }
-                ancestor = view.superview
-            }
-            return nil
-        }
-
-        private static func tables(in view: NSView) -> [NSTableView] {
-            view.subviews.flatMap { ($0 as? NSTableView).map { [$0] } ?? tables(in: $0) }
         }
     }
 

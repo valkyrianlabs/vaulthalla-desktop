@@ -46,9 +46,10 @@ struct GatewayKeysTab: View {
                     .frame(maxWidth: 260)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 8)
-                table(rows(value.credentials))
+                let shown = rows(value.credentials)
+                table(shown)
                     .pageTable()
-                    .fillsRemainingHeight()
+                    .showsEveryRow(of: shown.count)
             }
         }
     }

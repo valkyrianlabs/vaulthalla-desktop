@@ -33,7 +33,7 @@ struct ReportSheet: View {
             Divider()
             footer
         }
-        .frame(width: 720, height: 600)
+        .sheetFrame(width: 720, height: 600)
         .preferredColorScheme(.dark)
         .task { rebuild() }
     }

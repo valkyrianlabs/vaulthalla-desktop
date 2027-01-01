@@ -910,6 +910,11 @@ final class AppModel {
         liveStatus[id] = .online
         previewTransports[id] = transport
     }
+
+    /// PREVIEW DATA: this Mac's own vaults, made up (`-VHDebugThisMac full|empty|problem`).
+    func usePreviewVaults(_ scene: String) {
+        (thisMacVaults, thisMacAIApps) = (.preview(scene), .preview())
+    }
     #endif
 
     // MARK: - Connection status

@@ -70,12 +70,14 @@ struct LinkServersSheet: View {
                 }
             }
 
-            if let attempt = linked.attempt {
-                progress(attempt)
-            } else if let request = linked.request {
-                requestProgress(request)
-            } else {
-                choose
+            SheetScroll(spacing: 18) {
+                if let attempt = linked.attempt {
+                    progress(attempt)
+                } else if let request = linked.request {
+                    requestProgress(request)
+                } else {
+                    choose
+                }
             }
 
             HStack {

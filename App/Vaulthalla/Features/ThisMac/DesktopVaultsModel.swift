@@ -6,6 +6,8 @@ import VHCore
 import VHRecovery
 import VHReplica
 import VHVault
+import VHVaultAccess
+import VHVaultKeys
 
 /// This Mac's own vaults in the app (design/desktop-vaults.md; the local space of design/lite-node.md), behind
 /// ``DesktopVaultsFeature`` (off by default: nothing here has run in a signed app). Owned by the app, not by Vaulthalla
@@ -46,6 +48,10 @@ final class DesktopVaultsModel {
     /// File Provider extension runs.
     @ObservationIgnored private var finderKnown = false
     @ObservationIgnored private var refusalObserver: KeyRefusalSignal.Observer?
+    #if DEBUG
+    /// PREVIEW DATA: made-up vaults, and nothing read, opened or sent (``preview(_:)``).
+    @ObservationIgnored private var previewTree: DesktopVaultTree?
+    #endif
 
     /// The keeping of vaults in Vaulthalla Cloud managed storage, with the account recovery key: every record that names
     /// no keeping (all of them before step 6).
@@ -95,6 +101,9 @@ final class DesktopVaultsModel {
     /// Opens every vault this Mac holds, once per launch (the app starts it, whatever the cloud's link), and follows the
     /// File Provider extension's refusals. A vault whose backing can't be reached yet opens at a later ``refresh()``.
     func start() async {
+        #if DEBUG
+        if previewTree != nil { return }
+        #endif
         guard !started else { return await refresh() }
         started = true
         inFinder = Set(((try? await NSFileProviderManager.domains()) ?? []).compactMap {
@@ -109,6 +118,9 @@ final class DesktopVaultsModel {
     /// This Mac's records again, every held vault not open yet opened (its backing's link runs here; its engine too
     /// unless Finder shows it), and what the backing and the custodian say about creating and adopting.
     func refresh() async {
+        #if DEBUG
+        if previewTree != nil { return }
+        #endif
         await vaults.followRefusals()
         records = await vaults.records()
         if finderKnown, let failed = await vaults.openHeld(inFinder: inFinder).values.first { problem = failed.sentence }
@@ -229,6 +241,9 @@ final class DesktopVaultsModel {
     /// while Finder runs the engine or the vault isn't open here yet. The engine is never kept past the read: Finder may
     /// take it at any time.
     func tree(_ uid: String) async -> DesktopVaultTree? {
+        #if DEBUG
+        if let previewTree { return previewTree }
+        #endif
         guard browsable(uid), let session = await vaults.session(uid), let vault = await session.openedVault() else {
             return nil
         }
@@ -553,3 +568,59 @@ final class DesktopVaultsModel {
         "If this Mac is lost, changes it hadn't sent yet lose their names: the files' bytes stay in storage and come back under \u{201C}Recovered\u{201D}, without their names or folders.",
     ]
 }
+
+#if DEBUG
+extension DesktopVaultsModel {
+    /// PREVIEW DATA for DebugSnapshot (`-VHDebugThisMac full|empty`, with `-VHDebugSelect thisMac`).
+    static func preview(_ scene: String) -> DesktopVaultsModel {
+        let items = LeasedAccountItems(items: MemoryAccountItemStore(), lease: nil)
+        let model = DesktopVaultsModel(managed: nil, vaultItems: VaultItems(shared: items))
+        func id(_ digit: String) -> String { String(repeating: digit, count: 26) }
+        func record(_ digit: String, _ name: String, kit: DesktopVaultKitPlace? = .onePassword, pending: Bool = false) -> DesktopVaultRecord {
+            DesktopVaultRecord(uid: id(digit), name: name, createdAt: .now, published: !pending, adopted: false, hold: .holding,
+                               keeping: OwnBucketBacking.keepingID, kitSavedIn: kit, pendingEnvelope: pending ? Data([1]) : nil)
+        }
+        func status(_ state: DesktopVaultSession.State, _ unpublished: Bool = false) -> DesktopVaultSession.Status {
+            .init(state: state, unpublished: unpublished, lastSynced: .now, contentConflicts: 0, recovered: 0)
+        }
+        model.records = scene == "empty" ? [] : [
+            record("a", "Family Papers (preview)"),
+            record("b", "Scans from the house on Linden Street, 1998 to 2026 (preview)", kit: .file),
+            record("c", "Studio Projects (preview)"),
+            record("d", "Unfinished (preview)", pending: true),
+        ]
+        model.states = [id("a"): status(.upToDate), id("b"): status(.paused("the bucket can't be reached"), true),
+                        id("c"): status(.needsOwnKey(.refused))]
+        model.inFinder = [id("b")]
+        if scene == "problem" { model.problem = "Finder refused (the operation couldn't be completed)." }
+        func entry(_ n: Int, _ name: String, in parent: Int?, folder: Bool = false, size: Int = 0) -> [String: Any] {
+            func uid(_ n: Int) -> String { String(repeating: "z", count: 25) + String(n) }
+            var made: [String: Any] = ["uid": uid(n), "kind": folder ? EntryKind.directory.rawValue : EntryKind.file.rawValue, "name": name,
+                                       "trashed": false, "mode": 0, "keyVersion": folder ? 0 : 1, "mtime": "2026-12-01T10:00:00Z", "versions": []]
+            if let parent { made["parent"] = uid(parent) }
+            if !folder { (made["size"], made["generation"], made["objectSize"]) = (size, "ab\(n)", size + 64) }
+            return made
+        }
+        let entries = [entry(1, "", in: nil, folder: true), entry(2, "Insurance", in: 1, folder: true), entry(3, "Taxes", in: 1, folder: true),
+                       entry(4, "Passport (preview).pdf", in: 1, size: 482_113), entry(5, "A letter with quite a long name, kept as it arrived (preview).txt", in: 1, size: 2_048),
+                       entry(6, "House.pdf", in: 2, size: 91_022)]
+        let decoded = (try? JSONSerialization.data(withJSONObject: entries)).flatMap { try? JSONDecoder().decode([VaultEntry].self, from: $0) }
+        model.previewTree = DesktopVaultTree(rootUID: String(repeating: "z", count: 25) + "1", entries: decoded ?? [])
+        return model
+    }
+}
+
+extension AIAppsAccessModel {
+    /// PREVIEW DATA: one app with a role and folder rules, one custom role; kept in memory.
+    static func preview() -> AIAppsAccessModel {
+        let model = AIAppsAccessModel(grants: AIAppGrants(store: AccessStore(items: MemoryAccountItemStore())))
+        let uid = String(repeating: "a", count: 26)
+        _ = model.setRole(.default, for: .claudeCode, on: uid)
+        if let permission = model.permissions.first?.qualified {
+            _ = model.setOverrides([PathOverride(permission: permission, glob: "/Taxes/**", effect: .deny)], for: .claudeCode, on: uid)
+            _ = model.saveRole(id: nil, name: "Drafts writer (preview)", description: "Reads everything, writes under Drafts.", granted: [permission])
+        }
+        return model
+    }
+}
+#endif

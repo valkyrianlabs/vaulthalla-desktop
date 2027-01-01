@@ -31,9 +31,11 @@ struct ThisMacVaultsView: View {
                     }
                     .controlSize(.small)
                     .disabled(cloud?.busy == true)
+                    .onArt()
                     if aiApps != nil {
                         Button("AI App Roles\u{2026}", systemImage: "lock.shield") { managingRoles = true }
                             .controlSize(.small)
+                            .onArt()
                             .help("Custom roles for AI apps on this Mac's vaults.")
                     }
                 }
@@ -78,15 +80,19 @@ private struct ThisMacVaultsPanel: View {
     var body: some View {
         Panel(title: "Vaults on This Mac", subtitle: "This Mac holds them and their keys; their files are encrypted here before they are stored.") {
             VStack(alignment: .leading, spacing: 12) {
+                // First: under the vaults it stands below the fold.
+                if let problem = problem ?? desktop.problem {
+                    Callout(tone: .danger) { Text(problem).foregroundStyle(.fg) }
+                }
                 if desktop.held.isEmpty {
                     Text("This Mac holds no vaults yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
                 ForEach(desktop.held) { record in
-                    row(record)
+                    if record.id != desktop.held.first?.id { Divider() }
+                    VStack(alignment: .leading, spacing: 10) { row(record) }
+                        .padding(.vertical, 4)
                 }
-                if let problem = problem ?? desktop.problem {
-                    Text(problem).font(.secondaryText).toned(.danger).fixedSize(horizontal: false, vertical: true)
-                }
+                if !desktop.held.isEmpty { Divider() }
                 HStack {
                     // No Vaulthalla Cloud account needed: the person's own bucket and a recovery kit; managed storage is
                     // one more choice while the cloud section shows.
@@ -113,6 +119,9 @@ private struct ThisMacVaultsPanel: View {
                 VaultAIAppsSheet(access: aiApps, uid: item.id, vaultName: desktop.name(item.id) ?? "this vault")
             }
         }
+        #if DEBUG
+        .task { openDebugSheet() }
+        #endif
         .confirmationDialog("Discard this unfinished vault?", isPresented: .init(get: { discarding != nil }, set: { if !$0 { discarding = nil } }),
                             titleVisibility: .visible, presenting: discarding) { uid in
             Button("Discard", role: .destructive) {
@@ -140,6 +149,21 @@ private struct ThisMacVaultsPanel: View {
         }
     }
 
+    #if DEBUG
+    private func openDebugSheet() {
+        let first = desktop.held.first?.uid
+        switch UserDefaults.standard.string(forKey: "VHDebugThisMacSheet") {
+        case "new": creating = true
+        case "recover": recovering = true
+        case "rename": renaming = first
+        case "key": owningKey = first
+        case "browse": browsing = first
+        case "apps", "rules", "role", "roles": aiAppsFor = first
+        default: break
+        }
+    }
+    #endif
+
     @ViewBuilder private func row(_ record: DesktopVaultRecord) -> some View {
         let uid = record.uid
         let left = desktop.hasLeft(uid)
@@ -150,7 +174,7 @@ private struct ThisMacVaultsPanel: View {
                     Text(line.text).font(.secondaryText).foregroundStyle(tone(line.tone).color)
                 }
             }
-            Spacer()
+            Spacer(minLength: 16)
             if left {
                 let state = desktop.leftState(uid)
                 StatusBadge(label: state.label, tone: tone(state.tone))
@@ -158,7 +182,11 @@ private struct ThisMacVaultsPanel: View {
             if desktop.discardable(uid) {
                 Button("Discard\u{2026}") { discarding = uid }.controlSize(.small)
             } else {
-                actions(record, left: left)
+                Toggle("Show in Finder", isOn: .init(get: { desktop.inFinder.contains(uid) },
+                                                     set: { on in Task { await desktop.setShownInFinder(uid, on) } }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .fixedSize()
             }
         }
         if let line = left ? desktop.leavingLine(uid)?.text : desktop.sentence(uid) {
@@ -166,6 +194,8 @@ private struct ThisMacVaultsPanel: View {
         }
         if !desktop.discardable(uid) {
             DesktopVaultPreviewsRow(desktop: desktop, uid: uid)
+            // Under the vault, not beside its name: they leave it no room in a small window.
+            FlowLayout { actions(record, left: left) }
         }
     }
 
@@ -173,9 +203,6 @@ private struct ThisMacVaultsPanel: View {
     @ViewBuilder private func actions(_ record: DesktopVaultRecord, left: Bool) -> some View {
         let uid = record.uid
         Group {
-            Toggle("Show in Finder", isOn: .init(get: { desktop.inFinder.contains(uid) },
-                                                 set: { on in Task { await desktop.setShownInFinder(uid, on) } }))
-                .toggleStyle(.switch).controlSize(.small)
             if desktop.inOwnBucket(uid) {
                 Button(desktop.states[uid]?.state == .needsOwnKey(.refused) ? "Enter Your Key\u{2026}" : "Replace Key\u{2026}") {
                     owningKey = uid

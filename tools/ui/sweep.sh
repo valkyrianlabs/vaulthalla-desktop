@@ -58,6 +58,32 @@ for size in 980x640 1100x700 1600x1000; do
             failures=$((failures + 1))
         fi
     done
+    # This Mac's own vaults, tables with their inspector open, and the tallest sheets. A `sheet-` one must
+    # leave the sheet's own picture too.
+    for state in "thisMac:-VHDebugSelect thisMac -VHDebugThisMac full" "thisMac-empty:-VHDebugSelect thisMac -VHDebugThisMac empty" \
+        "thisMac-problem:-VHDebugSelect thisMac -VHDebugThisMac problem" \
+        "inspector-vault:-VHDebugSelect 1:vaults -VHDebugVault 1" "inspector-user:-VHDebugSelect 1:access -VHDebugAccessSelect 11" \
+        "inspector-conflict:-VHDebugSelect 1:syncConflicts -VHDebugConflict 101" \
+        "inspector-key:-VHDebugSelect 1:s3Gateway -VHDebugGatewayKey 1" \
+        "sheet-new:-VHDebugSelect thisMac -VHDebugThisMac full -VHDebugThisMacSheet new" \
+        "sheet-browse:-VHDebugSelect thisMac -VHDebugThisMac full -VHDebugThisMacSheet browse" \
+        "sheet-apps:-VHDebugSelect thisMac -VHDebugThisMac full -VHDebugThisMacSheet apps" \
+        "sheet-vault:-VHDebugSelect 1:vaults -VHDebugNewVault s3" \
+        "sheet-settings:-VHDebugSelect 1:vaults -VHDebugVault 3 -VHDebugBuckets filling" \
+        "sheet-bucket:-VHDebugSelect 1:vaults -VHDebugVault 1 -VHDebugBuckets ready -VHDebugBucketSheet first-review" \
+        "sheet-mirror:-VHDebugSelect 1:mirroredVaults -VHDebugMirrorSheet settings-confirm" \
+        "sheet-key:-VHDebugSelect 1:s3Gateway -VHDebugGatewayCreate YES"; do
+        name="${state%%:*}"
+        png="$out/$size-$name.png"
+        read -ra flags <<<"${state#*:}"
+        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES "${flags[@]}" \
+            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
+        status=$?
+        if [ ! -s "$png" ] || { [[ $name == sheet-* ]] && [ ! -s "${png%.png}.sheet.png" ]; }; then
+            echo "FAIL $size $name (exit $status)"
+            failures=$((failures + 1))
+        fi
+    done
     # The states of a server's health (`HealthScene`).
     for scene in quiet one many inspector older resolved unreachable loading run cleared failures failure failureOlder; do
         png="$out/$size-health-$scene.png"
