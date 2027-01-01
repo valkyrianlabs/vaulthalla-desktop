@@ -85,6 +85,30 @@ struct RollingText: View {
     @State private var shown: String?
 }
 
+extension View {
+    /// Keyboard focus on a row that is a button: a line inside its own edge. The system's ring follows the row's text and
+    /// runs over its neighbours.
+    func rowFocus(radius: CGFloat = 0) -> some View { modifier(RowFocus(radius: radius)) }
+}
+
+private struct RowFocus: ViewModifier {
+    var radius: CGFloat
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .overlay {
+                if isFocused {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(Color.accentLine, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
 /// A stand-in for something still on its way, in that thing's own geometry: pass what will stand there.
 struct Placeholder: View {
     var width: CGFloat
@@ -166,6 +190,7 @@ struct NamedDisclosure<Content: View, Accessory: View>: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .rowFocus(radius: 6)
                 .accessibilityValue(isOpen ? "Open" : "Closed")
                 accessory
             }

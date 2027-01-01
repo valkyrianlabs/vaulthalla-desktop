@@ -50,7 +50,11 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
             guard window != nil else { return }
             if table?.window !== window { attach() }
             guard let table else { return }
-            if table.selectionHighlightStyle != .none { table.selectionHighlightStyle = .none }
+            // Row by row: `table.selectionHighlightStyle` makes the table build its rows anew, outside SwiftUI's update, and
+            // a cell that reads the model from its environment then finds none and brings the app down.
+            table.enumerateAvailableRowViews { row, _ in
+                if row.selectionHighlightStyle != .none { row.selectionHighlightStyle = .none }
+            }
             let rows = table.selectedRowIndexes.filter { $0 < table.numberOfRows }
             while marks.count > rows.count { marks.removeLast().removeFromSuperview() }
             while marks.count < rows.count { marks.append(Mark()) }
@@ -68,6 +72,13 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
             table = found
             found.postsFrameChangedNotifications = true
             let center = NotificationCenter.default
+            // A selected row that is scrolled in comes with the system's highlight.
+            if let clip = found.enclosingScrollView?.contentView {
+                clip.postsBoundsChangedNotifications = true
+                observers.append(center.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.refresh() }
+                })
+            }
             for name in [NSTableView.selectionDidChangeNotification, NSTableView.selectionIsChangingNotification,
                          NSView.frameDidChangeNotification, NSOutlineView.itemDidExpandNotification,
                          NSOutlineView.itemDidCollapseNotification] {

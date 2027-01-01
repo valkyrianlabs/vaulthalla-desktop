@@ -55,8 +55,17 @@ nonisolated enum HealthScene: String {
         overview.errorCount = Int64(overview.attention.filter { $0.severity == "error" }.count)
         overview.warningCount = Int64(overview.attention.count) - overview.errorCount
         overview.overallStatus = overview.errorCount > 0 ? "error" : overview.warningCount > 0 ? "warning" : "healthy"
+        overview.sections = base.sections.map { section in
+            var section = section
+            let cards = Set(base.cards.filter { $0.sectionID == section.id }.map(\.id))
+            let issues = overview.attention.filter { cards.contains($0.cardID) }
+            section.errorCount = Int64(issues.filter { $0.severity == "error" }.count)
+            section.warningCount = Int64(issues.count) - section.errorCount
+            return section
+        }
         overview.cards = base.cards.map { card in
             var card = card
+            if card.id == "system.pricing_catalog" { (card.available, card.unavailableReason, card.severity) = (true, nil, "healthy") }
             let issues = overview.attention.filter { $0.cardID == card.id }.map {
                 WsModel.DashboardIssueSummary(code: $0.code, severity: $0.severity, message: $0.message, href: $0.href,
                                               metricKey: $0.metricKey)
@@ -103,7 +112,7 @@ nonisolated enum HealthScene: String {
         case "system.fuse.error_rate_elevated":
             return FindingWhy(
                 evidence: [
-                    .init(rule: "error_rate", label: "Operations that failed", metricKey: "fuse_error_rate", value: 0.0229,
+                    .init(rule: "error_rate", label: "Operations that failed", metricKey: "alertable_error_rate", value: 0.0229,
                           unit: "ratio", comparison: "gt", threshold: 0.02, windowSeconds: 900),
                 ],
                 subjects: [
@@ -121,7 +130,7 @@ nonisolated enum HealthScene: String {
                               line: "journalctl -u vaulthalla --since -1h | grep -i fuse")])
         case "system.operations.stalled":
             return FindingWhy(
-                evidence: [.init(rule: "stalled", label: "Operations without progress", metricKey: "operations_stalled",
+                evidence: [.init(rule: "stalled", label: "Operations without progress", metricKey: "stalled",
                                  value: 3, comparison: "gt", threshold: 0)],
                 subjects: [.init(kind: "operation", id: "8812", name: "Move of /2026/Q3", detail: "Offsite Backup (preview)", at: at(1_500))],
                 openedAt: at(1_500), openedOften: 1)
@@ -131,7 +140,7 @@ nonisolated enum HealthScene: String {
                 openedAt: at(3_400), openedOften: 1)
         case "system.db.connections_high":
             return FindingWhy(
-                evidence: [.init(rule: "connections", label: "Connections in use", metricKey: "db_connections_total", value: 86,
+                evidence: [.init(rule: "connections", label: "Connections in use", metricKey: "connections", value: 86,
                                  comparison: "gte", threshold: 85)],
                 openedAt: at(2 * 86_400), openedOften: 5)
         default:

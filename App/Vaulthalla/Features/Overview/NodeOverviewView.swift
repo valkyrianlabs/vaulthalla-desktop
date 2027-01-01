@@ -76,16 +76,16 @@ struct NodeOverviewView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
                 HealthHeader(reading: reading, node: node, query: overview)
-                if node.pairing.isPaired { SetupGuidePanel(node: node, queries: queries, place: .first) }
                 if reading.overview == nil, reading.isReachable, let error = reading.failure {
                     ProblemPanel(problem: QueryProblem(error), node: node, subject: "health") {
                         Task { await overview.refresh() }
                     }
+                    guide(queries, .first)
                 } else {
-                    HealthSummary(reading: reading, node: node)
+                    HealthSummary(reading: reading, node: node) { guide(queries, .first) }
                 }
                 ServerDetails(node: node, queries: queries)
-                if node.pairing.isPaired { SetupGuidePanel(node: node, queries: queries, place: .last) }
+                guide(queries, .last)
             }
             .padding(Theme.pagePadding)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -94,6 +94,11 @@ struct NodeOverviewView: View {
         .scrollContentBackground(.hidden)
         .observingHealth(queries)
         .environment(queries)
+    }
+
+    @ViewBuilder
+    private func guide(_ queries: NodeQueries, _ place: SetupGuideOffer) -> some View {
+        if node.pairing.isPaired { SetupGuidePanel(node: node, queries: queries, place: place) }
     }
 
     private func reading(_ queries: NodeQueries) -> HealthReading {

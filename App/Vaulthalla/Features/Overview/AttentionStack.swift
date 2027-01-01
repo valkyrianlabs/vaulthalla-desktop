@@ -164,6 +164,7 @@ private struct FindingCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .rowFocus(radius: 6)
         .help("Why, since when and what can be done")
     }
 }

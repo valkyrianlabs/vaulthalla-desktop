@@ -5,9 +5,11 @@ import VHNodes
 
 /// The Overview's first page: the state in words, what needs attention, then one row per check. The web console's Health
 /// overview, in its words.
-struct HealthSummary: View {
+struct HealthSummary<Between: View>: View {
     var reading: HealthReading
     var node: Node
+    /// What stands between what needs attention and the checks.
+    @ViewBuilder var between: Between
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
@@ -15,6 +17,7 @@ struct HealthSummary: View {
                 AttentionStack(findings: findings, node: node, isReachable: reading.isReachable)
                     .opacity(reading.isReachable ? 1 : 0.6)
             }
+            between
             CheckList(reading: reading, node: node)
         }
     }
@@ -90,13 +93,14 @@ struct HealthHeader: View {
 /// fades as the page is read.
 struct HealthArt: View {
     var isLit: Bool
+    @State private var page: CGFloat = 1_000
 
     var body: some View {
         Image(.midnightGate)
             .resizable()
             .scaledToFill()
-            .frame(height: 230)
-            .frame(maxWidth: 690)
+            .frame(height: 290)
+            .frame(maxWidth: 760)
             .clipped()
             .mask {
                 LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.55)],
@@ -104,8 +108,11 @@ struct HealthArt: View {
             }
             .mask { LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)],
                                    startPoint: .top, endPoint: .bottom) }
+            // Up behind the toolbar, where the page begins.
+            .padding(.top, -60)
             .saturation(isLit ? 1 : 0)
-            .opacity(isLit ? 0.92 : 0.35)
+            // Under the words on a narrow page, it steps back.
+            .opacity((isLit ? 0.92 : 0.35) * (page < 760 ? 0.3 : 1))
             .animation(Motion.fade(.long), value: isLit)
             .visualEffect { [still = Motion.isReduced] content, proxy in
                 let scrolled = max(0, -proxy.frame(in: .scrollView).minY)
@@ -113,6 +120,7 @@ struct HealthArt: View {
                     .offset(y: still ? 0 : scrolled * 0.35)
                     .opacity(1 - min(scrolled / 190, 1))
             }
+            .onGeometryChange(for: CGFloat.self) { $0.bounds(of: .scrollView)?.width ?? 1_000 } action: { page = $0 }
             .accessibilityHidden(true)
             .allowsHitTesting(false)
     }
@@ -170,6 +178,7 @@ private struct CheckRow: View {
         let leads = model.canFollow(check.route, on: node)
         Button { model.follow(check.route) } label: { label(leads: leads) }
             .buttonStyle(.plain)
+            .rowFocus()
             .disabled(!leads)
             .onHover { hovering = $0 && leads }
             .help(leads ? "Open \(check.title)" : "")

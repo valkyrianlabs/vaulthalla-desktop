@@ -77,7 +77,9 @@ struct FillingGrid: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard !subviews.isEmpty else { return .zero }
-        let width = proposal.width ?? minimum * CGFloat(subviews.count)
+        // Asked how wide it could get, it answers with one row: no width is infinite.
+        let asked = proposal.width ?? .infinity
+        let width = asked.isFinite ? asked : minimum * CGFloat(subviews.count)
         let rows = rowHeights(width, subviews)
         return CGSize(width: width, height: rows.heights.reduce(0, +) + spacing * CGFloat(max(rows.heights.count - 1, 0)))
     }
@@ -106,41 +108,5 @@ struct FillingGrid: Layout {
                 .max() ?? 0
         }
         return (columns, columnWidth, heights)
-    }
-}
-
-/// Panels flowing into as many columns as fit at `minimum`, each placed in the column that is shortest so far: a
-/// dashboard of uneven panels without the gaps a grid leaves. One column below `2 × minimum`, in order.
-struct MasonryColumns: Layout {
-    var minimum: CGFloat
-    var spacing: CGFloat = 16
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? minimum
-        let placement = place(width, subviews)
-        return CGSize(width: width, height: placement.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let placement = place(bounds.width, subviews)
-        for (subview, frame) in zip(subviews, placement.frames) {
-            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                          proposal: .init(width: frame.width, height: nil))
-        }
-    }
-
-    private func place(_ width: CGFloat, _ subviews: Subviews) -> (frames: [CGRect], height: CGFloat) {
-        let columns = max(1, min(subviews.count, Int((width + spacing) / (minimum + spacing))))
-        let columnWidth = (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
-        var tops = Array(repeating: CGFloat(0), count: columns)
-        var frames: [CGRect] = []
-        for subview in subviews {
-            let column = tops.indices.min { tops[$0] < tops[$1] } ?? 0
-            let height = subview.sizeThatFits(.init(width: columnWidth, height: nil)).height
-            frames.append(CGRect(x: CGFloat(column) * (columnWidth + spacing), y: tops[column], width: columnWidth,
-                                 height: height))
-            tops[column] += height + spacing
-        }
-        return (frames, max((tops.max() ?? 0) - spacing, 0))
     }
 }

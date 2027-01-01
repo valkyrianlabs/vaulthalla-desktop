@@ -61,7 +61,7 @@ struct ActivityHealthPage: View {
     }
 
     private static func describe(_ stats: WsModel.StatsTrends) -> String {
-        "\(stats.series.count) recorded over \(stats.windowHours > 24 ? "\(stats.windowHours / 24) days" : "\(stats.windowHours) hours")"
+        "\(stats.series.count) figures over \(stats.windowHours > 24 ? "\(stats.windowHours / 24) days" : "\(stats.windowHours) hours")"
     }
 }
 

@@ -383,7 +383,8 @@ struct FindingChart: View {
             }
         }
         .chartPlotStyle { plot in
-            plot.mask(alignment: .leading) { Rectangle().scaleEffect(x: drawn ? 1 : 0, anchor: .leading) }
+            // Wider than the plot, for the words above it.
+            plot.mask { Rectangle().padding(-40).scaleEffect(x: drawn ? 1 : 0, anchor: .leading) }
         }
         .frame(height: 170)
         .padding(.top, opened == nil ? 0 : 12)
