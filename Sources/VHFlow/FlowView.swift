@@ -13,7 +13,7 @@ public import SwiftUI
 ///
 /// What just happened shows once where it happened (``FlowNavigator/play(_:)``).
 ///
-/// Under Reduce Motion, in Low Power Mode and on a hot Mac it is one composed still, redrawn when something changes; what
+/// Under Reduce Motion, in Low Power Mode, on a hot Mac and while another window is in front it is one composed still, redrawn when something changes; what
 /// happened stands beside its place for a few seconds. Increase Contrast clears lines and names, Reduce Transparency takes
 /// the mist and the reflection away.
 /// VoiceOver finds every node where it stands, with its state and figures in words.

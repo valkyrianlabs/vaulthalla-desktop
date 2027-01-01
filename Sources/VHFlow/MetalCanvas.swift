@@ -48,7 +48,7 @@ class MetalCanvas: NSView {
     private var link: CADisplayLink?
     private var lastTimestamp: CFTimeInterval?
     private var conditions = FlowPlayback.Conditions()
-    private(set) var mode = FlowPlayback.Mode.paused
+    private var mode = FlowPlayback.Mode.paused
     private var needsStill = true
     private var batteryChecked: CFTimeInterval = -.infinity
     private let slots = DispatchSemaphore(value: FlowRenderer.inFlight)
@@ -99,6 +99,9 @@ class MetalCanvas: NSView {
     override var isOpaque: Bool { true }
 
     // MARK: When to draw
+
+    /// Somebody can see it, in front or beside another window.
+    var isSeen: Bool { conditions.isVisible }
 
     /// The figures changed: a view that holds still draws its new still.
     func contentChanged() {

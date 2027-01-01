@@ -645,6 +645,8 @@ enum FlowShaders {
         int mark = int(in.params.x + 0.5), shape = int(in.params.y + 0.5);
         float4 out = 0;
         if (in.mark.w > 0.5) {      // the light under way
+            // The arrowhead cuts into the stream it runs on, so it is seen on the brightest one too.
+            if (mark == 1) out.a = smoothstep(1.9, 0.9, r) * 0.78 * bright;
             float heart = mark == 1 ? 0.35 : 1.5;       // behind an arrowhead it stays low, so the head is seen
             out.rgb += (mix(tone, float3(1), 0.25) * exp(-r * r * 2.6) * heart + tone * 0.15 * exp(-r * 1.3) * smoothstep(4.2, 1.5, r)) * bright;
         }

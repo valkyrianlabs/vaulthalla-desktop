@@ -158,12 +158,14 @@ extension FlowSimulation {
                 // Up and down on one link keep to their own side of it.
                 let both = flows[FlowKey(link: id, activity: .uploading)] != nil && flows[FlowKey(link: id, activity: .downloading)] != nil
                 let side: Float = both && style == .comet ? (activity == .uploading ? 1 : -1) : 0
+                // A short link has room for fewer fine ones.
+                let span = out.links[i].p3 - out.links[i].p0, reach = Double(simd_length(SIMD3(span.x, span.y, span.z)))
+                let dust = FlowRate.dustUnderWay(f.underWay / Double(directions.count)) * (activity == .mirroring ? 0.5 : 1) * min(max(reach / 2, 0.3), 1)
                 for direction in directions {
                     out.flows.append(FlowInstance(
                         color: SIMD4(FlowPalette.color(activity), Float(f.intensity)),
                         params: SIMD4(Float(f.phase), Float(f.underWay) / Float(directions.count), direction, style.rawValue),
-                        extra: SIMD4(Float(i), Float(0.10 + 0.34 * f.intensity), side,
-                                     Float(FlowRate.dustUnderWay(f.underWay / Double(directions.count)) * (activity == .mirroring ? 0.5 : 1)))))
+                        extra: SIMD4(Float(i), Float(0.10 + 0.34 * f.intensity), side, Float(dust))))
                 }
             }
         }

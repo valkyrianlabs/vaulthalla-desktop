@@ -389,11 +389,12 @@ struct Tool {
 
     func measureRealm(_ name: String, _ scene: FlowScene) throws {
         for scale in [1.0, 2.0] {
-            for bloom in [true, false] {
+            for (without, bloom, mirror) in [("", true, true), (", no reflection", true, false), (", no bloom", false, true)] {
                 let renderer = realm(scene, seconds: 3)
                 renderer.hasBloom = bloom
+                renderer.hasMirror = mirror
                 let w = Int(Double(options.width) * scale), h = Int(Double(options.height) * scale)
-                try measure("realm \(name)\(bloom ? "" : ", no bloom") \(w)x\(h)", w, h) {
+                try measure("realm \(name)\(without) \(w)x\(h)", w, h) {
                     renderer.step(1 / 60)
                     renderer.draw(into: $0, scale: scale, commands: $1)
                 }

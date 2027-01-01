@@ -187,7 +187,7 @@ package final class FlowRenderer {
                 e.setVertexBuffer(moments, offset: 0, index: 1)
                 e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: scene.moments.count)
             }
-            if let links, !scene.links.isEmpty { streams(e, scene, links: links, dust: quality.dust) }
+            if let links, !scene.links.isEmpty { streams(e, scene, links: links, dust: quality.dust * Self.room(Double(height) / scale)) }
             if let nodes {
                 e.setRenderPipelineState(gpu.pipeline(.node))
                 e.setVertexBuffer(nodes, offset: 0, index: 1)
@@ -229,6 +229,9 @@ package final class FlowRenderer {
         }
     }
 
+    /// Particles keep their size in points, the realm doesn't: a small window has room for fewer before a stream is one white band.
+    private static func room(_ height: Double) -> Double { min(max(pow(height / 900, 1.5), 0.3), 1) }
+
     private var lastPointer = SIMD2<Double>(0.5, 0.5)
 
     /// The strands, and what travels on them.
@@ -268,7 +271,7 @@ package final class FlowRenderer {
             e.setVertexBytes(&below, length: MemoryLayout<Frame>.stride, index: 0)
             e.setFragmentBytes(&below, length: MemoryLayout<Frame>.stride, index: 0)
             e.setFragmentTexture(gpu.noise, index: 0)
-            streams(e, scene, links: links, dust: 0.25)
+            streams(e, scene, links: links, dust: 0.25 * Self.room(Double(frame.size.y) / scale))
             if let nodes {
                 e.setRenderPipelineState(gpu.pipeline(.node))
                 e.setVertexBuffer(nodes, offset: 0, index: 1)

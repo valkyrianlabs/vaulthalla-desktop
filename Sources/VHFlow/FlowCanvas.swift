@@ -92,8 +92,9 @@ final class FlowCanvas: MetalCanvas {
 
     /// What just happened, each shown once.
     func play(_ events: [FlowEvent]) {
-        // Nobody sees a hidden window, and it isn't news any more when they come back: how things stand then says it.
-        guard let renderer, !events.isEmpty, mode != .paused else { return }
+        // Nobody sees a hidden window, and it isn't news any more when they come back: how things stand then says it. One that
+        // is seen behind another holds still and says it as a still does.
+        guard let renderer, !events.isEmpty, isSeen else { return }
         #if DEBUG
         // `-VHDebugHomeEventHold 0.4`: what happened stands still so many seconds in, for a picture of it.
         if let hold = UserDefaults.standard.object(forKey: "VHDebugHomeEventHold") { renderer.holdEvents(at: (hold as? NSString)?.doubleValue ?? 0) }

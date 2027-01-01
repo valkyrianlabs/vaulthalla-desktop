@@ -85,7 +85,7 @@ extension FlowSimulation {
                 let heading = atan2(ahead.y - before.y, (ahead.x - before.x) * camera.aspect)
                 let there = Self.smooth(one.age / 0.14) * Self.smooth(-landed / 0.10)
                 out.append(MomentInstance(
-                    place: SIMD4(SIMD3<Float>(spot(at)), 0.080), color: SIMD4(style.color, Float(there)),
+                    place: SIMD4(SIMD3<Float>(spot(at)), 0.092), color: SIMD4(style.color, Float(there)),
                     params: SIMD4((one.event.kind == .started ? MomentMark.arrow : .none).rawValue, 0, -1, Float(there)),
                     extra: SIMD4(shown, Float(heading), 1, -1), mark: SIMD4(0, 0, 1.25, 1)))
             }
