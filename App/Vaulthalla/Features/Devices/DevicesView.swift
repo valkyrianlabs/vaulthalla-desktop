@@ -105,6 +105,11 @@ private struct DevicesScreen: View {
         .observing(list)
         .observing(session)
         .observing(own)
+        .answersPalette(when: offer.account != nil) { target in
+            guard target == .run(.pairDevice(node.id)) else { return false }
+            (pairingAccount, pairing) = (offer.account, true)
+            return true
+        }
         .vaulthallaSheet(isPresented: $pairing) {
             PairDeviceSheet(node: node, account: pairingAccount)
         }

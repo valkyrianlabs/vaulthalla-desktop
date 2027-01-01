@@ -142,6 +142,11 @@ private struct VaultsScreen: View {
             }
         }
         .finderRemovalFlow()
+        .answersPalette { target in
+            guard target == .run(.newVault(node.id)) else { return false }
+            creating = true
+            return true
+        }
         .task(id: model.vaultToShow) {
             guard let vault = model.vaultToShow else { return }
             model.vaultToShow = nil

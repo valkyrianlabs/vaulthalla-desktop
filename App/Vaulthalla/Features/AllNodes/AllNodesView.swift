@@ -98,6 +98,14 @@ struct AllNodesView: View {
         }
         .scrollContentBackground(.hidden)
         .task { await model.linkedServers.watch() }
+        .answersPalette { target in
+            switch target {
+            case .run(.linkServers): linking = .link(nil, nil)
+            case .run(.acceptLink(let node)): linking = .accept(node)
+            default: return false
+            }
+            return true
+        }
         .vaulthallaSheet(item: $linking) { sheet in
             switch sheet {
             case .link(let first, let second, let byAddress):

@@ -39,6 +39,8 @@ struct AppCommands: Commands {
             }
         }
 
+        PaletteCommands(model: model)
+
         // The visible screen refetches what it shows.
         CommandGroup(before: .sidebar) {
             Button("Refresh") { model.refreshVisible() }

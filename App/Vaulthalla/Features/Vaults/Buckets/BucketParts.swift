@@ -22,6 +22,11 @@ extension NodeQueries {
     }
 }
 
+extension Ws.Storage.Vault.Sync.Response {
+    /// What became of Sync Now.
+    var words: String { status == "rerun_queued" ? "A sync is running. Another one follows." : "Sync started" }
+}
+
 extension SettingAvailability {
     /// Whether this account may change where a vault is kept: editing it and rotating encryption keys, as the node asks
     /// for. The vault's own sync permission and the credential's are the node's to check. Nil: not known yet.

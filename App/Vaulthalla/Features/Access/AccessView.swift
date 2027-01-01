@@ -1,6 +1,7 @@
 import SwiftUI
 import VHContract
 import VHCore
+import VHHome
 import VHNodes
 
 /// Users, groups and roles on one node (the web console's Access area), each a sortable table with an inspector.
@@ -143,6 +144,7 @@ private struct AccessScreen: View {
             sheetContent(sheet, actor: actor)
         }
         .onChange(of: roleKind) { roleSelection = nil }
+        .answersPalette(answer)
         .task(id: model.personToShow) {
             guard let person = model.personToShow else { return }
             model.personToShow = nil
@@ -236,6 +238,20 @@ private struct AccessScreen: View {
         case .groups: sheet = .newGroup
         case .roles: sheet = .newRole(roleKind)
         }
+    }
+
+    private func answer(_ target: PaletteTarget) -> Bool {
+        switch target {
+        case .access(node.id, let page): tab = AccessTab(rawValue: page.rawValue) ?? .users
+        case .person(node.id, let id): (tab, userSelection, showsInspector, filter) = (.users, [id], true, "")
+        case .group(node.id, let id): (tab, groupSelection, showsInspector, filter) = (.groups, id, true, "")
+        case .run(.newUser(node.id)): (tab, sheet) = (.users, .newUser)
+        case .run(.newGroup(node.id)): (tab, sheet) = (.groups, .newGroup)
+        case .run(.newAdminRole(node.id)): (tab, roleKind, sheet) = (.roles, .admin, .newRole(.admin))
+        case .run(.newVaultRole(node.id)): (tab, roleKind, sheet) = (.roles, .vault, .newRole(.vault))
+        default: return false
+        }
+        return true
     }
 
     private func present(_ next: AccessSheet) {

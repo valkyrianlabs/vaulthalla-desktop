@@ -42,6 +42,8 @@ struct VaultPage: View {
     @State private var configuring: VaultSettingsSheet.Tab?
     @State private var addsBucket = false
     @State private var scroll = ArtScroll()
+    /// The palette led to its trends.
+    @State private var trendsAsked: UUID?
 
     private static let headerHeight: CGFloat = 184
 
@@ -129,6 +131,12 @@ struct VaultPage: View {
                         }
                         if reader.hasTrends {
                             VaultTrends(reader: reader)
+                                .landsHere(trendsAsked)
+                                .answersPalette { target in
+                                    guard target == .vaultTrends(node.id, vault.id) else { return false }
+                                    trendsAsked = UUID()
+                                    return true
+                                }
                         }
                     }
                 }
