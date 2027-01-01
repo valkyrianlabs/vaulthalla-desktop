@@ -7,7 +7,7 @@ public import Observation
 ///   every window shows a lock screen and the menu bar panel shows "Locked" until one identity check passes. It locks
 ///   again when the app quits, when its last window closes, after the idle period without a keyboard or pointer event,
 ///   when the screen locks, the Mac sleeps or another user takes over the screen, and on Lock Vaulthalla.
-/// - **The sensitive views** (Recovery Keys, Credentials, Access, Lockboxes; off by default), which ask before they
+/// - **The sensitive views** (Recovery Keys, Credentials, Access, Lockboxes, Audit Trail; off by default), which ask before they
 ///   show and lock again on the Mac's own events. While the app lock is on and unlocked they don't ask a second time.
 /// - **Pausing AI apps** while the app is locked (off by default; only meaningful with the app lock on), published
 ///   through ``onAgentPauseChange`` for the bundled MCP bridge.

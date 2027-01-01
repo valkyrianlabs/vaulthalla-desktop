@@ -10,6 +10,7 @@ struct DetailView: View {
         Group {
             if let node = model.selectedNode, model.nodePage != .allNodes {
                 nodePage(node)
+                    .readsRole(on: node)
                     .navigationSubtitle(node.displayName)
                     .offersSetupGuide(for: node)
                     .id(node.id)
@@ -58,6 +59,9 @@ struct DetailView: View {
             AllNodesView().navigationTitle("All Nodes")
         case .section(let section):
             sectionView(section, node: node).navigationTitle(section.title)
+        case .unavailable(.audit):
+            // It knows why: the role, the server's version or the connection.
+            sectionView(.audit, node: node).navigationTitle(NodeSection.audit.title)
         case .unavailable(let section):
             NodePage(node: node, section: section) {
                 Panel {
@@ -94,6 +98,7 @@ struct DetailView: View {
         case .email: SensitiveGate(title: "Email") { EmailView(node: node) }
         case .recoveryKeys: SensitiveGate(title: "Recovery Keys") { RecoveryKeysView(node: node) }
         case .devices: DevicesView(node: node)
+        case .audit: SensitiveGate(title: "Audit Trail") { AuditView(node: node) }
         }
     }
 }

@@ -46,7 +46,7 @@ struct SecuritySettingsView: View {
             Section {
                 Toggle(isOn: Binding(get: { lock.sensitiveViewsRequired },
                                      set: { on in Task { await lock.setSensitiveViewsRequired(on) } })) {
-                    Text("Ask before showing Recovery Keys, Credentials and Access")
+                    Text("Ask before showing Recovery Keys, Credentials, Access and the Audit Trail")
                     Text(lock.isEnabled
                          ? "While Vaulthalla is unlocked by the check above, these views don't ask a second time."
                          : "Uses Touch ID or your Mac's password. Locks again when the screen locks or the Mac sleeps.")
@@ -54,7 +54,7 @@ struct SecuritySettingsView: View {
             } header: {
                 Text("Sensitive views")
             } footer: {
-                caption("Protects Recovery Keys, Credentials, Lockboxes and Access from a glance or a click. It guards "
+                caption("Protects Recovery Keys, Credentials, Lockboxes, Access and the Audit Trail from a glance or a click. It guards "
                         + "the views only: key backups, sessions and Finder keep working either way.")
             }
 
@@ -192,7 +192,7 @@ private struct GateTable: View {
             stops: "This app's windows and menu bar panel; with the pause switch, the AI bridge on this Mac.",
             doesNot: "Finder, sync, an AI app's own pairing, the node, or other Macs."),
         Row(gate: "Sensitive views (this Mac)",
-            stops: "A glance at Recovery Keys, Credentials, Lockboxes and Access.",
+            stops: "A glance at Recovery Keys, Credentials, Lockboxes, Access and the Audit Trail.",
             doesNot: "Anything else in the app, or any agent."),
     ]
 

@@ -23,7 +23,7 @@ nonisolated final class PreviewTransport: NodeTransport {
 
     /// Feature folders' own canned answers (`PreviewFeature`), asked in order for commands answered nowhere here. All
     /// Nodes first: with `-VHDebugLinkBoth` it answers Studio's vault roles, which Access refuses for that account.
-    static let features: [any PreviewFeature.Type] = [VaultPagePreviewData.self, AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, SyncPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, LockboxesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, OpaqueCopiesPreviewData.self, KeyBackupPreviewData.self, VaultBucketsPreviewData.self, ServerSpacePreviewData.self, EmailPreviewData.self, TrashPreviewData.self, SetupGuidePreviewData.self]
+    static let features: [any PreviewFeature.Type] = [AuditPreviewData.self, VaultPagePreviewData.self, AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, SyncPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, LockboxesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, OpaqueCopiesPreviewData.self, KeyBackupPreviewData.self, VaultBucketsPreviewData.self, ServerSpacePreviewData.self, EmailPreviewData.self, TrashPreviewData.self, SetupGuidePreviewData.self]
 
     init(_ scenario: Scenario, buckets: VaultBucketsPreviewData.Scene = .chosen) {
         self.scenario = scenario
@@ -35,6 +35,7 @@ nonisolated final class PreviewTransport: NodeTransport {
         try? await Task.sleep(for: .milliseconds(120))
         try await HealthScene.hold(R.command)
         try VaultPagePreviewData.hold(R.command)
+        try await AuditPreviewData.hold(R.command)
         let answer = try self.answer(R.command, payload)
         guard let typed = answer as? R.Response else {
             throw .contractMismatch("preview data has no \(R.command.rawValue) answer")

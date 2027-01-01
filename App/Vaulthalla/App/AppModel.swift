@@ -80,6 +80,8 @@ final class AppModel {
     var inspectedFinding: InspectedFinding?
     /// The vault the list of vaults should select (``closeVaultPage()``); the list reads it and sets it back to nil.
     var vaultToShow: Int64?
+    /// The account the list of users should select (``openPerson(_:on:)``); the list reads it and sets it back to nil.
+    var personToShow: Int64?
     /// The vault whose page the Vaults section shows (``openVaultPage(_:on:)``); nil shows the list.
     var vaultPage: VaultPageFocus?
     /// The mirrored vault whose detail the Mirrored Vaults page shows (``openMirror(_:on:)``); nil shows the list.

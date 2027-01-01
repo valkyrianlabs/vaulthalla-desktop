@@ -20,6 +20,7 @@ extension NodeSection {
         case .email: "Email"
         case .recoveryKeys: "Recovery Keys"
         case .devices: "Devices"
+        case .audit: "Audit Trail"
         }
     }
 
@@ -40,6 +41,7 @@ extension NodeSection {
         case .email: "envelope"
         case .recoveryKeys: "key.horizontal"
         case .devices: "laptopcomputer.and.iphone"
+        case .audit: "list.bullet.rectangle"
         }
     }
 
@@ -61,6 +63,7 @@ extension NodeSection {
         case .email: "How this server sends alerts, recaps and security notices, and who gets them."
         case .recoveryKeys: "Vault key backups to 1Password and their status."
         case .devices: "Devices paired with this node, including this Mac."
+        case .audit: "Who did what on this server, when and from where. Looking at it is recorded too."
         }
     }
 }
