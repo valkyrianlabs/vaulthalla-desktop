@@ -17,6 +17,7 @@ public enum NodeSection: String, CaseIterable, Identifiable, Codable, Sendable {
     case email
     case recoveryKeys
     case devices
+    case audit
 
     public var id: Self { self }
 }

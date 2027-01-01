@@ -143,6 +143,11 @@ private struct AccessScreen: View {
             sheetContent(sheet, actor: actor)
         }
         .onChange(of: roleKind) { roleSelection = nil }
+        .task(id: model.personToShow) {
+            guard let person = model.personToShow else { return }
+            model.personToShow = nil
+            (tab, filter, userSelection, showsInspector) = (.users, "", [person], true)
+        }
         #if DEBUG
         .task { await debugSetup() }
         #endif

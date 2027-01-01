@@ -42,6 +42,8 @@ import VHNodes
 /// a row of it (`finding` the finding of `-VHDebugHealth vault`), `-vaultTrendsOpen YES -VHDebugVaultTrends 24|168|720` its trends over that time, and
 /// `-VHDebugVaultScene denied|part|older|new` sets who looks and at what (`VaultPagePreviewData`);
 /// `-VHDebugRun <id>`, with `1:vaults -VHDebugVault 3`, opens one of the vault's recorded sync runs;
+/// `1:audit` with `-VHDebugAudit full|empty|nothing|search|intact|broken|checking|denied|older|loading|failed|lost|stuck` shows a server's audit
+/// trail that way (`AuditPreviewData`), and `-VHDebugAuditSelect <number>` opens an entry;
 /// `-VHDebugSetupGuide <question id>|summary` opens a new server's setup guide there, `-VHDebugSetupGuideAnswered YES` with
 /// the recommended answers given (`SetupGuidePreviewData`);
 /// `-VHDebugVaultTrash YES`, with `-VHDebugVault <id>`, opens its settings on its trash;
