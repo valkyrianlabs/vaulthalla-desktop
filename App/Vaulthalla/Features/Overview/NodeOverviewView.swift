@@ -303,7 +303,7 @@ private struct DevicesSummaryPanel: View {
         }
         .observing(session)
         .observing(devices)
-        .sheet(isPresented: $pairing) {
+        .vaulthallaSheet(isPresented: $pairing) {
             PairDeviceSheet(node: node, account: account)
         }
     }

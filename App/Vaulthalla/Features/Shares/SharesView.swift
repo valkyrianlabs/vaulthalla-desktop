@@ -120,6 +120,7 @@ private struct SharesScreen: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows)
+                        .pageTable()
                         .fillsRemainingHeight()
                 }
             }
@@ -136,19 +137,19 @@ private struct SharesScreen: View {
         // The content's own minimum width must not reach the inspector's split view: a Table's column
         // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
+        .inspector(isPresented: Binding(get: { showsInspector && rows.contains { $0.id == selection } }, set: { showsInspector = $0 })) {
             inspector(rows: rows)
                 .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar { toolbar(vaults: vaults.value?.vaults ?? [], policy: policy) }
-        .sheet(isPresented: $creating) {
+        .vaulthallaSheet(isPresented: $creating) {
             ShareLinkSheet(node: node, queries: queries, purpose: .new(nil, vaultID: scope.vaultID)) { share, link in
                 issued[share.id] = link
                 fresh = (share.id, ShareRow.title(of: share), link)
                 selection = share.id
             }
         }
-        .sheet(item: $editing) { row in
+        .vaulthallaSheet(item: $editing) { row in
             ShareLinkSheet(node: node, queries: queries, purpose: .change(row)) { share, link in
                 issued[share.id] = link
                 fresh = (share.id, ShareRow.title(of: share), link)
@@ -215,8 +216,7 @@ private struct SharesScreen: View {
                 .help(policy.loaded && policy.modes.isEmpty ? "Sharing is turned off on this node" : "Share a file or folder (⌥⌘N)")
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }
-                .help(showsInspector ? "Hide the inspector" : "Show the inspector")
+            InspectorButton(isShown: $showsInspector, hasSubject: selection != nil)
         }
     }
 

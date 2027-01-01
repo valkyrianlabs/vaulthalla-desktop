@@ -58,9 +58,10 @@ struct DeviceTable: View {
             }
 
             table(rows)
-                .fillsRemainingHeight()
+                .pageTable()
+                .fillsRemainingHeight(minHeight: Theme.tableHeight(rows: rows.count))
         }
-        .sheet(item: $renaming) { row in
+        .vaulthallaSheet(item: $renaming) { row in
             RenameDeviceSheet(device: row.device, queries: queries)
         }
         .confirmationDialog(revoking.map { "Revoke “\(DeviceFormat.label($0.name))”?" } ?? "", isPresented: Binding(

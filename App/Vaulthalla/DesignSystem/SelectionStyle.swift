@@ -11,8 +11,38 @@ extension View {
     /// An inspector column on the panel colour, not the system's grey.
     func inspectorColumn(min: CGFloat = 300, ideal: CGFloat = 340, max: CGFloat = 460) -> some View {
         scrollContentBackground(.hidden)
+            // Something short (an error, a spinner) still has the whole column behind it.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { Color.canvasRaised.ignoresSafeArea() }
             .inspectorColumnWidth(min: min, ideal: ideal, max: max)
+    }
+
+    /// A sheet on the panel colour, not the system's material, which takes its tint from the desktop picture.
+    func vaulthallaSheet(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
+                         @ViewBuilder content: @escaping () -> some View) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().presentationBackground(Color.canvasRaised) }
+    }
+
+    /// ``vaulthallaSheet(isPresented:onDismiss:content:)`` for one item.
+    func vaulthallaSheet<Item: Identifiable>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+                                             @ViewBuilder content: @escaping (Item) -> some View) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { content($0).presentationBackground(Color.canvasRaised) }
+    }
+
+    /// A table that is the page: its text starts where the page's title does, not at the sidebar's edge.
+    func pageTable() -> some View { padding(.leading, Theme.pagePadding - 18) }
+}
+
+/// Shows or hides the inspector beside a table. It opens with what is selected: an empty one only takes the table's room.
+struct InspectorButton: View {
+    @Binding var isShown: Bool
+    var hasSubject: Bool
+
+    var body: some View {
+        Button("Inspector", systemImage: "sidebar.trailing") { isShown.toggle() }
+            .keyboardShortcut("i", modifiers: [.command, .option])
+            .disabled(!hasSubject)
+            .help(isShown && hasSubject ? "Hide the inspector (⌥⌘I)" : "Show the inspector (⌥⌘I)")
     }
 }
 

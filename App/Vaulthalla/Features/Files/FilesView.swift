@@ -182,19 +182,19 @@ private struct FilesScreen: View {
         }
         // Node ▸ Vault in the menu bar, with ⌃⌘1…⌃⌘9, while Files shows.
         .focusedSceneValue(\.filesVaultMenu, vaultMenu(vaults))
-        .sheet(isPresented: $openingByID) {
+        .vaulthallaSheet(isPresented: $openingByID) {
             OpenVaultSheet { id in workspace.open(vault: id, name: nil) }
         }
-        .sheet(item: $sharing) { item in
+        .vaulthallaSheet(item: $sharing) { item in
             ShareLinkSheet(node: node, queries: queries, purpose: .new(item, vaultID: item.vaultID))
         }
-        .sheet(item: $recoveryTarget) { item in
+        .vaulthallaSheet(item: $recoveryTarget) { item in
             if let vaultID = workspace.vaultID {
                 RecoveryHistorySheet(item: item, vaultID: vaultID, node: node, queries: queries)
             }
         }
         // Only its buttons close it, each request by itself: another drop may be waiting behind it.
-        .sheet(item: Binding(get: { replacing.first }, set: { _ in })) { request in
+        .vaulthallaSheet(item: Binding(get: { replacing.first }, set: { _ in })) { request in
             ReplaceSheet(question: request.question) { choice in
                 replacing.removeAll { $0.id == request.id }
                 Task { replaceAsking = await ReplaceAsking.current(on: queries) }
@@ -203,13 +203,13 @@ private struct FilesScreen: View {
             }
         }
         .task { replaceAsking = await ReplaceAsking.current(on: queries) }
-        .sheet(isPresented: $showingTrash) {
+        .vaulthallaSheet(isPresented: $showingTrash) {
             if let vaultID = workspace.vaultID {
                 TrashSheet(vaultID: vaultID, vaultName: workspace.vaultName ?? "this vault", queries: queries)
             }
         }
         .task(id: confirmingDelete.isEmpty) { await loadUndoText() }
-        .sheet(item: $serverSpace) { request in
+        .vaulthallaSheet(item: $serverSpace) { request in
             ServerSpaceSheet(request: request, queries: queries)
                 .environment(queries)
         }

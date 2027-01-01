@@ -168,6 +168,8 @@ struct VerificationList: View {
                             .labelStyle(.titleAndIcon)
                     }
                     .font(.bodyText)
+                    .lineLimit(1)
+                    .fixedSize()
                 }
             }
         }

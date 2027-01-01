@@ -61,7 +61,7 @@ struct MirrorHeldChangesPanel: View {
                 .foregroundStyle(.fgMuted)
         }
         .observing(list, polling: MirrorPolling.list)
-        .sheet(item: $discarding) { item in
+        .vaulthallaSheet(item: $discarding) { item in
             MirrorQuestionSheet(systemImage: "trash", title: MirrorOfferCopy.heldDiscardTitle,
                                 message: MirrorOffers.discardBody(item), confirmLabel: MirrorOfferCopy.heldDiscard,
                                 destructive: true) {

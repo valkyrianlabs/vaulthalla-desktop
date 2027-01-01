@@ -72,7 +72,7 @@ struct RecoveryKeysScreen: View {
         }
         // A Table's column minimums plus the inspector must not push the split view past the window (layout loop).
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
+        .inspector(isPresented: Binding(get: { showsInspector && rows.contains { $0.id == selection } }, set: { showsInspector = $0 })) {
             inspector(rows)
                 .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
@@ -89,19 +89,18 @@ struct RecoveryKeysScreen: View {
                     .help("Ask the nodes and 1Password again")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }
-                    .help(showsInspector ? "Hide the inspector" : "Show the inspector")
+                InspectorButton(isShown: $showsInspector, hasSubject: selection != nil)
             }
         }
         .task(id: nodes.map(\.id)) { await openScreen() }
-        .sheet(item: Binding(get: { keys.run }, set: { keys.run = $0 })) { run in
+        .vaulthallaSheet(item: Binding(get: { keys.run }, set: { keys.run = $0 })) { run in
             KeySyncSheet(run: run)
         }
-        .sheet(item: $restoring) { row in
+        .vaulthallaSheet(item: $restoring) { row in
             RestoreKeysSheet(row: row, keys: keys)
         }
         #if DEBUG
-        .sheet(isPresented: $debugSettings) {
+        .vaulthallaSheet(isPresented: $debugSettings) {
             OnePasswordSettingsView()
                 .frame(width: 520, height: 520)
         }
@@ -281,6 +280,7 @@ struct RecoveryKeysScreen: View {
             Spacer(minLength: 0)
         } else {
             table(rows)
+                .pageTable()
         }
     }
 

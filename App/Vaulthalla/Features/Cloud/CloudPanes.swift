@@ -231,7 +231,7 @@ private struct CloudServersPane: View {
                 }
             }
         }
-        .sheet(item: $policyReview) { review in
+        .vaulthallaSheet(item: $policyReview) { review in
             RecoveryPolicySheet(review: review) { targets in
                 policyReview = nil
                 Task { await cloud.confirmRecoveryPolicy(review, on: targets) }

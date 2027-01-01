@@ -59,6 +59,7 @@ struct UsersPane: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows)
+                        .pageTable()
                         .fillsRemainingHeight()
                     MutationError(error: update.error)
                         .padding(Theme.pagePadding / 2)

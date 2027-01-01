@@ -93,7 +93,7 @@ struct VaultFirstBucketTab: View {
             hasOpened = true
             if manage.isAvailable, operation == nil { sheet = .add }
         }
-        .sheet(item: $sheet, onDismiss: leave) { sheet in
+        .vaulthallaSheet(item: $sheet, onDismiss: leave) { sheet in
             Group {
                 switch sheet {
                 case .add:

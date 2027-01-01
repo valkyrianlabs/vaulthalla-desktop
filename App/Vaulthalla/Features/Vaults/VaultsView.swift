@@ -82,6 +82,7 @@ private struct VaultsScreen: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows, finderEligible: finderEligible)
+                        .pageTable()
                         .fillsRemainingHeight()
                 }
             }
@@ -98,7 +99,7 @@ private struct VaultsScreen: View {
         // The content's own minimum width must not reach the inspector's split view: a Table's column
         // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
+        .inspector(isPresented: Binding(get: { showsInspector && rows.contains { $0.id == selection } }, set: { showsInspector = $0 })) {
             inspector(rows: rows, finderEligible: finderEligible)
                 .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
@@ -117,11 +118,10 @@ private struct VaultsScreen: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
-                Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }
-                    .help(showsInspector ? "Hide the inspector" : "Show the inspector")
+                InspectorButton(isShown: $showsInspector, hasSubject: selection != nil)
             }
         }
-        .sheet(isPresented: $showsIdentityChecks) {
+        .vaulthallaSheet(isPresented: $showsIdentityChecks) {
             NodeIdentitySheet(node: node, queries: queries)
                 .environment(queries)
         }
@@ -129,11 +129,11 @@ private struct VaultsScreen: View {
             selection = $0.id
             if firstVault { showsInspector = true }
         }
-        .sheet(item: $configuring) { opened in
+        .vaulthallaSheet(item: $configuring) { opened in
             VaultSettingsSheet(vault: opened.row.vault, node: node, queries: queries, tab: opened.tab,
                                addsBucket: opened.addsBucket)
         }
-        .sheet(item: $deleting) { row in
+        .vaulthallaSheet(item: $deleting) { row in
             DeleteVaultSheet(vault: row.vault, node: node, queries: queries) {
                 if selection == row.id { selection = nil }
             }

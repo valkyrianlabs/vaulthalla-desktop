@@ -25,6 +25,7 @@ struct Sidebar: View {
     /// The mouse-down (`NSEvent.eventNumber`) a node-row click was last handled for: the selection change and the
     /// row's tap both report a click, and it must act once.
     @State private var handledClick: Int?
+    @FocusState private var isListFocused: Bool
 
     var body: some View {
         // The owner's order (design/lite-node.md, step 10): Home, then This Mac, then the Servers, then Vaulthalla Cloud.
@@ -91,6 +92,9 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        // The arrow keys walk the pages from the start, and no toolbar button wears the focus ring at launch.
+        .focused($isListFocused)
+        .defaultFocus($isListFocused, true)
         .vaulthallaSelection(selection.wrappedValue)
         .scrollContentBackground(.hidden)
         .background { Color.rail.ignoresSafeArea() }

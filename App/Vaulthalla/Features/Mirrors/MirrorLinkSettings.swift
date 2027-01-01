@@ -61,7 +61,7 @@ struct MirrorLinkSettingsPanel: View {
         .overlay {
             RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous).strokeBorder(.line, lineWidth: 1)
         }
-        .sheet(item: $open) { peer in
+        .vaulthallaSheet(item: $open) { peer in
             MirrorLinkSettingsSheet(queries: queries, peer: peer, rows: rows)
         }
         #if DEBUG

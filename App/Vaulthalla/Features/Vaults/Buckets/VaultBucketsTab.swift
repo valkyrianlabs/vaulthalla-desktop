@@ -55,7 +55,7 @@ struct VaultBucketsTab<StorageOptions: View>: View {
         .onChange(of: isRunning) { _, running in
             if !running { queries.refreshBuckets() }
         }
-        .sheet(item: $sheet) { sheet in
+        .vaulthallaSheet(item: $sheet) { sheet in
             Group {
                 switch sheet {
                 case .add:

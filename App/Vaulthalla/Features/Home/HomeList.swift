@@ -262,6 +262,7 @@ private struct HomeAttentionRow: View {
         .padding(.vertical, 6)
         .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))
         .contentShape(Rectangle())
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: Theme.radiusControl))
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
     }
@@ -439,6 +440,7 @@ private struct HomeRow<Content: View>: View {
         .padding(.vertical, 6)
         .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))
         .contentShape(Rectangle())
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: Theme.radiusControl))
         .onTapGesture(perform: action)
         .onHover { hovering = $0 }
         .help(help)

@@ -397,7 +397,7 @@ struct OpenLockboxSheet: View {
         .interactiveDismissDisabled(finishing)
         .task(id: attempt) { await open() }
         .onDisappear(perform: forget)
-        .sheet(item: $savingToOnePassword) { box in
+        .vaulthallaSheet(item: $savingToOnePassword) { box in
             if let onePassword {
                 SaveToOnePasswordSheet(opened: box.opened, nodeName: node.displayName, access: onePassword) { next in
                     savedToOnePassword = true

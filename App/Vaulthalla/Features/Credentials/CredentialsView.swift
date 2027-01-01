@@ -73,6 +73,7 @@ private struct CredentialsScreen: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows, usageKnown: vaults.value != nil)
+                        .pageTable()
                         .fillsRemainingHeight()
                 }
             }
@@ -88,10 +89,10 @@ private struct CredentialsScreen: View {
                     .keyboardShortcut("n", modifiers: [.command, .shift])
             }
         }
-        .sheet(item: $sheet) { mode in
+        .vaulthallaSheet(item: $sheet) { mode in
             CredentialSheet(mode: mode, queries: queries)
         }
-        .sheet(item: $deleting) { row in
+        .vaulthallaSheet(item: $deleting) { row in
             DeleteCredentialSheet(row: row, queries: queries) {
                 if selection == row.id { selection = nil }
             }

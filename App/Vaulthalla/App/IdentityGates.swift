@@ -176,6 +176,8 @@ struct AppLockScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.canvas)
+        .containerBackground(Color.canvas, for: .window)
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .preferredColorScheme(.dark)
         .tint(.accentFill)
     }

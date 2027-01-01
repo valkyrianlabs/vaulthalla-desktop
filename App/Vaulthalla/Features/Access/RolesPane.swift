@@ -73,6 +73,7 @@ struct RolesPane: View {
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 12)
                 table(rows)
+                    .pageTable()
                     .fillsRemainingHeight()
             }
         }
@@ -281,7 +282,7 @@ private struct RoleInspector: View {
             }
             .padding(16)
         }
-        .sheet(isPresented: $deleting) {
+        .vaulthallaSheet(isPresented: $deleting) {
             DeleteRoleSheet(role: role, kind: kind, queries: queries)
         }
     }

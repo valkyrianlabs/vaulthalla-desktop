@@ -49,7 +49,7 @@ private struct EmailScreen: View {
             }
         }
         .observing(config)
-        .sheet(item: $sheet) { sheet in
+        .vaulthallaSheet(item: $sheet) { sheet in
             if let settings = config.value {
                 switch sheet {
                 case .delivery: EmailDeliverySheet(node: node, settings: settings, queries: queries)

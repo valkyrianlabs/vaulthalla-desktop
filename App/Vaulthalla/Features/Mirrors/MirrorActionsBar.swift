@@ -38,7 +38,7 @@ struct MirrorActionsBar: View {
             }
         }
         // Without a presenter above (a preview), the bar presents its own sheets.
-        .sheet(item: $local) { MirrorActionSheetContent(request: $0, node: node, queries: queries) }
+        .vaulthallaSheet(item: $local) { MirrorActionSheetContent(request: $0, node: node, queries: queries) }
         #if DEBUG
         .task { openDebugAction(actions) }
         #endif
@@ -153,7 +153,7 @@ struct MirrorActionPresenter: ViewModifier {
                 let binding = $request
                 if present == nil { present = PresentMirrorAction { binding.wrappedValue = $0 } }
             }
-            .sheet(item: $request, onDismiss: refresh) {
+            .vaulthallaSheet(item: $request, onDismiss: refresh) {
                 MirrorActionSheetContent(request: $0, node: node, queries: queries)
             }
     }

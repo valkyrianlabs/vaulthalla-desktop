@@ -36,7 +36,7 @@ private struct SetupGuideWatcher: View {
             .onChange(of: state.value?.status, initial: true) { _, status in
                 if let status, SetupGuideOffer(status: status) == .open, model.sheet == nil { model.setupGuideNode = node.id }
             }
-            .sheet(isPresented: Binding(get: { model.setupGuideNode == node.id },
+            .vaulthallaSheet(isPresented: Binding(get: { model.setupGuideNode == node.id },
                                         set: { if !$0 { model.setupGuideNode = nil } })) {
                 SetupGuideSheet(node: node, queries: queries)
             }

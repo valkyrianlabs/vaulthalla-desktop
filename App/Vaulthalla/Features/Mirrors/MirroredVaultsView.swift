@@ -70,7 +70,7 @@ private struct MirrorListScreen: View {
         let opaqueSupported = OpaqueCopies.supported(queries.supports(command: .mirrorOpaqueList))
         let opaque = opaqueSupported ? queries.query(Ws.Mirror.Opaque.List.self) : nil
 
-        VStack(alignment: .leading, spacing: 0) {
+        FillingPage {
             SectionHeader(eyebrow: node.displayName, title: MirrorCopy.title, subtitle: MirrorCopy.description) {
                 HStack(spacing: 12) {
                     let status = model.status(for: node)
@@ -124,8 +124,8 @@ private struct MirrorListScreen: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows(value.vaults))
-                        // At the smallest window the table gives way first, never the sentences around it.
-                        .fillsRemainingHeight(minHeight: 0)
+                        .pageTable()
+                        .fillsRemainingHeight(minHeight: Theme.tableHeight(rows: value.vaults.count))
                     opaqueCopies
                     linkSettings(linked, rows: mirrored)
                 }
@@ -133,10 +133,10 @@ private struct MirrorListScreen: View {
         }
         .observing(list, polling: MirrorPolling.list)
         .observing(peers, polling: MirrorPolling.list)
-        .sheet(isPresented: $adding) {
+        .vaulthallaSheet(isPresented: $adding) {
             AddMirrorSheet(queries: queries, mirrored: mirrored, peers: linked)
         }
-        .sheet(isPresented: $offeringOpaque) {
+        .vaulthallaSheet(isPresented: $offeringOpaque) {
             OfferOpaqueCopySheet(queries: queries, mirrored: mirrored, peers: linked.map(OpaqueCopies.OfferPeer.init))
         }
         #if DEBUG
