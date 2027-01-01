@@ -188,6 +188,41 @@ import VHCore
         #expect(node.count(of: "health.findings.list") == 2)
     }
 
+    /// What a view shows follows the action: the prefixes once ended in a dot, which matched no command.
+    @MainActor @Test func anActionRefetchesTheHealthQueriesAViewShows() async throws {
+        let node = FleetSamples.scriptedNode(status: "warning")
+        let state = Shared("active")
+        node.answer("health.findings.list") { _ in
+            .ok(["health": FleetSamples.json(Self.findings([Self.finding("system.db.warning", "warning", state: state.value)]))])
+        }
+        node.answer("health.finding.acknowledge") { _ in
+            state.value = "acknowledged"
+            return .ok(["health": FleetSamples.json(Self.findings([Self.finding("system.db.warning", "warning",
+                                                                                state: "acknowledged")]))])
+        }
+        node.answer("stats.dashboard.severity") { _ in .ok(Samples.severity(state.value == "active" ? "warning" : "healthy")) }
+        node.answer("storage.vault.list") { _ in .ok(["vaults": [Samples.vault(id: 1, name: "Photos")]]) }
+        let queries = NodeQueries(transport: node)
+        queries.protocolChanged(Self.negotiated(withFindings: true))
+        let findings = queries.query(Ws.Health.Findings.List.self, .init())
+        let severity = queries.query(Ws.Stats.Dashboard.Severity.self)
+        let vaults = queries.query(Ws.Storage.Vault.List.self)
+        let observers = [Task { await findings.observe() }, Task { await severity.observe() }, Task { await vaults.observe() }]
+        #expect(await until { findings.value != nil && severity.value != nil && vaults.value != nil })
+
+        guard case .success = await queries.perform(.acknowledge, findingClass: "system.db.warning") else {
+            throw TestFailure("the acknowledgement failed")
+        }
+        #expect(await until {
+            findings.value?.health.findings.first?.state == "acknowledged" && severity.value?.stats.overallStatus == "healthy"
+        })
+        #expect(node.count(of: "health.findings.list") == 2)
+        #expect(node.count(of: "stats.dashboard.severity") == 2)
+        #expect(node.count(of: "storage.vault.list") == 1)
+        for observer in observers { observer.cancel() }
+        for observer in observers { _ = await observer.value }
+    }
+
     @MainActor @Test func silenceSendsHowLongAndARefusalComesBack() async throws {
         let node = FleetSamples.scriptedNode(status: "warning")
         node.answer("health.finding.silence") { _ in .refuse("Needs admin.stats.manage.", code: "denied") }

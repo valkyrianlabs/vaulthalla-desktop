@@ -63,7 +63,7 @@ struct SyncRunStrip: View {
                 } else {
                     Text("No run is on record.").foregroundStyle(.fgSubtle)
                 }
-                Text("Runs are kept up to 30 days, and fewer on a busy server.")
+                Text("Runs are kept up to 30 days. A busy server keeps fewer of those that succeeded.")
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -322,7 +322,7 @@ struct NamedSyncRun: View {
                 if let run = answer.stats.runs.first(where: { $0.id == reference.runID }) {
                     SyncRunDetails(run: run, clock: clock)
                 } else {
-                    Text("This run is no longer on record. Runs are kept up to 30 days, and fewer on a busy server.")
+                    Text("This run is no longer on record. Runs are kept up to 30 days, and a busy server keeps fewer of those that succeeded.")
                         .foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }

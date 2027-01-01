@@ -277,7 +277,8 @@ extension NodeQueries {
         async -> Result<WsModel.HealthFindings, WsError>
     {
         let subject = subject.isEmpty ? nil : subject
-        let invalidating = ["health.", "stats.dashboard."]
+        // Prefixes as `invalidate(prefix:)` takes them: a command, or all under it. With a trailing dot nothing matched.
+        let invalidating = ["health", "stats.dashboard"]
         switch action {
         case .acknowledge:
             return Self.settle(await perform(Ws.Health.Finding.Acknowledge.self,
