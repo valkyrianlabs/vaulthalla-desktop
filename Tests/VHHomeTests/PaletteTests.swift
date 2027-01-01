@@ -59,7 +59,7 @@ import VHNodes
         ("dcmnts", "vault|1|atlas"), ("docuemnts", "vault|1|atlas"), ("mara", "user|7|atlas"), ("example.com", "user|7|atlas"),
         ("editors", "group|4|atlas"), ("report 2026", "share|s1|atlas"), ("cache hit", "trend|fs_cache_hit_rate|atlas"),
         ("new vault atlas", "do|vault|atlas"), ("sync archive", "do|sync|1|2|atlas"), ("fuse errors", "finding|atlas|system.fuse|system.fuse.error_rate_elevated"),
-        ("atlas", "server|atlas"), ("diary", "local|u1"), ("touch id", "settings|security"),
+        ("atlas", "server|atlas"), ("diary", "local|u1"), ("touch id", "settings|security"), ("stngs", "do|settings"),
     ])
     func finds(_ typed: String, _ id: String) throws {
         #expect(try #require(Self.find(typed).first).id == id)
@@ -85,6 +85,11 @@ import VHNodes
         let index = PaletteIndex([.init("a", .page, "Cost", target: .home), .init("b", .page, "Chosen settings", target: .home)])
         #expect(index.search("cost").flatMap(\.hits).map(\.id) == ["a"])
         #expect(PaletteIndex([.init("b", .page, "Chosen settings", target: .home)]).search("cost").flatMap(\.hits).map(\.id) == ["b"])
+    }
+
+    /// "fuse" is one letter from "use": that isn't said beside what is called so.
+    @Test func aTypoYieldsToARealMatch() {
+        #expect(Self.find("fuse").allSatisfy { $0.id != "access|users|atlas" })
     }
 
     // MARK: What comes first
@@ -130,6 +135,7 @@ import VHNodes
         // Not where the window is, not an action, not what is gone.
         #expect(sections[1].hits.map(\.id) == ["page|files|atlas", "page|home"])
         // What was done before, then what this server is for.
+        #expect(!sections[3].hits.contains { ["page|files|atlas", "page|home"].contains($0.id) }, "a place is there once")
         #expect(sections[2].hits.prefix(2).map(\.id) == ["do|addNode", "do|vault|atlas"])
     }
 

@@ -132,9 +132,9 @@ for size in 980x640 1100x700 1600x1000; do
     done
     # The command palette: nothing typed, each kind it finds, a long list further down, nothing found, no server, none connected, locked.
     # It is a window of its own, with a picture of its own.
-    for palette in "idle:-" "vault:doc" "finding:fuse" "trend:cache hit" "person:mara" "action:new" "page:gateway" "forgiving:stngs" \
-        "down:a -VHDebugPaletteDown 14" "nothing:zzqx" "none:- -VHDebugPaletteServers none" "away:- -VHDebugPaletteServers away" \
-        "locked:- -VHDebugLockScreen YES"; do
+    for palette in "idle:." "vault:doc" "finding:fuse" "trend:cache hit" "person:mara" "action:new" "page:gateway" "forgiving:stngs" \
+        "down:a -VHDebugPaletteDown 14" "nothing:zzqx" "none:. -VHDebugPaletteServers none" "away:. -VHDebugPaletteServers away" \
+        "locked:. -VHDebugLockScreen YES"; do
         png="$out/$size-palette-${palette%%:*}.png"
         typed="${palette#*:}"
         read -ra flags <<<"$([[ $typed == *" -VH"* ]] && echo "-VH${typed#* -VH}")"

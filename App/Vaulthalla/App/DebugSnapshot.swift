@@ -77,7 +77,7 @@ import VHNodes
 /// `-VHDebugKeys "tab;down;cmd+alt+i;..."` presses those keys before the capture and prints what has the focus after each
 /// (`wheel` turns the wheel over the page's table).
 /// `type:<text>` types, and `cmd+k` opens the command palette;
-/// `-VHDebugPalette <text>` opens the palette with that typed (`-` for nothing), `-VHDebugPaletteDown <rows>` goes down so far, and
+/// `-VHDebugPalette <text>` opens the palette with that typed (`.` for nothing), `-VHDebugPaletteDown <rows>` goes down so far, and
 /// `-VHDebugPaletteServers none|away` shows it without a server, or with none of them connected (`PalettePreview`). Its picture goes to
 /// `<name>.palette.png`, and how long it took to gather and to search is printed.
 /// `-VHDebugFrames YES` (any page, no snapshot needed) prints each live picture's frame rate to standard error.

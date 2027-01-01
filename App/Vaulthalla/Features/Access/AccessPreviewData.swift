@@ -521,7 +521,7 @@ nonisolated enum AccessPreviewData: PreviewFeature {
                                                 ("edit", "Rename groups."), ("delete", "Delete groups."),
                                                 ("add-member", "Add accounts to groups."),
                                                 ("remove-member", "Remove accounts from groups.")])
-            + perms("admin.vaults.self", [("view", "See vaults the account owns."), ("add", "Create vaults."),
+            + perms("admin.vaults.self", [("view", "See vaults the account owns."), ("create", "Create vaults."),
                                           ("edit", "Change own vaults."), ("delete", "Delete own vaults.")])
             + perms("admin.vaults.user", [("view", "See vaults owned by users."), ("edit", "Change users' vaults."),
                                           ("delete", "Delete users' vaults.")])

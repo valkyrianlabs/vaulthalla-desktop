@@ -96,6 +96,8 @@ public struct PaletteSource: Sendable, Equatable {
         public var groups: [Named<Int64>] = []
         public var shares: [Named<String>] = []
         public var findings: [NodeDigest.Alert] = []
+        /// What the Overview calls a finding, by ``HealthFindings/key(_:_:)``.
+        public var findingNames: [String: String] = [:]
         public var trends: [Trend] = []
         public var hasVaultTrends = false
         /// Whether new share links can be made there; nil until it says.
@@ -290,10 +292,12 @@ public enum PaletteCatalog {
         case .acknowledged: "Acknowledged"
         case .silenced: "Silenced"
         }
-        return PaletteEntry("finding|\(node.rawValue)|\(alert.id)", .finding, alert.title,
+        let key = HealthFindings.key(alert.code, alert.subject)
+        let title = source.servers.first { $0.id == node }?.findingNames[key] ?? alert.title
+        return PaletteEntry("finding|\(node.rawValue)|\(alert.id)", .finding, title,
                             detail: [state, alert.message].compactMap(\.self).joined(separator: ". "), place: name, node: node,
-                            words: "health finding problem \(alert.area.title)", weight: attention ? 2 : -8,
-                            target: .finding(node, HealthFindings.key(alert.code, alert.subject)), second: remedy,
+                            words: "health finding problem \(alert.title) \(alert.area.title)", weight: attention ? 2 : -8,
+                            target: .finding(node, key), second: remedy,
                             tone: HomeDashboard.tone(severity: alert.severity), needsAttention: attention)
     }
 
@@ -405,6 +409,7 @@ public enum PaletteCatalog {
         }
         if source.canRefresh { out.append(app("refresh", "Refresh", "reload update now", weight: 3, keys: "⌘R", .refresh)) }
         out.append(app("sidebar", source.isSidebarHidden ? "Show Sidebar" : "Hide Sidebar", "toggle panel", weight: 2, keys: "⌥⌘S", .toggleSidebar))
+        out.append(app("settings", "Settings", "preferences options", weight: 4, keys: "⌘,", .openSettings))
         if source.canLock { out.append(app("lock", "Lock Vaulthalla", "screen touch id hide", keys: "⌃⌘L", .lock)) }
         if source.canCheckForUpdates { out.append(app("updates", "Check for Updates", "version new", weight: 2, .checkForUpdates)) }
         out.append(app("report", "Report a Problem", "bug help support feedback", weight: 2, .reportProblem))

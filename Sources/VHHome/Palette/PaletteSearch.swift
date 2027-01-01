@@ -87,12 +87,15 @@ public struct PaletteIndex: Sendable {
             guard missing == 0 || token.canSlip(missing) else { return nil }
             let inside = row.title.place(of: token)
             let beside = row.beside.nearness(of: token)
-            if let inside, inside.points >= beside {
+            let isGuess = beside <= PaletteText.guess
+            // What is really written beside it says more than a guess at its title.
+            if let inside, inside.points >= beside, !inside.isLoose || isGuess {
                 points += inside.points
                 marks += inside.marks
                 if inside.isLoose { isLoose = true }
             } else if beside > 0 {
                 points += beside
+                if isGuess { isLoose = true }
             } else {
                 return nil
             }
@@ -122,16 +125,17 @@ public struct PaletteIndex: Sendable {
         }
         let all = rows.map(\.entry)
         let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let places = recents.ids.lazy.filter { $0 != here.place }.compactMap { byID[$0] }.filter(\.isPlace)
-        func isHere(_ entry: PaletteEntry) -> Bool { entry.node == nil || entry.node == here.node }
+        let places = Array(recents.ids.filter { $0 != here.place }.compactMap { byID[$0] }.filter(\.isPlace).prefix(5))
+        // Each once: a row is known by its entry.
+        let shown = Set(places.map(\.id))
         // Of the server on screen; on Home and the like, of the first that has any.
         let node = here.node ?? all.lazy.filter { $0.kind == .page }.compactMap(\.node).first
         return [
             section(.attention, all.filter(\.needsAttention), most: 4),
-            section(.recent, Array(places), most: 5),
+            section(.recent, places, most: 5),
             section(.kind(.action), rows.filter { $0.entry.kind == .action && ($0.entry.node == nil || $0.entry.node == node) }
                 .enumerated().sorted { ($1.element.lift, $0.offset) < ($0.element.lift, $1.offset) }.map(\.element.entry), most: 5),
-            section(.kind(.page), all.filter { $0.kind == .page && $0.id != here.place && ($0.node == nil || $0.node == node) }, most: 12),
+            section(.kind(.page), all.filter { $0.kind == .page && $0.id != here.place && !shown.contains($0.id) && ($0.node == nil || $0.node == node) }, most: 12),
         ].compactMap(\.self)
     }
 }
@@ -196,7 +200,7 @@ struct PaletteText: Sendable {
     struct Place {
         var points: Double
         var marks: [Range<Int>]
-        /// The letters are all there, in order, and that is all.
+        /// The letters are all there in order, or all but one: a guess, for when nothing better is found.
         var isLoose = false
     }
 
@@ -209,18 +213,20 @@ struct PaletteText: Sendable {
         }
         guard size > 1 else { return nil }
         if let spread = initials(token.letters) { return Place(points: 45, marks: spread.map { $0..<$0 + 1 }) }
-        if size >= 4, let near = words.first(where: { isNearly($0, token.letters) }) { return Place(points: 40, marks: [near]) }
+        if size >= 4, let near = words.first(where: { isNearly($0, token.letters) }) { return Place(points: 40, marks: [near], isLoose: true) }
         if size >= 3, let loose = scattered(token.letters) { return Place(points: 25, marks: loose.map { $0..<$0 + 1 }, isLoose: true) }
         return nil
     }
 
-    /// The same for what stands beside a title.
+    /// What a typo is worth beside a title.
+    static let guess = 8.0
+    /// The same as ``place(of:)`` for what stands beside a title.
     func nearness(of token: PaletteText) -> Double {
         if let found = find(token.letters) {
             if found.isWord { return 30 }
             if token.count > 2 { return 12 }
         }
-        return token.count >= 4 && words.contains { isNearly($0, token.letters) } ? 8 : 0
+        return token.count >= 4 && words.contains { isNearly($0, token.letters) } ? Self.guess : 0
     }
 
     /// At the start of a word if there is such a place, else the first.

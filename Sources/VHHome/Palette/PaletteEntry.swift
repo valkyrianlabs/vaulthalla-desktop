@@ -120,7 +120,7 @@ public enum PaletteSettings: String, Sendable, Hashable, CaseIterable {
 
 /// The app's own buttons and menu items.
 public enum PaletteAction: Sendable, Hashable {
-    case addNode, linkServers, lock, checkForUpdates, refresh, toggleSidebar, reportProblem, unlockSensitive
+    case addNode, linkServers, openSettings, lock, checkForUpdates, refresh, toggleSidebar, reportProblem, unlockSensitive
     case newLocalVault, recoverLocalVault, localRoles
     case pair(NodeID), retryConnection(NodeID), setupGuide(NodeID)
     case newVault(NodeID), newShare(NodeID), newLockbox(NodeID), newUser(NodeID), newGroup(NodeID), newAdminRole(NodeID), newVaultRole(NodeID)

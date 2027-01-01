@@ -44,8 +44,10 @@ extension AppModel {
         server.sections = sections(for: node)
         guard let queries = liveQueries(for: node) else { return server }
 
-        let actor = PairingOffer.session(queries).value?.user.map(AccessActor.init)
+        let user = PairingOffer.session(queries).value?.user, actor = user.map(AccessActor.init)
         server.actor = actor.map { .init(isSuperAdmin: $0.isSuperAdmin, granted: $0.granted) }
+        // Said on its own besides the role's permissions.
+        if user?.adminRole.s3Gateway.view == true { server.actor?.granted.insert("admin.s3_gateway.view") }
         let lists = PaletteLists(queries, actor)
         let managed = lists.vaults.value?.vaults ?? []
         let open = lists.accessible.value?.vaults.map(VaultChoice.init)
@@ -66,6 +68,10 @@ extension AppModel {
         let policy = SharingPolicy(lists.policy.value?.policy.sharing)
         server.makesLinks = policy.loaded ? !policy.modes.isEmpty : nil
         if let alerts = pulse(for: node)?.digest.health.value?.alerts { server.findings = alerts }
+        // What the Overview calls them, where its findings were read.
+        if let read = lists.findings?.value {
+            server.findingNames = Dictionary(HealthFindings(read).findings.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        }
         if let trends = lists.trends { server.trends = TrendCharts.palette(trends) }
         server.hasVaultTrends = queries.supports(command: .statsVaultTrends) == .yes
         if case .available = PairingOffer.availability(node: node, status: status, queries: queries) { server.pairsDevices = true }
@@ -166,6 +172,7 @@ extension AppModel {
     private func run(_ action: PaletteAction, as target: PaletteTarget) {
         switch action {
         case .addNode: presentAddNode()
+        case .openSettings: palette.openSettings()
         case .lock: lock.lock(.command)
         case .checkForUpdates: Updates.shared.updater.checkForUpdates()
         case .refresh: refreshVisible()
@@ -211,6 +218,8 @@ struct PaletteLists {
     var users: NodeQuery<Ws.Auth.Users.List>?
     var groups: NodeQuery<Ws.Groups.List>?
     var guide: NodeQuery<Ws.Setup.Guide.Get>?
+    /// What the findings are called.
+    var findings: NodeQuery<HealthFindingsRead>?
     /// The last day's, which the Overview asks for too.
     var trends: NodeQuery<Ws.Stats.System.Trends>?
 
@@ -224,7 +233,10 @@ struct PaletteLists {
         if actor?.hasAny(AccessRules.viewUsers) == true { users = queries.query(Ws.Auth.Users.List.self) }
         if actor?.has("admin.identities.groups.view") == true { groups = queries.query(Ws.Groups.List.self) }
         if actor?.isSuperAdmin == true, queries.supports(capability: .setupGuide) == .yes { guide = queries.query(Ws.Setup.Guide.Get.self, .init()) }
-        if actor?.has("admin.stats.view") == true { trends = HealthReading.trends(queries) }
+        if actor?.has("admin.stats.view") == true {
+            trends = HealthReading.trends(queries)
+            if queries.hasHealthFindings { findings = queries.healthFindings(includeCatalog: true) }
+        }
     }
 }
 
@@ -269,6 +281,7 @@ struct PaletteFreshness: View {
                 Kept(query: lists.devices)
                 if let users = lists.users { Kept(query: users) }
                 if let groups = lists.groups { Kept(query: groups) }
+                if let findings = lists.findings { Kept(query: findings) }
                 if let guide = lists.guide { Kept(query: guide) }
                 // A large answer that changes every few minutes: only when somebody opens the palette.
                 if let trends = lists.trends { Kept(query: trends, after: 300, isQuiet: true) }

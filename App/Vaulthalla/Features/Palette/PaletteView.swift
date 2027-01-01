@@ -203,12 +203,17 @@ private struct PaletteRow: View {
             if let doing = palette.doing, doing.id == entry.id {
                 PaletteProgress(doing: doing)
             } else if let detail = entry.detail {
-                Text(detail)
-                    .font(.secondaryText)
-                    .foregroundStyle(.fgSubtle)
-                    .lineLimit(1)
+                // Nothing rather than its first letter beside a long title.
+                ViewThatFits(in: .horizontal) {
+                    Text(detail)
+                        .font(.secondaryText)
+                        .foregroundStyle(.fgSubtle)
+                        .lineLimit(1)
+                        .frame(minWidth: 72, idealWidth: 72, maxWidth: .infinity, alignment: .leading)
+                    Color.clear.frame(width: 0, height: 1)
+                }
             }
-            Spacer(minLength: 8)
+            if entry.detail == nil || palette.doing?.id == entry.id { Spacer(minLength: 8) }
             if let place = entry.place {
                 Text(place)
                     .font(.secondaryText)
@@ -360,6 +365,7 @@ extension PaletteEntry {
         case .run(let action):
             switch action {
             case .lock: "lock"
+            case .openSettings: "gearshape"
             case .unlockSensitive: "touchid"
             case .checkForUpdates, .refresh, .retryConnection: "arrow.clockwise"
             case .toggleSidebar: "sidebar.leading"

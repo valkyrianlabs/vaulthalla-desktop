@@ -14,8 +14,9 @@ enum PalettePreview {
         let searched = clock.measure { _ = index.search(typed) }
         let opened = clock.measure { model.palette.open() }
         print("VHDebugPalette \(index.entries.count) entries: gathered in \(gathered), indexed in \(indexed), searched in \(searched), opened in \(opened)")
-        guard typed != "-" else { return move(model) }
+        guard typed != "." else { return move(model) }
         model.palette.typed = typed
+        try? await Task.sleep(for: .milliseconds(200))
         move(model)
     }
 
