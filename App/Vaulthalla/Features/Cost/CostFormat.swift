@@ -1,5 +1,6 @@
 import Foundation
 import VHContract
+import VHNodes
 
 /// How the pricing commands' values read. Money arrives as decimal strings with catalog precision; a missing amount
 /// stays missing ("not estimated"), never $0.00. Timestamps are PostgreSQL text ("2026-10-20 12:00:00.5+00").
@@ -9,13 +10,7 @@ nonisolated enum CostFormat {
     /// `amount` in `currency`, or nil when there is no amount to show. Cents, unless the amount is smaller than a
     /// cent: then enough digits to be honest about it (the web's `formatMoney`).
     static func money(_ amount: String?, _ currency: String?) -> String? {
-        guard let text = amount?.trimmingCharacters(in: .whitespaces), !text.isEmpty,
-              let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))
-        else { return nil }
-        let code = currency.flatMap { $0.isEmpty ? nil : $0.uppercased() } ?? "USD"
-        let magnitude = abs(NSDecimalNumber(decimal: value).doubleValue)
-        let digits = magnitude == 0 || magnitude >= 0.01 ? 2 : min(8, max(2, Int(-floor(log10(magnitude))) + 2))
-        return value.formatted(.currency(code: code).precision(.fractionLength(digits)))
+        CostText.money(amount, currency)
     }
 
     static func money(_ money: WsModel.RecoveryMoney?) -> String? {

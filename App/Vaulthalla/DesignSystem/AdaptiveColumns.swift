@@ -92,7 +92,7 @@ struct FillingGrid: Layout {
                 let index = row * rows.columns + column
                 guard index < subviews.count else { break }
                 let x = bounds.minX + CGFloat(column) * (rows.width + spacing)
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: .init(width: rows.width, height: nil))
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: .init(width: rows.width, height: height))
             }
             y += height + spacing
         }

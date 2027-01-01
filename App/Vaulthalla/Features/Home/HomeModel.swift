@@ -121,10 +121,9 @@ extension AppModel {
         }
     }
 
-    /// The Vaults page with this vault selected.
+    /// The vault's own page.
     func showVault(_ vault: Int64, on id: NodeID) {
-        vaultToShow = vault
-        selectNode(id, section: .vaults)
+        openVaultPage(vault, on: id)
     }
 
     private func pairFromHome(_ id: NodeID) {

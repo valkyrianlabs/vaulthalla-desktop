@@ -110,7 +110,7 @@ enum PreviewSamples {
             .subtracting(UserDefaults.standard.bool(forKey: "VHDebugEmailOlder") ? [WsCapability.emailSettings.rawValue] : [])
             // `-VHDebugHealth older`: a server that says neither why, nor what happened, nor which records.
             .subtracting(HealthScene.current == .older ? [WsCapability.healthEvidence.rawValue, WsCapability.healthDrilldown.rawValue] : []),
-        commands: Set(WsCommand.allCases.map(\.rawValue)),
+        commands: Set(WsCommand.allCases.map(\.rawValue).filter { !VaultPagePreviewData.lacks($0) }),
         contract: .init(contractVersion: WsContract.contractVersion, contractHash: "preview", wsHash: WsContract.wsHash,
                         modelsHash: WsContract.modelsHash),
         consoleURL: URL(string: "https://vault.example.com"))

@@ -12,8 +12,15 @@ struct VaultsView: View {
 
     var body: some View {
         if let queries = model.liveQueries(for: node) {
-            VaultsScreen(node: node, queries: queries)
-                .environment(queries)
+            Group {
+                if let page = model.vaultPage, page.node == node.id {
+                    VaultPage(node: node, queries: queries, focus: page).id(page.vaultID)
+                } else {
+                    VaultsScreen(node: node, queries: queries)
+                }
+            }
+            .environment(queries)
+            .transition(.opacity)
         } else {
             PlaceholderSection(node: node, section: .vaults)
         }
@@ -246,6 +253,7 @@ private struct VaultsScreen: View {
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
+                Button("Open") { model.openVaultPage(row.id, on: node.id) }
                 Button("Vault Settings…") { configuring = Configuring(row: row) }
                 if row.vault.type == WsModel.Vault.TypeValue.local, queries.attachesBuckets {
                     Button("Storage…") { configuring = Configuring(row: row, tab: .storage) }
@@ -270,8 +278,7 @@ private struct VaultsScreen: View {
                 Button("Delete…", role: .destructive) { deleting = row }
             }
         } primaryAction: { ids in
-            selection = ids.first
-            showsInspector = true
+            if let id = ids.first { model.openVaultPage(id, on: node.id) }
         }
     }
 
@@ -282,6 +289,7 @@ private struct VaultsScreen: View {
         if let selection, let row = rows.first(where: { $0.id == selection }) {
             VaultInspector(row: row, node: node, queries: queries,
                            canShowInFinder: queries.isConnected && finderEligible.contains(row.id),
+                           onOpen: { model.openVaultPage(row.id, on: node.id) },
                            onSettings: { configuring = Configuring(row: row) },
                            onBuckets: { configuring = Configuring(row: row, tab: .storage, addsBucket: $0) },
                            onDelete: { deleting = row })

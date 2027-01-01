@@ -143,8 +143,7 @@ extension AppModel {
         case .health(let page, let anchor): openHealth(page, anchor: anchor)
         case .section(let section): select(section)
         case .vault(let id):
-            vaultToShow = id
-            select(.vaults)
+            if let node = selectedNodeID { openVaultPage(id, on: node) }
         case .priceCatalog: openPriceCatalog()
         }
     }

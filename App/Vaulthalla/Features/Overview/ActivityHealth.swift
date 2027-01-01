@@ -37,14 +37,7 @@ struct ActivityHealthPage: View {
             }
             HealthDetailSection(anchor: .trends, title: "Trends", reading: reading, query: trends, subject: "trends",
                                 startsOpen: true, summary: { $0.stats.map(Self.describe) }) {
-                Picker("Window", selection: $windowHours) {
-                    Text("24 h").tag(Int64(24))
-                    Text("7 days").tag(Int64(168))
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .controlSize(.small)
+                TrendWindowPicker(hours: $windowHours)
             } content: { response in
                 TrendsBody(stats: response.stats)
             }
@@ -61,7 +54,7 @@ struct ActivityHealthPage: View {
     }
 
     private static func describe(_ stats: WsModel.StatsTrends) -> String {
-        "\(stats.series.count) figures over \(stats.windowHours > 24 ? "\(stats.windowHours / 24) days" : "\(stats.windowHours) hours")"
+        "\(stats.series.count) figures over \(TrendWindowPicker.words(stats.windowHours))"
     }
 }
 
@@ -248,6 +241,26 @@ private struct OpenedFailure: View {
 
 // MARK: - Trends
 
+/// The times trends can be seen over, of a server and of a vault alike: the console's.
+struct TrendWindowPicker: View {
+    @Binding var hours: Int64
+
+    static let hours: [Int64] = [24, 168, 720]
+
+    /// "24 hours", "7 days"
+    static func words(_ hours: Int64) -> String { hours > 24 ? "\(hours / 24) days" : "\(hours) hours" }
+
+    var body: some View {
+        Picker("Window", selection: $hours) {
+            ForEach(Self.hours, id: \.self) { Text($0 == 24 ? "24 h" : Self.words($0)).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .controlSize(.small)
+    }
+}
+
 /// The range a figure moved in behind its line, where the server kept it.
 struct TrendBand: ChartContent {
     var trend: HealthTrend
@@ -340,7 +353,7 @@ struct TrendChart: View {
             Chart {
                 TrendBars(bars: bars, color: color(0), selected: selected)
                 // One or two of them get whole numbers beside them.
-                if !bars.isEmpty { RuleMark(y: .value("Count", 2)).opacity(0) }
+                if !bars.isEmpty || isZero { RuleMark(y: .value("Count", 2)).opacity(0) }
                 ForEach(Array(series.enumerated()), id: \.element.key) { index, serie in
                     TrendBand(trend: serie, color: color(index), isSmooth: true)
                 }
@@ -374,7 +387,11 @@ struct TrendChart: View {
                 AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                     AxisGridLine().foregroundStyle(Color.line.opacity(0.5))
                     // On a narrow card a date gives way to the one before it.
-                    AxisValueLabel(collisionResolution: .greedy(minimumSpacing: 8)).foregroundStyle(Color.fgSubtle)
+                    if isDay {
+                        AxisValueLabel(format: .dateTime.hour(), collisionResolution: .greedy(minimumSpacing: 8)).foregroundStyle(Color.fgSubtle)
+                    } else {
+                        AxisValueLabel(collisionResolution: .greedy(minimumSpacing: 8)).foregroundStyle(Color.fgSubtle)
+                    }
                 }
             }
             .frame(height: height)
@@ -403,6 +420,12 @@ struct TrendChart: View {
             .opacity(selected == nil ? 0 : 1)
             .accessibilityHidden(selected == nil)
     }
+
+    /// Within a day the hour says enough.
+    private var isDay: Bool { window.map { $0.upperBound.timeIntervalSince($0.lowerBound) <= 86_400 } ?? false }
+
+    /// Nothing but zeros: the line lies on the ground then, not in the middle of an empty scale.
+    private var isZero: Bool { series.allSatisfy { $0.points.allSatisfy { $0.value == 0 } } }
 
     private var bars: [HealthTrend.Bar] {
         guard let serie = series.first, serie.isCount, let first = serie.points.first?.date, let last = serie.points.last?.date else { return [] }
@@ -485,22 +508,24 @@ private struct TrendsBody: View {
                 .frame(maxWidth: .infinity, minHeight: 80)
         }
     }
+}
 
-    private struct ChartCard: View {
-        var title: String
-        var series: [HealthTrend]
-        var window: ClosedRange<Date>
+/// One chart with its name.
+struct ChartCard: View {
+    var title: String
+    var series: [HealthTrend]
+    var window: ClosedRange<Date>
 
-        var body: some View {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.bodyText.weight(.semibold)).foregroundStyle(.fg)
-                TrendChart(series: series, window: window, height: 140)
-            }
-            .padding(14)
-            .background(.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous).strokeBorder(.line, lineWidth: 1)
-            }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.bodyText.weight(.semibold)).foregroundStyle(.fg)
+            TrendChart(series: series, window: window, height: 140)
+        }
+        .padding(14)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous).strokeBorder(.line, lineWidth: 1)
         }
     }
 }

@@ -78,8 +78,10 @@ final class AppModel {
     var healthFocus: String?
     /// The finding shown beside the Overview (``inspect(_:on:from:)``).
     var inspectedFinding: InspectedFinding?
-    /// The vault the Vaults page should select (``showVault(_:on:)``); the page reads it and sets it back to nil.
+    /// The vault the list of vaults should select (``closeVaultPage()``); the list reads it and sets it back to nil.
     var vaultToShow: Int64?
+    /// The vault whose page the Vaults section shows (``openVaultPage(_:on:)``); nil shows the list.
+    var vaultPage: VaultPageFocus?
     /// The mirrored vault whose detail the Mirrored Vaults page shows (``openMirror(_:on:)``); nil shows the list.
     var mirrorFocus: MirrorFocus?
 

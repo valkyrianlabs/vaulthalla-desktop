@@ -23,7 +23,7 @@ nonisolated final class PreviewTransport: NodeTransport {
 
     /// Feature folders' own canned answers (`PreviewFeature`), asked in order for commands answered nowhere here. All
     /// Nodes first: with `-VHDebugLinkBoth` it answers Studio's vault roles, which Access refuses for that account.
-    static let features: [any PreviewFeature.Type] = [AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, SyncPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, LockboxesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, OpaqueCopiesPreviewData.self, KeyBackupPreviewData.self, VaultBucketsPreviewData.self, ServerSpacePreviewData.self, EmailPreviewData.self, TrashPreviewData.self, SetupGuidePreviewData.self]
+    static let features: [any PreviewFeature.Type] = [VaultPagePreviewData.self, AllNodesPreviewData.self, CostPreviewData.self, CredentialsPreviewData.self, NewVaultPreviewData.self, SyncConflictsPreviewData.self, SyncPreviewData.self, AccessPreviewData.self, SharesPreviewData.self, LockboxesPreviewData.self, DevicesPreviewData.self, GatewayPreviewData.self, RecoveryKeysPreviewData.self, HealthPreviewData.self, MirrorsPreviewData.self, FindingsPreviewData.self, MirrorOffersPreviewData.self, MirrorRelinkPreviewData.self, OpaqueCopiesPreviewData.self, KeyBackupPreviewData.self, VaultBucketsPreviewData.self, ServerSpacePreviewData.self, EmailPreviewData.self, TrashPreviewData.self, SetupGuidePreviewData.self]
 
     init(_ scenario: Scenario, buckets: VaultBucketsPreviewData.Scene = .chosen) {
         self.scenario = scenario
@@ -34,6 +34,7 @@ nonisolated final class PreviewTransport: NodeTransport {
     func send<R: WsRequest>(_ request: R.Type, payload: R.Payload) async throws(WsError) -> R.Response {
         try? await Task.sleep(for: .milliseconds(120))
         try await HealthScene.hold(R.command)
+        try VaultPagePreviewData.hold(R.command)
         let answer = try self.answer(R.command, payload)
         guard let typed = answer as? R.Response else {
             throw .contractMismatch("preview data has no \(R.command.rawValue) answer")
@@ -238,11 +239,12 @@ nonisolated enum PreviewData {
     }
 
     static func stat(_ vault: WsModel.Vault) -> WsModel.VaultStat {
-        let size = storage.vaults.first { $0.vaultID == vault.id }?.vaultSizeBytes ?? 0
+        let size = VaultPagePreviewData.scene == .new ? 0 : storage.vaults.first { $0.vaultID == vault.id }?.vaultSizeBytes ?? 0
         return WsModel.VaultStat(capacity: WsModel.VaultCapacity(
             capacity: vault.quota, logicalSize: size, physicalSize: size + size / 40, freeSpace: 0, cacheSize: 0,
             fileCount: size / 3_100_000, directoryCount: size / 410_000_000 + 3, averageFileSize: 3_100_000,
-            largestFileSize: 4_200_000_000, topFileExtensions: [:]))
+            largestFileSize: size == 0 ? 0 : 4_200_000_000,
+            topFileExtensions: size == 0 ? [:] : ["mov": size * 6 / 10, "heic": size / 4, "xlsx": size / 40, "pdf": size / 90, "": 0]))
     }
 
     static func recovery(_ vault: WsModel.Vault) -> WsModel.RecoveryStatus {

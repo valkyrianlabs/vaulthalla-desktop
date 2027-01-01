@@ -106,7 +106,7 @@ struct CheckList: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Checks").font(.groupTitle).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if width >= CheckRow.sparkWidth {
+                if width >= VitalRow.sparkWidth {
                     Text("Last 24 hours").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
@@ -133,98 +133,10 @@ private struct CheckRow: View {
     var node: Node
 
     @Environment(AppModel.self) private var model
-    @State private var hovering = false
-
-    /// From here on there is room for the last day; and from there, for the name and the fact side by side.
-    static let sparkWidth: CGFloat = 560
-    private static let wide: CGFloat = 800
 
     var body: some View {
-        let leads = model.canFollow(check.route, on: node)
-        Button { model.follow(check.route) } label: { label(leads: leads) }
-            .buttonStyle(.plain)
-            .rowFocus()
-            .disabled(!leads)
-            .onHover { hovering = $0 && leads }
-            .help(leads ? "Open \(check.title)" : "")
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(check.title)
-            .accessibilityValue(row.map { [$0.state.word, $0.fact, $0.figure].compactMap(\.self).joined(separator: ", ") } ?? "Loading")
-            .accessibilityAddTraits(.isButton)
-    }
-
-    private func label(leads: Bool) -> some View {
-        let trend = check.trendKey.flatMap { day?.drawable($0) }
-        return HStack(spacing: 16) {
-            Image(systemName: check.systemImage)
-                .font(.system(size: 14))
-                .foregroundStyle(.accentText)
-                .frame(width: 34, height: 34)
-                .background(.surface2, in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous).strokeBorder(Color.line, lineWidth: 1) }
-            if width >= Self.wide {
-                name.frame(width: 104, alignment: .leading)
-                fact.frame(maxWidth: .infinity, alignment: .leading)
-                figure
-            } else {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        name
-                        if width < Self.sparkWidth { EmptyView() } else { Spacer(minLength: 0); figure }
-                    }
-                    fact
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if width >= Self.sparkWidth {
-                ZStack {
-                    if row == nil {
-                        Placeholder(width: 120, height: 2)
-                    } else if let trend, let day {
-                        Sparkline(trend: trend, window: day.window).opacity(isFresh ? 1 : 0.4)
-                    }
-                }
-                .frame(width: 120, height: 26)
-            }
-            if let row {
-                HealthStateChip(state: row.state)
-            } else {
-                HealthStateChip(state: .healthy).hidden().overlay { Capsule().fill(Color.surface3) }
-            }
-            Image(systemName: "chevron.forward")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(hovering ? Color.accentText : Color.fgFaint)
-                .opacity(leads ? 1 : 0)
-        }
-        .font(.bodyText)
-        .padding(.horizontal, 20)
-        .frame(minHeight: 60)
-        .padding(.vertical, 3)
-        .background(hovering ? Color.surface1 : .clear)
-        .contentShape(Rectangle())
-    }
-
-    private var name: some View {
-        Text(check.title).font(.bodyText.weight(.semibold)).foregroundStyle(.fg).lineLimit(1)
-    }
-
-    @ViewBuilder private var fact: some View {
-        if let row {
-            RollingText(row.fact, color: isFresh ? .fgMuted : .fgFaint)
-                .multilineTextAlignment(.leading)
-                .lineLimit(2)
-        } else {
-            Placeholder(width: 190).frame(height: 17)
-        }
-    }
-
-    @ViewBuilder private var figure: some View {
-        if let row {
-            if let figure = row.figure {
-                RollingText(figure, color: isFresh ? .fgMuted : .fgFaint).font(.secondaryText).lineLimit(1).fixedSize()
-            }
-        } else {
-            Placeholder(width: 84)
-        }
+        VitalRow(symbol: check.systemImage, title: check.title, state: row?.state, fact: row?.fact ?? "", figure: row?.figure,
+                 trend: check.trendKey.flatMap { day?.drawable($0) }, window: day?.window, isFresh: isFresh, width: width,
+                 leads: model.canFollow(check.route, on: node), help: "Open \(check.title)") { model.follow(check.route) }
     }
 }
