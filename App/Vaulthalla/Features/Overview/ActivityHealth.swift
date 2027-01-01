@@ -328,6 +328,8 @@ struct TrendChart: View {
     /// What the bars divide; without it, the time there are points for.
     var window: ClosedRange<Date>?
     var height: CGFloat = 150
+    /// Off where the title above already says what the one line is.
+    var isNamed = true
 
     @State private var selected: Date?
 
@@ -403,7 +405,7 @@ struct TrendChart: View {
         ForEach(Array(series.enumerated()), id: \.element.key) { index, serie in
             HStack(spacing: 5) {
                 Capsule().fill(color(index)).frame(width: 12, height: 3)
-                Text(serie.label).lineLimit(1)
+                if isNamed { Text(serie.label).lineLimit(1) }
                 if let value = serie.isCount ? count(bars, at: selected) : value(of: serie, at: selected) ?? serie.points.last?.value {
                     Text(HealthTrend.format(value, unit: unit))
                         .monospacedDigit()
@@ -537,7 +539,7 @@ struct ChartCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.bodyText.weight(.semibold)).foregroundStyle(.fg)
-            TrendChart(series: series, window: window, height: 140)
+            TrendChart(series: series, window: window, height: 140, isNamed: series.count > 1)
         }
         .padding(14)
         .frame(maxHeight: .infinity, alignment: .top)

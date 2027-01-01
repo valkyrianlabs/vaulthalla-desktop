@@ -110,7 +110,8 @@ struct VitalRow: View {
         if state != nil {
             RollingText(fact, color: isFresh ? .fgMuted : .fgFaint)
                 .multilineTextAlignment(.leading)
-                .lineLimit(2)
+                // In a narrow list the words get the lines they need: they say why.
+                .lineLimit(width < Self.wide ? 5 : 2)
         } else {
             Placeholder(width: 190).frame(height: 17)
         }

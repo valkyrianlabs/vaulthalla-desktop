@@ -241,6 +241,7 @@ private struct GroupInspector: View {
     var actor: AccessActor?
     var present: (AccessSheet) -> Void
 
+    @Environment(AppModel.self) private var model
     @State private var memberSelection: Set<Int64> = []
     @State private var removing: [WsModel.PublicUser] = []
     @State private var remove: NodeMutation<Ws.Group.Member.Remove>
@@ -323,7 +324,7 @@ private struct GroupInspector: View {
                         ForEach(members, id: \.user?.id) { member in
                             InspectorRow(avatar: member.user == nil ? "?" : name(member.user), title: name(member.user),
                                          subtitle: joined(member)) {
-                                if let home = account(member.user?.id)?.home { AccountHomePill(home: home) }
+                                if let home = account(member.user?.id)?.home { AccountHomePill(home: home, model: model) }
                                 if can("admin.identities.groups.remove-member"), let user = member.user {
                                     Button("Remove \(name(user))", systemImage: "xmark") { removing = [user] }
                                         .labelStyle(.iconOnly)

@@ -41,7 +41,7 @@ struct VaultInspector: View {
                     DefinitionList(items: details(shown), monospacedValues: ["Slug", "Bucket", "Buckets", "Mount"],
                                    termWidth: Self.termWidth) { term in
                         if term == "Owner", let owner = row.owner {
-                            AccountHomePill(home: owner.home, nodeName: node.displayName)
+                            AccountHomePill(home: owner.home, model: model, nodeName: node.displayName)
                         }
                     }
                 }

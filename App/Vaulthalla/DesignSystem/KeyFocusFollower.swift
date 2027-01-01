@@ -3,7 +3,8 @@ import SwiftUI
 
 extension View {
     /// Tab onto a control below the fold scrolls it into view, as AppKit's own forms do. SwiftUI moves the focus there and
-    /// leaves the page where it is, so the next press of Space would act on something nobody sees.
+    /// leaves the page where it is, so the next press of Space would act on something nobody sees. And the ring keeps the width of
+    /// a menu whose words change while it has the focus.
     func followsKeyFocus() -> some View {
         background { KeyFocusFollower().accessibilityHidden(true) }
     }
@@ -19,6 +20,15 @@ extension NSView {
             }
             inside = scroll
         }
+    }
+}
+
+private extension NSView {
+    /// The view in here that draws a focus ring at just this place in the window.
+    func ring(at place: NSRect) -> NSView? {
+        if !focusRingMaskBounds.isEmpty, convert(bounds, to: nil).insetBy(dx: -1, dy: -1).contains(place),
+           abs(bounds.width - place.width) < 1, abs(bounds.height - place.height) < 1 { return self }
+        return subviews.lazy.compactMap { $0.ring(at: place) }.first
     }
 }
 
@@ -42,20 +52,43 @@ private struct KeyFocusFollower: NSViewRepresentable {
 
     final class Probe: NSView {
         private var observation: NSKeyValueObservation?
+        /// The ring of the control with the focus, while it is somewhere.
+        private var ringMoves: (any NSObjectProtocol)?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            observation = window?.observe(\.firstResponder) { window, _ in
+            followRing(in: nil)
+            observation = window?.observe(\.firstResponder) { [weak self] window, _ in
                 MainActor.assumeIsolated {
+                    self?.followRing(in: window)
                     // A click's focus is where the pointer is already.
                     guard let event = NSApp.currentEvent, event.type == .keyDown, event.keyCode == 48 else { return }
                     // Once the focus has settled and is laid out.
                     Task { [weak window] in
                         guard let window, let view = window.firstResponder as? NSView else { return }
                         Self.reveal(view)
+                        self?.followRing(in: window)
                     }
+                }
+            }
+        }
+
+        /// SwiftUI draws the ring in a view of its own, right over its stand-in for the control. That view learns its new shape a
+        /// moment after its new frame and doesn't draw again.
+        private func followRing(in window: NSWindow?) {
+            if let ringMoves { NotificationCenter.default.removeObserver(ringMoves) }
+            ringMoves = nil
+            guard let control = window?.firstResponder as? NSView, control.focusRingMaskBounds.isEmpty,
+                  let ring = window?.contentView?.ring(at: control.convert(control.bounds, to: nil)) else { return }
+            ringMoves = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: ring, queue: .main) { [weak ring] _ in
+                Task { @MainActor in
+                    for _ in 1...20 {
+                        try? await Task.sleep(for: .milliseconds(100))
+                        guard let ring, ring.focusRingMaskBounds.size != ring.bounds.size else { break }
+                    }
+                    ring?.noteFocusRingMaskChanged()
                 }
             }
         }

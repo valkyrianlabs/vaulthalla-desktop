@@ -15,6 +15,32 @@ extension View {
     }
 }
 
+extension View {
+    /// The details beside a page that scrolls as one (a finding, a vault's check). In a small window they start narrower, so the
+    /// page keeps room for its own tables.
+    func pageInspector(isShown: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+        modifier(PageInspector(isShown: isShown, details: content))
+    }
+}
+
+private struct PageInspector<Details: View>: ViewModifier {
+    @Binding var isShown: Bool
+    @ViewBuilder var details: () -> Details
+
+    /// From the page's leading edge to the window's other edge; nil until known.
+    @State private var room: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            // The content's own minimum width must not reach the inspector's split view.
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .background { RoomProbe { room = $0 }.accessibilityHidden(true) }
+            .inspector(isPresented: $isShown) {
+                details().inspectorColumn(min: 320, ideal: (room ?? .infinity) < 800 ? 320 : 380, max: 480)
+            }
+    }
+}
+
 private struct TableInspector<Subject: Hashable, Details: View>: ViewModifier {
     @Binding var isShown: Bool
     var subject: Subject?

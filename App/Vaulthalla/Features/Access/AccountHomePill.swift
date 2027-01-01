@@ -5,14 +5,16 @@ import VHNodes
 /// "This account belongs to <server>": the mark next to a remote account's name (another server's person, kept on a
 /// mirror node for attribution; it never signs in there). Nothing for a local account. In a menu item, where a
 /// capsule doesn't render, use `.badge(Text(server))` with `AppModel.homeServer(of:)` instead.
+///
+/// It is handed the model instead of reading the environment: when a row leaves a `Table` (a filter, a deleted account), SwiftUI
+/// builds its cells once more without the window's environment, and a cell that asks it for an object ends the app.
 struct AccountHomePill: View {
     var home: AccountHome
+    var model: AppModel
     /// The node the account is listed on; the selected node when nil.
     var nodeName: String?
     /// In a narrow place (a table column), the server's name truncates rather than the pill pushing past its cell.
     var truncates = false
-
-    @Environment(AppModel.self) private var model
 
     var body: some View {
         if let server = model.homeServer(of: home) {
@@ -40,27 +42,6 @@ struct AccountHomePill: View {
 
     static func help(server: String, node: String) -> String {
         "An account of \(server). It can't sign in on \(node)."
-    }
-}
-
-/// An account's name as people read it ("User 3" for a placeholder), with its home server's pill.
-struct AccountNameLabel: View {
-    var name: String
-    var home: AccountHome
-    var nodeName: String?
-
-    init(_ account: some HomedAccount, nodeName: String? = nil) {
-        name = account.displayName
-        home = account.home
-        self.nodeName = nodeName
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(name)
-                .lineLimit(1)
-            AccountHomePill(home: home, nodeName: nodeName)
-        }
     }
 }
 

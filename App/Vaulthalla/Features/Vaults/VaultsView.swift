@@ -215,7 +215,7 @@ private struct VaultsScreen: View {
                         .foregroundStyle(row.vault.ownerID == 0 ? Color.fgFaint : Color.fgMuted)
                         .lineLimit(1)
                     if let owner = row.owner {
-                        AccountHomePill(home: owner.home, nodeName: node.displayName, truncates: true)
+                        AccountHomePill(home: owner.home, model: model, nodeName: node.displayName, truncates: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,7 +240,7 @@ private struct VaultsScreen: View {
             // A mark per state (its words in the tooltip and for VoiceOver); the actions are in the inspector and the
             // row's context menu.
             TableColumn("Finder") { row in
-                VaultFinderMark(node: node, vaultID: row.id, name: row.vault.name)
+                VaultFinderMark(node: node, vaultID: row.id, finder: model.finderVaults)
                     .frame(maxWidth: .infinity)
             }
             .width(min: 60, ideal: 64, max: 64)

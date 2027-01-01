@@ -13,6 +13,7 @@ struct UsersPane: View {
     @Binding var selection: Set<Int64>
     var present: (AccessSheet) -> Void
 
+    @Environment(AppModel.self) private var model
     @State private var sortOrder = [KeyPathComparator(\UserRow.sortName)]
     @State private var deactivating: WsModel.UserSummary?
     @State private var update: NodeMutation<Ws.Auth.User.Update>
@@ -91,7 +92,7 @@ struct UsersPane: View {
                         .layoutPriority(2)
                     AccountBadges(user: row.user, selfID: actor?.id)
                         .layoutPriority(1)
-                    AccountHomePill(home: row.user.home, nodeName: node.displayName, truncates: true)
+                    AccountHomePill(home: row.user.home, model: model, nodeName: node.displayName, truncates: true)
                 }
                 .padding(.vertical, 3)
             }
@@ -349,7 +350,7 @@ private struct UserInspector: View {
                             .font(.groupTitle)
                             .foregroundStyle(.fg)
                             .lineLimit(2)
-                        AccountHomePill(home: user.home, nodeName: node.displayName)
+                        AccountHomePill(home: user.home, model: model, nodeName: node.displayName)
                     }
                 }
                 Callout(tone: .info, systemImage: "server.rack") {

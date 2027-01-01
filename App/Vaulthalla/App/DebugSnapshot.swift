@@ -78,7 +78,8 @@ import VHNodes
 /// `-VHDebugThisMacSheet new|recover|rename|key|browse|apps|rules|role|roles` opens that sheet (`DesktopVaultsModel.preview`).
 /// `-VHDebugKeys "tab;down;cmd+alt+i;..."` presses those keys before the capture and prints what has the focus after each
 /// (`wheel` turns the wheel over the page's table).
-/// `type:<text>` types, and `cmd+k` opens the command palette;
+/// `type:<text>` types, `tofield` presses Tab until the focus is in a text field (and says after how many, or that it never got there),
+/// and `cmd+k` opens the command palette;
 /// `-VHDebugPalette <text>` opens the palette with that typed (`.` for nothing), `-VHDebugPaletteDown <rows>` goes down so far, and
 /// `-VHDebugPaletteServers none|away` shows it without a server, or with none of them connected (`PalettePreview`). Its picture goes to
 /// `<name>.palette.png`, and how long it took to gather and to search is printed.
@@ -195,6 +196,10 @@ enum DebugSnapshot {
                 try? await Task.sleep(for: .milliseconds(600))
                 print("VHDebugFocus at first:", focus())
                 for key in keys.split(separator: ";").map(String.init) {
+                    if key == "tofield" {
+                        await tabToField()
+                        continue
+                    }
                     press(key)
                     try? await Task.sleep(for: .milliseconds(450))
                     print("VHDebugFocus after \(key):", focus(), state(model))
@@ -325,6 +330,7 @@ enum DebugSnapshot {
         }
         let named: [String: (UInt16, String)] = [
             "tab": (48, flags.contains(.shift) ? "\u{19}" : "\t"), "return": (36, "\r"), "esc": (53, "\u{1b}"), "space": (49, " "),
+            "delete": (51, "\u{7f}"),
             "left": (123, "\u{F702}"), "right": (124, "\u{F703}"), "down": (125, "\u{F701}"), "up": (126, "\u{F700}"),
         ]
         let letters: [String: UInt16] = ["a": 0, "s": 1, "f": 3, "i": 34, "k": 40, "l": 37, "n": 45, "r": 15, "w": 13, ",": 43, "[": 33,
@@ -338,6 +344,24 @@ enum DebugSnapshot {
                 NSApp.postEvent(event, atStart: false)
             }
         }
+    }
+
+    /// Tab, as often as a person would have to, until the focus is where typing goes.
+    private static func tabToField() async {
+        for count in 1...40 {
+            press("tab")
+            try? await Task.sleep(for: .milliseconds(200))
+            // In a full toolbar the field is folded into a button, which opens it.
+            if let button = NSApp.keyWindow?.firstResponder as? NSButton, button.accessibilityLabel() == "Search" {
+                press("space")
+                try? await Task.sleep(for: .milliseconds(450))
+            }
+            if let text = NSApp.keyWindow?.firstResponder as? NSTextView, text.isEditable {
+                print("VHDebugField after \(count) tabs:", focus(), "rows=\(rows().map(String.init) ?? "none")")
+                return
+            }
+        }
+        print("VHDebugField never reached:", focus())
     }
 
     /// What has the keyboard: the accessibility element VoiceOver would name, else the responder, and where.
@@ -361,7 +385,18 @@ enum DebugSnapshot {
     private static func state(_ model: AppModel) -> String {
         let position = model.selectedNodeID.flatMap { id in model.nodes.firstIndex { $0.id == id } }
         return "all=\(model.showsAllNodes) node=\(position.map(String.init) ?? "none") "
-            + "open=\(model.nodePagesExpanded) page=\(model.selectedSection.rawValue)"
+            + "open=\(model.nodePagesExpanded) page=\(model.selectedSection.rawValue) rows=\(rows().map(String.init) ?? "none")"
+    }
+
+    /// How many rows or icons the page (or the sheet over it) lists, beside the sidebar.
+    private static func rows() -> Int? {
+        guard let content = NSApp.keyWindow?.contentView else { return nil }
+        if let table = descendants(of: content, ofType: NSTableView.self).last(where: { !String(describing: type(of: $0)).contains("OutlineListView") || $0.window?.sheetParent != nil }) {
+            return table.numberOfRows
+        }
+        return descendants(of: content, ofType: NSCollectionView.self).last.map { grid in
+            (0..<grid.numberOfSections).reduce(0) { $0 + grid.numberOfItems(inSection: $1) }
+        }
     }
 
     private static func hostingLeaves(in view: NSView) -> [NSView] {
