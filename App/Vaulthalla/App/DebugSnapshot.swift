@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import VHCore
 import VHFlow
+import VHNodes
 
 /// DEBUG-only hooks so agents and scripts can check the UI without Screen Recording permission:
 ///
@@ -34,8 +35,9 @@ import VHFlow
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
 /// `-VHDebugServerSpaceSheet keep|stopKeeping|free|disk|cloud` opens that sheet for the item, and
 /// `-VHDebugFilesMenu YES` writes its menu (as icons) to `<name>.menu.txt`;
-/// `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading` sets what the Overview's health shows
-/// (`HealthScene`); `inspector` and `older` open the finding beside it;
+/// `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading|run|cleared|failures|failure|failureOlder` sets
+/// what the Overview's health shows (`HealthScene`); the ones about a finding open it beside the page;
+/// `-VHDebugRun <id>`, with `1:vaults -VHDebugVault 3`, opens one of the vault's recorded sync runs;
 /// `-VHDebugSetupGuide <question id>|summary` opens a new server's setup guide there, `-VHDebugSetupGuideAnswered YES` with
 /// the recommended answers given (`SetupGuidePreviewData`);
 /// `-VHDebugVaultTrash YES`, with `-VHDebugVault <id>`, opens its settings on its trash;
@@ -65,8 +67,8 @@ import VHFlow
 /// `home` with `-VHDebugHome quiet|busy|trouble|empty` shows Home's map of PREVIEW DATA (`HomePreviewData`),
 /// `-VHDebugHomeSelect <id>` with that node selected (`node|northstar`), `-homePresentation list|map` one way of showing it.
 /// `-VHDebugFrames YES` (any page, no snapshot needed) prints each live picture's frame rate to standard error.
-/// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`, one over it to `<name>.sheet2.png`), then
-/// the app exits. Glass can't be
+/// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`, one over it to `<name>.sheet2.png`, a
+/// popover to `<name>.popover.png`), then the app exits. Glass can't be
 /// captured this way, so it shows as flat gray with its content drawn on top.
 enum DebugSnapshot {
     private static var started = false
@@ -166,7 +168,18 @@ enum DebugSnapshot {
             if let scene = HealthScene.current, let node = model.selectedNode {
                 try? await Task.sleep(for: .seconds(1.5))
                 switch scene {
-                case .inspector, .older: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .inspector, .older, .run: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .cleared:
+                    model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                    try? await Task.sleep(for: .seconds(1))
+                    HealthScene.moved.withLock { $0 = true }
+                    if let queries = model.liveQueries(for: node) { await queries.healthFindings(includeCatalog: true).refresh() }
+                case .failures: model.inspect("system.operations.failed_recent", on: node.id)
+                case .failure, .failureOlder:
+                    model.inspect("system.operations.failed_recent", on: node.id)
+                    try? await Task.sleep(for: .seconds(1))
+                    model.openHealth(.activity, anchor: .operationQueue, code: "system.operations.failed_recent",
+                                     operation: scene == .failure ? OperationReference(source: "operation", id: "8790") : HealthScene.olderFailure)
                 case .resolved, .unreachable:
                     HealthScene.moved.withLock { $0 = true }
                     if let queries = model.liveQueries(for: node) {
@@ -182,7 +195,7 @@ enum DebugSnapshot {
                 try? await Task.sleep(for: .seconds(1.5))
                 for view in descendants(of: content, ofType: NSScrollView.self) where !(view.documentView is NSTableView) {
                     let end = max(0, (view.documentView?.frame.height ?? 0) - view.contentView.bounds.height)
-                    view.contentView.scroll(to: NSPoint(x: 0, y: min(scroll, end)))
+                    view.contentView.scroll(to: NSPoint(x: view.contentView.bounds.minX, y: min(scroll, end)))
                     view.reflectScrolledClipView(view.contentView)
                 }
             }
@@ -204,6 +217,9 @@ enum DebugSnapshot {
                         .appendingPathExtension(depth == 1 ? "sheet.png" : "sheet\(depth).png"))
                     above = sheet.attachedSheet
                     depth += 1
+                }
+                for popover in window.childWindows ?? [] where popover.isVisible && String(describing: type(of: popover)).contains("Popover") {
+                    write(popover, to: url.deletingPathExtension().appendingPathExtension("popover.png"))
                 }
                 if defaults.bool(forKey: "VHDebugFilesMenu"), let content = window.contentView {
                     writeMenu(of: content, to: url.deletingPathExtension().appendingPathExtension("menu.txt"))

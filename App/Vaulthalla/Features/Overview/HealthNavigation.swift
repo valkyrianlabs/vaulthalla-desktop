@@ -1,5 +1,6 @@
 import Foundation
 import VHContract
+import VHNodes
 
 /// The Overview's pages: the summary and the web console's four Health drill-downs.
 nonisolated enum HealthPage: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -103,6 +104,8 @@ nonisolated struct HealthFocus: Equatable, Sendable {
     /// The issue's code (`system.fuse.error_rate_elevated`) and the metric it's about (`alertable_error_rate`).
     var code: String?
     var metricKey: String?
+    /// The failed operation a finding names.
+    var operation: OperationReference?
     var id = UUID()
 
     func targets(_ anchor: HealthAnchor) -> Bool { self.anchor == anchor }
@@ -162,10 +165,11 @@ extension AppModel {
     }
 
     /// Shows a Health page of the selected node, optionally scrolled to a panel with a metric marked.
-    func openHealth(_ page: HealthPage, anchor: HealthAnchor? = nil, code: String? = nil, metricKey: String? = nil) {
+    func openHealth(_ page: HealthPage, anchor: HealthAnchor? = nil, code: String? = nil, metricKey: String? = nil,
+                    operation: OperationReference? = nil) {
         healthPage = page
         healthTarget = anchor == nil && code == nil ? nil
-            : HealthFocus(page: page, anchor: anchor, code: code, metricKey: metricKey)
+            : HealthFocus(page: page, anchor: anchor, code: code, metricKey: metricKey, operation: operation)
         select(.overview)
     }
 

@@ -23,6 +23,8 @@ nonisolated enum FindingsPreviewData: PreviewFeature {
         "system.pricing.warnings": (true, "Budget warnings are waiting", "Review cost alerts", "/cost#budget-alerts"),
         "system.operations.stalled": (true, "Operations are stuck", "Open the operation queue",
                                       "/health/activity#operation-queue"),
+        "system.operations.failed_recent": (true, "Operations failed in the last day", "Open the operation queue",
+                                            "/health/activity#operation-queue"),
         "system.db.connections_high": (true, "The database is running out of connections", "Open the database",
                                        "/health/storage#database"),
         "system.operations.active_work": (false, "Work is queued or running", "Open the operation queue",
@@ -59,6 +61,9 @@ nonisolated enum FindingsPreviewData: PreviewFeature {
             return HealthFindingsRead.Response(health: health, why: Dictionary(uniqueKeysWithValues: health.findings.compactMap { finding in
                 HealthScene.why(finding.class, now: now).map { (HealthFindings.key(finding.class, finding.subject), $0) }
             }))
+        case .healthEventsList:
+            guard transport.scenario == .full else { throw .denied("Needs the \"view stats\" admin permission.") }
+            return HealthScene.events(payload as? Ws.Health.Events.List.Payload, now: now)
         case .healthFindingAcknowledge:
             guard canManage else { throw refused }
             let ask = payload as? Ws.Health.Finding.Acknowledge.Payload

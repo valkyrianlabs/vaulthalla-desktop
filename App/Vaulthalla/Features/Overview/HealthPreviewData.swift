@@ -206,35 +206,47 @@ nonisolated enum HealthPreviewData: PreviewFeature {
         uploadBytesExpectedActive: 840_000_000, uploadBytesReceivedActive: 512_000_000,
         oldestActiveUploadAgeSeconds: 96,
         recentOperationErrors: [
-            .init(source: "fs", operation: "move", status: "failed", target: "vault 3",
+            .init(source: "operation", id: "8812", operation: "move", status: "failed", target: "vault 3",
                   path: "/Offsite Backup (preview)/2026/Q3/ledger.xlsx", error: "Upstream returned 503 Slow Down",
                   occurredAt: now - 3_400),
+            .init(source: "operation", id: "8801", operation: "upload", status: "cancelled", target: "vault 1",
+                  path: "/Family Photos/2026/Lake/IMG_2210.heic", occurredAt: now - 6_100),
+            .init(source: "operation", id: "8790", operation: "copy", status: "failed", target: "vault 4",
+                  path: "/Media Archive (preview)/Masters/Harbour at dawn, reel 4.mov", error: "No space left on the device",
+                  occurredAt: now - 9_900),
         ],
         checkedAt: now - 5)
 
     private static func trends(hours: Int64) -> WsModel.StatsTrends {
         let step: Int64 = hours > 24 ? 3_600 : 600
         let count = Int(hours * 3_600 / step)
-        func serie(_ key: String, _ label: String, _ unit: String, _ value: (Double) -> Double)
+        // `reach`: how far the values in a point's time went from the last one, as a part of it.
+        func serie(_ key: String, _ label: String, _ unit: String, reach: Double? = nil, _ value: (Double) -> Double)
             -> WsModel.StatsTrends.Serie {
-            let points = (0..<count).map { index in
-                WsModel.StatsTrends.Serie.Point(createdAt: now - Int64(count - index) * step,
-                                                value: value(Double(index) / Double(max(count - 1, 1))))
+            let points = (0..<count).map { index -> WsModel.StatsTrends.Serie.Point in
+                let value = value(Double(index) / Double(max(count - 1, 1)))
+                let spread = reach.map { $0 * (1 + sin(Double(index) * 1.7) / 2) }
+                return WsModel.StatsTrends.Serie.Point(
+                    createdAt: now - Int64(count - index) * step, value: value, min: spread.map { .value(value * max(0, 1 - $0)) },
+                    avg: spread.map { _ in .value(value) }, max: spread.map { .value(value * (1 + $0)) })
             }
             return .init(key: key, label: label, unit: unit, snapshotType: "system", points: points)
         }
         let wave = { (t: Double, period: Double) in (sin(t * .pi * 2 * period) + 1) / 2 }
         return WsModel.StatsTrends(scope: "system", windowHours: hours, series: [
-            serie("fuse_ops_per_second", "FUSE ops/sec", "ops/s") { 40 + 220 * wave($0, 7) },
-            serie("fuse_error_rate", "FUSE alertable error rate", "ratio") { $0 > 0.82 && HealthScene.active?.isEmpty != true ? 0.021 + 0.004 * wave($0, 30) : 0.0004 + 0.002 * wave($0, 9) },
+            serie("fuse_ops_per_second", "FUSE ops/sec", "ops/s", reach: 0.3) { 40 + 220 * wave($0, 7) },
+            serie("fuse_error_rate", "FUSE alertable error rate", "ratio", reach: 0.25) { $0 > 0.82 && HealthScene.active?.isEmpty != true ? 0.021 + 0.004 * wave($0, 30) : 0.0004 + 0.002 * wave($0, 9) },
             serie("fuse_expected_error_rate", "FUSE expected error rate", "ratio") { 0.04 + 0.03 * wave($0, 7) },
-            serie("fuse_latency_avg_ms", "FUSE latency", "ms") { 0.4 + 1.6 * wave($0, 5) },
+            serie("fuse_latency_avg_ms", "FUSE latency", "ms", reach: 0.4) { 0.4 + 1.6 * wave($0, 5) },
             serie("operations_pending", "Pending operations", "count") { (4 * wave($0, 3)).rounded() },
             serie("operations_in_progress", "In-progress operations", "count") { (2 * wave($0, 4)).rounded() },
             serie("threadpool_queue_depth", "Queued tasks", "count") { (5 * wave($0, 8)).rounded() },
+            serie("operations_failed", "Failed operations", "count") { t in
+                [0.3, 0.885, 0.96].contains { abs($0 - t) < 0.5 / Double(count) } ? 1 : 0
+            },
             serie("operations_failed_24h", "Failed operations", "count") { _ in 0 },
             serie("operations_stalled", "Stalled operations", "count") { HealthScene.current == .many && $0 > 0.97 ? 3 : 0 },
-            serie("threadpool_pressure", "Max thread pool pressure", "ratio") { 0.05 + 0.2 * wave($0, 6) },
+            serie("threadpool_pressure", "Max thread pool pressure", "ratio", reach: 0.3) { 0.05 + 0.2 * wave($0, 6) },
             serie("fs_cache_hit_rate", "FS cache hit rate", "ratio") { 0.95 + 0.04 * wave($0, 2) },
             serie("db_cache_hit_ratio", "DB cache hit ratio", "ratio") { 0.99 + 0.009 * wave($0, 3) },
             serie("db_connections_total", "Database connections", "count") {

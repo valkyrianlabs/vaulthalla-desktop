@@ -16,6 +16,8 @@ struct VaultInspector: View {
     var onBuckets: (Bool) -> Void
     var onDelete: () -> Void
 
+    @Environment(AppModel.self) private var model
+
     private static let termWidth: CGFloat = 128
 
     var body: some View {
@@ -64,7 +66,10 @@ struct VaultInspector: View {
                 if row.isS3 {
                     InspectorSection("Sync") {
                         InlineQuery(query: detail, subject: "this vault") { response in
-                            sync(response.vault.sync, latest: stats.value?.stats.latestSyncEvent)
+                            sync(response.vault.sync, latest: queries.hasHealthDrilldown ? nil : stats.value?.stats.latestSyncEvent)
+                        }
+                        if queries.hasHealthDrilldown {
+                            SyncRunStrip(vault: shown, queries: queries, clock: model.syncFeed(for: node.id)?.clock ?? .init())
                         }
                     }
                 }

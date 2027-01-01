@@ -46,13 +46,25 @@ for size in 980x640 1100x700 1600x1000; do
         fi
     done
     # The states of a server's health (`HealthScene`).
-    for scene in quiet one many inspector older resolved unreachable loading; do
+    for scene in quiet one many inspector older resolved unreachable loading run cleared failures failure failureOlder; do
         png="$out/$size-health-$scene.png"
         perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:overview -VHDebugHealth "$scene" \
             -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
         status=$?
         if [ ! -s "$png" ]; then
             echo "FAIL $size health $scene (exit $status)"
+            failures=$((failures + 1))
+        fi
+    done
+    # A vault's recorded sync runs: as a strip, one of them open, none on record, and a server that doesn't list them.
+    for runs in "strip:-VHDebugVault 3" "open:-VHDebugVault 3 -VHDebugRun 897" "none:-VHDebugVault 4" "older:-VHDebugVault 3 -VHDebugHealth older"; do
+        png="$out/$size-runs-${runs%%:*}.png"
+        read -ra flags <<<"${runs#*:}"
+        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:vaults "${flags[@]}" \
+            -VHDebugScroll 700 -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
+        status=$?
+        if [ ! -s "$png" ]; then
+            echo "FAIL $size runs ${runs%%:*} (exit $status)"
             failures=$((failures + 1))
         fi
     done

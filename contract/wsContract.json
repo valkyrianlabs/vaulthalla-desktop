@@ -106,6 +106,16 @@
       "since": "1.17.0"
     },
     {
+      "description": "From a finding to its records: stats.vault.sync.runs pages through a vault's recorded sync runs; recent_operation_errors carry id, and a health subject about a failed operation record_id; a sync_failed event of health.events.list has its run's id, run_id; the trends have the series operations_failed, and min, avg and max on each point (design/health/findings.md §2e).",
+      "name": "health.drilldown",
+      "since": "1.46.0"
+    },
+    {
+      "description": "Each health finding says why: evidence (the numbers and limits that raised it), subjects (which vaults, pools or services), opened_at, opened_count_7d, an explanation and remedies of kind shell; and health.events.list answers what happened in a range of time (design/health/findings.md §2a-2d).",
+      "name": "health.evidence",
+      "since": "1.46.0"
+    },
+    {
       "description": "Health findings carry a state operators set (health.findings.list; health.finding.acknowledge, .silence and .unsilence with admin.stats.manage), and stats.dashboard.overview and .severity answer unattended_error_count and unattended_warning_count: the counts without acknowledged and silenced findings (design/health/findings.md).",
       "name": "health.findings",
       "since": "1.28.0"
@@ -4605,6 +4615,7 @@
           ]
         },
         {
+          "description": "Blocks found in PostgreSQL's cache, of those asked for in the last 60 minutes. null: too few reads to say. Shown only; nothing is judged by it.",
           "name": "cache_hit_ratio",
           "required": true,
           "types": [
@@ -4629,6 +4640,7 @@
           ]
         },
         {
+          "description": "Since PostgreSQL's statistics were last reset; see deadlocks_24h.",
           "minimum": 0,
           "name": "deadlocks",
           "required": true,
@@ -4637,11 +4649,32 @@
           ]
         },
         {
+          "description": "Written to temporary files since PostgreSQL's statistics were last reset; see temp_bytes_24h.",
           "minimum": 0,
           "name": "temp_bytes",
           "required": true,
           "types": [
             "integer"
+          ]
+        },
+        {
+          "description": "In the last 24 hours, or since the first sample when that is more recent. null: no sample yet.",
+          "minimum": 0,
+          "name": "deadlocks_24h",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Written to temporary files in the last 24 hours, or since the first sample when that is more recent. null: no sample yet.",
+          "minimum": 0,
+          "name": "temp_bytes_24h",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
           ]
         },
         {
@@ -7361,10 +7394,37 @@
           ]
         },
         {
+          "description": "Since the daemon started; health goes by alertable_error_rate_60m.",
           "name": "alertable_error_rate",
           "required": true,
           "types": [
             "number"
+          ]
+        },
+        {
+          "description": "Operations in the last 60 minutes.",
+          "minimum": 0,
+          "name": "ops_60m",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "alertable_errors_60m",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "null under 100 operations in the last 60 minutes.",
+          "name": "alertable_error_rate_60m",
+          "required": true,
+          "types": [
+            "number",
+            "null"
           ]
         },
         {
@@ -7672,6 +7732,331 @@
       "name": "GroupMember"
     },
     {
+      "description": "Something that happened on this server (ops::health::events). Every field is there; what doesn't apply to the kind is null, or empty for the arrays.",
+      "fields": [
+        {
+          "enum": [
+            "server_started",
+            "version_changed",
+            "finding_opened",
+            "finding_severity_changed",
+            "finding_cleared",
+            "sync_failed",
+            "config_changed"
+          ],
+          "name": "kind",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Epoch seconds.",
+          "minimum": 0,
+          "name": "at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "message",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "finding_cleared: the last one it had.",
+          "enum": [
+            "warning",
+            "error"
+          ],
+          "name": "severity",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "enum": [
+            "warning",
+            "error"
+          ],
+          "name": "previous_severity",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "finding_*: the finding's class.",
+          "name": "class",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "subject",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "finding_*: what the class means.",
+          "name": "title",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "finding_*: when this occurrence began.",
+          "minimum": 0,
+          "name": "opened_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "finding_*: at that moment.",
+          "items": "object",
+          "model": "HealthEvidence",
+          "name": "evidence",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "HealthSubject",
+          "name": "subjects",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "server_started, version_changed.",
+          "name": "version",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "previous_version",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "name": "vault_name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "sync_failed.",
+          "name": "error",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "sync_failed: the run's id in stats.vault.sync.runs (capability health.drilldown).",
+          "minimum": 0,
+          "name": "run_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "config_changed: the audit trail's action.",
+          "name": "action",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "actor",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "HealthEvent"
+    },
+    {
+      "description": "One comparison behind a finding (core/src/health/Evidence.cpp to_json): `value` `comparison` `threshold` is true, or was when the finding opened. The server owns the thresholds: show them, never judge by them.",
+      "fields": [
+        {
+          "description": "Stable name of the rule: \"fuse.error_rate\".",
+          "name": "rule",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What was measured.",
+          "name": "label",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The metric of the finding's card that shows this value.",
+          "name": "metric_key",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "null: unknown.",
+          "name": "value",
+          "required": true,
+          "types": [
+            "number",
+            "null"
+          ]
+        },
+        {
+          "description": "ratio: 0.05 is 5%. boolean: 0 or 1.",
+          "enum": [
+            "count",
+            "ratio",
+            "bytes",
+            "seconds",
+            "boolean"
+          ],
+          "name": "unit",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "eq"
+          ],
+          "name": "comparison",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "threshold",
+          "required": true,
+          "types": [
+            "number",
+            "null"
+          ]
+        },
+        {
+          "description": "Measured over this long; null: at that moment.",
+          "minimum": 0,
+          "name": "window_seconds",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Epoch seconds.",
+          "minimum": 0,
+          "name": "observed_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The same as a line for people: \"Failed filesystem operations: 5.3% in the last hour (reported above 2%)\".",
+          "name": "text",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        }
+      ],
+      "name": "HealthEvidence"
+    },
+    {
+      "description": "What a class of finding means, for whoever runs the server (core/src/health/Catalog.cpp).",
+      "fields": [
+        {
+          "name": "meaning",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "What it usually is, not what it is this time.",
+          "items": "string",
+          "name": "causes",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "What to do, in order.",
+          "items": "string",
+          "name": "try",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "name": "HealthExplanation"
+    },
+    {
       "description": "An active health finding with its state (core/src/health/Findings.cpp to_json).",
       "fields": [
         {
@@ -7783,6 +8168,55 @@
           "types": [
             "array"
           ]
+        },
+        {
+          "description": "The numbers that raised it (capability health.evidence).",
+          "items": "object",
+          "model": "HealthEvidence",
+          "name": "evidence",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "What it is about: which vaults, pools, services.",
+          "items": "object",
+          "model": "HealthSubject",
+          "name": "subjects",
+          "required": false,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "Since when it is open (epoch seconds); null: not known now.",
+          "minimum": 0,
+          "name": "opened_at",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "How often it opened in the last 7 days, this time included.",
+          "minimum": 0,
+          "name": "opened_count_7d",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "model": "HealthExplanation",
+          "name": "explanation",
+          "required": false,
+          "types": [
+            "object",
+            "null"
+          ]
         }
       ],
       "name": "HealthFinding"
@@ -7836,6 +8270,14 @@
           "required": true,
           "types": [
             "array"
+          ]
+        },
+        {
+          "model": "HealthExplanation",
+          "name": "explanation",
+          "required": false,
+          "types": [
+            "object"
           ]
         }
       ],
@@ -8021,7 +8463,7 @@
       "name": "HealthFindings"
     },
     {
-      "description": "Something a person can do about a finding (core/src/health/Catalog.cpp to_json). It only names a place or an existing command: running it goes through that command's own permission check and confirmation.",
+      "description": "Something a person can do about a finding (core/src/health/Catalog.cpp to_json). It only names a place or an existing command: running it goes through that command's own permission check and confirmation. A client that doesn't know a kind leaves the remedy out.",
       "fields": [
         {
           "description": "Stable within its class.",
@@ -8041,7 +8483,8 @@
         {
           "enum": [
             "open",
-            "command"
+            "command",
+            "shell"
           ],
           "name": "kind",
           "required": true,
@@ -8089,9 +8532,85 @@
             "string",
             "null"
           ]
+        },
+        {
+          "description": "kind shell: a line for a terminal on the server, to show with a copy button. Never run by a client. <vault> stands for a vault's name or id.",
+          "name": "shell",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
         }
       ],
       "name": "HealthRemedy"
+    },
+    {
+      "description": "What a finding is about (core/src/health/Evidence.cpp to_json). Never a file's name.",
+      "fields": [
+        {
+          "description": "vault, pool, service, component, listener, errno, operation, backlog, setting, provider, aws_credentials and others: treat one you don't know as text.",
+          "name": "kind",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "Of its kind: a vault's id, a pool's name, \"EIO\". May be empty.",
+          "name": "id",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "name": "name",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "A stable word: \"low_space\".",
+          "name": "reason",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "For people.",
+          "name": "detail",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "When it happened (epoch seconds).",
+          "minimum": 0,
+          "name": "at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "The one record it is about (capability health.drilldown). kind operation: the row's id, in the table this subject's id names (the source of recent_operation_errors).",
+          "name": "record_id",
+          "required": false,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "HealthSubject"
     },
     {
       "description": "http_preview_server.* (Config.cpp to_json(HttpPreviewConfig)).",
@@ -10633,8 +11152,17 @@
         {
           "fields": [
             {
+              "description": "operation or share_upload.",
               "name": "source",
               "required": true,
+              "types": [
+                "string"
+              ]
+            },
+            {
+              "description": "The row's id, unique within its source (capability health.drilldown). A health finding's subject names the same row in record_id.",
+              "name": "id",
+              "required": false,
               "types": [
                 "string"
               ]
@@ -20567,6 +21095,7 @@
             {
               "fields": [
                 {
+                  "description": "The end of the point's time (5 minutes; an hour in windows over 168 hours), in epoch seconds.",
                   "minimum": 0,
                   "name": "created_at",
                   "required": true,
@@ -20575,10 +21104,36 @@
                   ]
                 },
                 {
+                  "description": "The last one measured; of operations_failed, how many failed.",
                   "name": "value",
                   "required": true,
                   "types": [
                     "number"
+                  ]
+                },
+                {
+                  "description": "The lowest in the point's time (capability health.drilldown). null, as avg and max: a total, or not kept.",
+                  "name": "min",
+                  "required": false,
+                  "types": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "name": "avg",
+                  "required": false,
+                  "types": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "name": "max",
+                  "required": false,
+                  "types": [
+                    "number",
+                    "null"
                   ]
                 }
               ],
@@ -23448,6 +24003,178 @@
       "name": "SyncRemoteProgress"
     },
     {
+      "description": "One recorded sync run, in short (core/src/ops/Stats.cpp syncRunJson).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "run_uuid",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "description": "The bucket it synced with (the vault's remote); null for a local vault, or when the remote is gone.",
+          "minimum": 0,
+          "name": "remote_id",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "enum": [
+            "pending",
+            "running",
+            "success",
+            "stalled",
+            "error",
+            "cancelled"
+          ],
+          "name": "status",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "enum": [
+            "schedule",
+            "manual",
+            "startup",
+            "webhook",
+            "retry"
+          ],
+          "name": "trigger",
+          "required": true,
+          "types": [
+            "string"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "retry_attempt",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Epoch seconds.",
+          "minimum": 0,
+          "name": "started_at",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "null: it hasn't ended, or the server stopped before it did (see heartbeat_at).",
+          "minimum": 0,
+          "name": "ended_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "When it last gave a sign of life.",
+          "minimum": 0,
+          "name": "heartbeat_at",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "null without ended_at.",
+          "minimum": 0,
+          "name": "duration_seconds",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "num_ops_total",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "num_failed_ops",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "num_conflicts",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes_up",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "bytes_down",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "name": "error_code",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "name": "error_message",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "description": "Why a budget or a silence stopped it.",
+          "name": "stall_reason",
+          "required": true,
+          "types": [
+            "string",
+            "null"
+          ]
+        }
+      ],
+      "name": "SyncRun"
+    },
+    {
       "description": "A conflict recorded by a sync run (core/src/sync/model/Conflict.cpp to_json).",
       "fields": [
         {
@@ -23873,6 +24600,15 @@
           "required": true,
           "types": [
             "string"
+          ]
+        },
+        {
+          "description": "Seconds since the server started, by a clock that setting the time doesn't move: 93784 is a day, 2 hours, 3 minutes and 4 seconds.",
+          "minimum": 0,
+          "name": "uptime_seconds",
+          "required": false,
+          "types": [
+            "integer"
           ]
         },
         {
@@ -36085,6 +36821,48 @@
       "name": "VaultSyncHealth"
     },
     {
+      "description": "A page of a vault's recorded sync runs, the newest first (ops::stats::syncRuns).",
+      "fields": [
+        {
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "items": "object",
+          "model": "SyncRun",
+          "name": "runs",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "description": "As applied.",
+          "minimum": 0,
+          "name": "limit",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Pass as before_id for the older ones; null: there are none.",
+          "minimum": 0,
+          "name": "next_before",
+          "required": true,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "name": "VaultSyncRuns"
+    },
+    {
       "description": "vaults.*: deleted-vault retention and S3 vault defaults (Config.cpp to_json(VaultsConfig)). Durations are config duration strings (\"30s\", \"5m\", \"12h\", \"90d\", \"2w\").",
       "fields": [
         {
@@ -36258,7 +37036,7 @@
       "name": "WebsocketServerConfig"
     }
   ],
-  "models_hash": "8ac41034900a111726ef0455e947d3799c87fed956d90038910fbf40612b4c07",
+  "models_hash": "b46fbb8129e2818d58619e6583f438a3386fd2cbb306cfeff2108c6db9462a35",
   "protocol": {
     "min": 1,
     "version": 1
@@ -52175,6 +52953,114 @@
     {
       "auth": "human",
       "client_timeout_ms": 15000,
+      "command": "health.events.list",
+      "confirmations": [],
+      "description": "What happened on this server in a range of time, newest first: Vaulthalla started, its version changed, a health finding opened, changed severity or cleared, a sync failed, the configuration was changed. It says what happened near a time, never what caused what. Needs admin.stats.view; configuration changes need admin.audits.view as well and are otherwise left out and named in `omitted`. With it, each call is recorded in the audit trail as a look at it, so ask when somebody wants to see it, not again and again.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "From this time on (epoch seconds). Default: a day before until.",
+          "minimum": 0,
+          "name": "since",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Before this time (epoch seconds), at most 90 days after since. Default: now.",
+          "minimum": 0,
+          "name": "until",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "How many events. Default: 100.",
+          "maximum": 500,
+          "minimum": 1,
+          "name": "limit",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "refusal_kinds": [
+        "denied",
+        "invalid",
+        "unauthorized"
+      ],
+      "response": [
+        {
+          "items": "object",
+          "model": "HealthEvent",
+          "name": "events",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "since",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "until",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "minimum": 0,
+          "name": "limit",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "There are more, older ones in this range.",
+          "name": "truncated",
+          "required": true,
+          "types": [
+            "boolean"
+          ]
+        },
+        {
+          "description": "Kinds of events this account may not see.",
+          "items": "string",
+          "name": "omitted",
+          "required": true,
+          "types": [
+            "array"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
       "command": "health.finding.acknowledge",
       "confirmations": [],
       "description": "\"I have seen this occurrence\": marks an active finding acknowledged. The mark ends when the finding clears or its severity rises. Refused (conflict) when the class is not active or is silenced. Needs admin.stats.manage; recorded in the audit trail. Never available to agents or scoped devices.",
@@ -52406,7 +53292,7 @@
       "client_timeout_ms": 15000,
       "command": "health.findings.list",
       "confirmations": [],
-      "description": "The health findings that are active now, each with what an operator said about it (active, acknowledged, silenced), whether it is worth a notification, and its remedies; the silences whose class is not active; and the counts with and without acknowledged and silenced findings. Severity is never changed by a mark. Needs admin.stats.view.",
+      "description": "The health findings that are active now, each with what an operator said about it (active, acknowledged, silenced), whether it is worth a notification, its evidence and subjects, since when it is open, what it means and its remedies; the silences whose class is not active; and the counts with and without acknowledged and silenced findings. Severity is never changed by a mark. Needs admin.stats.view.",
       "effect": "read",
       "input": "payload",
       "operation": null,
@@ -52447,7 +53333,7 @@
       "client_timeout_ms": 15000,
       "command": "health.subscribe",
       "confirmations": [],
-      "description": "Follow the health findings by push (design/health/findings.md §6): whenever the findings or their state change, the session gets an unsolicited frame {\"command\": \"health.changed\", \"data\": {\"revision\", \"overall_status\", \"error_count\", \"warning_count\", \"unattended_error_count\", \"unattended_warning_count\"}} (no requestId) and calls health.findings.list; the event carries no findings. Findings are evaluated every 15 seconds while anyone is subscribed; an acknowledge, silence or unsilence is pushed at once. Needs admin.stats.view, re-checked every 30 seconds: a session that lost it gets one last event {\"revision\", \"subscribed\": false}. One pending event per session, the newest wins, held while the session is slow to read. Subscribing again is harmless; the subscription ends with the session.",
+      "description": "Follow the health findings by push (design/health/findings.md §6): whenever the findings or their state change, the session gets an unsolicited frame {\"command\": \"health.changed\", \"data\": {\"revision\", \"overall_status\", \"error_count\", \"warning_count\", \"unattended_error_count\", \"unattended_warning_count\", \"uptime_seconds\"}} (no requestId) and calls health.findings.list; the event carries no findings. For example {\"command\": \"health.changed\", \"data\": {\"revision\": 7, \"overall_status\": \"warning\", \"error_count\": 0, \"warning_count\": 1, \"unattended_error_count\": 0, \"unattended_warning_count\": 1, \"uptime_seconds\": 93784}}; uptime_seconds, since the server started, is newer than the event: treat it as optional. Findings are evaluated every 15 seconds while anyone is subscribed; an acknowledge, silence or unsilence is pushed at once. Needs admin.stats.view, re-checked every 30 seconds: a session that lost it gets one last event {\"revision\", \"subscribed\": false}. One pending event per session, the newest wins, held while the session is slow to read. Subscribing again is harmless; the subscription ends with the session.",
       "effect": "read",
       "input": "none",
       "operation": null,
@@ -101293,14 +102179,20 @@
         "denied",
         "not_found",
         "invalid",
-        "conflict"
+        "conflict",
+        "share_file_too_large",
+        "share_file_type",
+        "share_upload_full"
       ],
       "refusal_kinds": [
         "unauthorized",
         "denied",
         "not_found",
         "invalid",
-        "conflict"
+        "conflict",
+        "share_file_too_large",
+        "share_file_type",
+        "share_upload_full"
       ],
       "response": [
         {
@@ -101892,7 +102784,7 @@
       "client_timeout_ms": 15000,
       "command": "stats.system.trends",
       "confirmations": [],
-      "description": "System metric trend series from the stats rollups. Needs admin.stats.view.",
+      "description": "System metric trend series from the stats rollups (operations_failed: what failed in each point's time; operations_failed_24h: a rolling day). Needs admin.stats.view.",
       "effect": "read",
       "input": "payload",
       "operation": null,
@@ -102453,9 +103345,102 @@
     {
       "auth": "human",
       "client_timeout_ms": 15000,
+      "command": "stats.vault.sync.runs",
+      "confirmations": [],
+      "description": "A vault's recorded sync runs, the newest first (in the order they were recorded): when, how long, how each ended, its counts and its error. At most `limit` of them; for older ones ask again with before_id = next_before. Runs are kept up to 30 days (sync.event_audit_retention_days), and a busy server keeps fewer because of sync.event_audit_max_entries. Needs vault ownership or the admin vault View/ViewStats permission on the vault.",
+      "effect": "read",
+      "input": "payload",
+      "operation": null,
+      "payload": [
+        {
+          "description": "Vault id.",
+          "generator": {
+            "attrs": [
+              "id"
+            ],
+            "entity": "vault",
+            "kind": "ref",
+            "scope": "any"
+          },
+          "minimum": 0,
+          "name": "vault_id",
+          "required": true,
+          "types": [
+            "integer"
+          ]
+        },
+        {
+          "description": "Started at or after this (epoch seconds).",
+          "minimum": 0,
+          "name": "since",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Started before this (epoch seconds).",
+          "minimum": 0,
+          "name": "until",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "How many runs. Default: 100.",
+          "maximum": 500,
+          "minimum": 1,
+          "name": "limit",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        },
+        {
+          "description": "Paging: runs older than the one with this id (next_before).",
+          "minimum": 1,
+          "name": "before_id",
+          "required": false,
+          "types": [
+            "integer",
+            "null"
+          ]
+        }
+      ],
+      "refusal_codes": [
+        "unauthorized",
+        "denied",
+        "invalid"
+      ],
+      "refusal_kinds": [
+        "unauthorized",
+        "denied",
+        "invalid"
+      ],
+      "response": [
+        {
+          "model": "VaultSyncRuns",
+          "name": "stats",
+          "required": true,
+          "types": [
+            "object"
+          ]
+        }
+      ],
+      "response_model": null,
+      "untyped_refusals": [],
+      "variants": []
+    },
+    {
+      "auth": "human",
+      "client_timeout_ms": 15000,
       "command": "stats.vault.trends",
       "confirmations": [],
-      "description": "A vault's metric trend series from the stats rollups. Needs vault ownership or the admin vault View/ViewStats permission on the vault.",
+      "description": "A vault's metric trend series from the stats rollups (operations_failed: what failed since the point before). Needs vault ownership or the admin vault View/ViewStats permission on the vault.",
       "effect": "read",
       "input": "payload",
       "operation": null,
@@ -115096,5 +116081,5 @@
       "variants": []
     }
   ],
-  "ws_hash": "4ec0994f19d772cf731626f03edf68ef40772234014770083f034c7c3a6111d7"
+  "ws_hash": "a76c19a77e1e793feff42b6af71f1d59039eb61a83685c828a4e4740d1d25f47"
 }
