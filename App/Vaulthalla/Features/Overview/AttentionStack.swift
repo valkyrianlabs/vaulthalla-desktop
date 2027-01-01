@@ -9,6 +9,8 @@ struct AttentionStack: View {
     var node: Node
     /// Off while the server doesn't answer: nothing can be done then.
     var isReachable: Bool
+    /// To what follows; none while there is nothing to show.
+    var gap: CGFloat = 0
 
     @State private var showsAll = false
     @State private var showsSilenced = false
@@ -49,6 +51,7 @@ struct AttentionStack: View {
                     .transition(.opacity)
             }
         }
+        .padding(.bottom, entries.isEmpty && stack.silencedCount == 0 ? 0 : gap)
         .onChange(of: findings, initial: true) { _, now in resolve(now) }
         .animation(Motion.move(.base), value: entries.map(\.id))
     }

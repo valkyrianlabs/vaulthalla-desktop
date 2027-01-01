@@ -12,13 +12,15 @@ struct HealthSummary<Between: View>: View {
     @ViewBuilder var between: Between
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
+        VStack(alignment: .leading, spacing: 0) {
             if let findings = reading.findings {
-                AttentionStack(findings: findings, node: node, isReachable: reading.isReachable)
+                AttentionStack(findings: findings, node: node, isReachable: reading.isReachable, gap: Theme.stackSpacing + 8)
                     .opacity(reading.isReachable ? 1 : 0.6)
             }
-            between
-            CheckList(reading: reading, node: node)
+            VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
+                between
+                CheckList(reading: reading, node: node)
+            }
         }
     }
 }
