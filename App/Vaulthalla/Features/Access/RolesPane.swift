@@ -190,6 +190,7 @@ private struct RoleInspector: View {
     var actor: AccessActor?
     var present: (AccessSheet) -> Void
 
+    @Environment(AppModel.self) private var model
     @State private var deleting = false
 
     var body: some View {
@@ -262,7 +263,7 @@ private struct RoleInspector: View {
                             InspectorList {
                                 ForEach(holders, id: \.id) { user in
                                     InspectorRow(avatar: user.displayName, title: user.displayName, subtitle: user.email) {
-                                        AccountHomePill(home: user.home)
+                                        AccountHomePill(home: user.home, model: model)
                                     }
                                     if user.id != holders.last?.id { Divider().opacity(0.4) }
                                 }

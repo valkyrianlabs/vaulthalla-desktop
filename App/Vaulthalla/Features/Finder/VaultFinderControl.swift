@@ -104,17 +104,16 @@ struct VaultFinderActions {
     }
 }
 
-/// The Vaults table's compact Finder column: a mark per state, with the state in words for the tooltip and VoiceOver.
+/// The Vaults table's compact Finder column: a mark per state, with the state in words for the tooltip and VoiceOver. In a
+/// table's cell, so it is handed what it reads (`AccountHomePill` says why).
 struct VaultFinderMark: View {
     var node: Node
     var vaultID: Int64
-    var name: String
-
-    @Environment(AppModel.self) private var model
+    var finder: FinderVaults
 
     var body: some View {
         if let id = VaultDomainID(nodeID: node.id, vaultID: vaultID) {
-            FinderStatusMark(status: model.finderVaults.status(for: id))
+            FinderStatusMark(status: finder.status(for: id))
         }
     }
 }

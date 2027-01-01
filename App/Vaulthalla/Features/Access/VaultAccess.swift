@@ -11,6 +11,7 @@ struct VaultAccessSection: View {
     var vaultName: String
     var queries: NodeQueries
 
+    @Environment(AppModel.self) private var model
     @State private var assigning = false
     @State private var changing: VaultAssignment?
     @State private var overridesFor: VaultAssignment?
@@ -42,7 +43,7 @@ struct VaultAccessSection: View {
                         ForEach(rows) { row in
                             InspectorRow(systemImage: row.subject.systemImage, title: row.label,
                                          subtitle: row.subject == .group ? "Group" : nil) {
-                                if let home = row.home { AccountHomePill(home: home) }
+                                if let home = row.home { AccountHomePill(home: home, model: model) }
                                 Pill(text: AccessFormat.roleLabel(row.role.name), accent: true, help: row.role.description)
                                 Menu {
                                     menu(row)
