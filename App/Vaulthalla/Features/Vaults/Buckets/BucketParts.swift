@@ -101,7 +101,7 @@ struct BucketFailureView: View {
         case .cancelled:
             Callout(tone: .info, systemImage: "touchid") { Text("Not approved, so nothing was changed.") }
         case .failed(let words):
-            Callout(tone: .danger, systemImage: "exclamationmark.circle") { Text(words) }
+            Callout(tone: .danger) { Text(words) }
         case .needsApprovalKey:
             Callout(tone: .warn, systemImage: "touchid") {
                 Text("This Mac can't approve it yet").fontWeight(.semibold)
@@ -146,7 +146,7 @@ struct BucketAccessWays: View {
                         onNewCredential(seed)
                     }
                     Text("You set it up in AWS with one click. It gets a role of its own, for this bucket only.")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
@@ -186,12 +186,12 @@ struct BucketRefusalView: View {
     var onOpen: (BucketRefusal.Place) -> Void
 
     var body: some View {
-        Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+        Callout(tone: .warn) {
             Text(refusal.text)
                 .textSelection(.enabled)
             if refusal.keepsServerWords, let serverWords, !serverWords.isEmpty {
                 Text(serverWords)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .textSelection(.enabled)
             }

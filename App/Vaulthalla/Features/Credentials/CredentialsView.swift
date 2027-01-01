@@ -117,7 +117,7 @@ private struct CredentialsScreen: View {
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 160, ideal: 220)
+            .width(min: 180, ideal: 246)
 
             TableColumn("Provider", value: \.key.provider) { row in
                 HStack(spacing: 6) {
@@ -125,7 +125,7 @@ private struct CredentialsScreen: View {
                         .foregroundStyle(.fgMuted)
                     if row.key.adminEnabled {
                         Text("Admin")
-                            .font(.caption2.weight(.semibold))
+                            .font(.eyebrowText)
                             .foregroundStyle(.accentText)
                             .padding(.horizontal, 6)
                             .frame(height: 16)
@@ -134,24 +134,24 @@ private struct CredentialsScreen: View {
                     }
                 }
             }
-            .width(min: 100, ideal: 150)
+            .width(min: 112, ideal: 168)
 
             TableColumn("Endpoint", value: \.host) { row in
                 Text(row.host.isEmpty ? "—" : row.host)
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgMuted)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(row.key.endpoint)
             }
-            .width(min: 120, ideal: 220)
+            .width(min: 134, ideal: 246)
 
             TableColumn("Region", value: \.key.region) { row in
                 Text(row.key.region.isEmpty ? "—" : row.key.region)
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgMuted)
             }
-            .width(min: 60, ideal: 90)
+            .width(min: 68, ideal: 100)
 
             TableColumn("Sign-in") { row in
                 if row.key.signIn == .rolesAnywhere {
@@ -160,11 +160,11 @@ private struct CredentialsScreen: View {
                         .help("Signs in to AWS with IAM Roles Anywhere: \(row.key.rolesAnywhere?.roleArn ?? "")")
                 } else {
                     Text(row.maskedAccessKey)
-                        .font(.callout.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgSubtle)
                 }
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
 
             TableColumn("Used by", value: \.usageSort) { row in
                 if !usageKnown {
@@ -177,15 +177,16 @@ private struct CredentialsScreen: View {
                         .help(row.usedBy.map(\.name).joined(separator: ", "))
                 }
             }
-            .width(min: 90, ideal: 140)
+            .width(min: 100, ideal: 156)
 
             TableColumn("Added", value: \.key.createdAt) { row in
                 Text(Format.day(iso: row.key.createdAt) ?? row.key.createdAt)
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in

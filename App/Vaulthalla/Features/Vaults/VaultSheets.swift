@@ -52,7 +52,7 @@ struct DeleteVaultSheet: View {
                     .frame(width: 36, height: 36)
                     .background(StatusTone.danger.soft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Text("Delete “\(vault.name)”?")
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
             }
 
@@ -71,7 +71,7 @@ struct DeleteVaultSheet: View {
             }
 
             if remove.error?.code == "several_remotes_unsupported" {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .warn) {
                     Text("This vault is in several buckets now. Nothing was deleted. Check again what happens to them.")
                 }
             } else {
@@ -98,28 +98,28 @@ struct DeleteVaultSheet: View {
     private func choose(_ plan: WsModel.VaultRemovalPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("It disappears now. You can restore it for \(plan.retentionWindow); then its data is purged. Its encryption key is kept for \(plan.keyRetentionWindow) either way.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
 
             if plan.bucketNames.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("The data in its \(plan.bucketNames.count) buckets stays as it is:")
-                        .font(.callout.weight(.medium))
+                        .font(.bodyText.weight(.medium))
                         .foregroundStyle(.fg)
                     Text(plan.bucketNames.joined(separator: "\n"))
-                        .font(.caption.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgMuted)
                         .textSelection(.enabled)
                     Text("To delete the data in one of them with the vault, first remove the other buckets from the vault, under Settings › Buckets.")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else if plan.type == WsModel.VaultRemovalPlan.TypeValue.s3 {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("It's backed by S3. What about the data in \(Self.where(plan))?")
-                        .font(.callout.weight(.medium))
+                        .font(.bodyText.weight(.medium))
                         .foregroundStyle(.fg)
                     Picker("Upstream data", selection: $deleteUpstream) {
                         Text("Keep the upstream data").tag(false)
@@ -133,7 +133,7 @@ struct DeleteVaultSheet: View {
             mirrorSection
 
             if Self.keyAtRisk(plan, deleteUpstream: deletesUpstream(plan)) {
-                Callout(tone: .danger, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .danger) {
                     Text("The data in \(plan.bucketNames.count > 1 ? "these buckets" : plan.bucket ?? "the bucket") can't be decrypted without this vault's key")
                         .fontWeight(.semibold)
                     Text("The key has never been exported. Export it from a terminal on the node first; it stays exportable for \(plan.keyRetentionWindow) after the deletion, then it is destroyed.")
@@ -167,7 +167,7 @@ struct DeleteVaultSheet: View {
         case .none:
             EmptyView()
         case .heldCopy, .orphan:
-            Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+            Callout(tone: .warn) {
                 Text(mirrorDeletion == .orphan ? MirrorCopy.deleteOrphan
                     : MirrorCopy.deleteHeldCopy(peer ?? MirrorCopy.unnamedServer))
                     .foregroundStyle(.fgMuted)
@@ -190,7 +190,7 @@ struct DeleteVaultSheet: View {
                     ],
                     selection: $mirrorCopy)
                 Text(MirrorCopy.deleteMirrorReadOnly)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -210,7 +210,7 @@ struct DeleteVaultSheet: View {
     private func now(_ plan: WsModel.VaultRemovalPlan) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Its data is removed within moments\(deletesUpstream(plan) ? ", including the objects in the bucket," : "") and it can't be restored. Its encryption key is still kept for \(plan.keyRetentionWindow).")
-                .font(.callout)
+                .font(.bodyText)
                 .foregroundStyle(StatusTone.danger.color)
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Type “\(vault.name)” to confirm", text: $typedName)

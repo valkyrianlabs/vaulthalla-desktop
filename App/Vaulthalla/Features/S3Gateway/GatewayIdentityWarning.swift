@@ -19,12 +19,12 @@ struct GatewayIdentityWarning: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(sentences, id: \.self) { sentence in
                         Text(sentence)
-                            .font(.callout.weight(.semibold))
+                            .font(.bodyText.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if !protectedVaults.isEmpty {
                         Text("Protected vaults it reaches: \(protectedVaults.joined(separator: ", ")). Anyone with a key that reaches them reads their files without an identity check, agents included.")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

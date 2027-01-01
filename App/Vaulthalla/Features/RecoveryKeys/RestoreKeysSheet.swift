@@ -187,14 +187,14 @@ struct RestoreKeysSheet: View {
                         }
                         KeySection("1. Verify") {
                             Text("What 1Password stores, compared with what \(row.nodeName) reports, by key check. No key leaves 1Password.")
-                                .font(.callout)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                             VerificationList(verification: KeyRestore.verify(daemon: row.daemon, item: row.item),
                                              checked: row.onePasswordChecked)
                         }
                         KeySection("2. Export to a file") {
                             Text("Writes the keys in `vh vault keys export` format to a file you choose (only you can read it).")
-                                .font(.callout)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                             HStack(spacing: 10) {
                                 Button("Export to File…") { Task { await flow.exportToFile() } }
@@ -203,7 +203,7 @@ struct RestoreKeysSheet: View {
                             }
                             if let note = flow.exportNote {
                                 Label(note.text, systemImage: note.ok ? "checkmark.circle" : "exclamationmark.triangle")
-                                    .font(.callout)
+                                    .font(.bodyText)
                                     .foregroundStyle(note.ok ? StatusTone.ok.color : StatusTone.warn.color)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -260,10 +260,10 @@ struct RestoreKeysSheet: View {
                 .background(.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text("Restore “\(row.vaultName)”")
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
                 Text("\(row.nodeName) · from 1Password")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         }
@@ -285,7 +285,7 @@ struct RestoreKeysSheet: View {
         case .idle:
             if mode == .recover {
                 Text("Sends the versions \(row.nodeName) needs, with their attestations, over this Mac's paired connection. \(row.nodeName) restores only keys the vault had, never a key of your own, and shows what it would write before anything changes.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
                 attestationLine
@@ -306,7 +306,7 @@ struct RestoreKeysSheet: View {
             if mode == .recover { attestationLine }
             if let writeBack = flow.writeBack, mode == .recover { writeBackNote(writeBack) }
         case .failed(let message):
-            Callout(tone: .danger, systemImage: "exclamationmark.circle") { Text(message) }
+            Callout(tone: .danger) { Text(message) }
             Button("Try Again") { flow.cancel(mode) }
         }
     }
@@ -316,7 +316,7 @@ struct RestoreKeysSheet: View {
     private var attestationLine: some View {
         if let summary = row.attestationSummary {
             Text(summary)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
                 .help(row.attestationSummaryHelp)
@@ -329,14 +329,14 @@ struct RestoreKeysSheet: View {
         case .stored(let versions) where !versions.isEmpty:
             Label("1Password now holds \(row.nodeName)'s attestation of \(VaultKeyRow.versionWords(versions)) too.",
                   systemImage: "checkmark.circle")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         case .stored:
             EmptyView()
         case .failed(let message):
             Label("Couldn't add the attestations to 1Password: \(message) Back Up Now on Recovery Keys tries again.",
                   systemImage: "exclamationmark.triangle")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(StatusTone.warn.color)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -350,7 +350,7 @@ struct RestoreKeysSheet: View {
                 Text(message)
             }
             Text("Type “\(row.vaultName)” to \(mode == .recover ? "restore" : "salvage") its keys.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
             TextField("Vault name", text: typed)
                 .textFieldStyle(.roundedBorder)
@@ -386,12 +386,12 @@ struct ImportReportView: View {
                 }
             } else if mode == .recover, !report.needsSalvage.isEmpty {
                 let versions = report.needsSalvage.map { Int($0.version) }
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .warn) {
                     Text("Not recovered yet.").fontWeight(.semibold)
                     Text("\(nodeName) can't prove \(VaultKeyRow.versionWords(versions)) \(versions.count == 1 ? "is" : "are") this vault's key, so nothing changed for \(versions.count == 1 ? "it" : "them"). See Salvage below.")
                 }
             } else {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .warn) {
                     Text("“\(report.vaultName)” still can't use its keys.").fontWeight(.semibold)
                     Text(report.note ?? "\(nodeName) restored what it could prove; the vault needs more.")
                 }
@@ -399,7 +399,7 @@ struct ImportReportView: View {
             if !report.refused.isEmpty {
                 let versions = report.refused.map { Int($0.version) }
                 Text("\(nodeName) never had \(VaultKeyRow.versionWords(versions)), so the backup's \(versions.count == 1 ? "copy was" : "copies were") refused: an import never adds a key version.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -416,7 +416,7 @@ struct ImportReportView: View {
                         .frame(width: 36, alignment: .leading)
                     StatusBadge(label: Format.words(version.outcome), tone: tone(version.outcome))
                     Text(version.detail)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -448,7 +448,7 @@ struct SalvageReportView: View {
             Text(report.failures.isEmpty
                  ? "Every file the backed-up key opened is re-encrypted under the new key."
                  : "Unrecoverable files didn't open with the backed-up key and may be lost. The others can be retried by running the salvage again.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
             DefinitionList(items: [
@@ -458,26 +458,26 @@ struct SalvageReportView: View {
                 ("Deferred", report.deferred.formatted()),
                 ("Failed", report.failed.formatted()),
                 ("New key version", report.newVersion.map { "v\($0)" } ?? "—"),
-            ].map { (term: $0.0, value: $0.1) }, termWidth: 120)
+            ].map { (term: $0.0, value: $0.1) }, termWidth: 132)
             if !report.failures.isEmpty {
                 Text("Files not salvaged")
-                    .font(.caption.weight(.semibold))
+                    .font(.secondaryText.weight(.semibold))
                     .foregroundStyle(.fgSubtle)
                 ForEach(Array(report.failures.enumerated()), id: \.offset) { _, failure in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(failure.path)
-                            .font(.callout.monospaced())
+                            .font(.secondaryCode)
                             .foregroundStyle(.fgMuted)
                             .textSelection(.enabled)
                         Text("v\(failure.version) · \(Format.words(failure.kind)) · \(failure.reason)")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if report.unlistedFailures > 0 {
                     Text("and \(report.unlistedFailures.formatted()) more")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }

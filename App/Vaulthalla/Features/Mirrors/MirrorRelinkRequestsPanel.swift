@@ -68,19 +68,19 @@ struct MirrorRelinkRequestsPanel: View {
             VStack(alignment: .leading, spacing: 4) {
                 (Text(q.vaultName).fontWeight(.medium).foregroundStyle(.fg)
                     + Text("  ") + Text(MirrorRelink.requestAsk(q)).foregroundStyle(.fgSubtle))
-                    .font(.callout)
+                    .font(.bodyText)
                     .lineLimit(2)
                 // The page keeps its table: two lines here, the whole sentence in the tooltip and in the dialog.
                 if q.phase == .requested, let discloses = q.handshake?.discloses {
                     Text(discloses)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .lineLimit(2)
                         .help(discloses)
                 }
                 if q.phase == .proposed, let outcome = q.handshake?.outcome {
                     Text(outcome)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .lineLimit(3)
                         .help(outcome)
@@ -92,7 +92,7 @@ struct MirrorRelinkRequestsPanel: View {
                         Text(MirrorRelinkCopy.expires(Format.relative(epoch: expires)))
                     }
                 }
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .padding(.top, 2)
             }
@@ -198,7 +198,7 @@ struct MirrorRelinkApproveSheet: View {
                           title: MirrorRelinkCopy.approveTitle(q.peerName, q.vaultName),
                           description: MirrorRelinkCopy.approveBody, width: 580) {
             if let outcome = q.handshake?.outcome {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle.fill") {
+                Callout(tone: .warn) {
                     Text(outcome)
                         .foregroundStyle(.fg)
                         .textSelection(.enabled)

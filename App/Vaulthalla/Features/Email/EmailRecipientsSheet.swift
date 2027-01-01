@@ -82,7 +82,7 @@ struct EmailRecipientsSheet: View {
                 Button("Add", action: add)
                     .disabled(adding.allSatisfy(\.isWhitespace))
             }
-            if let problem { Text(problem).font(.callout).foregroundStyle(StatusTone.danger.color) }
+            if let problem { Text(problem).font(.bodyText).foregroundStyle(StatusTone.danger.color) }
         } header: {
             Text("Who gets them")
         } footer: {

@@ -87,7 +87,7 @@ struct ProxyWhileLinking: View {
                             toggle(line, takes: addresses?.isEmpty != true)
                             if addresses?.isEmpty == true {
                                 NoPublicAddress(node: serving)
-                                    .font(.caption)
+                                    .font(.secondaryText)
                                     .foregroundStyle(.fgSubtle)
                             }
                         }
@@ -96,14 +96,14 @@ struct ProxyWhileLinking: View {
                     }
                 }
                 Text(note)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.callout)
+        .font(.secondaryText)
         .foregroundStyle(.fgMuted)
         #if DEBUG
         // `-VHDebugLinkProxy YES`: unfolded, for a picture.
@@ -199,14 +199,14 @@ struct ProxySpeedSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Speed through \(row.name)")
-                .font(.title3.weight(.semibold))
+                .font(.groupTitle)
             Text("How fast \(node.displayName) sends through \(row.name), for all downloads together, so that the rest of its connection stays free. Running downloads follow at once.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
             SizeField(title: "At most, a second", size: $size, prompt: "No limit", onSubmit: submit)
             Text(problem ?? "Leave it empty for no limit.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(problem == nil ? Color.fgSubtle : StatusTone.warn.color)
             HStack {
                 Spacer()

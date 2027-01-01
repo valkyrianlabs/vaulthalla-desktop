@@ -100,7 +100,7 @@ struct LoadingPanel: View {
                 ProgressView()
                     .controlSize(.small)
                 Text("Loading \(subject)…")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             .frame(maxWidth: .infinity, minHeight: 120)
@@ -179,7 +179,7 @@ struct InlineProblem: View {
         case .failed(let message): ("exclamationmark.triangle", message)
         }
         Label(text, systemImage: icon)
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
             .fixedSize(horizontal: false, vertical: true)
     }

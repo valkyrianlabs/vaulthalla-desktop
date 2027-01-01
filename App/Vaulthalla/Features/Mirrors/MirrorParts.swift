@@ -96,11 +96,11 @@ struct MirrorRoleBadge: View {
         let text = MirrorModel.roleText(role)
         let tone = text.tone.statusTone
         Text(text.label)
-            .font(.caption.weight(.medium))
+            .font(.secondaryText.weight(.medium))
             .lineLimit(1)
             .foregroundStyle(tone.color)
             .padding(.horizontal, 8)
-            .frame(height: 20)
+            .frame(height: 22)
             .background(tone.soft, in: Capsule())
             .overlay { Capsule().strokeBorder(tone.line, lineWidth: 1) }
     }
@@ -110,14 +110,14 @@ struct MirrorRoleBadge: View {
 struct MirrorStatusView: View {
     var status: MirrorModel.Status
     var compact = false
-    var sentenceFont: Font = .caption
+    var sentenceFont: Font = .secondaryText
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 2 : 6) {
             StatusBadge(label: status.label, tone: status.tone.statusTone)
                 .help(compact ? status.sentence : "")
             if !compact {
-                Text("\(status.sentence)\(Text(status.code.map { "  (\($0))" } ?? "").font(.caption.monospaced()))")
+                Text("\(status.sentence)\(Text(status.code.map { "  (\($0))" } ?? "").font(.secondaryCode))")
                     .font(sentenceFont)
                     .foregroundStyle(.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -133,7 +133,7 @@ struct MirrorLinkLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            StatusDot(tone: link.tone, size: 7)
+            StatusSymbol(tone: link.tone)
             Text(link.text)
                 .foregroundStyle(link == .up ? Color.fgMuted : Color.fgSubtle)
         }

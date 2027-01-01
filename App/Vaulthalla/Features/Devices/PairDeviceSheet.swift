@@ -43,12 +43,12 @@ struct PairDeviceSheet: View {
                     .background(.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Pair Another Device")
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                     Text(pairing?.forAccount == nil
                          ? "\(node.displayName) opens a window for another Mac to ask. Start pairing in Vaulthalla Desktop there; you approve it here by picking the code it shows. It pairs with \(approverName), the account this Mac acts as."
                          : "\(node.displayName) opens a window for another Mac to ask. Start pairing in Vaulthalla Desktop there; you approve it here by picking the code it shows. It pairs into \(targetName(pairing))'s account, not yours.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -76,7 +76,7 @@ struct PairDeviceSheet: View {
                         } icon: {
                             Image(systemName: "clock")
                         }
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                     }
                 }
@@ -124,14 +124,14 @@ struct PairDeviceSheet: View {
         case .opening:
             spinner("Opening a pairing window…")
         case .busy(let words):
-            Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+            Callout(tone: .warn) {
                 Text("Another pairing window is open").fontWeight(.medium)
                 Text("Someone is pairing a device or a server on \(node.displayName), and only one window can be open at a time. Try again when it's done.")
                     .foregroundStyle(.fgMuted)
                 Text(words).foregroundStyle(.fgSubtle).textSelection(.enabled)
             }
         case .failed(let words):
-            Callout(tone: .danger, systemImage: "xmark.octagon") {
+            Callout(tone: .danger) {
                 Text("\(node.displayName) didn't open a pairing window.").fontWeight(.medium)
                 Text(words).foregroundStyle(.fgMuted).textSelection(.enabled)
             }
@@ -158,7 +158,7 @@ struct PairDeviceSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 fact("Server") {
                     Text((window.addresses.isEmpty ? ["\(host):\(window.port)"] : window.addresses).joined(separator: "\n"))
-                        .font(.callout.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgMuted)
                         .textSelection(.enabled)
                 }
@@ -166,7 +166,7 @@ struct PairDeviceSheet: View {
                     fact("Pairing link") {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(link)
-                                .font(.caption.monospaced())
+                                .font(.secondaryCode)
                                 .foregroundStyle(.fgSubtle)
                                 .lineLimit(2)
                                 .truncationMode(.middle)
@@ -178,17 +178,17 @@ struct PairDeviceSheet: View {
                     }
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
 
             VStack(alignment: .leading, spacing: 6) {
                 step(1, "On the other Mac, open Vaulthalla Desktop, choose Add Node and enter the server address above (or open the pairing link there), then choose Pair.")
                 step(2, "It shows a six-digit code. Check its name and key on the request below, then click the same code. A wrong code declines the request.")
             }
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgMuted)
 
             if !window.remote, !isLoopback {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .warn) {
                     Text("Remote connections are off, so only Vaulthalla Desktop on the server itself can pair. A super admin can turn them on under Devices › All Devices.")
                 }
             }
@@ -196,7 +196,7 @@ struct PairDeviceSheet: View {
                 Callout(tone: .warn, systemImage: "info.circle") { Text(decision.text) }
             }
             if let problem = pairing.problem {
-                Callout(tone: .danger, systemImage: "xmark.octagon") { Text(problem).textSelection(.enabled) }
+                Callout(tone: .danger) { Text(problem).textSelection(.enabled) }
             }
 
             if pairing.requests.isEmpty {
@@ -226,25 +226,25 @@ struct PairDeviceSheet: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(DeviceFormat.label(request.name))
-                        .font(.headline)
+                        .font(.bodyText.weight(.semibold))
                         .foregroundStyle(.fg)
                         .lineLimit(1)
                     Text("\(DeviceFormat.platform(request.platform, appVersion: request.appVersion)) · from \(request.sourceIP)")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 Spacer()
                 Text(request.access.title)
-                    .font(.caption.weight(.medium))
+                    .font(.secondaryText.weight(.medium))
                     .foregroundStyle(request.access == .full ? Color.fgMuted : StatusTone.info.color)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Color.surface2, in: Capsule())
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Key").font(.caption).foregroundStyle(.fgSubtle)
+                Text("Key").font(.secondaryText).foregroundStyle(.fgSubtle)
                 Text(DeviceFormat.grouped(request.fingerprint))
-                    .font(.caption.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgMuted)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -254,7 +254,7 @@ struct PairDeviceSheet: View {
                                       approver: pairing.forAccount == nil ? nil : approverName))
             }
             Text("Which code does \(DeviceFormat.label(request.name)) show?")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
             HStack(spacing: 10) {
                 ForEach(request.codeChoices, id: \.self) { code in
@@ -262,7 +262,7 @@ struct PairDeviceSheet: View {
                         Task { await pairing.approve(request, code: code) }
                     } label: {
                         Text(DeviceFormat.code(code))
-                            .font(.system(size: 26, weight: .medium, design: .monospaced))
+                            .font(.displayCode)
                             .tracking(1.5)
                             .foregroundStyle(.fg)
                             .frame(maxWidth: .infinity, minHeight: 64)
@@ -277,7 +277,7 @@ struct PairDeviceSheet: View {
             HStack {
                 if pairing.working == request.id {
                     ProgressView().controlSize(.mini)
-                    Text("Waiting for your approval…").font(.caption).foregroundStyle(.fgSubtle)
+                    Text("Waiting for your approval…").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
                 Spacer()
                 Button("Decline", role: .destructive) { Task { await pairing.deny(request) } }
@@ -300,13 +300,13 @@ struct PairDeviceSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             if let prompt = approvals?.prompt(for: node.id) {
                 Label("Clicking a code asks for \(prompt.asked).", systemImage: prompt.allowsWatch ? "applewatch" : "touchid")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                 ApprovalKeyWatchOffer(node: node)
             } else {
                 Label("This Mac has no approval key on \(node.displayName) yet, so approving here can't work: the node would ask for an approval in its web console.",
                       systemImage: "key")
-                    .font(.callout)
+                    .font(.bodyText)
                     .foregroundStyle(StatusTone.warn.color)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -330,7 +330,7 @@ struct PairDeviceSheet: View {
     private func step(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("\(number)")
-                .font(.caption.weight(.semibold))
+                .font(.secondaryText.weight(.semibold))
                 .foregroundStyle(.accentText)
                 .frame(width: 18, height: 18)
                 .background(.accentSoft, in: Circle())
@@ -388,7 +388,7 @@ private struct AccountChoice: View {
                 .fixedSize()
                 .disabled(pairing.working != nil || accounts.count < 2)
                 Text("As a super admin you can pair a device into another account. It then acts as that account, with that account's permissions, not yours.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }

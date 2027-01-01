@@ -26,7 +26,7 @@ struct BarList: View {
     var body: some View {
         if items.isEmpty {
             Text(empty)
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
@@ -66,7 +66,7 @@ private struct BarRow: View {
                     .monospacedDigit()
                     .foregroundStyle(.fg)
             }
-            .font(.callout)
+            .font(.bodyText)
             GeometryReader { proxy in
                 let full = proxy.size.width
                 let share = peak > 0 ? (item.value ?? 0) / peak : 0
@@ -129,12 +129,12 @@ struct DonutChart: View {
                 }
                 VStack(spacing: 0) {
                     Text(center)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .monospacedDigit()
                         .foregroundStyle(.fg)
                         .minimumScaleFactor(0.7)
                     Text(caption)
-                        .font(.caption2)
+                        .font(.eyebrowText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .padding(18)
@@ -152,7 +152,7 @@ struct DonutChart: View {
                             .monospacedDigit()
                             .foregroundStyle(part.value == nil ? Color.fgFaint : Color.fg)
                     }
-                    .font(.callout)
+                    .font(.bodyText)
                 }
             }
             .frame(minWidth: 140, maxWidth: 260)
@@ -170,7 +170,7 @@ struct FactLabel: View {
     var body: some View {
         let tone: StatusTone = value == true ? .ok : value == false ? .danger : .unknown
         HStack(spacing: 6) {
-            StatusDot(tone: tone, size: 6)
+            StatusSymbol(tone: tone)
             Text(value == true ? yes : value == false ? no : "not available")
                 .foregroundStyle(value == nil ? Color.fgFaint : Color.fg)
         }
@@ -212,7 +212,7 @@ struct FactGrid: View {
                         FactLabel(value: fact.value, yes: fact.yes, no: fact.no)
                     }
                 }
-                .font(.callout)
+                .font(.bodyText)
                 .padding(.horizontal, 12)
                 .frame(height: 34)
                 .background(fact.highlighted ? StatusTone.warn.soft : Color.surface1,

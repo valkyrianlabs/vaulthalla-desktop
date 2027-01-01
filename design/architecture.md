@@ -25,7 +25,7 @@ daemon, read it as "for paired nodes".
 | Machine-credential → `User` precedent (S3 gateway credentials map to a principal user) | `core/src/protocols/s3/Auth.cpp` | Model for "a paired device acts as its user". |
 | Sealed secrets (`crypto::secrets::KeyProvider`: TPM2 on Linux, file backend on macOS) | `core/src/crypto/secrets/` | Holds the daemon's device-listener TLS key. |
 | `vh vault keys export` (JSON: base64 key, version, historical keys) + export tracking (`vault_keys.exported_version/at`, migration 106) | `core/src/protocols/shell/commands/vault/keys.cpp` | Same payload and tracking for 1Password backups. |
-| Design tokens (near-black canvas `#05080d`, one cyan accent `#22d3ee`, translucent surfaces, status tones; the backend owns severity) | `web/src/app/globals.css` | Ported to a SwiftUI theme. |
+| Design tokens (near-black canvas `#060b11`, solid panels, one cyan accent `#22d3ee`, status tones, type scale, motion; the backend owns severity) | `web/src/app/globals.css` | Ported to a SwiftUI theme. |
 | Harness "agent gateway" (tool catalog from actor-side ops, per-principal scope) | `tools/harness/vhh/gateway.py` | Prior art for the MCP tool shape. Test-only, not reused as code. |
 
 What the audit found missing:

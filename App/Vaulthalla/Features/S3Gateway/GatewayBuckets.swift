@@ -42,7 +42,7 @@ struct GatewayBucketsTab: View {
             .controlSize(.small)
             .padding(.horizontal, Theme.pagePadding)
             Text("Each bucket name maps to one vault. Bindings don't grant access: a key still needs its principal's permissions or a gateway vault role.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -101,34 +101,35 @@ struct GatewayBucketsTab: View {
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Bucket", value: \.name) { row in
                 Text(row.name)
-                    .font(.body.monospaced())
+                    .font(.bodyCode)
                     .foregroundStyle(.fg)
                     .padding(.vertical, 3)
             }
-            .width(min: 160, ideal: 220)
+            .width(min: 180, ideal: 246)
             TableColumn("Vault", value: \.vaultName) { row in
                 Text(row.vaultName)
                     .foregroundStyle(.fgMuted)
             }
-            .width(min: 120, ideal: 180)
+            .width(min: 134, ideal: 202)
             TableColumn("Mode", value: \.mode) { row in
                 Text(GatewayFormat.bucketModeLabel(row.mode))
                     .foregroundStyle(.fgMuted)
                     .help(GatewayFormat.bucketModes[row.mode]?.hint ?? "")
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
             TableColumn("Gateway Only") { row in
                 Text(row.bucket.apiExclusive ? "Yes" : "No")
                     .foregroundStyle(.fgSubtle)
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
             TableColumn("Bound", value: \.created) { row in
                 Text(Format.relative(epoch: row.bucket.createdAt))
                     .foregroundStyle(.fgSubtle)
                     .help(GatewayFormat.moment(row.bucket.createdAt) ?? "")
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: String.self) { names in
@@ -211,14 +212,14 @@ private struct BucketNameField: View {
 
     var body: some View {
         TextField("Bucket name", text: Binding(get: { name }, set: { name = $0.lowercased() }))
-            .font(.body.monospaced())
+            .font(.bodyCode)
         if let problem = GatewayFormat.bucketNameProblem(name.trimmingCharacters(in: .whitespaces)) {
             Text(problem)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(StatusTone.danger.color)
         } else if let hint {
             Text(hint)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
     }
@@ -350,7 +351,7 @@ private struct RemoteCacheBucketSheet: View {
                 InlineProblem(error: error, subject: "provider credentials")
             }
             TextField("Upstream bucket", text: $upstream)
-                .font(.body.monospaced())
+                .font(.bodyCode)
             Toggle(isOn: $encrypt) {
                 Text("Encrypt objects before they leave this server")
                 Text("Recommended. Turning it off stores plain objects at the provider.")

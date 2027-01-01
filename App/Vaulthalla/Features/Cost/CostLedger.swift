@@ -45,47 +45,48 @@ struct CostLedgerView: View {
                     .monospacedDigit()
                     .help(CostFormat.moment(entry.createdAt) ?? entry.createdAt)
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
 
             TableColumn("Vault") { entry in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(lookup.name(entry.vaultID) ?? "—").foregroundStyle(.fg)
                     Text(CostFormat.provider(entry.providerKey) ?? "—")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .padding(.vertical, 2)
             }
-            .width(min: 140, ideal: 200)
+            .width(min: 156, ideal: 224)
 
             TableColumn("Window") { entry in
                 Text(CostFormat.window(entry.window)).foregroundStyle(.fgMuted)
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 78, ideal: 100)
 
             TableColumn("Cost") { entry in
                 HStack(spacing: 6) {
                     MoneyText(amount: entry.committedCost ?? entry.reservedCost, currency: entry.currency)
                         .foregroundStyle(.fg)
                     Text(entry.committedCost != nil ? "committed" : "reserved")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
-            .width(min: 120, ideal: 160)
+            .width(min: 134, ideal: 180)
 
             TableColumn("Status") { entry in
                 Text(Format.words(entry.status)).foregroundStyle(.fgMuted)
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
 
             TableColumn("Source") { entry in
                 Text([entry.usageSource.map(Format.words), entry.synthetic ? "synthetic" : nil]
                     .compactMap(\.self).joined(separator: " · ").nonEmpty ?? "—")
                     .foregroundStyle(.fgSubtle)
             }
-            .width(min: 80, ideal: 130)
+            .width(min: 90, ideal: 146)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
     }

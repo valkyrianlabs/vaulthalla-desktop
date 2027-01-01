@@ -195,48 +195,49 @@ private struct MirrorListScreen: View {
                 .padding(.vertical, 4)
                 .help(row.vault.vaultID > 0 ? "" : "Not created on this server yet")
             }
-            .width(min: 120, ideal: 190)
+            .width(min: 134, ideal: 212)
 
             TableColumn(MirrorCopy.colServer, value: \.sortServer) { row in
                 Text(MirrorModel.peerName(row.vault))
                     .foregroundStyle(row.vault.peer == nil ? Color.fgFaint : Color.fgMuted)
                     .lineLimit(1)
             }
-            .width(min: 70, ideal: 130, max: 200)
+            .width(min: 78, ideal: 146, max: 224)
 
             TableColumn(MirrorCopy.colRole, value: \.sortRole) { row in
                 MirrorRoleBadge(role: row.vault.role)
             }
-            .width(min: 70, ideal: 100, max: 130)
+            .width(min: 96, ideal: 112, max: 146)
 
             TableColumn(MirrorCopy.colState, value: \.status.label) { row in
                 VStack(alignment: .leading, spacing: 3) {
                     StatusBadge(label: row.status.label, tone: row.status.tone.statusTone)
                     Text(row.status.sentence)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
                 .help(row.status.sentence)
             }
-            .width(min: 140, ideal: 260)
+            .width(min: 156, ideal: 292)
 
             TableColumn(MirrorCopy.colPending, value: \.sortPending) { row in
                 pending(row.vault)
             }
-            .width(min: 44, ideal: 64, max: 90)
+            .width(min: 70, ideal: 80, max: 100)
 
             TableColumn(MirrorCopy.colConfirmed, value: \.sortConfirmed) { row in
                 confirmed(row.vault)
             }
-            .width(min: 76, ideal: 140, max: 180)
+            .width(min: 86, ideal: 156, max: 202)
 
             TableColumn(MirrorCopy.colLink, value: \.sortLink) { row in
                 MirrorLinkLabel(link: row.vault.link)
             }
-            .width(min: 80, ideal: 110, max: 140)
+            .width(min: 110, ideal: 124, max: 156)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: MirrorListRow.ID.self) { ids in

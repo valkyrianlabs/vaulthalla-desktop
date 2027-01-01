@@ -44,7 +44,7 @@ struct VaultAIAppsSheet: View {
                 Text(AIAppsWording.how).foregroundStyle(.fgMuted)
             }
             if let refusal = access.problem {
-                Callout(tone: .danger, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .danger) {
                     Text(refusal)
                     if access.isDamaged {
                         Button("Start Over\u{2026}") { startingOver = true }.controlSize(.small)
@@ -63,11 +63,11 @@ struct VaultAIAppsSheet: View {
                 Label(AIAppsWording.finderLimit, systemImage: "folder")
                 Label(AIAppsWording.bridgeLimit, systemImage: "person.badge.shield.checkmark")
             }
-            .font(.caption)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
             .fixedSize(horizontal: false, vertical: true)
             if let problem {
-                Text(problem).font(.callout).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(.bodyText).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("Custom Roles\u{2026}") { managingRoles = true }
@@ -105,7 +105,7 @@ struct VaultAIAppsSheet: View {
         let grant = access.grant(client, uid)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(client.displayName).font(.headline)
+                Text(client.displayName).font(.bodyText.weight(.semibold))
                 bridgePill(client)
                 Spacer()
                 if let grant {
@@ -116,7 +116,7 @@ struct VaultAIAppsSheet: View {
                         .help(grant.enabled ? "Turn this app's access off, keeping its role and folder rules"
                                             : "Turn this app's access back on")
                 } else {
-                    Text("No access").font(.callout).foregroundStyle(.fgSubtle)
+                    Text("No access").font(.secondaryText).foregroundStyle(.fgSubtle)
                     Button("Give Access") { problem = access.setRole(.default, for: client, on: uid) }
                         .controlSize(.small)
                         .disabled(access.state.book == nil)
@@ -125,7 +125,7 @@ struct VaultAIAppsSheet: View {
             }
             if let grant {
                 ForEach(access.summary(grant), id: \.self) { line in
-                    Text(line).font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                    Text(line).font(.secondaryText).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
                 Button(grant.overrides.isEmpty ? "Folder Rules\u{2026}" : "Folder Rules (\(grant.overrides.count))\u{2026}") {
                     rulesFor = client
@@ -200,7 +200,7 @@ struct AIAppFolderRulesSheet: View {
                        subtitle: "On top of its role, \u{201C}\(grant.map { access.roleName($0.role) } ?? "none")\u{201D}, in \(vaultName). A matching rule wins over the role.")
             if grant == nil {
                 Text("\(client.displayName) has no access to this vault, so there is nothing to limit.")
-                    .font(.callout).foregroundStyle(.fgSubtle)
+                    .font(.secondaryText).foregroundStyle(.fgSubtle)
             } else {
                 PathOverrideList(
                     items: overrides.map { rule in
@@ -219,7 +219,7 @@ struct AIAppFolderRulesSheet: View {
                     patternProblem: access.patternProblem(pattern), busy: false, add: add
                 ) {
                     if let problem {
-                        Text(problem).font(.callout).foregroundStyle(StatusTone.danger.color)
+                        Text(problem).font(.bodyText).foregroundStyle(StatusTone.danger.color)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -324,12 +324,12 @@ struct AIAppRoleEditorSheet: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 if let problem {
-                    Callout(tone: .danger, systemImage: "exclamationmark.circle") { Text(problem) }
+                    Callout(tone: .danger) { Text(problem) }
                 }
                 HStack(spacing: 10) {
                     Text(creating ? "\(values.values.filter { $0 }.count) permissions granted"
                                   : (changed.isEmpty ? "No unsaved permission changes" : AccessFormat.count(changed.count, "unsaved change")))
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .monospacedDigit()
                     Spacer()
@@ -396,14 +396,14 @@ struct AIAppRolesSheet: View {
                        subtitle: "Custom roles you made for AI apps on this Mac. Each can be used for any app and vault; changing one changes every grant that uses it.")
             if access.customRoles.isEmpty {
                 Text("No custom roles yet. The basic roles (\(access.basicRoles.map(\.name).joined(separator: ", "))) are always there.")
-                    .font(.callout).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                    .font(.secondaryText).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
             } else {
                 InspectorList {
                     ForEach(access.customRoles) { role in
                         InspectorRow(systemImage: "lock.shield", title: role.name,
                                      subtitle: role.description.isEmpty ? nil : role.description) {
                             Text(AccessFormat.count(access.uses(role.ref), "grant"))
-                                .font(.caption).foregroundStyle(.fgSubtle).monospacedDigit()
+                                .font(.secondaryText).foregroundStyle(.fgSubtle).monospacedDigit()
                             PermissionMeter(granted: role.granted.count, total: access.permissions.count)
                             if case .custom(let id) = role.ref {
                                 Button("Edit\u{2026}") { editing = id }.controlSize(.small)
@@ -415,7 +415,7 @@ struct AIAppRolesSheet: View {
                 }
             }
             if let problem {
-                Text(problem).font(.callout).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(.bodyText).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("New Custom Role\u{2026}") { creating = true }
@@ -474,11 +474,11 @@ private struct DeleteAIAppRoleSheet: View {
                 }
                 if case .role(let other)? = destination, let role = access.role(other) {
                     Text("They get \(role.name): \(AccessWords.summary(role.granted).can)")
-                        .font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                        .font(.secondaryText).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let problem {
-                Text(problem).font(.callout).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(.bodyText).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
             }
             SheetButtons(primary: "Delete Role", role: .destructive, running: false, enabled: uses == 0 || destination != nil) {
                 let go: AIAppGrants.Reassignment = switch destination {

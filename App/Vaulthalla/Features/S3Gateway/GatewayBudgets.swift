@@ -26,7 +26,7 @@ struct GatewayBudgetsTab: View {
                             let active = response.policies.filter { $0.isActive && $0.gatewayCredentialID != nil }
                             if active.isEmpty {
                                 Text("No gateway key has a budget.")
-                                    .font(.callout)
+                                    .font(.secondaryText)
                                     .foregroundStyle(.fgSubtle)
                             } else {
                                 VStack(alignment: .leading, spacing: 14) {
@@ -84,15 +84,14 @@ struct GatewayBudgetsTab: View {
     private func windows(_ trends: [WsModel.PriceBudgetTrendStats], vaults: [WsModel.Vault]) -> some View {
         if trends.isEmpty {
             Text("No key budget has a spend window yet.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 8) {
                 GridRow {
                     ForEach(["Key", "Window", "Spent", "Limit", "Used", "Projected"], id: \.self) { header in
                         Text(header.uppercased())
-                            .font(.caption2.weight(.semibold))
-                            .tracking(0.6)
+                            .eyebrow()
                             .foregroundStyle(.fgSubtle)
                     }
                 }
@@ -116,7 +115,7 @@ struct GatewayBudgetsTab: View {
                     }
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
         }
     }
 }
@@ -149,7 +148,7 @@ struct GatewayClientSetup: View {
                                 Text("Endpoint URL")
                                     .foregroundStyle(.fgSubtle)
                                 TextField("Endpoint URL", text: Binding(get: { url }, set: { endpoint = $0 }))
-                                    .font(.body.monospaced())
+                                    .font(.bodyCode)
                                     .textFieldStyle(.roundedBorder)
                             }
                             GridRow {
@@ -164,10 +163,10 @@ struct GatewayClientSetup: View {
                                 .fixedSize()
                             }
                         }
-                        .font(.callout)
+                        .font(.bodyText)
                         if endpoint == nil, status != nil {
                             Text("Suggested from the gateway's port and the address this Mac uses for \(node.displayName). Use whatever address clients actually reach.")
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                         }
                         if let key {
@@ -222,7 +221,7 @@ struct GatewayClientSetup: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(title)
-                    .font(.caption.weight(.medium))
+                    .font(.secondaryText.weight(.medium))
                     .foregroundStyle(.fgMuted)
                 Spacer()
                 Button("Copy", systemImage: "doc.on.doc") { GatewayFormat.copy(text) }
@@ -235,7 +234,7 @@ struct GatewayClientSetup: View {
             Divider()
             ScrollView(.horizontal) {
                 Text(text)
-                    .font(.caption.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fg)
                     .textSelection(.enabled)
                     .fixedSize()

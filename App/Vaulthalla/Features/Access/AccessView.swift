@@ -346,7 +346,7 @@ struct Pill: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.medium))
+            .font(.eyebrowText)
             .foregroundStyle(accent ? Color.accentText : Color.fgMuted)
             .padding(.horizontal, 7)
             .frame(height: 18)
@@ -364,7 +364,7 @@ struct ReasonLabel: View {
     var body: some View {
         if let reason {
             Label(reason, systemImage: "info.circle")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -384,8 +384,7 @@ struct AccessInspectorSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
             content
         }
@@ -416,7 +415,7 @@ struct InspectorRow<Trailing: View>: View {
                     .lineLimit(1)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(1)
                 }
@@ -424,7 +423,7 @@ struct InspectorRow<Trailing: View>: View {
             Spacer(minLength: 0)
             trailing
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
     }
@@ -478,11 +477,11 @@ struct SheetTitle: View {
                 .background(tone?.soft ?? .accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         // No vertical fixedSize: in a header above a Table it loops AppKit's constraint pass (see Callout).
                 }

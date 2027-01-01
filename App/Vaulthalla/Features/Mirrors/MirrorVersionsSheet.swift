@@ -40,7 +40,7 @@ struct MirrorVersionsSheet: View {
                           description: MirrorCopy.versionsBody) {
             if row.settings?.versions == nil {
                 Text(MirrorCopy.versionsUnknown)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             Toggle(MirrorCopy.versionsKeep, isOn: $enabled)
@@ -51,10 +51,10 @@ struct MirrorVersionsSheet: View {
                 limits
                 SizeField(title: MirrorCopy.versionsQuota, size: $quota, prompt: "0", width: 120)
                 if quota.bytes == nil {
-                    Text("Enter a size, or leave it empty for the default.").font(.caption).foregroundStyle(StatusTone.danger.color)
+                    Text("Enter a size, or leave it empty for the default.").font(.secondaryText).foregroundStyle(StatusTone.danger.color)
                 }
                 Text(MirrorCopy.versionsLimitHint)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             if let saved {
@@ -85,7 +85,7 @@ struct MirrorVersionsSheet: View {
             GridRow(alignment: .bottom) {
                 ForEach(fields, id: \.0) { field in
                     Text(field.0)
-                        .font(.callout.weight(.medium))
+                        .font(.bodyText.weight(.medium))
                         .foregroundStyle(.fg)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,7 +103,7 @@ struct MirrorVersionsSheet: View {
                 GridRow(alignment: .top) {
                     ForEach(fields, id: \.0) { field in
                         Text(MirrorActions.Limit(field.1.wrappedValue).error ?? "")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(StatusTone.danger.color)
                             .fixedSize(horizontal: false, vertical: true)
                     }

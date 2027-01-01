@@ -61,7 +61,7 @@ struct RemoveBucketSheet: View {
                 }
                 if isPossible {
                     Text(BucketRemovalText.billing)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .fixedSize(horizontal: false, vertical: true)
                     MirrorTypedName(label: "Type “\(vault.name)” to confirm", name: vault.name, text: $typed)
@@ -126,14 +126,14 @@ struct BucketRemovalReportView: View {
 
     var body: some View {
         DefinitionList(items: [("In this bucket", report.heldText)]
-                       + (report.thenOnlyOnServer.map { [("Then only on the server", $0)] } ?? []), termWidth: 160)
+                       + (report.thenOnlyOnServer.map { [("Then only on the server", $0)] } ?? []), termWidth: 176)
 
         if let offer = report.fetchOffer {
             Toggle(isOn: $choices.fetchFirst) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(offer)
                     Text(fetchCost)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -148,7 +148,7 @@ struct BucketRemovalReportView: View {
         }
         if isCurrent {
             ForEach(report.problems) { problem in
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .warn) {
                     Text(problem.title).fontWeight(.semibold)
                     if !problem.advice.isEmpty {
                         Text(problem.advice).foregroundStyle(.fgMuted)
@@ -193,7 +193,7 @@ struct EndBucketOperationSheet: View {
                           description: isMove ? AttachStopText.sheet
                               : "The vault keeps the bucket and syncs with it again. Files fetched so far stay on the server.") {
             if isMove, let billing = AttachStopText.billing(operation) {
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") { Text(billing) }
+                Callout(tone: .warn) { Text(billing) }
             }
             MirrorTypedName(label: "Type “\(vault.name)” to confirm", name: vault.name, text: $typed)
                 .disabled(isRunning)

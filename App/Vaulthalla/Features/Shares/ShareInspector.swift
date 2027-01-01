@@ -16,7 +16,7 @@ struct ShareInspector: View {
     var onRotate: () -> Void
     var onRevoke: () -> Void
 
-    private static let termWidth: CGFloat = 118
+    private static let termWidth: CGFloat = 130
 
     var body: some View {
         let share = row.share
@@ -25,7 +25,7 @@ struct ShareInspector: View {
                 header
 
                 if row.trouble != nil {
-                    Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Callout(tone: .warn) {
                         Text(share.through?.message ?? "This link doesn’t open at the moment.")
                         if row.opensNowhere { Text("Choose “Change…” to let it open somewhere else.") }
                     }
@@ -93,7 +93,7 @@ struct ShareInspector: View {
                 ShareGlyph(isDirectory: row.isDirectory, state: row.state, size: 34)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.title)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .lineLimit(2)
                     StatusBadge(label: row.trouble ?? row.state.label, tone: row.trouble == nil ? row.state.tone : .warn)
@@ -101,7 +101,7 @@ struct ShareInspector: View {
             }
             if let description = share.description, !description.isEmpty {
                 Text(description)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -123,7 +123,7 @@ struct ShareInspector: View {
             .controlSize(.small)
             if row.state == .revoked {
                 Text("A revoked link can't be changed or opened again.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         }
@@ -207,7 +207,7 @@ private struct IssuedLinkField: View {
 
     var body: some View {
         Text(link.text)
-            .font(.caption.monospaced())
+            .font(.secondaryCode)
             .foregroundStyle(.accentText)
             .lineLimit(2)
             .truncationMode(.middle)
@@ -234,8 +234,7 @@ struct ShareInspectorSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
             content
         }

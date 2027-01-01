@@ -59,7 +59,7 @@ struct SaveToOnePasswordSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Save to 1Password")
-                .font(.title3.weight(.semibold))
+                .font(.groupTitle)
             content
             footer
         }
@@ -131,7 +131,7 @@ struct SaveToOnePasswordSheet: View {
                         LabeledContent {
                             HStack(spacing: 8) {
                                 Text(LockboxCopy.concealed)
-                                    .font(.body.monospaced())
+                                    .font(.bodyCode)
                                     .foregroundStyle(.fgSubtle)
                                 Text(entry.destination.title)
                                     .frame(minWidth: 96, alignment: .trailing)
@@ -154,7 +154,7 @@ struct SaveToOnePasswordSheet: View {
             .frame(minHeight: 260, idealHeight: 380, maxHeight: 460)
 
             if let saveProblem {
-                Callout(tone: .warn, systemImage: "exclamationmark.circle") {
+                Callout(tone: .warn) {
                     Text("Not saved").fontWeight(.semibold)
                     Text(saveProblem)
                 }

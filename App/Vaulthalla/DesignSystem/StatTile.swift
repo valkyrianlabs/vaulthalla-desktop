@@ -23,30 +23,33 @@ struct StatTile: View {
                 Text(label.uppercased())
                     .lineLimit(1)
             }
-            .font(.caption2.weight(.medium))
-            .tracking(0.6)
+            .eyebrow()
             .foregroundStyle(.fgSubtle)
 
             if let value {
-                Text(value)
-                    .font(.title3.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(tone?.color ?? .fg)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    // A toned value also says its tone by shape.
+                    if let tone { StatusSymbol(tone: tone, size: 13) }
+                    Text(value)
+                        .font(.groupTitle)
+                        .monospacedDigit()
+                        .foregroundStyle(tone?.color ?? .fg)
+                        .lineLimit(1)
+                }
             } else {
                 Text("not available")
-                    .font(.body)
+                    .font(.bodyText)
                     .foregroundStyle(.fgFaint)
                     .frame(minHeight: 24, alignment: .leading)
             }
 
             if let hint {
                 Text(hint)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(1)
             } else if reservesHint {
-                Text(" ").font(.caption).accessibilityHidden(true)
+                Text(" ").font(.secondaryText).accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 14)

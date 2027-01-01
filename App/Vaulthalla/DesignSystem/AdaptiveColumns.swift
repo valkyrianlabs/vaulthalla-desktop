@@ -62,8 +62,7 @@ struct SubHeading: View {
 
     var body: some View {
         Text(title.uppercased())
-            .font(.caption2.weight(.medium))
-            .tracking(0.6)
+            .eyebrow()
             .foregroundStyle(.fgSubtle)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)

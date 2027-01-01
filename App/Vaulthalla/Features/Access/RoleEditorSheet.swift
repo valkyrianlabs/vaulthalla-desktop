@@ -243,7 +243,7 @@ private struct RoleForm: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let problem {
-                Callout(tone: .danger, systemImage: "exclamationmark.circle") { Text(problem) }
+                Callout(tone: .danger) { Text(problem) }
             }
             MutationError(error: mutationError)
             HStack(spacing: 10) {
@@ -254,7 +254,7 @@ private struct RoleForm: View {
                         Text(changeCount == 0 ? "No unsaved changes" : "\(AccessFormat.count(changeCount, "unsaved change"))")
                     }
                 }
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .monospacedDigit()
                 if running { ProgressView().controlSize(.small) }

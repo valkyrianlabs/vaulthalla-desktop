@@ -27,7 +27,7 @@ struct ReplaceSheet: View {
                     ProgressView().controlSize(.small)
                     Text("Comparing the contents. You don’t have to wait for it.")
                 }
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
             }
             if one == nil {
@@ -36,7 +36,7 @@ struct ReplaceSheet: View {
             if let note = question.keptNote { ReplaceLine(note: note) }
             if question.others > 0 {
                 Text(question.others == 1 ? "1 other file is new here." : "\(question.others) other files are new here.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
             }
             if question.offersNeverAsk || question.offersVersions {
@@ -51,7 +51,7 @@ struct ReplaceSheet: View {
                     }
                 }
                 .buttonStyle(.link)
-                .font(.callout)
+                .font(.bodyText)
                 .disabled(isWorking)
             }
             if let problem = question.problem { ReplaceLine(note: .init(isWarning: true, text: problem)) }
@@ -96,7 +96,7 @@ private struct ReplaceLine: View {
             if note.isWarning { Image(systemName: "exclamationmark.triangle.fill").accessibilityLabel("Warning") }
             Text(note.text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.callout)
+        .font(.secondaryText)
         .foregroundStyle(note.isWarning ? StatusTone.warn.color : Color.fgMuted)
     }
 }
@@ -122,7 +122,7 @@ private struct ReplacePair: View {
             Spacer(minLength: 12)
             Text(text).foregroundStyle(.fg).monospacedDigit()
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .accessibilityElement(children: .combine)
@@ -145,7 +145,7 @@ private struct ReplaceList: View {
                             .help(file.check.name)
                         if let note = ReplaceText.note(file.check) {
                             Text(note.text)
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(note.isWarning ? StatusTone.warn.color : Color.fgMuted)
                         }
                     }
@@ -161,7 +161,7 @@ private struct ReplaceList: View {
                         .padding(.vertical, 7)
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
         }
         .frame(height: min(CGFloat(taken.count) * 46, 230))
         .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.line, lineWidth: 1) }

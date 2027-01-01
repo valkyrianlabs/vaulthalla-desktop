@@ -6,13 +6,26 @@ struct DesignSystemGallery: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                SectionHeader(eyebrow: "Design system", title: "Vaulthalla", subtitle: "Tokens and components ported from the web console.") {
+                SectionHeader(eyebrow: "Design system", title: "Vaulthalla", subtitle: "Tokens and components shared with the web console.") {
                     Button("Action") {}
                         .buttonStyle(.borderedProminent)
                 }
 
                 Panel(title: "Colors", subtitle: "Canvas, surfaces, lines, text and the one accent") {
                     swatches
+                }
+
+                Panel(title: "Type", subtitle: "Pick a role, never a size") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Wordmark()
+                        Text("Page title").font(.pageTitle)
+                        Text("Grouping title").font(.groupTitle)
+                        Text("Body text, 14 pt").font(.bodyText)
+                        Text("Secondary text, 13 pt").font(.secondaryText).foregroundStyle(.fgSubtle)
+                        Text("EYEBROW").eyebrow().foregroundStyle(.fgSubtle)
+                        Text("/srv/vaults/documents").font(.secondaryCode).foregroundStyle(.fgMuted)
+                    }
+                    .foregroundStyle(.fg)
                 }
 
                 Panel(title: "Status", subtitle: "Only the backend picks a tone; unknown is never green") {
@@ -24,7 +37,7 @@ struct DesignSystemGallery: View {
                     }
                     HStack(spacing: 14) {
                         ForEach(StatusTone.allCases, id: \.self) { tone in
-                            StatusDot(tone: tone)
+                            StatusSymbol(tone: tone)
                         }
                     }
                 }
@@ -64,10 +77,11 @@ struct DesignSystemGallery: View {
 
     private var swatches: some View {
         let colors: [(String, Color)] = [
-            ("canvas", .canvas), ("raised", .canvasRaised), ("surface 1", .surface1), ("surface 2", .surface2),
+            ("canvas", .canvas), ("raised", .canvasRaised), ("rail", .rail), ("selection", .selection), ("surface 1", .surface1), ("surface 2", .surface2),
             ("surface 3", .surface3), ("line", .line), ("line strong", .lineStrong), ("fg", .fg),
             ("fg muted", .fgMuted), ("fg subtle", .fgSubtle), ("fg faint", .fgFaint), ("accent", .accentFill),
             ("accent text", .accentText), ("accent soft", .accentSoft),
+            ("series 1", .series[0]), ("series 2", .series[1]), ("series 3", .series[2]), ("series rest", .seriesRest),
         ]
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
             ForEach(colors, id: \.0) { name, color in
@@ -79,7 +93,7 @@ struct DesignSystemGallery: View {
                             RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous).strokeBorder(.line)
                         }
                     Text(name)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }

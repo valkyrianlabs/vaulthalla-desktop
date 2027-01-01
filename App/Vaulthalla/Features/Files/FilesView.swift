@@ -657,11 +657,11 @@ private struct FilesScreen: View {
                     .font(.system(size: 26, weight: .light))
                     .foregroundStyle(.fgFaint)
                 Text(workspace.filter.isEmpty ? "This folder is empty" : "No matches in this folder")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                 if workspace.filter.isEmpty {
                     Text("Drop files here, or use Upload, to add them.")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgFaint)
                 }
             }
@@ -1322,7 +1322,7 @@ private struct FilesScreen: View {
 private struct CloudFolderLine: View {
     var body: some View {
         Label("Stored in the cloud. Opening a file downloads it first, and the provider may charge for that.", systemImage: "icloud")
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)

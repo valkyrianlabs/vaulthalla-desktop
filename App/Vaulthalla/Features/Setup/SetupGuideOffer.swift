@@ -57,7 +57,7 @@ struct SetupGuidePanel: View {
            let guide = queries.query(Ws.Setup.Guide.Get.self, .init()).value?.guide, shows(guide) {
             Panel(title: "Setup guide") {
                 Text(guide.overviewLine)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
             } actions: {
                 Button("Open Guide…") { model.setupGuideNode = node.id }

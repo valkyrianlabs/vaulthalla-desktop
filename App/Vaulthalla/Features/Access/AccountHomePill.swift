@@ -24,7 +24,7 @@ struct AccountHomePill: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .font(.caption2.weight(.semibold))
+            .font(.eyebrowText)
             .foregroundStyle(StatusTone.info.color)
             .padding(.horizontal, 6)
             .frame(height: 16)

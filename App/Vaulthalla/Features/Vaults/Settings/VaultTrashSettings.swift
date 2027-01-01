@@ -50,7 +50,7 @@ struct VaultTrashSettings: View {
                 ForEach(TrashText.choices(least: keep.leastSeconds, now: keep.settingSeconds), id: \.self) { Text(TrashText.choice($0)).tag(Int64?.some($0)) }
             }
             .disabled(!editable.isAvailable || update.isRunning)
-            if let warning = keep.warning { Callout(tone: .warn, systemImage: "exclamationmark.triangle") { Text(warning) } }
+            if let warning = keep.warning { Callout(tone: .warn) { Text(warning) } }
         } footer: {
             SettingFooter(text: "Deleted and replaced files wait here before they are gone for good, on this server and in every bucket."
                 + (keep.leastSeconds > 0 ? " This vault keeps them for at least \(TrashText.time(keep.leastSeconds)), because syncing with its bucket can replace files too." : "")

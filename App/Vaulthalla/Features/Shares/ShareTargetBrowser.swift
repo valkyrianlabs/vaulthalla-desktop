@@ -18,7 +18,7 @@ struct ShareTargetBrowser: View {
                     .disabled(folder == "/")
                     .help("Enclosing folder")
                 Text(folder)
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgMuted)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -58,7 +58,7 @@ struct ShareTargetBrowser: View {
             .overlay { RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous).strokeBorder(.line) }
             Text(target.map { "Sharing \($0.isDirectory ? "folder" : "file") \($0.path)" }
                  ?? "Select a file or folder. Double-click a folder to open it.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -79,11 +79,11 @@ struct ShareTargetBrowser: View {
             Spacer(minLength: 0)
             if candidate.isDirectory && !emphasized {
                 Image(systemName: "chevron.forward")
-                    .font(.caption2)
+                    .font(.eyebrowText)
                     .foregroundStyle(.fgFaint)
             }
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(selected ? Color.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))

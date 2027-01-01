@@ -58,7 +58,7 @@ private struct SystemHealthBody: View {
         let focus = model.healthTarget(on: .systemHealth)
         let summary = stats.summary
         VStack(alignment: .leading, spacing: 20) {
-            StatGrid(minimum: 160, uniformHeight: true) {
+            StatGrid(minimum: 190, uniformHeight: true) {
                 StatTile(label: "Services running", value: "\(summary.servicesReady)/\(summary.servicesTotal)",
                          tone: summary.servicesReady < summary.servicesTotal ? .warn : nil)
                 StatTile(label: "Protocols ready", value: "\(summary.protocolsReady)/\(summary.protocolsTotal)",
@@ -79,7 +79,7 @@ private struct SystemHealthBody: View {
                                  + "\(Format.words(vault.reason))\(vault.detail.isEmpty ? "" : ": \(vault.detail)")")
                                 .foregroundStyle(.fgMuted)
                         }
-                        .font(.callout)
+                        .font(.bodyText)
                     }
                 }
             }
@@ -116,7 +116,7 @@ private struct SystemHealthBody: View {
             if let db = stats.database {
                 VStack(alignment: .leading, spacing: 8) {
                     SubHeading("Database pool")
-                    StatGrid(minimum: 140, uniformHeight: true) {
+                    StatGrid(minimum: 170, uniformHeight: true) {
                         StatTile(label: "Reachable", value: db.reachable ? "Yes" : "No", tone: db.reachable ? nil : .danger)
                         StatTile(label: "In use / pool", value: "\(db.inUse) / \(db.poolSize)")
                         StatTile(label: "Idle", value: Format.count(db.idle))
@@ -129,7 +129,7 @@ private struct SystemHealthBody: View {
                     }
                     if let error = db.probeError, !error.isEmpty {
                         Text(error)
-                            .font(.caption).fontDesign(.monospaced).foregroundStyle(.fgMuted)
+                            .font(.secondaryText).fontDesign(.monospaced).foregroundStyle(.fgMuted)
                             .textSelection(.enabled)
                             .padding(10)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,7 +142,7 @@ private struct SystemHealthBody: View {
                 let gateway = stats.s3Gateway
                 VStack(alignment: .leading, spacing: 8) {
                     SubHeading("S3 gateway")
-                    StatGrid(minimum: 140, uniformHeight: true) {
+                    StatGrid(minimum: 170, uniformHeight: true) {
                         StatTile(label: "State", value: gateway.ready ? "Ready" : gateway.running ? "Running" : "Stopped",
                                  tone: gateway.ready ? nil : .warn)
                         StatTile(label: "Listening on", value: "\(gateway.host):\(gateway.port)")
@@ -196,7 +196,7 @@ private struct ThreadPoolsBody: View {
     var body: some View {
         let focus = model.healthTarget(on: .threadPools)
         VStack(alignment: .leading, spacing: 16) {
-            StatGrid(minimum: 120, uniformHeight: true) {
+            StatGrid(minimum: 140, uniformHeight: true) {
                 StatTile(label: "Workers", value: Format.count(stats.totalWorkerCount),
                          hint: "\(Format.count(stats.totalIdleWorkerCount)) idle")
                 StatTile(label: "Queued tasks", value: Format.count(stats.totalQueueDepth))
@@ -231,7 +231,7 @@ private struct ThreadPoolsBody: View {
         },
         DataColumn("status", "Status", width: .flexible(min: 90), sortKey: { .text($0.status) }) { pool in
             HStack(spacing: 6) {
-                StatusDot(tone: StatusTone(severity: pool.stopped ? "error" : pool.status), size: 6)
+                StatusSymbol(tone: StatusTone(severity: pool.stopped ? "error" : pool.status))
                 Text(pool.stopped ? "Stopped" : Format.words(pool.status)).foregroundStyle(.fgMuted)
             }
         },
@@ -266,16 +266,16 @@ private struct ConnectionsBody: View {
         VStack(alignment: .leading, spacing: 16) {
             DonutChart(
                 parts: [
-                    .init(label: "Human", value: Double(stats.activeHumanSessions), color: .accentFill),
-                    .init(label: "Share", value: Double(stats.activeShareSessions), color: StatusTone.info.color),
+                    .init(label: "Human", value: Double(stats.activeHumanSessions), color: .series[0]),
+                    .init(label: "Share", value: Double(stats.activeShareSessions), color: .series[1]),
                     .init(label: "Share pending", value: Double(stats.activeSharePendingSessions),
-                          color: StatusTone.ok.color.opacity(0.7)),
+                          color: .series[2]),
                     .init(label: "Unauthenticated", value: Double(stats.activeUnauthenticatedSessions),
-                          color: StatusTone.warn.color),
+                          color: .seriesRest),
                 ],
                 center: Format.count(stats.activeWsSessionsTotal), caption: "sessions",
                 label: "Websocket sessions by kind")
-            StatGrid(minimum: 140, uniformHeight: true) {
+            StatGrid(minimum: 170, uniformHeight: true) {
                 StatTile(label: "Oldest session", value: stats.oldestSessionAgeSeconds.map { Format.duration(seconds: $0) })
                 StatTile(label: "Oldest unauthenticated",
                          value: stats.activeUnauthenticatedSessions == 0 ? "none"

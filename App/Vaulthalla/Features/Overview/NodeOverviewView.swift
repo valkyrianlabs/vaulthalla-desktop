@@ -108,11 +108,11 @@ private struct DevicesSummaryPanel: View {
         Panel(title: "Devices", subtitle: "Macs paired with your account. Each acts as your account, with its permissions.") {
             VStack(alignment: .leading, spacing: 6) {
                 Text(summary(devices))
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                 if let why = PairingOffer.explanation(offer, node: node.displayName) {
                     Text(why)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }

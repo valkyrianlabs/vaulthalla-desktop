@@ -71,13 +71,13 @@ private struct ThisMacVaultsPanel: View {
         Panel(title: "Vaults on This Mac", subtitle: "This Mac holds them and their keys; their files are encrypted here before they are stored.") {
             VStack(alignment: .leading, spacing: 12) {
                 if desktop.held.isEmpty {
-                    Text("This Mac holds no vaults yet.").font(.callout).foregroundStyle(.fgSubtle)
+                    Text("This Mac holds no vaults yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
                 ForEach(desktop.held) { record in
                     row(record)
                 }
                 if let problem = problem ?? desktop.problem {
-                    Text(problem).font(.caption).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                    Text(problem).font(.secondaryText).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     // No Vaulthalla Cloud account needed: the person's own bucket and a recovery kit; managed storage is
@@ -137,9 +137,9 @@ private struct ThisMacVaultsPanel: View {
         let left = desktop.hasLeft(uid)
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(record.name).font(.headline)
+                Text(record.name).font(.bodyText.weight(.semibold))
                 ForEach(storageLines(uid, left: left), id: \.text) { line in
-                    Text(line.text).font(.caption).foregroundStyle(tone(line.tone).color)
+                    Text(line.text).font(.secondaryText).foregroundStyle(tone(line.tone).color)
                 }
             }
             Spacer()
@@ -154,7 +154,7 @@ private struct ThisMacVaultsPanel: View {
             }
         }
         if let line = left ? desktop.leavingLine(uid)?.text : desktop.sentence(uid) {
-            Text(line).font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+            Text(line).font(.secondaryText).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
         }
         if !desktop.discardable(uid) {
             DesktopVaultPreviewsRow(desktop: desktop, uid: uid)

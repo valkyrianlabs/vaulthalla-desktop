@@ -325,11 +325,10 @@ struct FileColumnsView: NSViewRepresentable {
             guard abs(clip.bounds.origin.x - x) > 0.5 else { return }
             let origin = NSPoint(x: x, y: clip.bounds.origin.y)
             if animated {
-                NSAnimationContext.beginGrouping()
-                NSAnimationContext.current.duration = 0.2
-                clip.animator().setBoundsOrigin(origin)
-                scroll.reflectScrolledClipView(clip)
-                NSAnimationContext.endGrouping()
+                Motion.animateMove {
+                    clip.animator().setBoundsOrigin(origin)
+                    scroll.reflectScrolledClipView(clip)
+                }
             } else {
                 clip.setBoundsOrigin(origin)
                 scroll.reflectScrolledClipView(clip)

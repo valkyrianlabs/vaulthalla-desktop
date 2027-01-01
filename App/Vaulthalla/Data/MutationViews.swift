@@ -47,7 +47,7 @@ struct MutationError: View {
 
     var body: some View {
         if let error {
-            Callout(tone: tone(error), systemImage: QueryProblem(error) == .noAnswerYet ? "hourglass" : "exclamationmark.circle") {
+            Callout(tone: tone(error), systemImage: QueryProblem(error) == .noAnswerYet ? "hourglass" : nil) {
                 Text(text(error))
             }
         }

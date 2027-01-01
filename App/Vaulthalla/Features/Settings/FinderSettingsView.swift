@@ -63,10 +63,10 @@ struct FinderSettingsView: View {
                             Text(removal.displayName)
                                 .foregroundStyle(.fg)
                             Text(removal.reason)
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                             Text(removal.at, format: .dateTime)
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgFaint)
                         }
                     }
@@ -139,7 +139,7 @@ private struct BackgroundAgentStatus: View {
                     Text("Finder stays up to date while Vaulthalla is closed")
                         .foregroundStyle(.fg)
                     Text("Background item running, last checked \(lastCheck, format: .relative(presentation: .named)).")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             } icon: {
@@ -324,7 +324,7 @@ private struct FinderVaultRow: View {
                     .foregroundStyle(.fg)
                 if let status {
                     Text(status.label)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(status.tone == .ok ? StatusTone.ok.color : .fgSubtle)
                 }
             }
@@ -368,7 +368,7 @@ private struct FinderDeveloperSection: View {
         Section {
             LabeledContent("Node list") {
                 Text(model.registryURL.path(percentEncoded: false))
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgMuted)
                     .textSelection(.enabled)
                     .lineLimit(3)
@@ -381,7 +381,7 @@ private struct FinderDeveloperSection: View {
             ForEach(finder.domains) { domain in
                 LabeledContent(domain.displayName) {
                     Text("\(domain.identifier) · \(domain.state.label)")
-                        .font(.caption.monospaced())
+                        .font(.secondaryCode)
                         .foregroundStyle(.fgSubtle)
                         .textSelection(.enabled)
                 }

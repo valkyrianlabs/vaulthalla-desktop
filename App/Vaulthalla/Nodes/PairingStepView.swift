@@ -33,7 +33,7 @@ struct PairingStepView: View {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.mini)
                             Text("Approving through Vaulthalla on this Mac…")
-                                .font(.callout)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgSubtle)
                         }
                     } else {
@@ -42,17 +42,17 @@ struct PairingStepView: View {
                 }
                 if let problem = flow.localProblem {
                     Label(problem, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
+                        .font(.bodyText)
                         .foregroundStyle(StatusTone.warn.color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Toggle("Keep me signed in on this Mac", isOn: $keepSignedIn)
-                    .font(.callout)
+                    .font(.bodyText)
                     .help(keepSignedIn ? "This Mac stays paired across quits, restarts and macOS logins."
                           : "Quitting Vaulthalla or logging out of macOS signs this Mac out of every node. Use this on a Mac that isn't yours.")
                 if flow.backend == .software {
                     Label(KeyBackend.software.displayName, systemImage: "key")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .help("This build can't use the Secure Enclave, so the key is a software key in the login keychain.")
                 }
@@ -99,7 +99,7 @@ struct PairingStepView: View {
                         .fontWeight(.medium)
                         .foregroundStyle(.fg)
                     Text(node.endpoint.description)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .fontDesign(.monospaced)
                         .foregroundStyle(.fgSubtle)
                 }
@@ -118,7 +118,7 @@ struct PairingStepView: View {
                     .foregroundStyle(StatusTone.ok.color)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Paired with \(serverName)")
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                     Text("This Mac now connects to \(serverName) with its own key, pinned to the server's.")
                         .foregroundStyle(.fgMuted)
@@ -129,7 +129,7 @@ struct PairingStepView: View {
             .panelSurface(radius: Theme.radiusCard)
 
         case .denied:
-            Callout(tone: .danger, systemImage: "xmark.octagon") {
+            Callout(tone: .danger) {
                 Text("Pairing was declined")
                     .fontWeight(.semibold)
                     .foregroundStyle(.fg)
@@ -182,7 +182,7 @@ struct PairingStepView: View {
 
         case .failed(let failure):
             let stopped = failure == .serverIdentityChanged || failure == .unexpectedServerIdentity
-            Callout(tone: stopped ? .danger : .warn, systemImage: "exclamationmark.triangle") {
+            Callout(tone: stopped ? .danger : .warn) {
                 Text(stopped ? "Pairing stopped" : "Pairing didn't finish")
                     .fontWeight(.semibold)
                     .foregroundStyle(.fg)
@@ -197,7 +197,7 @@ struct PairingStepView: View {
     private var instructions: some View {
         VStack(alignment: .leading, spacing: 14) {
             PairingInstruction(number: 1, title: "Open a pairing window on \(node.displayName)") {
-                let command = Text("vh device pair").font(.callout.monospaced()).foregroundStyle(.fgMuted)
+                let command = Text("vh device pair").font(.secondaryCode).foregroundStyle(.fgMuted)
                 Text("In the web console at \(node.endpoint.host), go to Devices → Pair a device. Or run \(command) on the server.")
             }
             PairingInstruction(number: 2, title: "Click the matching code") {
@@ -256,7 +256,7 @@ private struct CodePanel: View {
     var body: some View {
         VStack(spacing: 10) {
             Text("Approve on \(nodeName)")
-                .font(.callout.weight(.medium))
+                .font(.bodyText.weight(.medium))
                 .foregroundStyle(.fgMuted)
             // Plain text with a label, never selectable: on macOS a selectable Text is backed by an AppKit element
             // whose label SwiftUI overrides with the node's own, and the node then asks that element for its label.
@@ -271,12 +271,12 @@ private struct CodePanel: View {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.mini)
                 Text("Waiting for approval…")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             if let serverRelease {
                 Text(serverRelease)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         }
@@ -298,7 +298,7 @@ private struct CommandText: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(command)
-                .font(.callout.monospaced())
+                .font(.secondaryCode)
                 .foregroundStyle(.fg)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
@@ -325,7 +325,7 @@ private struct PairingInstruction<Detail: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("\(number)")
-                .font(.callout.weight(.semibold))
+                .font(.bodyText.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(.accentText)
                 .frame(width: 24, height: 24)
@@ -334,10 +334,10 @@ private struct PairingInstruction<Detail: View>: View {
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.body.weight(.medium))
+                    .font(.bodyText.weight(.medium))
                     .foregroundStyle(.fg)
                 detail
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }

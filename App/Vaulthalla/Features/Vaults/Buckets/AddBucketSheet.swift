@@ -142,15 +142,15 @@ struct BucketEstimateView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Once, at list prices")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
             Text(total)
-                .font(.title2.weight(.semibold))
+                .font(.groupTitle)
                 .foregroundStyle(.fg)
                 .monospacedDigit()
             Text((estimate.unpricedReason.map { "\($0). " } ?? "")
                  + "Keeping the files there is billed every month on top, and isn't in this figure.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -159,16 +159,16 @@ struct BucketEstimateView: View {
         .background(Color.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusControl + 2, style: .continuous))
         .accessibilityElement(children: .combine)
 
-        DefinitionList(items: rows, monospacedValues: ["Bucket"], termWidth: 130)
+        DefinitionList(items: rows, monospacedValues: ["Bucket"], termWidth: 144)
 
         ForEach(estimate.warnings, id: \.self) { warning in
-            Callout(tone: warning.isSerious ? .danger : .warn, systemImage: "exclamationmark.triangle") {
+            Callout(tone: warning.isSerious ? .danger : .warn) {
                 if let title = warning.title { Text(title).fontWeight(.semibold) }
                 Text(warning.text).foregroundStyle(.fgMuted).textSelection(.enabled)
             }
         }
         Text("Nothing was sent yet. Adding the bucket asks for your approval on this Mac. The vault stays in use while it is filled.")
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
     }
 

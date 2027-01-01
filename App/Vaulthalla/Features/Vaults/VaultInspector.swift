@@ -105,13 +105,13 @@ struct VaultInspector: View {
                 VaultGlyph(isS3: row.isS3, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(vault.name)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .lineLimit(2)
                     HStack(spacing: 6) {
-                        StatusDot(tone: row.statusTone, size: 6)
+                        StatusSymbol(tone: row.statusTone)
                         Text("\(row.storageLabel) · \(row.statusText)")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                     VaultMirrorLine(vaultID: vault.id, node: node, queries: queries)
@@ -119,7 +119,7 @@ struct VaultInspector: View {
             }
             if !vault.description.isEmpty {
                 Text(vault.description)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -131,7 +131,7 @@ struct VaultInspector: View {
             .controlSize(.small)
             if let page = queries.nodeProtocol?.vaultPage(vault.id) {
                 Link("Open in Web Console", destination: page)
-                    .font(.callout)
+                    .font(.bodyText)
                     .help("This vault on \(page.host() ?? node.displayName), in your browser")
             }
         }
@@ -185,20 +185,20 @@ struct VaultInspector: View {
                 ], termWidth: Self.termWidth)
                 if let latest {
                     HStack(spacing: 6) {
-                        StatusDot(tone: StatusTone(severity: latest.status), size: 6)
+                        StatusSymbol(tone: StatusTone(severity: latest.status))
                         Text("Latest run: \(Format.words(latest.status))")
                         if latest.timestampEnd > 0 {
                             Text("· \(Format.relative(epoch: latest.timestampEnd))")
                                 .foregroundStyle(.fgSubtle)
                         }
                     }
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                 }
             }
         } else {
             Text("The node sent no sync policy for this vault.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
     }
@@ -226,7 +226,7 @@ struct VaultInspector: View {
             DefinitionList(items: items, termWidth: Self.termWidth)
             ForEach(status.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -250,7 +250,7 @@ struct VaultInspector: View {
             ], termWidth: Self.termWidth)
             if !plan.keyExported {
                 Text("Export it from a terminal on the node; Desktop never moves keys through the browser:")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
                 CommandSnippet(command: plan.exportCommand)
@@ -272,8 +272,7 @@ private struct InspectorSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
             content
         }
@@ -307,7 +306,7 @@ struct CommandSnippet: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(command)
-                .font(.caption.monospaced())
+                .font(.secondaryCode)
                 .foregroundStyle(.fgMuted)
                 .textSelection(.enabled)
                 .lineLimit(2)

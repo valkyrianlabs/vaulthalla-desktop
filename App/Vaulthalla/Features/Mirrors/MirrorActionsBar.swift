@@ -26,7 +26,7 @@ struct MirrorActionsBar: View {
         Panel(title: MirrorCopy.detailActions) {
             if actions.isEmpty {
                 Text(MirrorCopy.noActions)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -56,7 +56,7 @@ struct MirrorActionsBar: View {
             .disabled(!available(action))
             .help(unavailableReason(action) ?? "")
             Text(text.hint)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
             if action == .copy, row.role.holdsCopy {
@@ -208,7 +208,7 @@ private struct MirrorCopyRunningLine: View {
                 let progress = running.progress(bytes: Format.bytes)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(MirrorCopy.copyStarted(running.name)) · \(progress.text)")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgMuted)
                         .monospacedDigit()
                         .fixedSize(horizontal: false, vertical: true)

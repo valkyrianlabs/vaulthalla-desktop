@@ -54,7 +54,7 @@ struct MirrorDetachCopySheet: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(MirrorCopy.copyLoading)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
@@ -113,12 +113,12 @@ struct MirrorDetachCopySheet: View {
     @ViewBuilder
     private func form(_ last: MirrorCopyJob?) -> some View {
         Text(MirrorCopy.copyWhat)
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgMuted)
             .fixedSize(horizontal: false, vertical: true)
         if let last {
             Text(MirrorCopy.copyLast(last.name, MirrorFormat.date(last.finishedAt ?? last.updatedAt)))
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
         MirrorField(label: MirrorCopy.copyName, hint: MirrorCopy.copyNameHint(row.vaultName)) {
@@ -143,7 +143,7 @@ struct MirrorDetachCopySheet: View {
                 MirrorProgressBar(ratio: progress.ratio, label: MirrorCopy.copyRunning)
                     .padding(.top, 4)
                 Text(progress.text)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
@@ -151,7 +151,7 @@ struct MirrorDetachCopySheet: View {
             MirrorOutcome(label: MirrorCopy.copyFinished, tone: .ok) {
                 Text(MirrorCopy.copyFinishedBody(job.name)).foregroundStyle(.fg)
                 Text(progress.text)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
                 if job.vaultID != nil {
@@ -204,7 +204,7 @@ struct MirrorDetachCopySheet: View {
             }
         } else if job.state == .finished {
             Text(MirrorCopy.copyNoneSkipped)
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
         }
     }

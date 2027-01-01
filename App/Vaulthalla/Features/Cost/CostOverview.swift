@@ -45,7 +45,7 @@ struct CostOverview: View {
     private func figures(_ stats: NodeQuery<Ws.Stats.Pricing.Budget>) -> some View {
         switch stats.state {
         case .idle, .loading:
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 10)], spacing: 10) {
                 ForEach(0..<6, id: \.self) { _ in
                     RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
                         .fill(.surface1)
@@ -56,7 +56,7 @@ struct CostOverview: View {
             InlineProblem(error: error, subject: "the budget figures")
         case .loaded(let response, _):
             let s = response.stats
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 10)], spacing: 10) {
                 StatTile(label: "Active budgets", value: s.activePolicies.formatted(), hint: "Global, provider, vault")
                 StatTile(label: "Blocked syncs (24 h)", value: s.blockedSyncs24h.formatted(), hint: "By enforced budgets",
                          tone: s.blockedSyncs24h > 0 ? .warn : nil)
@@ -81,7 +81,7 @@ private struct BudgetWindows: View {
     var body: some View {
         if trends.isEmpty {
             Text("No budget has a spend limit yet, so there are no budget windows to track.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 20, verticalSpacing: 0) {
@@ -90,7 +90,7 @@ private struct BudgetWindows: View {
                         Text(title)
                     }
                 }
-                .font(.caption.weight(.medium))
+                .font(.secondaryText.weight(.medium))
                 .foregroundStyle(.fgSubtle)
                 .padding(.bottom, 8)
 
@@ -109,7 +109,7 @@ private struct BudgetWindows: View {
                 Text(target(trend))
                     .foregroundStyle(.fg)
                 Text("\(CostFormat.scope(trend.scope)) · \(CostFormat.window(trend.windowType))")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             .frame(minWidth: 180, alignment: .leading)
@@ -127,7 +127,7 @@ private struct BudgetWindows: View {
                             .monospacedDigit()
                     }
                 }
-                .font(.callout)
+                .font(.bodyText)
                 if trend.limit != nil {
                     Meter(fraction: trend.percentUsed)
                 }
@@ -138,14 +138,14 @@ private struct BudgetWindows: View {
                 MoneyText(amount: trend.projectedWindowCost, currency: trend.currency)
                 if CostFormat.isPositive(trend.projectedOverage), let over = CostFormat.money(trend.projectedOverage, trend.currency) {
                     Text("over by \(over)")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(StatusTone.warn.color)
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
 
             Text(CostFormat.relative(trend.predictedExhaustionAt) ?? "—")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(trend.predictedExhaustionAt == nil ? Color.fgFaint : Color.fgMuted)
                 .help(CostFormat.moment(trend.predictedExhaustionAt) ?? "Not projected to run out in this window.")
 
@@ -159,7 +159,7 @@ private struct BudgetWindows: View {
                         .foregroundStyle(.fgMuted)
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
         }
     }
 
@@ -222,7 +222,7 @@ private struct OverrideRequests: View {
         VStack(alignment: .leading, spacing: 10) {
             if overrides.isEmpty {
                 Text("No override requests.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             } else {
                 VStack(spacing: 0) {
@@ -263,7 +263,7 @@ private struct OverrideRequests: View {
                 }
                 if let reason = item.reason, !reason.isEmpty {
                     Text("“\(reason)”")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(2)
                 }
@@ -273,10 +273,10 @@ private struct OverrideRequests: View {
             StatusBadge(label: Format.words(item.status),
                         tone: item.status == WsModel.PriceBudgetOverride.Status.requested ? .info : .unknown)
             MoneyText(amount: item.estimatedCost, currency: item.currency)
-                .font(.callout)
+                .font(.bodyText)
                 .frame(width: 100, alignment: .trailing)
             Text(CostFormat.relative(item.createdAt) ?? "—")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .frame(width: 90, alignment: .trailing)
                 .help(CostFormat.moment(item.createdAt) ?? item.createdAt)
@@ -328,11 +328,11 @@ private struct ProviderVersioningLinks: View {
             ProgressView().controlSize(.small)
         } else if lookup.s3.isEmpty {
             Text("No S3 vaults. Provider versioning applies to vaults backed by a bucket.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else if vaults.isEmpty {
             Text("Provider versioning works with one bucket only, and every S3 vault here is in several.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else {
             FlowLayout(spacing: 8) {
@@ -362,10 +362,10 @@ private struct RecoveryCostSummary: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(vault.name)
-                    .font(.headline)
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fg)
                 Text("Provider versioning cost · estimates, not provider invoices")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             InlineQuery(query: costs, subject: "this vault's cost estimates") { response in
@@ -395,15 +395,15 @@ private struct RecoveryCostSummary: View {
                     + " · " + Format.bytes(report.history.knownNoncurrentBytes)),
                 ("Confidence", Format.words(report.confidence)),
                 ("Price catalog", catalog(report.catalog)),
-            ], termWidth: 140)
+            ], termWidth: 154)
             if report.alert.exceeded, let threshold = CostFormat.money(report.alert.threshold) {
                 Label("Above this vault's monthly alert of \(threshold).", systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.warn.color)
             }
             if let computed = CostFormat.relative(report.computedAt) {
                 Text("Computed \(computed)")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgFaint)
             }
         }

@@ -16,7 +16,7 @@ struct VaultLockBadge: View {
     var body: some View {
         if state.isProtected {
             Label(compact ? (state.isLocked ? "Locked" : "Unlocked") : state.label, systemImage: state.systemImage)
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(state.isLocked ? StatusTone.warn.color : Color.fgSubtle)
                 .lineLimit(1)
                 .help(state.isLocked
@@ -61,7 +61,7 @@ struct VaultLockedPrompt: View {
                 .disabled(checking)
                 if let notice {
                     Text(notice)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -126,24 +126,24 @@ struct VaultIdentitySection: View {
                 Text(check.by == WsModel.VaultIdentityCheck.By.node
                      ? "Every vault on \(node.displayName) asks for one (the node's setting)."
                      : "This vault asks for one before its files open.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
                 if check.allowS3 || check.allowShares {
                     Label(Self.bypasses(check), systemImage: "exclamationmark.triangle")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(StatusTone.warn.color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let notice = model.identityChecks.notices[node.id] {
                     Text(notice)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text("Off. Turn it on to ask for Touch ID, your Apple Watch or your Mac's password before this vault's files open, and to keep AI agents out of it.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -253,7 +253,7 @@ struct VaultIdentitySheet: View {
             Toggle("Require an identity check", isOn: Binding(get: { required ?? false }, set: { required = $0 }))
             if check.by == WsModel.VaultIdentityCheck.By.node {
                 Text("\(node.displayName) already protects every vault (its node-wide setting), so this vault asks either way.")
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         } header: {
@@ -311,15 +311,15 @@ struct VaultIdentitySheet: View {
             Label("AI agents (Claude, Codex, `vh mcp`, scoped devices): refused, never asked", systemImage: "sparkles")
             Label("The node's FUSE mount: the vault is hidden there", systemImage: "externaldrive")
             Text("Files already copied to Finder on a Mac stay as they are; see Settings ▸ Security.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
     }
 
     private func warning(_ text: String) -> some View {
-        Callout(tone: .warn, systemImage: "exclamationmark.triangle.fill") {
+        Callout(tone: .warn) {
             Text(text)
-                .font(.callout.weight(.medium))
+                .font(.bodyText.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

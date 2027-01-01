@@ -95,7 +95,7 @@ private struct LockboxesScreen: View {
                     IssuedLockboxPanel(link: fresh, node: node) { self.fresh = nil }
                 }
                 if let problem {
-                    HeaderBanner(tone: problem.tone.statusTone, systemImage: "exclamationmark.circle",
+                    HeaderBanner(tone: problem.tone.statusTone,
                                  text: "\(problem.title). \(problem.detail)")
                 }
             }
@@ -219,18 +219,18 @@ private struct LockboxesScreen: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(row.accessibilityLabel)
             }
-            .width(min: 180, ideal: 260)
+            .width(min: 202, ideal: 292)
 
             TableColumn("State", value: \.sortState) { row in
                 HStack(spacing: 6) {
-                    StatusDot(tone: row.tone.statusTone, size: 7)
+                    StatusSymbol(tone: row.tone.statusTone)
                     Text(row.stateLabel)
                         .foregroundStyle(.fgMuted)
                 }
                 .lineLimit(1)
                 .help(row.stateDetail)
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 100, ideal: 124)
 
             TableColumn("Expires", value: \.sortDeadline) { row in
                 Text(row.deadline.date.map(LockboxDate.short) ?? "—")
@@ -238,14 +238,14 @@ private struct LockboxesScreen: View {
                     .monospacedDigit()
                     .help(row.deadline.meaning)
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 78, ideal: 100)
 
             TableColumn("Created", value: \.sortCreated) { row in
                 Text(LockboxDate.short(row.created))
                     .foregroundStyle(.fgMuted)
                     .monospacedDigit()
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 78, ideal: 100)
 
             TableColumn("Opens On", value: \.sortOpener) { row in
                 Label(row.opener.text, systemImage: row.opener.systemImage)
@@ -254,8 +254,9 @@ private struct LockboxesScreen: View {
                     .lineLimit(1)
                     .help(row.opener.sentence)
             }
-            .width(min: 100, ideal: 120)
+            .width(min: 112, ideal: 134)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: String.self) { ids in

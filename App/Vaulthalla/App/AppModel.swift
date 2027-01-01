@@ -1168,7 +1168,7 @@ final class AppModel {
     }
 
     func toggleSidebar() {
-        withAnimation {
+        withAnimation(Motion.move()) {
             columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
         }
     }

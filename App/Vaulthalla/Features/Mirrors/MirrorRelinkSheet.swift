@@ -88,7 +88,7 @@ struct MirrorRelinkSheet: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(MirrorRelinkCopy.comparing)
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -150,7 +150,7 @@ struct MirrorRelinkSheet: View {
         }
         if let relink = s.relink, relink.phase == .bring || relink.phase == .copying, let bring = s.bring {
             Text(MirrorRelinkCopy.brought(Format.count(bring.done), Format.count(bring.total)))
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .monospacedDigit()
         }
@@ -166,7 +166,7 @@ struct MirrorRelinkSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             if let total = MirrorRelink.totalText(s.total, count: Format.count) {
                 Text(total)
-                    .font(.callout.weight(.medium))
+                    .font(.bodyText.weight(.medium))
                     .foregroundStyle(.fg)
             }
             if !lines.isEmpty {
@@ -178,7 +178,7 @@ struct MirrorRelinkSheet: View {
                         }
                     }
                 }
-                .font(.callout)
+                .font(.bodyText)
             }
             if blocked {
                 MirrorWarning(title: s.blockers.count == 1 ? s.blockers[0].message : MirrorRelinkCopy.compareFailed) {
@@ -316,7 +316,7 @@ struct MirrorRelinkSheet: View {
                     Button(MirrorRelinkCopy.next) { offset += MirrorRelink.page }
                         .disabled(offset + MirrorRelink.page >= page.total)
                 }
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .monospacedDigit()
                 .controlSize(.small)
@@ -332,13 +332,13 @@ struct MirrorRelinkSheet: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(e.path)
-                    .font(.caption.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(e.path)
                 Text(MirrorRelink.kindText(e.kind, peer: peer) + (e.aspects.isEmpty ? "" : " · " + e.aspects.joined(separator: ", ")))
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(1)
             }
@@ -461,10 +461,10 @@ struct RelinkPhaseLine: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            StatusDot(tone: tone, size: 7, pulse: running)
+            StatusSymbol(tone: tone, pulse: running)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             Text(text)
-                .font(.callout)
+                .font(.bodyText)
                 .foregroundStyle(.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)

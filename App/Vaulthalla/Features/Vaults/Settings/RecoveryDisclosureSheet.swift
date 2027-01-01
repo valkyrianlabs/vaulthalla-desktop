@@ -41,10 +41,10 @@ struct RecoveryDisclosureSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Provider Versioning: Estimated Monthly Cost")
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
                 Text("Read this before turning versioning on for “\(vaultName)”. The provider bills for every version it keeps, not Vaulthalla.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -74,7 +74,7 @@ struct RecoveryDisclosureSheet: View {
             HStack {
                 if update.isRunning {
                     ProgressView().controlSize(.small)
-                    Text("Enabling…").font(.callout).foregroundStyle(.fgSubtle)
+                    Text("Enabling…").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
@@ -124,7 +124,7 @@ struct RecoveryDisclosureSheet: View {
             }
         }
         if !report.priced {
-            Callout(tone: .danger, systemImage: "exclamationmark.triangle") {
+            Callout(tone: .danger) {
                 Text("Costs can't be estimated").fontWeight(.semibold)
                 Text(report.unpricedReason ?? "No price catalog entry applies to this bucket.")
                 Text("The provider will still bill for every version it keeps.")
@@ -134,14 +134,13 @@ struct RecoveryDisclosureSheet: View {
         let headline = report.phase == "active" ? report.projectedMonthly : report.preActivationMonthly
         VStack(alignment: .leading, spacing: 4) {
             Text("Estimated additional storage per month".uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
             Text(figure(headline))
-                .font(.title2.weight(.semibold))
+                .font(.groupTitle)
                 .foregroundStyle(.fg)
             Text("Storage for replaced and deleted versions the provider keeps, with retention \(VaultRecoveryDraft.retentionTitle(retention).lowercased()).")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         }
 
@@ -154,7 +153,7 @@ struct RecoveryDisclosureSheet: View {
             ("Stored now", "\(report.current.objects.formatted()) objects · \(Format.bytes(report.current.bytes))"),
             ("Confidence", Format.words(report.confidence)),
             ("Valid until", CostFormat.moment(disclosure.expiresAt) ?? "not available"),
-        ], termWidth: 120)
+        ], termWidth: 132)
 
         if !report.confidenceReasons.isEmpty {
             bullets("Why this confidence", report.confidenceReasons)
@@ -169,8 +168,7 @@ struct RecoveryDisclosureSheet: View {
 
         VStack(alignment: .leading, spacing: 8) {
             Text("Acknowledge to continue".uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
             ForEach(codes, id: \.self) { code in
                 Toggle(isOn: Binding(get: { acknowledged.contains(code) },
@@ -191,13 +189,12 @@ struct RecoveryDisclosureSheet: View {
     private func bullets(_ title: String, _ items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
+                .eyebrow()
                 .foregroundStyle(.fgSubtle)
             ForEach(items, id: \.self) { item in
                 Label(item, systemImage: "circle.fill")
                     .labelStyle(BulletLabelStyle())
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
             }
         }

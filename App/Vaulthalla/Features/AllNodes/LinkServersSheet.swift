@@ -61,10 +61,10 @@ struct LinkServersSheet: View {
                     .background(.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Link Servers")
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                     Text("A handshake between exactly two servers, approved by a super admin on each. Desktop makes it quick; trust goes no further than the two of them.")
-                        .font(.callout)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -140,7 +140,7 @@ struct LinkServersSheet: View {
                         Text(ServerLinking.Failure.olderServer(node.displayName).description)
                     }
                 }
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -193,7 +193,7 @@ struct LinkServersSheet: View {
     private func confirm(_ a: NodeID, _ b: NodeID) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Link \(name(a)) and \(name(b))?")
-                .font(.headline)
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(.fg)
             HStack(alignment: .top, spacing: 12) {
                 serverCard(a, other: b)
@@ -205,7 +205,7 @@ struct LinkServersSheet: View {
                                   note: "The one that hands links out passes the files on and keeps nothing, but whoever runs it could read them. This answers for both servers. You can also change it later.")
             }
             Text("Both servers check each other against the keys above, which this Mac already trusts, and Desktop compares the pairing code for you. A third server gains nothing. One of the two must be able to reach the other.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -227,11 +227,11 @@ struct LinkServersSheet: View {
         return VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(name(id))
-                    .font(.body.weight(.semibold))
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fg)
                     .lineLimit(1)
                 Text(server.map(Self.address) ?? "")
-                    .font(.caption.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgSubtle)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -242,21 +242,21 @@ struct LinkServersSheet: View {
                         .foregroundStyle(.fgMuted)
                         .textSelection(.enabled)
                 }
-                .font(.caption)
+                .font(.secondaryText)
             }
             Divider()
             Text("What \(name(other)) will hold here")
-                .font(.subheadline.weight(.semibold))
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(.fgMuted)
             VStack(alignment: .leading, spacing: 4) {
                 bullet("Accounts: shared as identities only.")
                 bullet("Vaults: none mirrored until one side offers and the other accepts.")
             }
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgMuted)
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(name(other))'s default role on vaults mirrored with it")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                     .fixedSize(horizontal: false, vertical: true)
                 rolePicker(id)
@@ -279,7 +279,7 @@ struct LinkServersSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         case .failure(let error)?:
             Text("No role: \(name(id)) didn't list its vault roles (\(error.message)).")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
         case nil:
@@ -330,7 +330,7 @@ struct LinkServersSheet: View {
         let other = to.map(name) ?? "the other server"
         VStack(alignment: .leading, spacing: 12) {
             Text("Request a link from \(name(from))")
-                .font(.headline)
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(.fg)
             Text(to == nil
                  ? "\(name(from)) asks the other server, and that server's admin approves it there."
@@ -349,14 +349,14 @@ struct LinkServersSheet: View {
                 }
                 step(3, "\(name(from)) dials it and shows a six-digit code. Read the code and \(name(from))'s key to that admin, who picks the same code to approve.")
             }
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgMuted)
             if model.knowsProxyMirror(from) {
                 ProxyWhileLinking(on: from, named: name(from), with: to.map(name) ?? "The other server", choice: Binding(
                     get: { proxies[from] ?? .init() }, set: { proxies[from] = $0 }))
             }
             Text("Once linked, each server shares its accounts with the other as identities only, mirrors no vault until one side offers and the other accepts, and gives the other no role on mirrored vaults until a super admin sets one.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -367,7 +367,7 @@ struct LinkServersSheet: View {
     private func step(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("\(number)")
-                .font(.caption.weight(.semibold))
+                .font(.secondaryText.weight(.semibold))
                 .foregroundStyle(.accentText)
                 .frame(width: 18, height: 18)
                 .background(.accentSoft, in: Circle())
@@ -396,7 +396,7 @@ struct LinkServersSheet: View {
         let from = name(request.from)
         let other = request.otherName
         if let failure = request.failure {
-            Callout(tone: .danger, systemImage: "xmark.octagon") {
+            Callout(tone: .danger) {
                 Text("\(from) didn't send the request.")
                     .fontWeight(.medium)
                 Text(failure)
@@ -422,7 +422,7 @@ struct LinkServersSheet: View {
                         .foregroundStyle(.fgMuted)
                 }
             case .noWindow:
-                Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                Callout(tone: .warn) {
                     Text(ServerLinking.Failure.noWindow(other))
                 }
             case .denied:
@@ -446,25 +446,25 @@ struct LinkServersSheet: View {
     private func waiting(code: String, from: NodeID, other: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Read this to \(other)'s admin")
-                .font(.headline)
+                .font(.bodyText.weight(.semibold))
                 .foregroundStyle(.fg)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Code").font(.caption).foregroundStyle(.fgSubtle)
+                Text("Code").font(.secondaryText).foregroundStyle(.fgSubtle)
                 Text(LinkRequest.spaced(code))
-                    .font(.system(size: 30, weight: .semibold, design: .monospaced))
+                    .font(.displayCode)
                     .foregroundStyle(.fg)
                     .textSelection(.enabled)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(name(from))'s key").font(.caption).foregroundStyle(.fgSubtle)
+                Text("\(name(from))'s key").font(.secondaryText).foregroundStyle(.fgSubtle)
                 Text(node(from)?.serverPin.map { DeviceFormat.grouped(DeviceFormat.hex($0)) } ?? "not pinned")
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgMuted)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text("On \(other), the admin finds the request from \(name(from)) under Accept a link, checks that its key matches, and picks this code. If no request there shows this code, they deny it.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
@@ -496,7 +496,7 @@ struct LinkServersSheet: View {
                 ForEach(attempt.roles) { applied in
                     switch applied.outcome {
                     case .refused:
-                        Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                        Callout(tone: .warn) {
                             Text("The role wasn't set on \(applied.nodeName).")
                                 .fontWeight(.medium)
                             Text(applied.description)
@@ -511,14 +511,14 @@ struct LinkServersSheet: View {
                 }
             }
         case .failure(.halfLinked(let half))?:
-            Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+            Callout(tone: .warn) {
                 Text(half.description)
                 Button("Unlink on \(half.nodeName)") { Task { await linked.unlink(half) } }
                     .controlSize(.small)
                     .disabled(linked.working.contains(half.id))
             }
         case .failure(let failure)?:
-            Callout(tone: .danger, systemImage: "xmark.octagon") {
+            Callout(tone: .danger) {
                 Text("\(name(attempt.first)) and \(name(attempt.second)) weren't linked.")
                     .fontWeight(.medium)
                 Text(markdown(failure.description))

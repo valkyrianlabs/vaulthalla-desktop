@@ -47,7 +47,7 @@ struct BudgetPoliciesView: View {
 
         VStack(alignment: .leading, spacing: 10) {
             Text(inheritedNote(system))
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,31 +58,32 @@ struct BudgetPoliciesView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.target.title).foregroundStyle(.fg)
                         Text(row.target.detail)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                     .padding(.vertical, 3)
                 }
-                .width(min: 180, ideal: 260)
+                .width(min: 202, ideal: 292)
 
                 TableColumn("Mode") { row in
                     ModeBadge(policy: row.policy)
                 }
-                .width(min: 80, ideal: 100, max: 120)
+                .width(min: 90, ideal: 112, max: 134)
 
                 TableColumn("Limits") { row in
                     Text(CostFormat.limits(row.policy))
                         .foregroundStyle(row.policy?.isActive == true ? Color.fgMuted : Color.fgFaint)
                         .monospacedDigit()
                 }
-                .width(min: 160, ideal: 300)
+                .width(min: 180, ideal: 336)
 
                 TableColumn("Price catalog") { row in
                     Text(catalogText(row.policy))
                         .foregroundStyle(.fgSubtle)
                 }
-                .width(min: 120, ideal: 180)
+                .width(min: 134, ideal: 202)
             }
+            .font(.secondaryText)
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .scrollContentBackground(.hidden)
             .contextMenu(forSelectionType: String.self) { ids in
@@ -96,7 +97,7 @@ struct BudgetPoliciesView: View {
 
             if vaults.isEmpty {
                 Text(vaultsLoading ? "Loading vaults…" : "No S3 vaults. Vault budgets apply to vaults stored on S3-compatible providers.")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 12)
@@ -157,15 +158,15 @@ struct ModeBadge: View {
         if let policy, policy.isActive {
             let acts = policy.mode == WsModel.PriceBudgetPolicy.Mode.warn || policy.mode == WsModel.PriceBudgetPolicy.Mode.enforce
             Text(CostFormat.mode(policy.mode))
-                .font(.caption.weight(.medium))
+                .font(.secondaryText.weight(.medium))
                 .foregroundStyle(acts ? Color.accentText : Color.fgMuted)
                 .padding(.horizontal, 8)
-                .frame(height: 20)
+                .frame(height: 22)
                 .background(acts ? Color.accentSoft : Color.surface2, in: Capsule())
                 .overlay { Capsule().strokeBorder(acts ? Color.accentLine : Color.line, lineWidth: 1) }
         } else {
             Text("Not set")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgFaint)
         }
     }
@@ -238,7 +239,7 @@ struct BudgetPolicySheet: View {
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Budget · \(target.title)")
-                            .font(.headline)
+                            .font(.groupTitle)
                         Text(policy?.isActive == true ? "Active budget." : "No active budget. Saving one starts applying it.")
                             .foregroundStyle(.fgSubtle)
                     }

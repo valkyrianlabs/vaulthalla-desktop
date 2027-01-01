@@ -228,12 +228,12 @@ struct VaultFinderSection: View {
                     Text(status.title)
                         .foregroundStyle(.fg)
                     Text(status.detail)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                     if let problem = finder.problem, status != .linked {
                         Text(problem)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgFaint)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -265,12 +265,12 @@ struct VaultFinderSection: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Sidebar")
-                .font(.callout.weight(.medium))
+                .font(.bodyText.weight(.medium))
                 .foregroundStyle(.fgMuted)
             Text("Finder lists the vault under Locations while it's in Finder. Taking it out of Finder's sidebar only "
                 + "hides it there; it stays in Finder. Show it again with Finder › Settings › Sidebar, or add it to "
                 + "Favorites.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
@@ -281,7 +281,7 @@ struct VaultFinderSection: View {
             .controlSize(.small)
             Text("macOS doesn't let apps add Favorites. Drag the vault into Favorites in a Finder window's sidebar, and "
                 + "Finder adds it there.")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(.fgFaint)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -412,7 +412,7 @@ private struct VaultFavoritesDrag: View {
             Image(systemName: "link")
                 .foregroundStyle(folder == nil ? Color.fgFaint : Color.accentText)
             Text("Drag to Favorites")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(folder == nil ? Color.fgFaint : Color.fgMuted)
         }
         .padding(.horizontal, 8)

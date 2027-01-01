@@ -34,12 +34,12 @@ struct MirrorActionSheet<Content: View, Buttons: View>: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title)
-                        .font(.title3.weight(.semibold))
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                         .fixedSize(horizontal: false, vertical: true)
                     if let description {
                         Text(description)
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgMuted)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
@@ -103,7 +103,7 @@ struct MirrorRefusal: View {
 
     var body: some View {
         if let error {
-            Callout(tone: tone(error), systemImage: QueryProblem(error) == .noAnswerYet ? "hourglass" : "exclamationmark.circle") {
+            Callout(tone: tone(error), systemImage: QueryProblem(error) == .noAnswerYet ? "hourglass" : nil) {
                 Text(title)
                     .fontWeight(.semibold)
                     .foregroundStyle(.fg)
@@ -149,7 +149,7 @@ struct MirrorTypedName: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.callout.weight(.medium))
+                .font(.bodyText.weight(.medium))
                 .foregroundStyle(.fg)
             // No placeholder: the vault's name greyed in the field would read as already typed.
             TextField("", text: $text)
@@ -170,16 +170,16 @@ struct MirrorField<Control: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label)
-                .font(.callout.weight(.medium))
+                .font(.bodyText.weight(.medium))
                 .foregroundStyle(.fg)
             control
             if let error {
                 Text(error)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(StatusTone.danger.color)
             } else if let hint {
                 Text(hint)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -240,7 +240,7 @@ struct MirrorChoiceCards<Value: Hashable>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(legend)
-                .font(.callout.weight(.medium))
+                .font(.bodyText.weight(.medium))
                 .foregroundStyle(.fg)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(options) { option in
@@ -255,10 +255,10 @@ struct MirrorChoiceCards<Value: Hashable>: View {
                             .padding(.top, 1)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(option.title)
-                                .font(.callout.weight(.semibold))
+                                .font(.bodyText.weight(.semibold))
                                 .foregroundStyle(.fg)
                             Text(option.hint)
-                                .font(.caption)
+                                .font(.secondaryText)
                                 .foregroundStyle(.fgMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -293,14 +293,14 @@ struct MirrorWarning<Trailing: View, Content: View>: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(StatusTone.warn.color)
                 Text(title)
-                    .font(.callout.weight(.semibold))
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(StatusTone.warn.color)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 trailing
             }
             content
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
         }
         .padding(12)
@@ -336,7 +336,7 @@ struct MirrorBullets: View {
                 }
             }
         }
-        .font(.callout)
+        .font(.bodyText)
     }
 }
 
@@ -357,21 +357,21 @@ struct MirrorPathList: View {
                 ForEach(items) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(item.path)
-                            .font(.caption.monospaced())
+                            .font(.secondaryCode)
                             .foregroundStyle(.fgMuted)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .help(item.path)
                         Spacer(minLength: 8)
                         Text(item.detail)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .monospacedDigit()
                     }
                 }
                 if let more {
                     Text(more)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .padding(.top, 2)
                 }
@@ -436,7 +436,7 @@ struct MirrorOutcome<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             StatusBadge(label: label, tone: tone)
             VStack(alignment: .leading, spacing: 6) { content }
-                .font(.callout)
+                .font(.bodyText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -53,12 +53,12 @@ struct RoleDetailsFields<ID: Hashable>: View {
                         .labelsHidden()
                         .fixedSize()
                         Text(startFrom.hint)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
             }
         }
-        .font(.callout)
+        .font(.bodyText)
     }
 }

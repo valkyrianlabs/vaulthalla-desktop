@@ -61,7 +61,7 @@ struct PriceCatalogView: View {
         case .known(let facts):
             VStack(alignment: .leading, spacing: 12) {
                 if !facts.decided {
-                    Callout(tone: .warn, systemImage: "exclamationmark.triangle") {
+                    Callout(tone: .warn) {
                         Text(PricingSourceCopy.undecided)
                     }
                 }
@@ -75,11 +75,11 @@ struct PriceCatalogView: View {
                 } else {
                     DefinitionList(items: [("Source", facts.label)])
                     Text("Only a super admin can choose the pricing source.")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
                 Text(PricingSourceCopy.noBudgets)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
         }
@@ -94,7 +94,7 @@ struct PriceCatalogView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(choice.title)
                     Text(choice.hint)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -156,13 +156,13 @@ private struct CatalogFacts: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 StatusBadge(label: facts.stateWord, tone: tone)
                 Text(facts.line)
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgMuted)
                     .textSelection(.enabled)
             }
             if facts.disabled {
                 Text(PricingSourceCopy.disabled)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             if let catalog = facts.activeCatalog {

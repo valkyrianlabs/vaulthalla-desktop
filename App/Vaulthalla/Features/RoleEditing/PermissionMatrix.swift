@@ -42,7 +42,7 @@ struct PermissionMatrix: View {
                 .fixedSize()
                 Spacer()
                 Text("\(granted) of \(permissions.count) granted")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .monospacedDigit()
             }
@@ -112,16 +112,16 @@ private struct GroupCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(group.label)
-                            .font(.callout.weight(.semibold))
+                            .font(.bodyText.weight(.semibold))
                             .foregroundStyle(.fg)
                         Text("\(on)/\(full.items.count)")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .monospacedDigit()
                     }
                     if let hint = group.hint {
                         Text(hint)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
@@ -161,7 +161,7 @@ private struct GroupCard: View {
                     }
                 }
                 Text(item.description)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -170,7 +170,7 @@ private struct GroupCard: View {
             if let lockReason, !readOnly {
                 HStack(spacing: 6) {
                     Image(systemName: "lock.fill")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgFaint)
                     Toggle(item.label, isOn: .constant(false))
                         .toggleStyle(.switch)
@@ -187,7 +187,7 @@ private struct GroupCard: View {
                     .disabled(readOnly)
             }
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(isChanged ? Color.accentSoft.opacity(0.5) : .clear)

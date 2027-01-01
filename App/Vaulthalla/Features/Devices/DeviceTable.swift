@@ -47,7 +47,7 @@ struct DeviceTable: View {
                 }
                 Spacer(minLength: 0)
                 Text(rows.count == 1 ? "1 device" : "\(rows.count) devices")
-                    .font(.callout)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
             .padding(.horizontal, Theme.pagePadding)
@@ -98,58 +98,59 @@ struct DeviceTable: View {
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 220, ideal: 300)
+            .width(min: 246, ideal: 336)
 
             if showsOwner {
                 TableColumn("Owner", value: \.device.userName) { row in
                     Text(row.device.userName)
                         .foregroundStyle(.fgMuted)
                 }
-                .width(min: 70, ideal: 110)
+                .width(min: 78, ideal: 124)
             }
 
             TableColumn("Platform", value: \.device.platform) { row in
                 Text(row.device.platform.isEmpty ? "—" : row.device.platform)
                     .foregroundStyle(.fgMuted)
             }
-            .width(min: 60, ideal: 80)
+            .width(min: 68, ideal: 90)
 
             TableColumn("App Version", value: \.device.appVersion) { row in
                 Text(row.device.appVersion.isEmpty ? "—" : row.device.appVersion)
                     .foregroundStyle(.fgMuted)
                     .monospacedDigit()
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 78, ideal: 100)
 
             TableColumn("Paired", value: \.pairedSort) { row in
                 Text(Format.relative(epoch: row.device.createdAt))
                     .foregroundStyle(.fgSubtle)
                     .help(DeviceFormat.moment(epoch: row.device.createdAt))
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
 
             TableColumn("Last Seen", value: \.seenSort) { row in
                 Text(row.device.lastSeenAt.map { Format.relative(epoch: $0) } ?? "Never")
                     .foregroundStyle(.fgSubtle)
                     .help(row.device.lastSeenAt.map { DeviceFormat.moment(epoch: $0) } ?? "")
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
 
             TableColumn("Last IP", value: \.ipSort) { row in
                 Text(row.device.lastIP ?? "—")
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgSubtle)
             }
-            .width(min: 80, ideal: 110)
+            .width(min: 90, ideal: 124)
 
             TableColumn("Device ID") { row in
                 Text(DeviceFormat.shortID(row.device.deviceID))
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgSubtle)
                     .help(row.device.deviceID)
             }
-            .width(min: 100, ideal: 120)
+            .width(min: 112, ideal: 134)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
@@ -214,7 +215,7 @@ struct DeviceTag: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.semibold))
+            .font(.eyebrowText)
             .foregroundStyle(tone.color)
             .padding(.horizontal, 6)
             .frame(height: 16)

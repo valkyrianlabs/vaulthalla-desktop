@@ -62,7 +62,7 @@ private struct FuseBody: View {
         let idle = stats.ops.filter { $0.count == 0 }.count
         let rows = showIdle ? stats.ops : stats.ops.filter { $0.count > 0 }
         VStack(alignment: .leading, spacing: 20) {
-            StatGrid(minimum: 150, uniformHeight: true) {
+            StatGrid(minimum: 180, uniformHeight: true) {
                 StatTile(label: "Operations", value: Format.count(stats.totalOps),
                          hint: "\(Format.count(stats.totalSuccesses)) succeeded")
                 StatTile(label: "Alertable errors", value: Format.percent(stats.alertableErrorRate),
@@ -229,10 +229,10 @@ private struct AlertableBreakdown: View {
                 Image(systemName: tone == nil ? "info.circle" : "exclamationmark.triangle")
                     .foregroundStyle(shown.color)
             }
-            .font(.callout.weight(.medium))
+            .font(.bodyText.weight(.medium))
             AdaptiveColumns(minColumnWidth: 260, spacing: 24) {
                 FlowLayout(spacing: 6, lineSpacing: 6) {
-                    Text("Operations").font(.caption).foregroundStyle(.fgSubtle).frame(height: 24)
+                    Text("Operations").font(.secondaryText).foregroundStyle(.fgSubtle).frame(height: 24)
                     ForEach(ops, id: \.op) { op in
                         Chip(text: op.op, value: Format.count(op.alertableErrors),
                              share: Double(op.alertableErrors) / Double(max(stats.alertableErrors, 1)), tone: shown)
@@ -240,7 +240,7 @@ private struct AlertableBreakdown: View {
                     }
                 }
                 FlowLayout(spacing: 6, lineSpacing: 6) {
-                    Text("Errnos").font(.caption).foregroundStyle(.fgSubtle).frame(height: 24)
+                    Text("Errnos").font(.secondaryText).foregroundStyle(.fgSubtle).frame(height: 24)
                     ForEach(errnos, id: \.errnoValue) { error in
                         Chip(text: error.name, value: Format.count(error.alertableCount),
                              share: Double(error.alertableCount) / Double(max(stats.alertableErrors, 1)), tone: shown)
@@ -249,7 +249,7 @@ private struct AlertableBreakdown: View {
                     }
                     if stats.alertableErrnoTypes > Int64(errnos.count) {
                         Text("and \(stats.alertableErrnoTypes - Int64(errnos.count)) more errnos")
-                            .font(.caption).foregroundStyle(.fgSubtle)
+                            .font(.secondaryText).foregroundStyle(.fgSubtle)
                     }
                 }
             }
@@ -274,7 +274,7 @@ private struct AlertableBreakdown: View {
                 Text(value).fontWeight(.semibold).monospacedDigit().foregroundStyle(tone.color)
                 Text(Format.percent(share, digits: 0)).monospacedDigit().foregroundStyle(.fgSubtle)
             }
-            .font(.caption)
+            .font(.secondaryText)
             .padding(.horizontal, 10)
             .frame(height: 24)
             .background(.surface2, in: Capsule())
@@ -302,7 +302,7 @@ private struct OpDetail: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusControl + 2, style: .continuous))
@@ -330,7 +330,7 @@ private struct ErrnoLegend: View {
                 .foregroundStyle(.fgSubtle)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.caption)
+        .font(.secondaryText)
         .padding(.top, 4)
     }
 
@@ -353,7 +353,7 @@ private struct FuseTrend: View {
             if let stats = trends.value?.stats {
                 let series = TrendSeries.pick(["fuse_error_rate", "fuse_expected_error_rate"], from: stats)
                 if series.isEmpty {
-                    Text("No snapshots in this window yet.").font(.callout).foregroundStyle(.fgSubtle)
+                    Text("No snapshots in this window yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 } else {
                     TrendChart(series: series, height: 140)
                 }
@@ -379,13 +379,13 @@ struct CacheBody: View {
         AdaptiveColumns(weights: [1, 1.8], minColumnWidth: 230, spacing: 20) {
             DonutChart(
                 parts: [
-                    .init(label: "Hits", value: Double(stats.hits), color: .accentFill),
-                    .init(label: "Misses", value: Double(stats.misses), color: StatusTone.unknown.color.opacity(0.6)),
+                    .init(label: "Hits", value: Double(stats.hits), color: .series[0]),
+                    .init(label: "Misses", value: Double(stats.misses), color: .seriesRest),
                 ],
                 center: requests > 0 ? Format.percent(Double(stats.hits) / Double(requests), digits: 1) : "—",
                 caption: requests > 0 ? "hit rate" : "no requests yet",
                 label: "Cache hits and misses")
-            StatGrid(minimum: 130, uniformHeight: true) {
+            StatGrid(minimum: 150, uniformHeight: true) {
                 StatTile(label: "Used", value: Format.bytes(stats.usedBytes),
                          hint: stats.capacityBytes.map { $0 > 0 ? "of \(Format.bytes($0))" : "no size cap" } ?? "no size cap")
                 StatTile(label: "Inserts", value: Format.count(stats.inserts))

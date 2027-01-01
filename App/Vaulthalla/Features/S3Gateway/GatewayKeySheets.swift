@@ -388,9 +388,9 @@ private struct OverrideRows: View {
             HStack(spacing: 8) {
                 DeviceTag(text: row.effect == "deny" ? "Deny" : "Allow", tone: row.effect == "deny" ? .unknown : .info)
                 Text(row.permission)
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                 Text(row.glob)
-                    .font(.callout.monospaced())
+                    .font(.secondaryCode)
                     .foregroundStyle(.fgMuted)
                 if !row.enabled { DeviceTag(text: "Off", tone: .unknown) }
                 Spacer()
@@ -430,7 +430,7 @@ private struct OverrideForm: View {
             .labelsHidden()
             .frame(minWidth: 150)
             TextField("Path pattern", text: $glob)
-                .font(.callout.monospaced())
+                .font(.secondaryCode)
                 .frame(width: 110)
             Picker("Effect", selection: $effect) {
                 Text("Deny").tag(Ws.S3.Gateway.Credentials.DefaultRole.Overrides.Add.Payload.Effect.deny)
@@ -546,7 +546,7 @@ struct GatewayBudgetSheet: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 if let problem {
-                    Label(problem, systemImage: "exclamationmark.circle")
+                    Label(problem, systemImage: "xmark.octagon")
                         .foregroundStyle(StatusTone.danger.color)
                 }
                 MutationError(error: change.failure)
@@ -608,7 +608,7 @@ struct GatewayLedgerRows: View {
     var body: some View {
         if entries.isEmpty {
             Text(empty)
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
@@ -631,12 +631,12 @@ struct GatewayLedgerRows: View {
                             .foregroundStyle(.fg)
                             .gridColumnAlignment(.trailing)
                         Text(Format.words(entry.status))
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(entry.status == "blocked" || entry.status == "denied" ? StatusTone.warn.color : .fgSubtle)
                     }
                 }
             }
-            .font(.callout)
+            .font(.bodyText)
         }
     }
 }

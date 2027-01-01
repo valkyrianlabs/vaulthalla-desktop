@@ -21,7 +21,7 @@ struct KeyBackupSettingsSection: View {
             }
         } footer: {
             Text("Each node’s Overview shows which vaults, where the grant came from and when it was last used, and can stop it.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.fgSubtle)
         }
         // Keeps every connected node's grant fresh while Settings shows the line.
         .task(id: zip(paired, stores).map { "\($0.id.rawValue):\($1 != nil)" }) {

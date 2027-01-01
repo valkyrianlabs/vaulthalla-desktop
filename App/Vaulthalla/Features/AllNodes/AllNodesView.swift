@@ -85,7 +85,7 @@ struct AllNodesView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             if !live.isEmpty {
                                 Text("Not connected")
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(.bodyText.weight(.semibold))
                                     .foregroundStyle(.fgMuted)
                             }
                             cards(idle)
@@ -327,7 +327,7 @@ struct NodeAlertRow: View {
                 HStack(spacing: 6) {
                     if let node {
                         Text(node)
-                            .font(.caption.weight(.medium))
+                            .font(.eyebrowText)
                             .foregroundStyle(.fgMuted)
                             .padding(.horizontal, 6)
                             .frame(height: 18)
@@ -338,7 +338,7 @@ struct NodeAlertRow: View {
                         .foregroundStyle(.fg)
                         .lineLimit(1)
                     Text(alert.area.title)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgFaint)
                 }
                 Text(alert.message)
@@ -349,10 +349,10 @@ struct NodeAlertRow: View {
             }
             Spacer(minLength: 4)
             Image(systemName: "chevron.right")
-                .font(.caption)
+                .font(.secondaryText)
                 .foregroundStyle(hovering ? Color.fgMuted : Color.fgFaint)
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(hovering ? Color.surface2 : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusControl))

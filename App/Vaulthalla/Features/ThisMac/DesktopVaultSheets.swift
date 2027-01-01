@@ -23,7 +23,7 @@ struct DesktopVaultPreviewsRow: View {
             .controlSize(.small)
             .fixedSize()
             Text(DesktopVaultsModel.thumbnailsLine)
-                .font(.caption).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                .font(.secondaryText).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -43,7 +43,7 @@ struct RenameDesktopVaultSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Rename Vault").font(.title2.bold())
+            Text("Rename Vault").font(.groupTitle)
             Text("The new name shows here, in Finder, in the portal and on your other devices. It is sealed to your recovery key: Vaulthalla Cloud stores it without being able to read it.")
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Vault name", text: $name).textFieldStyle(.roundedBorder)
@@ -87,13 +87,13 @@ struct OwnKeySheet: View {
     /// A vault in the person's own bucket: its key was refused, or they replace it.
     private var ownBucketBody: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("A Key for \u{201C}\(desktop.name(uid) ?? "this vault")\u{201D}").font(.title2.bold())
+            Text("A Key for \u{201C}\(desktop.name(uid) ?? "this vault")\u{201D}").font(.groupTitle)
             Text("\(desktop.ownStorageLine(uid)). Make an application key there that may read and write this bucket, and enter it here.")
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Key ID", text: $keyID).textFieldStyle(.roundedBorder)
             SecureField("Application key", text: $secret).textFieldStyle(.roundedBorder)
             Text("This Mac only reads the vault's state with the key first, to check it is this vault's bucket; nothing is written until then. The key stays on this Mac, in its keychain. Until a key works, the vault stays paused here; nothing here or in the bucket is deleted.")
-                .font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                .font(.secondaryText).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
             footer
         }
         .padding(20)
@@ -134,7 +134,7 @@ struct OwnKeySheet: View {
         let provider = DeviceAccessWording.providerName(leaving?.ejection?.provider)
         let bucket = leaving?.ejection?.location?.bucket
         VStack(alignment: .leading, spacing: 14) {
-            Text("Your Own Key for \u{201C}\(desktop.name(uid) ?? "this vault")\u{201D}").font(.title2.bold())
+            Text("Your Own Key for \u{201C}\(desktop.name(uid) ?? "this vault")\u{201D}").font(.groupTitle)
             Text("Your storage moved out of Vaulthalla Cloud: the bucket\(bucket.map { " \u{201C}\($0)\u{201D}" } ?? "") is yours now, in your own \(provider) account. The key this Mac used for it stops working once the move is done, and no other comes, so this Mac needs a key you make there.")
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
@@ -142,13 +142,13 @@ struct OwnKeySheet: View {
                 Text("2. Make an application key that may read and write\(bucket.map { " the bucket \u{201C}\($0)\u{201D}" } ?? " this vault's bucket").")
                 Text("3. Enter its key ID and the application key here.")
             }
-            .font(.callout).fixedSize(horizontal: false, vertical: true)
+            .font(.bodyText).fixedSize(horizontal: false, vertical: true)
             TextField("Key ID", text: $keyID).textFieldStyle(.roundedBorder)
             SecureField("Application key", text: $secret).textFieldStyle(.roundedBorder)
             Text("This Mac only reads the vault's state with the key first, to check it is this vault's bucket; nothing is written until then. The key stays on this Mac, in its keychain.")
-                .font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                .font(.secondaryText).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
             Text("Until you enter one, the vault stays paused on this Mac. Nothing here or in the bucket is deleted; the bucket stays in your \(provider) account.")
-                .font(.caption).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
+                .font(.secondaryText).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
             footer
         }
         .padding(20)
@@ -171,9 +171,9 @@ struct ManagedVaultForm: View {
             Text("It encrypts every file and keeps it in your Vaulthalla Cloud storage. Its key is made on this Mac and wrapped to your account's recovery key before anything is stored.")
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
-                Text("For now").font(.headline)
+                Text("For now").font(.bodyText.weight(.semibold))
                 ForEach(DesktopVaultsModel.limits, id: \.self) { line in
-                    Label(line, systemImage: "info.circle").font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Label(line, systemImage: "info.circle").font(.bodyText).fixedSize(horizontal: false, vertical: true)
                 }
             }
             switch desktop.readiness {
@@ -191,7 +191,7 @@ struct ManagedVaultForm: View {
             case nil:
                 ProgressView().controlSize(.small)
             }
-            if let step = desktop.creating { Text(DesktopVaultsModel.words(step)).font(.callout).foregroundStyle(.fgMuted) }
+            if let step = desktop.creating { Text(DesktopVaultsModel.words(step)).font(.secondaryText).foregroundStyle(.fgMuted) }
             if let problem = desktop.problem { Text(problem).foregroundStyle(StatusTone.danger.color) }
             HStack {
                 Spacer()

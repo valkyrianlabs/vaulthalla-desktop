@@ -28,12 +28,12 @@ struct DeleteCredentialSheet: View {
                     .frame(width: 36, height: 36)
                     .background(StatusTone.danger.soft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Text("Delete “\(row.key.name)”?")
-                    .font(.title3.weight(.semibold))
+                    .font(.groupTitle)
                     .foregroundStyle(.fg)
             }
 
             Text("The stored access key and secret are destroyed on the node. This can't be undone.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .fixedSize(horizontal: false, vertical: true)
 

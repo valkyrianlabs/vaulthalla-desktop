@@ -237,11 +237,11 @@ struct GatewaySection<Content: View, Actions: View>: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.headline)
+                        .font(.groupTitle)
                         .foregroundStyle(.fg)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             // No vertical fixedSize: in a header above a Table it loops AppKit's constraint pass (see Callout).
                     }

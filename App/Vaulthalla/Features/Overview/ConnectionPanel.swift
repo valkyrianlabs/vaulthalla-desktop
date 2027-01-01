@@ -25,7 +25,7 @@ struct ConnectionPanel: View {
                     StatTile(label: "Download", value: ConnectionWords.rate(stats?.throughputDown ?? testDownload),
                              systemImage: "arrow.down.circle", hint: rateHint(stats?.throughputDown, measured: testDownload))
                 }
-                DefinitionList(items: details(route), monospacedValues: ["Endpoint", "Address reached"], termWidth: 130)
+                DefinitionList(items: details(route), monospacedValues: ["Endpoint", "Address reached"], termWidth: 144)
                 Toggle(isOn: tuning) {
                     Text("Automatic tuning")
                     Text("Adapts the part size and the parts sent at once to the measured link. Off, uploads send "
@@ -38,7 +38,7 @@ struct ConnectionPanel: View {
                 }
                 if case .finished(let result)? = model.connectionTests[node.id], let note = result.note {
                     Text(note)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                 }
             }
@@ -156,20 +156,20 @@ private struct WhyNotBetter: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(selection.reports.enumerated()), id: \.offset) { _, report in
                         Text(ConnectionWords.technical(report, active: report.candidate.endpoint == route.endpoint))
-                            .font(.caption.monospaced())
+                            .font(.secondaryCode)
                             .foregroundStyle(.fgMuted)
                             .textSelection(.enabled)
                     }
                     if selection.usedBonjour {
                         Text("Bonjour was browsed as the last source.")
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
                 }
                 .padding(.top, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.callout)
+            .font(.secondaryText)
             .foregroundStyle(.fgSubtle)
         }
     }

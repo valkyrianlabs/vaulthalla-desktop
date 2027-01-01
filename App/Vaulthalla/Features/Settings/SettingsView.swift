@@ -73,7 +73,7 @@ struct GeneralSettingsView: View {
                 Text("Each node is reached over the best address that proves its server key: this Mac, the local "
                      + "network, a VPN, then the internet. A node's Overview shows the route in use and why a better "
                      + "one wasn't.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.fgSubtle)
             }
         }
         .formStyle(.grouped)
@@ -108,7 +108,7 @@ private struct MenuBarSettingsSection: View {
             }
             if let problem = login.problem {
                 Text(problem)
-                    .font(.callout)
+                    .font(.bodyText)
                     .foregroundStyle(StatusTone.warn.color)
             }
         }
@@ -199,21 +199,19 @@ private struct AboutView: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 72, height: 72)
-            Text("Vaulthalla")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(.fg)
+            Wordmark(size: 22)
             Text(version)
-                .font(.callout)
+                .font(.secondaryText)
                 .monospacedDigit()
                 .foregroundStyle(.fgSubtle)
                 .textSelection(.enabled)
             Text("The native cockpit for your Vaulthalla nodes.")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
                 .padding(.top, 4)
             if let copyright {
                 Text(copyright)
-                    .font(.caption)
+                    .font(.secondaryText)
                     .foregroundStyle(.fgFaint)
             }
         }

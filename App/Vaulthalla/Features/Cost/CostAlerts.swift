@@ -75,7 +75,7 @@ struct CostAlertsList: View {
             TableColumn("Severity") { alert in
                 SeverityPill(severity: alert.severity)
             }
-            .width(min: 80, ideal: 96, max: 120)
+            .width(min: 90, ideal: 108, max: 134)
 
             TableColumn("Alert") { alert in
                 VStack(alignment: .leading, spacing: 2) {
@@ -83,20 +83,20 @@ struct CostAlertsList: View {
                         .foregroundStyle(.fg)
                     if !alert.message.isEmpty {
                         Text(alert.message)
-                            .font(.caption)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .lineLimit(2)
                     }
                 }
                 .padding(.vertical, 3)
             }
-            .width(min: 240, ideal: 420)
+            .width(min: 268, ideal: 470)
 
             TableColumn("Vault") { alert in
                 Text(lookup.name(alert.vaultID) ?? CostFormat.provider(alert.providerKey) ?? "—")
                     .foregroundStyle(alert.vaultID == nil ? Color.fgSubtle : Color.fgMuted)
             }
-            .width(min: 90, ideal: 150)
+            .width(min: 100, ideal: 168)
 
             TableColumn("Raised") { alert in
                 Text(CostFormat.relative(alert.createdAt) ?? alert.createdAt)
@@ -104,12 +104,12 @@ struct CostAlertsList: View {
                     .monospacedDigit()
                     .help(CostFormat.moment(alert.createdAt) ?? alert.createdAt)
             }
-            .width(min: 80, ideal: 100)
+            .width(min: 90, ideal: 112)
 
             TableColumn("") { alert in
                 if alert.acknowledgedAt != nil {
                     Text("Acknowledged")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgFaint)
                         .help(CostFormat.moment(alert.acknowledgedAt) ?? "")
                 } else {
@@ -118,8 +118,9 @@ struct CostAlertsList: View {
                         .disabled(ack.isRunning)
                 }
             }
-            .width(min: 100, ideal: 110, max: 130)
+            .width(min: 112, ideal: 124, max: 146)
         }
+        .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
@@ -149,10 +150,10 @@ private struct OpenAlertsSummary: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            StatusDot(tone: summary.openCount > 0 ? StatusTone(severity: summary.worstSeverity) : .unknown, size: 7)
+            StatusSymbol(tone: summary.openCount > 0 ? StatusTone(severity: summary.worstSeverity) : .unknown)
             Text(summary.openCount == 0 ? "No open alerts"
                  : "\(summary.openCount) open\(summary.worstSeverity.map { " · worst: \(Format.words($0))" } ?? "")")
-                .font(.callout)
+                .font(.secondaryText)
                 .foregroundStyle(.fgMuted)
         }
     }
@@ -211,9 +212,9 @@ private struct CostAlertsBellButton: View {
                 HStack(spacing: 3) {
                     Image(systemName: "bell.badge")
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(tone.color, Color.primary)
+                        .foregroundStyle(tone.color, Color.fg)
                     Text(count > 99 ? "99+" : count.formatted())
-                        .font(.callout.weight(.semibold))
+                        .font(.bodyText.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(tone.color)
                 }
@@ -259,12 +260,12 @@ private struct CostAlertsPopover: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Cost alerts")
-                    .font(.headline)
+                    .font(.bodyText.weight(.semibold))
                     .foregroundStyle(.fg)
                 Spacer()
                 Button("Open Cost Alerts", action: openAll)
                     .buttonStyle(.link)
-                    .font(.callout)
+                    .font(.bodyText)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -282,7 +283,7 @@ private struct CostAlertsPopover: View {
                 case .loaded(let value, _):
                     if value.notifications.isEmpty {
                         Text("No open alerts.")
-                            .font(.callout)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                             .frame(maxWidth: .infinity, minHeight: 80)
                     } else {
@@ -300,7 +301,7 @@ private struct CostAlertsPopover: View {
                             Divider()
                             Button("View all \(value.summary.openCount) alerts", action: openAll)
                                 .buttonStyle(.link)
-                                .font(.callout)
+                                .font(.bodyText)
                                 .frame(maxWidth: .infinity)
                                 .padding(10)
                         }
@@ -318,23 +319,23 @@ private struct CostAlertsPopover: View {
 
     private func row(_ alert: WsModel.PriceBudgetNotification) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            StatusDot(tone: StatusTone(severity: alert.severity), size: 7)
+            StatusSymbol(tone: StatusTone(severity: alert.severity))
                 .padding(.top, 5)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(alert.title.isEmpty ? "Budget alert" : alert.title)
-                        .font(.callout.weight(.medium))
+                        .font(.bodyText.weight(.medium))
                         .foregroundStyle(.fg)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     Text(CostFormat.relative(alert.createdAt) ?? "")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgFaint)
                         .monospacedDigit()
                 }
                 if !alert.message.isEmpty {
                     Text(alert.message)
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .lineLimit(2)
                 }

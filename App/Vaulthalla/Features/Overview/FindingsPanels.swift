@@ -70,7 +70,7 @@ private struct FindingRow: View {
                 FindingStateLine(alert: alert, node: node)
                 if let note = alert.mark?.note, !note.isEmpty {
                     Text("“\(note)”")
-                        .font(.caption)
+                        .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -78,7 +78,7 @@ private struct FindingRow: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.callout)
+        .font(.bodyText)
         .padding(.horizontal, 8)
         .padding(.vertical, 10)
     }
@@ -99,7 +99,7 @@ private struct FindingRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     text
                     Image(systemName: "chevron.forward")
-                        .font(.caption2.weight(.semibold))
+                        .font(.eyebrowText)
                         .foregroundStyle(hovering ? Color.fgSubtle : Color.fgFaint)
                 }
                 .contentShape(Rectangle())

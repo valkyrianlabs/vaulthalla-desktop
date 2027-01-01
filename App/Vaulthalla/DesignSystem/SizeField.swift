@@ -24,7 +24,7 @@ struct SizeField: View {
                         .fixedSize()
                         .accessibilityLabel("Unit of \(title)")
                 }
-                if let note = size.note { Text(note).font(.caption).foregroundStyle(.fgSubtle) }
+                if let note = size.note { Text(note).font(.secondaryText).foregroundStyle(.fgSubtle) }
             }
         }
     }
