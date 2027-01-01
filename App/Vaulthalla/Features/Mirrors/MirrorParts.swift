@@ -12,7 +12,7 @@ struct MirrorFocus: Hashable {
 extension AppModel {
     /// The node's sections, in order. Mirrored Vaults and Email show only when the node's command set (`meta.hello`) has
     /// `mirror.list` and `email.config.get`, and Lockboxes only when it announced `lockbox.v1`: a legacy or older node
-    /// lists none of them.
+    /// lists none of them. The Audit Trail also takes a role that may read it.
     func sections(for node: Node) -> [NodeSection] {
         let settled = nodeProtocol(for: node.id)
         return NodeSection.allCases.filter {
@@ -21,6 +21,7 @@ extension AppModel {
             case .email: settled?.supports(command: .emailConfigGet) == .yes
             case .lockboxes: settled?.supports(capability: .lockbox) == .yes
             case .sync: settled?.supports(capability: .syncProgress) == .yes
+            case .audit: settled?.supports(command: .auditList) == .yes && mayReadAudits(on: node)
             default: true
             }
         }

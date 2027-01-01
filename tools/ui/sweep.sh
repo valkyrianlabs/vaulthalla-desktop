@@ -8,7 +8,7 @@ set -u
 app="${1:-build/DerivedData.noindex/Build/Products/Debug/Vaulthalla.app}/Contents/MacOS/Vaulthalla"
 out="${2:-$(mktemp -d "${TMPDIR:-/tmp}/vh-sweep.XXXXXX")}"
 mkdir -p "$out"
-sections="all allKeys 1:overview 1:overview:runtime 1:overview:filesystem 1:overview:storage 1:overview:activity 1:files 1:vaults 1:mirroredVaults 1:credentials 1:shares 1:lockboxes 1:access 1:syncConflicts 1:cost 1:s3Gateway 1:recoveryKeys 1:devices 0:overview"
+sections="all allKeys 1:overview 1:overview:runtime 1:overview:filesystem 1:overview:storage 1:overview:activity 1:files 1:vaults 1:mirroredVaults 1:credentials 1:shares 1:lockboxes 1:access 1:syncConflicts 1:cost 1:s3Gateway 1:recoveryKeys 1:devices 1:audit 0:overview"
 # Home's map and list (HomePreviewData): what follows the colon goes to the app as it is.
 homes=(
     "quiet:-VHDebugHome quiet"
@@ -115,6 +115,21 @@ for size in 980x640 1100x700 1600x1000; do
         status=$?
         if [ ! -s "$png" ]; then
             echo "FAIL $size vault ${page%%:*} (exit $status)"
+            failures=$((failures + 1))
+        fi
+    done
+    # A server's audit trail: each state, and an entry open.
+    for state in "entry:full -VHDebugAuditSelect 12426" empty nothing search intact broken checking denied older loading failed lost stuck "unpaired:full -VHDebugSelect 0:audit"; do
+        name="${state%%:*}"
+        png="$out/$size-audit-$name.png"
+        [[ $state == "$name" ]] && rest="$name" || rest="${state#*:}"
+        [[ $rest == *-VHDebugSelect* ]] || rest="$rest -VHDebugSelect 1:audit"
+        read -ra flags <<<"$rest"
+        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugAudit "${flags[@]}" \
+            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
+        status=$?
+        if [ ! -s "$png" ]; then
+            echo "FAIL $size audit $name (exit $status)"
             failures=$((failures + 1))
         fi
     done

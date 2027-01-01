@@ -199,6 +199,7 @@ public enum PaletteCatalog {
         case .access: .any(["admin.identities.users.view", "admin.identities.admins.view", "admin.identities.groups.view",
                             "admin.roles.admin.view", "admin.roles.vault.view"])
         case .s3Gateway: .one("admin.s3_gateway.view")
+        case .audit: .one("admin.audits.view")
         }
     }
 
@@ -216,6 +217,7 @@ public enum PaletteCatalog {
         case .syncConflicts: "resolve keep local remote s3"
         case .cost: "budget pricing spend"
         case .s3Gateway: "endpoint keys client"
+        case .audit: "audit log hipaa compliance events sign-in history"
         case .email: "operator notifications alerts"
         case .recoveryKeys: "1password key backup"
         case .devices: "pair paired desktop mac revoke remote"

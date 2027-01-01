@@ -145,6 +145,11 @@ private struct AccessScreen: View {
         }
         .onChange(of: roleKind) { roleSelection = nil }
         .answersPalette(answer)
+        .task(id: model.personToShow) {
+            guard let person = model.personToShow else { return }
+            model.personToShow = nil
+            (tab, filter, userSelection, showsInspector) = (.users, "", [person], true)
+        }
         #if DEBUG
         .task { await debugSetup() }
         #endif
