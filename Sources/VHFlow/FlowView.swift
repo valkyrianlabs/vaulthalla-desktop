@@ -78,17 +78,20 @@ public struct HeaderArtView: View {
     private let art: HeaderArt
     private let image: CGImage?
     private let collapse: Double
+    private let isHeld: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// `collapse`: 0 at rest, 1 when the header is at its smallest; the picture lags behind the page.
-    public init(_ art: HeaderArt, image: CGImage? = nil, collapse: Double = 0) {
+    /// `collapse`: 0 at rest, 1 when the header is at its smallest; the picture lags behind the page. `isHeld`: it has
+    /// scrolled out of view, so it draws nothing.
+    public init(_ art: HeaderArt, image: CGImage? = nil, collapse: Double = 0, isHeld: Bool = false) {
+        self.isHeld = isHeld
         self.art = art
         self.image = image
         self.collapse = collapse
     }
 
     public var body: some View {
-        Backdrop(art: art, image: image, collapse: reduceMotion ? 0 : collapse, reduceMotion: reduceMotion)
+        Backdrop(art: art, image: image, collapse: reduceMotion ? 0 : collapse, reduceMotion: reduceMotion, isHeld: isHeld)
             .accessibilityHidden(true)
     }
 
@@ -97,6 +100,7 @@ public struct HeaderArtView: View {
         var image: CGImage?
         var collapse: Double
         var reduceMotion: Bool
+        var isHeld: Bool
 
         @MainActor final class Coordinator {
             var art = HeaderArt()
@@ -122,6 +126,7 @@ public struct HeaderArtView: View {
         func updateNSView(_ view: MetalCanvas, context: Context) {
             let coordinator = context.coordinator
             view.reduceMotion = reduceMotion
+            view.isHeld = isHeld
             guard coordinator.art != art || coordinator.image !== image || coordinator.collapse != collapse else { return }
             if coordinator.image !== image { coordinator.renderer?.setPlate(image) }
             (coordinator.art, coordinator.image, coordinator.collapse) = (art, image, collapse)

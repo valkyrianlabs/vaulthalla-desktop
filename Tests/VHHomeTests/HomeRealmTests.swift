@@ -56,11 +56,12 @@ import VHVault
     }
 
     @Test func thisMacsTransfersRunOnTheServersLink() {
-        let realm = Self.realm(.init(Base.server(Self.a, .online, health: "healthy"), up: 41_000_000, down: 0))
+        let server = HomeRealm.Server(Base.server(Self.a, .online, health: "healthy"), up: 41_000_000, down: 0)
+        let realm = Self.realm(server)
         let link = Self.link(realm, from: "mac", to: "node|a")
         #expect(link?.flows == [.init(.uploading, bytesPerSecond: 41_000_000)])
         #expect(realm.cards["node|a"]?.facts.contains { $0.term == "From this Mac" && $0.value == "41 MB/s" } == true)
-        #expect(realm.bytesPerSecond(through: Self.a) == 41_000_000)
+        #expect(HomeRealm.bytesPerSecond(of: server) == 41_000_000)
     }
 
     /// Worth: catches old figures shown as movement after a server went away.

@@ -28,11 +28,12 @@ public struct HomeRealm: Sendable, Equatable {
         public var mirrors: [MirroredVault]
         /// The vaults this account may open, for one that may not read the node's figures.
         public var accessible: [NodeDigest.Storage.VaultRef]
-        public var offlineSince: Date?
+        /// Why its connection failed, as the session said.
+        public var offlineReason: String?
 
         public init(_ server: HomeDashboard.Server, serverNodeID: String? = nil, up: Double? = nil, down: Double? = nil,
                     sync: [WsModel.SyncVaultProgress] = [], clock: ServerClock = ServerClock(), mirrors: [MirroredVault] = [],
-                    accessible: [NodeDigest.Storage.VaultRef] = [], offlineSince: Date? = nil) {
+                    accessible: [NodeDigest.Storage.VaultRef] = [], offlineReason: String? = nil) {
             self.server = server
             self.serverNodeID = serverNodeID
             self.up = up
@@ -41,7 +42,7 @@ public struct HomeRealm: Sendable, Equatable {
             self.clock = clock
             self.mirrors = mirrors
             self.accessible = accessible
-            self.offlineSince = offlineSince
+            self.offlineReason = offlineReason
         }
     }
 
@@ -99,6 +100,13 @@ public struct HomeRealm: Sendable, Equatable {
         case vaults(NodeID)
         /// The server's Sync page: a bucket is what its vaults sync with.
         case sync(NodeID)
+    }
+
+    /// Everything that moves through one server now, for its pages' header.
+    public static func bytesPerSecond(of server: Server) -> Double {
+        guard server.server.member.reachability == .online else { return 0 }
+        return (server.up ?? 0) + (server.down ?? 0)
+            + server.sync.flatMap(\.remotes).reduce(0) { $0 + Double(max($1.round?.bytesPerSecond ?? 0, 0)) }
     }
 
     // MARK: Ids
@@ -193,7 +201,7 @@ public struct HomeRealm: Sendable, Equatable {
         let server = facts.server, member = server.member, id = Self.id(member.id), digest = member.digest
         let isOnline = member.reachability == .online && server.incompatibility == nil
         let state = Self.state(of: server), row = HomeDashboard.row(server)
-        let words = Self.words(server, since: facts.offlineSince, now: now)
+        let words = Self.words(server, offline: facts.offlineReason)
         let used = digest.storage.value.map { ByteSize.text($0.usedBytes) }
         whole.nodes.append(FlowNode(id: id, name: member.name, detail: state.isTrouble || state == .unknown ? words.short : used ?? words.short,
                                     kind: .server, state: state))
@@ -210,21 +218,17 @@ public struct HomeRealm: Sendable, Equatable {
         if let open = digest.conflicts.value { list.append(Fact(term: "Open conflicts", value: open == 0 ? "None" : open.formatted())) }
         for flow in moves { list.append(Fact(term: flow.activity == .uploading ? "From this Mac" : "To this Mac", value: ByteSize.rate(flow.bytesPerSecond))) }
         cards[id] = Card(id: id, kind: .server, name: member.name, place: "Server", status: words.long, tone: words.tone, facts: list,
-                         note: isOnline || list.isEmpty ? words.note : "These figures are from when it was last reached.",
+                         note: words.note ?? (isOnline || list.isEmpty ? nil : "These figures are from when it was last reached."),
                          target: row.action == .pair ? .pair(member.id) : .server(member.id), opensUp: !vaults.isEmpty)
     }
 
-    private static func words(_ server: HomeDashboard.Server, since: Date?, now: Date)
+    private static func words(_ server: HomeDashboard.Server, offline reason: String?)
         -> (short: String, long: String, tone: HomeDashboard.Tone, note: String?) {
         switch server.member.reachability {
         case .notPaired: return ("Not paired yet", "Not paired yet", .neutral, "Pair this Mac with it to see its vaults.")
         case .connecting: return ("Connecting…", "Connecting…", .neutral, nil)
         case .revoked: return ("Pair again", "No longer accepts this Mac", .danger, "Pair again to manage it from here.")
-        case .offline:
-            guard let since else { return ("Offline", "Offline", .warn, nil) }
-            let isToday = Calendar.current.isDate(since, inSameDayAs: now)
-            let text = "Offline since " + (isToday ? since.formatted(date: .omitted, time: .shortened) : since.formatted(.dateTime.month(.abbreviated).day()))
-            return (text, text, .warn, nil)
+        case .offline: return ("Offline", "Not reachable from this Mac", .warn, reason)
         case .online: break
         }
         if server.needsPairingAgain { return ("Pair again", "Needs pairing again", .danger, nil) }
@@ -446,12 +450,6 @@ public struct HomeRealm: Sendable, Equatable {
             return Traffic(id: link.id, from: from, to: to, words: words, tone: isStopped ? .warn : .info, bytesPerSecond: link.bytesPerSecond,
                            target: cards[link.to]?.target)
         }.sorted { ($0.tone, -$0.bytesPerSecond, $0.id) < ($1.tone, -$1.bytesPerSecond, $1.id) }
-    }
-
-    /// Everything through one server now: more light in its page header.
-    public func bytesPerSecond(through node: NodeID) -> Double {
-        let id = Self.id(node), core = Set(whole.nodes.filter { $0.id == id || $0.home == id }.map(\.id))
-        return whole.links.reduce(0) { $0 + (core.contains($1.from) || core.contains($1.to) ? $1.bytesPerSecond : 0) }
     }
 }
 

@@ -14,10 +14,14 @@ struct ThisMacVaultsView: View {
     /// AI apps' grants on these vaults; nil only where the app has none to show (previews).
     var aiApps: AIAppsAccessModel?
     @State private var managingRoles = false
+    @State private var scroll = ArtScroll()
+
+    /// The picture reacts only to what this Mac can't get done by itself.
+    private var art: ArtBackdrop.State { desktop.problem == nil ? .healthy : .warning }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
+            ArtHeader(height: 160) {
                 SectionHeader(eyebrow: "This Mac", title: "Vaults", subtitle: "Vaults this Mac holds: their keys are made and kept here.") {
                     Button("Refresh", systemImage: "arrow.clockwise") {
                         Task {
@@ -33,11 +37,15 @@ struct ThisMacVaultsView: View {
                             .help("Custom roles for AI apps on this Mac's vaults.")
                     }
                 }
-                ThisMacVaultsPanel(cloud: cloud, desktop: desktop, aiApps: aiApps)
+            } backdrop: {
+                ArtBackdrop(plate: .theCrossing, state: art, scroll: scroll)
             }
-            .padding(Theme.pagePadding)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            ThisMacVaultsPanel(cloud: cloud, desktop: desktop, aiApps: aiApps)
+                .padding([.horizontal, .bottom], Theme.pagePadding)
+                .padding(.top, Theme.stackSpacing)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        .follows(scroll, height: 160)
         .sheet(isPresented: $managingRoles) {
             if let aiApps { AIAppRolesSheet(access: aiApps) }
         }

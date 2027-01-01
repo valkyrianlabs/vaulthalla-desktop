@@ -1,4 +1,4 @@
-import AppKit
+public import AppKit
 import IOKit.ps
 import Metal
 import QuartzCore
@@ -45,6 +45,9 @@ class MetalCanvas: NSView {
     private let mayBeBright: Bool
     private var isBright = false
     var reduceMotion = false { didSet { if oldValue != reduceMotion { conditionsChanged() } } }
+
+    /// The host scrolled it away or covered it: no frames until it is back.
+    var isHeld = false { didSet { if oldValue != isHeld { conditionsChanged() } } }
 
     /// More pixels than this are not worth their heat: larger views are drawn a little smaller and scaled up.
     static let maximumPixels = 3840.0 * 2400
@@ -118,7 +121,7 @@ class MetalCanvas: NSView {
 
     @objc private func conditionsChanged() {
         let info = ProcessInfo.processInfo
-        conditions.isVisible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
+        conditions.isVisible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor && !isHeld
         // A sheet or popover takes the key window; the page behind it is still the active one.
         conditions.isWindowActive = NSApp?.isActive == true && window.map { $0.isMainWindow || $0.isKeyWindow || $0.attachedSheet != nil } == true
         conditions.reduceMotion = reduceMotion
@@ -233,6 +236,22 @@ class MetalCanvas: NSView {
         return true
     }
 
+    /// The picture as it is, drawn again into memory (``FlowCapture``).
+    fileprivate func picture() -> CGImage? {
+        let size = (width: Int(metalLayer.drawableSize.width), height: Int(metalLayer.drawableSize.height))
+        guard let gpu, let painter, size.width > 0, size.height > 0, let commands = gpu.queue.makeCommandBuffer(),
+              let texture = gpu.readableTarget(width: size.width, height: size.height) else { return nil }
+        painter.draw(into: texture, scale: metalLayer.contentsScale, headroom: 1, commands: commands)
+        commands.commit()
+        commands.waitUntilCompleted()
+        let row = size.width * 4
+        var bytes = [UInt8](repeating: 0, count: row * size.height)
+        texture.getBytes(&bytes, bytesPerRow: row, from: MTLRegionMake2D(0, 0, size.width, size.height), mipmapLevel: 0)
+        let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
+        return CGContext(data: &bytes, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: row,
+                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info)?.makeImage()
+    }
+
     func stop() {
         loading?.cancel()
         link?.invalidate()
@@ -242,4 +261,19 @@ class MetalCanvas: NSView {
 
     /// Decoration takes no clicks; ``FlowCanvas`` does.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// For a window that draws itself into a picture (`CALayer.render(in:)`): Metal's layers come out empty there, so each gets
+/// its picture as an ordinary layer on top.
+@MainActor
+public enum FlowCapture {
+    public static func freeze(in view: NSView) {
+        if !view.isHidden, let canvas = view as? MetalCanvas, let layer = canvas.layer, let image = canvas.picture() {
+            let still = CALayer()
+            still.frame = layer.bounds
+            still.contents = image
+            layer.addSublayer(still)
+        }
+        view.subviews.forEach(freeze)
+    }
 }

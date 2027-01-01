@@ -11,30 +11,42 @@ struct NodePage<Content: View>: View {
     /// Overrides the section's title and summary (a page within the section).
     var title: String?
     var subtitle: String?
+    /// The server's own picture behind the header (its Overview); the other sections stay plain.
+    var showsArt = false
     @ViewBuilder var content: Content
 
     @Environment(AppModel.self) private var model
+    @State private var scroll = ArtScroll()
 
     var body: some View {
         ScrollView {
+            if showsArt {
+                ArtHeader(height: 184) { header } backdrop: { NodeArt(node: node, scroll: scroll) }
+            }
             VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
-                SectionHeader(eyebrow: node.displayName, title: title ?? section.title,
-                              subtitle: subtitle ?? section.summary) {
-                    let status = model.status(for: node)
-                    HStack(spacing: 6) {
-                        NodeHealthPill(node: node)
-                        if model.incompatibility(for: node) != nil {
-                            StatusBadge(label: "Incompatible", tone: .danger)
-                        }
-                        StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional)
-                    }
-                }
+                if !showsArt { header }
                 content
             }
-            .padding(Theme.pagePadding)
+            .padding([.horizontal, .bottom], Theme.pagePadding)
+            .padding(.top, showsArt ? Theme.stackSpacing : Theme.pagePadding)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollContentBackground(.hidden)
+        .follows(showsArt ? scroll : nil, height: 184)
+    }
+
+    private var header: some View {
+        SectionHeader(eyebrow: node.displayName, title: title ?? section.title,
+                      subtitle: subtitle ?? section.summary) {
+            let status = model.status(for: node)
+            HStack(spacing: 6) {
+                NodeHealthPill(node: node)
+                if model.incompatibility(for: node) != nil {
+                    StatusBadge(label: "Incompatible", tone: .danger)
+                }
+                StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional)
+            }
+        }
     }
 }
 
