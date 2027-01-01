@@ -123,6 +123,14 @@ import VHCore
         #expect(Self.rows(cards)[.storage]?.state == .warning)
     }
 
+    @Test func aSyncInTroubleIsNeverCalledNoneFailing() {
+        var overview = FleetSamples.overview(status: "healthy")
+        overview.cards = [Self.card("system.storage", "healthy", [Self.metric("s3", "2", 2)])]
+        let row = HealthCheckRow.rows(overview, .init(syncTrouble: "A sync needs a look")).first { $0.check == .sync }
+        #expect(row?.fact == "A sync needs a look")
+        #expect(row?.figure == "2 vaults with a bucket")
+    }
+
     @Test func whatCouldNotBeCheckedIsUnknownAndSaysWhy() {
         let rows = Self.rows(Self.with(Self.card("system.db", "unknown", reason: "The database did not answer")))
         #expect(rows[.database]?.state == .unknown)

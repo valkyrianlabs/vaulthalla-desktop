@@ -102,7 +102,8 @@ struct NodeOverviewView: View {
     }
 
     private func reading(_ queries: NodeQueries) -> HealthReading {
-        HealthReading(queries, syncing: model.syncFeed(for: node.id)?.sign?.text)
+        let sign = model.syncFeed(for: node.id)?.sign
+        return HealthReading(queries, syncing: sign == .moving ? sign?.text : nil, syncTrouble: sign == .trouble ? sign?.text : nil)
     }
 
     // MARK: The pages behind it

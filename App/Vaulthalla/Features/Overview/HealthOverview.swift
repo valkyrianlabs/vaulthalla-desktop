@@ -174,7 +174,7 @@ private struct CheckRow: View {
 
     /// From here on there is room for the last day; and from there, for the name and the fact side by side.
     static let sparkWidth: CGFloat = 560
-    private static let wide: CGFloat = 720
+    private static let wide: CGFloat = 800
 
     var body: some View {
         let leads = model.canFollow(check.route, on: node)

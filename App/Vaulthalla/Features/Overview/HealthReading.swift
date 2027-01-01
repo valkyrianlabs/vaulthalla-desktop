@@ -22,7 +22,7 @@ struct HealthReading {
     /// How long the server has been running, when it says.
     var uptime: String?
 
-    init(_ queries: NodeQueries, syncing: String?) {
+    init(_ queries: NodeQueries, syncing: String?, syncTrouble: String? = nil) {
         let source = Self.overview(queries)
         overview = source.value?.stats
         failure = source.error
@@ -39,7 +39,8 @@ struct HealthReading {
         let disk = queries.supports(command: .trashServerGet) == .no ? nil
             : queries.query(Ws.Trash.Server.Get.self, .init()).value?.server.disk
         let stack = FindingStack(findings)
-        rows = HealthCheckRow.rows(overview, .init(findings: stack.attention + stack.silenced, disk: disk, syncing: syncing),
+        rows = HealthCheckRow.rows(overview, .init(findings: stack.attention + stack.silenced, disk: disk, syncing: syncing,
+                                             syncTrouble: syncTrouble),
                                    reachable: isReachable)
         headline = isReachable ? HealthHeadline(rows: rows, findings: findings.findings) : .unreachable(last: updatedAt)
         uptime = overview.cards.first { $0.id == "system.health" }?.metric("uptime")?.display

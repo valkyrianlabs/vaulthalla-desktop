@@ -109,11 +109,15 @@ public struct HealthCheckRow: Sendable, Hashable, Identifiable {
         public var disk: WsModel.TrashServer.Disk?
         /// What the sidebar's Sync row says while files are on their way.
         public var syncing: String?
+        /// What it says when a file failed or nothing moves: "none failing" must not stand beside that.
+        public var syncTrouble: String?
 
-        public init(findings: [HealthFindings.Finding] = [], disk: WsModel.TrashServer.Disk? = nil, syncing: String? = nil) {
+        public init(findings: [HealthFindings.Finding] = [], disk: WsModel.TrashServer.Disk? = nil, syncing: String? = nil,
+                    syncTrouble: String? = nil) {
             self.findings = findings
             self.disk = disk
             self.syncing = syncing
+            self.syncTrouble = syncTrouble
         }
     }
 
@@ -218,6 +222,7 @@ public struct HealthCheckRow: Sendable, Hashable, Identifiable {
                     running == nil && waiting == nil ? nil : parts.isEmpty ? "Queue idle" : parts.joined(separator: ", "))
         case .sync:
             let buckets = number("system.storage", "s3")
+            if let trouble = context.syncTrouble { return (trouble, buckets.map { "\(count($0, "vault")) with a bucket" }) }
             return (buckets.map { $0 == 0 ? "No vault has a bucket" : "\(count($0, "vault")) with a bucket, none failing" },
                     context.syncing)
         case .cost:

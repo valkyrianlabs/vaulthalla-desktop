@@ -82,6 +82,13 @@ nonisolated enum HealthScene: String {
                     return metric
                 }
             }
+            if card.id == "system.db", !issues.isEmpty {
+                card.metrics = card.metrics.map { metric in
+                    var metric = metric
+                    if metric.key == "connections" { (metric.value, metric.numericValue) = ("86", 86) }
+                    return metric
+                }
+            }
             if issues.isEmpty {
                 card.metrics = card.metrics.map { metric in
                     var metric = metric
