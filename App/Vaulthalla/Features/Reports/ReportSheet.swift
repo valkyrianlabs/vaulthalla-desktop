@@ -34,7 +34,6 @@ struct ReportSheet: View {
             footer
         }
         .frame(width: 720, height: 600)
-        .background(Color.canvasRaised)
         .preferredColorScheme(.dark)
         .task { rebuild() }
     }

@@ -12,22 +12,37 @@ struct HomeMap: View {
     @Environment(AppModel.self) private var model
     @State private var navigator = FlowNavigator()
     @State private var corner = CGSize.zero
-    /// Away from what the card is about. Flying closer doesn't change it: its vaults open away from this Mac too.
-    @State private var cardSide = Alignment.bottomTrailing
+    /// The card on screen, in the corner where it hides the least of the map.
+    @State private var shown: Shown?
+    @State private var cardSize = CGSize(width: HomeCard.width, height: 250)
+    @State private var size = CGSize.zero
+
+    private struct Shown: Equatable {
+        var id: FlowNode.ID
+        var corner: Alignment
+        /// Where its node stands, seen from the card: it comes from there.
+        var from: UnitPoint
+    }
+
+    private static let memory = FlowMemory(key: "homeMapPlaces")
+    private static let margin = 20.0
 
     var body: some View {
         let welcome = home.dashboard.welcome
-        FlowView(home.realm.scene, corner: corner, navigator: navigator, onOpen: open)
+        FlowView(home.realm.scene, corner: corner, cover: cover, memory: Self.keptPlaces(), navigator: navigator, onOpen: open)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0; place() }
             .overlay(alignment: .topLeading) {
                 HomeMapSummary(dashboard: home.dashboard, showList: showList)
                     .onGeometryChange(for: CGSize.self) { Self.steps($0.size) } action: { corner = $0 }
             }
-            .overlay(alignment: cardSide) {
-                if welcome == nil, let id = navigator.selected, let card = home.realm.cards[id] {
+            .overlay {
+                if welcome == nil, let shown, let card = home.realm.cards[shown.id] {
                     HomeCard(card: card, navigator: navigator)
-                        .padding(20)
-                        .id(card.id)
-                        .transition(.opacity)
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
+                        .padding(Self.margin)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: shown.corner)
+                        .id("\(shown.id) \(shown.corner)")
+                        .transition(Motion.isReduced ? .opacity : .opacity.combined(with: .scale(scale: 0.97, anchor: shown.from)))
                 }
             }
             .overlay(alignment: .bottom) {
@@ -40,12 +55,11 @@ struct HomeMap: View {
                         .transition(.opacity)
                 }
             }
-            .onChange(of: navigator.selected) {
-                if navigator.focused == nil { cardSide = (navigator.place?.x ?? 0) < 0.5 ? .bottomTrailing : .bottomLeading }
-            }
+            .onChange(of: navigator.selected) { place() }
+            .onChange(of: navigator.focused) { place() }
             // The map's own dark goes on behind the title.
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-            .animation(Motion.fade(), value: navigator.selected)
+            .animation(Motion.fade(.base), value: shown)
             .animation(Motion.fade(), value: navigator.focused)
             #if DEBUG
             .task {
@@ -54,6 +68,40 @@ struct HomeMap: View {
                 navigator.select(id)
             }
             #endif
+    }
+
+    private static func keptPlaces() -> FlowMemory? {
+        #if DEBUG
+        // PREVIEW DATA has a realm of its own; `-VHDebugHomeMemory YES` keeps its places too, to check that they stay.
+        if UserDefaults.standard.string(forKey: "VHDebugHome") != nil, !UserDefaults.standard.bool(forKey: "VHDebugHomeMemory") { return nil }
+        #endif
+        return memory
+    }
+
+    // MARK: The card's corner
+
+    private func frame(_ corner: Alignment) -> CGRect {
+        CGRect(x: corner.horizontal == .leading ? Self.margin : size.width - Self.margin - cardSize.width,
+               y: corner.vertical == .top ? Self.margin : size.height - Self.margin - cardSize.height,
+               width: cardSize.width, height: cardSize.height)
+    }
+
+    private var cover: CGRect? { shown.map { frame($0.corner) } }
+
+    /// Chooses again when something else is selected, the camera flies or the window changes; a corner that is as good as
+    /// another stays.
+    private func place() {
+        guard let id = navigator.selected, size.width > 0 else { shown = nil; return }
+        let at = navigator.place ?? CGPoint(x: 0.5, y: 0.5)
+        // Away from what it is about first.
+        let corners: [Alignment] = at.x < 0.5 ? [.bottomTrailing, .topTrailing, .bottomLeading] : [.bottomLeading, .bottomTrailing, .topTrailing]
+        func cost(_ i: Int) -> Double {
+            navigator.hidden(by: frame(corners[i])) + Double(i) * 0.3 - (shown?.id == id && shown?.corner == corners[i] ? 0.8 : 0)
+        }
+        let best = corners.indices.min { cost($0) < cost($1) } ?? 0
+        let card = frame(corners[best])
+        let from = UnitPoint(x: (at.x * size.width - card.minX) / card.width, y: (at.y * size.height - card.minY) / card.height)
+        if shown?.id != id || shown?.corner != corners[best] { shown = Shown(id: id, corner: corners[best], from: from) }
     }
 
     private func open(_ id: FlowNode.ID) -> Bool {
@@ -163,6 +211,8 @@ private struct HomeMapAttention: View {
 
 /// What it is, how it stands, its figures, and the way in.
 private struct HomeCard: View {
+    static let width = 292.0
+
     var card: HomeRealm.Card
     var navigator: FlowNavigator
 
@@ -216,7 +266,7 @@ private struct HomeCard: View {
             }
         }
         .padding(16)
-        .frame(width: 292, alignment: .leading)
+        .frame(width: Self.width, alignment: .leading)
         .background(Color.canvasRaised.opacity(0.94), in: RoundedRectangle(cornerRadius: Theme.radiusCard))
         .overlay { RoundedRectangle(cornerRadius: Theme.radiusCard).strokeBorder(Color.lineStrong, lineWidth: 1) }
         .shadow(color: .black.opacity(0.45), radius: 24, y: 8)

@@ -199,12 +199,14 @@ private struct HomeAttentionPanel: View {
                                 NodeAlertRow(alert: alert, node: item.subject, nodeID: node)
                             }
                             .buttonStyle(.plain)
+                            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: Theme.radiusControl))
                             .help("Open \(alert.title) on \(item.subject)")
                             FindingActionsMenu(alert: alert, node: node)
                         }
                     } else {
                         Button { model.follow(item.target) } label: { HomeAttentionRow(item: item) }
                             .buttonStyle(.plain)
+                            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: Theme.radiusControl))
                     }
                 }
             }

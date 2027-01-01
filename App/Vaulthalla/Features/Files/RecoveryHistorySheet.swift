@@ -62,7 +62,7 @@ struct RecoveryHistorySheet: View {
         }
         .frame(width: 640, height: 480)
         .task { await list.refresh() }
-        .sheet(item: $restoring) { choice in
+        .vaulthallaSheet(item: $restoring) { choice in
             RestorePlanSheet(point: choice.point, queries: queries) { Task { await list.refresh() } }
         }
     }

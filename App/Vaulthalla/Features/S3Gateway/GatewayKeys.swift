@@ -47,6 +47,7 @@ struct GatewayKeysTab: View {
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 8)
                 table(rows(value.credentials))
+                    .pageTable()
                     .fillsRemainingHeight()
             }
         }
@@ -221,7 +222,7 @@ struct GatewayKeyInspector: View {
         .observing(defaultRole)
         .observing(budget)
         .observing(vaults)
-        .sheet(item: $sheet) { sheet in
+        .vaulthallaSheet(item: $sheet) { sheet in
             switch sheet {
             case .access: GatewayAccessSheet(credential: credential, queries: queries)
             case .budget: GatewayBudgetSheet(credential: credential, queries: queries)

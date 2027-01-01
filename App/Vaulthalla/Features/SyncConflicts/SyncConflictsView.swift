@@ -94,6 +94,7 @@ private struct SyncConflictsScreen: View {
                         .padding(.horizontal, Theme.pagePadding)
                         .padding(.bottom, 8)
                     table(rows, resolvable: resolvable)
+                        .pageTable()
                         .fillsRemainingHeight()
                 }
             }
@@ -104,7 +105,7 @@ private struct SyncConflictsScreen: View {
         // The content's own minimum width must not reach the inspector's split view: a Table's column
         // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
+        .inspector(isPresented: Binding(get: { showsInspector && !selection.isEmpty && !rows.isEmpty }, set: { showsInspector = $0 })) {
             inspector(rows: rows)
                 .inspectorColumn(min: 340, ideal: 420, max: 620)
         }
@@ -159,33 +160,33 @@ private struct SyncConflictsScreen: View {
             .help("Show the conflicts of one vault")
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }
-                .help(showsInspector ? "Hide the inspector" : "Show the inspector")
+            InspectorButton(isShown: $showsInspector, hasSubject: !selection.isEmpty)
         }
     }
 
     /// Above the table: how many are selected, Select All, and the bulk resolutions.
     private func selectionBar(rows: [ConflictRow], resolvable: Set<Int64>, chosen: Set<Int64>) -> some View {
         let locked = rows.count - resolvable.count
-        return HStack(spacing: 10) {
+        return LeadingAndTrailing(minLeading: 250, spacing: 10) {
             Text(countText(rows.count, chosen: chosen.count, locked: locked))
                 .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
                 .monospacedDigit()
-            Spacer(minLength: 0)
-            if resolver.isRunning {
-                ProgressView().controlSize(.small)
-            }
-            Button(chosen.count == resolvable.count && !resolvable.isEmpty ? "Deselect All" : "Select All") {
-                selection = chosen.count == resolvable.count ? [] : resolvable
-            }
-            .keyboardShortcut("a", modifiers: .command)
-            .disabled(resolvable.isEmpty)
-            .help("Select every conflict you can resolve (⌘A)")
-            ForEach([Choice.keepLocal, .keepRemote], id: \.self) { choice in
-                Button(ConflictResolution.label(choice)) { bulkChoice = choice }
-                    .disabled(chosen.isEmpty || resolver.isRunning)
-                    .help("\(ConflictResolution.effect(choice)) Asks first.")
+            HStack(spacing: 10) {
+                if resolver.isRunning {
+                    ProgressView().controlSize(.small)
+                }
+                Button(chosen.count == resolvable.count && !resolvable.isEmpty ? "Deselect All" : "Select All") {
+                    selection = chosen.count == resolvable.count ? [] : resolvable
+                }
+                .keyboardShortcut("a", modifiers: .command)
+                .disabled(resolvable.isEmpty)
+                .help("Select every conflict you can resolve (⌘A)")
+                ForEach([Choice.keepLocal, .keepRemote], id: \.self) { choice in
+                    Button(ConflictResolution.label(choice)) { bulkChoice = choice }
+                        .disabled(chosen.isEmpty || resolver.isRunning)
+                        .help("\(ConflictResolution.effect(choice)) Asks first.")
+                }
             }
         }
         .controlSize(.small)

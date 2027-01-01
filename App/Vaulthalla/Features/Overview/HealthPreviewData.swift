@@ -13,10 +13,11 @@ nonisolated enum HealthPreviewData: PreviewFeature {
         switch command {
         case .statsDashboardSeverity:
             guard full else { throw denied }
-            let overview = PreviewData.overview
+            let health = FindingsPreviewData.snapshot(catalog: false)
             return Ws.Stats.Dashboard.Severity.Response(stats: .init(
-                overallStatus: overview.overallStatus, errorCount: overview.errorCount,
-                warningCount: overview.warningCount, checkedAt: overview.checkedAt))
+                overallStatus: health.overallStatus, errorCount: health.errorCount, warningCount: health.warningCount,
+                unattendedErrorCount: health.unattendedErrorCount, unattendedWarningCount: health.unattendedWarningCount,
+                checkedAt: health.checkedAt))
         case .statsSystemFuse:
             guard full else { throw denied }
             return Ws.Stats.System.Fuse.Response(stats: fuse)

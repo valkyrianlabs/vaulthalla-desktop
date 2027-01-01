@@ -189,8 +189,10 @@ private struct MovingFileRow: View {
         VStack(alignment: .leading, spacing: 5) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) {
-                    name.frame(minWidth: 190, maxWidth: .infinity, alignment: .leading)
-                    bar.frame(minWidth: 110, maxWidth: 260)
+                    // One minimum for both: the row shares its width evenly, and a name that needs more than its half
+                    // would make the page wider than the window.
+                    name.frame(minWidth: 150, maxWidth: .infinity, alignment: .leading)
+                    bar.frame(minWidth: 150, maxWidth: 260)
                     figures.frame(width: 240, alignment: .trailing)
                 }
                 VStack(alignment: .leading, spacing: 6) {

@@ -72,14 +72,19 @@ package final class FlowRenderer {
         // The corner first: a view that changes size rests at once, a corner that grows moves the camera gently.
         simulation.setCorner(corner / SIMD2(width, height))
         simulation.setAspect(width / height)
+        simulation.setCover(cover.map { .init($0, in: CGSize(width: width, height: height)) })
     }
 
     /// The upper left part of the view, in points, that the host writes in: the realm keeps out of it.
     package var corner = SIMD2<Double>.zero
 
+    /// What the host laid over the view, in points from the top left.
+    var cover: CGRect?
+
     var isMoving: Bool { simulation.isMoving || words.isMoving }
 
     // Points are 0 to 1 from the view's top left.
+    func recall(_ layout: RealmLayout) { simulation.recall(layout) }
     package func node(at point: SIMD2<Double>) -> FlowNode.ID? { simulation.node(at: point) }
     package func hover(_ id: FlowNode.ID?) { simulation.hover(id) }
     package func select(_ id: FlowNode.ID?) { simulation.select(id) }

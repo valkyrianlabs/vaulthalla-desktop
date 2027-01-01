@@ -75,15 +75,15 @@ struct VaultAccessSection: View {
         .observing(assigned)
         .observing(names.users)
         .observing(names.groups)
-        .sheet(isPresented: $assigning) {
+        .vaulthallaSheet(isPresented: $assigning) {
             AssignVaultRoleSheet(vaultID: vaultID, vaultName: vaultName, changing: nil,
                                  existing: VaultAssignment.rows(assigned.value?.assignedRoles ?? [], names: names),
                                  queries: queries)
         }
-        .sheet(item: $changing) { row in
+        .vaulthallaSheet(item: $changing) { row in
             AssignVaultRoleSheet(vaultID: vaultID, vaultName: vaultName, changing: row, existing: [], queries: queries)
         }
-        .sheet(item: $overridesFor) { row in
+        .vaulthallaSheet(item: $overridesFor) { row in
             OverridesSheet(vaultID: vaultID, vaultName: vaultName, row: row, queries: queries)
         }
         .confirmationDialog(unassigning.map { "Remove \($0.label)'s access?" } ?? "", isPresented: isUnassigning,

@@ -56,7 +56,7 @@ struct MirrorRelinkRequestsPanel: View {
             }
         }
         .task(id: supported) { await pending?.observe(polling: MirrorPolling.list) }
-        .sheet(item: $ask) { ask in question(ask) }
+        .vaulthallaSheet(item: $ask) { ask in question(ask) }
         #if DEBUG
         .task(id: requests.count) { openDebugQuestion(requests) }
         #endif

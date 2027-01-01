@@ -188,6 +188,8 @@ struct MoneyTile: View {
     var hint: String?
     var missingHint: String?
 
+    @Environment(\.tilesFillRow) private var fillsRow
+
     var body: some View {
         let text = CostFormat.money(amount, currency)
         VStack(alignment: .leading, spacing: 4) {
@@ -216,7 +218,7 @@ struct MoneyTile: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: fillsRow ? .infinity : nil, alignment: .topLeading)
         .background(.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous).strokeBorder(.line, lineWidth: 1)

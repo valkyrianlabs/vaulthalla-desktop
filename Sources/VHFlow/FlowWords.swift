@@ -70,7 +70,7 @@ final class FlowWords {
                 lines.append(Line(key: .init(text: detail, style: .detail), color: alarm ? FlowPalette.color(node.state) : FlowPalette.textFaint))
             }
             let rank = isAsked ? 0 : node.kind == .thisMac ? 0 : big ? 1 : alarm ? 2 : busy.contains(id) ? 4 : 5
-            out.append(Block(id: id, lines: lines, rank: rank, isNeeded: isAsked || big || alarm, isNode: true))
+            out.append(Block(id: id, lines: lines, rank: rank, isNeeded: true, isNode: true))
         }
         for id in simulation.linkOrder {
             guard let link = simulation.links[id]?.link, simulation.links[id]?.isAway == false, simulation.nodes[link.from]?.isAway == false, simulation.nodes[link.to]?.isAway == false else { continue }
@@ -124,6 +124,7 @@ final class FlowWords {
     private func place(_ blocks: [Block], _ simulation: FlowSimulation, size: SIMD2<Double>, scale: Double) {
         let rest = simulation.atRest(), scene = rest.instances(), view = View(camera: rest.camera, size: size)
         var layout = LabelLayout(size: size, corner: simulation.corner * size), discs: [String: LabelLayout.Disc] = [:]
+        if let cover = simulation.cover { layout.cover = .init(center: cover.middle * size, half: cover.half * size) }
         for (i, node) in scene.nodes.enumerated() {
             let (at, perUnit) = view.point(SIMD3(Double(node.place.x), Double(node.place.y), Double(node.place.z))), r = Double(node.place.w) * perUnit
             guard i < scene.ids.count, let s = rest.nodes[scene.ids[i]] else { layout.discs.append(.init(center: at, radius: r * 1.12)); continue }
@@ -146,6 +147,8 @@ final class FlowWords {
             if block.isNode {
                 // Off the edge of a zoomed view there is nothing to name.
                 guard let disc = discs[block.id], disc.center.x > 0, disc.center.y > 0, disc.center.x < size.x, disc.center.y < size.y else { return nil }
+                // Nor under what the host laid over it.
+                if let cover = layout.cover, cover.distance(disc.center) == 0 { return nil }
                 return .init(id: block.id, subject: .node(disc), size: whole, short: short, rank: block.rank, isNeeded: block.isNeeded)
             }
             return .init(id: block.id, subject: .strand(block.id), size: whole, short: nil, rank: block.rank)
@@ -174,12 +177,13 @@ final class FlowWords {
             let anchor: SIMD3<Double>, middle: SIMD2<Double>, present: Double
             var side = 0.0  // -1: the lines end at the node, 1: they start there
             switch s.place.spot {
-            case .beside(let place):
+            case .beside(let place), .further(let place, _):
+                let away = if case .further(_, let away) = s.place.spot { away } else { 0.0 }
                 guard let node = simulation.nodes[block.id] else { continue }
                 anchor = node.world
                 let kind = node.node.kind, plain = Self.reach(kind, chosen: false), ring = Self.reach(kind, chosen: true)
                 let radius = node.radius * (plain + (ring - plain) * node.chosen) * view.point(anchor).perUnit
-                middle = LabelLayout.offset(place, radius: radius, size: whole)
+                middle = LabelLayout.offset(place, radius: radius + away, size: whole)
                 side = place == .below || place == .above ? 0 : middle.x > 0 ? 1 : -1
                 present = FlowSimulation.smooth((node.assembly - 0.55) / 0.40) * (1 - FlowSimulation.smooth(node.release * 2.2)) * node.shown * (0.32 + 0.68 * node.emphasis)
                     * (1 - simulation.travel(block.id))

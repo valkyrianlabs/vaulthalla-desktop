@@ -118,7 +118,7 @@ extension View {
     /// in AWS named; then `onAdded`.
     func addsCredential(_ request: Binding<NewCredentialRequest?>, to draft: Binding<NewBucketDraft>, queries: NodeQueries,
                         onAdded: @escaping () -> Void = {}) -> some View {
-        sheet(item: request) { asked in
+        vaulthallaSheet(item: request) { asked in
             CredentialSheet(mode: .create, queries: queries, seed: asked.seed) { key, bucket in
                 draft.wrappedValue.apiKeyID = key.apiKeyID
                 if !bucket.isEmpty { draft.wrappedValue.bucket = bucket }

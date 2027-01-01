@@ -45,7 +45,7 @@ struct CostOverview: View {
     private func figures(_ stats: NodeQuery<Ws.Stats.Pricing.Budget>) -> some View {
         switch stats.state {
         case .idle, .loading:
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 10)], spacing: 10) {
+            StatGrid(minimum: 200) {
                 ForEach(0..<6, id: \.self) { _ in
                     RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
                         .fill(.surface1)
@@ -56,7 +56,7 @@ struct CostOverview: View {
             InlineProblem(error: error, subject: "the budget figures")
         case .loaded(let response, _):
             let s = response.stats
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 10)], spacing: 10) {
+            StatGrid(minimum: 200) {
                 StatTile(label: "Active budgets", value: s.activePolicies.formatted(), hint: "Global, provider, vault")
                 StatTile(label: "Blocked syncs (24 h)", value: s.blockedSyncs24h.formatted(), hint: "By enforced budgets",
                          tone: s.blockedSyncs24h > 0 ? .warn : nil)
@@ -84,7 +84,7 @@ private struct BudgetWindows: View {
                 .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
         } else {
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 20, verticalSpacing: 0) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 0) {
                 GridRow {
                     ForEach(["Budget", "Used", "Projected", "Runs out", "Confidence"], id: \.self) { title in
                         Text(title)
@@ -112,7 +112,7 @@ private struct BudgetWindows: View {
                     .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
             }
-            .frame(minWidth: 180, alignment: .leading)
+            .frame(minWidth: 120, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 4) {
@@ -128,11 +128,12 @@ private struct BudgetWindows: View {
                     }
                 }
                 .font(.bodyText)
+                .lineLimit(1)
                 if trend.limit != nil {
                     Meter(fraction: trend.percentUsed)
                 }
             }
-            .frame(minWidth: 220)
+            .frame(minWidth: 168)
 
             VStack(alignment: .leading, spacing: 2) {
                 MoneyText(amount: trend.projectedWindowCost, currency: trend.currency)
@@ -257,7 +258,7 @@ private struct OverrideRequests: View {
     private func row(_ item: WsModel.PriceBudgetOverride) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("#\(item.id)").foregroundStyle(.fgSubtle).monospacedDigit()
                     Text(lookup.name(item.vaultID) ?? "—").foregroundStyle(.fg)
                 }

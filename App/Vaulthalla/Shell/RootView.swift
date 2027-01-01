@@ -31,10 +31,10 @@ struct RootView: View {
                 CostAlertsBell()
             }
         }
-        .sheet(item: $model.sheet) { sheet in
+        .vaulthallaSheet(item: $model.sheet) { sheet in
             AddNodeSheet(start: sheet)
         }
-        .sheet(item: $model.reportRequest) { request in
+        .vaulthallaSheet(item: $model.reportRequest) { request in
             ReportSheet(request: request)
         }
         .alert("Couldn't save the change", isPresented: errorBinding) {

@@ -84,15 +84,15 @@ struct VaultAIAppsSheet: View {
             access.reload()
             await access.refreshBridges()
         }
-        .sheet(item: $rulesFor) { client in
+        .vaulthallaSheet(item: $rulesFor) { client in
             AIAppFolderRulesSheet(access: access, client: client, uid: uid, vaultName: vaultName)
         }
-        .sheet(item: $newRoleFor) { client in
+        .vaulthallaSheet(item: $newRoleFor) { client in
             AIAppRoleEditorSheet(access: access, editing: nil) { id in
                 problem = access.setRole(.custom(id), for: client, on: uid)
             }
         }
-        .sheet(isPresented: $managingRoles) { AIAppRolesSheet(access: access) }
+        .vaulthallaSheet(isPresented: $managingRoles) { AIAppRolesSheet(access: access) }
         .confirmationDialog("Start over with no AI app access?", isPresented: $startingOver, titleVisibility: .visible) {
             Button("Start Over", role: .destructive) { problem = access.discardDamaged() }
             Button("Cancel", role: .cancel) {}
@@ -427,11 +427,11 @@ struct AIAppRolesSheet: View {
         }
         .padding(22)
         .frame(width: 600)
-        .sheet(isPresented: $creating) { AIAppRoleEditorSheet(access: access, editing: nil) }
-        .sheet(item: .init(get: { editing.map(RoleID.init) }, set: { editing = $0?.id })) { item in
+        .vaulthallaSheet(isPresented: $creating) { AIAppRoleEditorSheet(access: access, editing: nil) }
+        .vaulthallaSheet(item: .init(get: { editing.map(RoleID.init) }, set: { editing = $0?.id })) { item in
             AIAppRoleEditorSheet(access: access, editing: item.id)
         }
-        .sheet(item: .init(get: { deleting.map(RoleID.init) }, set: { deleting = $0?.id })) { item in
+        .vaulthallaSheet(item: .init(get: { deleting.map(RoleID.init) }, set: { deleting = $0?.id })) { item in
             DeleteAIAppRoleSheet(access: access, id: item.id)
         }
     }

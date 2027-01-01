@@ -126,7 +126,7 @@ private struct AccessScreen: View {
         // The content's own minimum width must not reach the inspector's split view: a Table's column
         // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: $showsInspector) {
+        .inspector(isPresented: Binding(get: { showsInspector && hasSelection }, set: { showsInspector = $0 })) {
             inspector(actor: actor)
                 .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
@@ -140,12 +140,10 @@ private struct AccessScreen: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
-                Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }
-                    .keyboardShortcut("i", modifiers: [.command, .option])
-                    .help(showsInspector ? "Hide the inspector" : "Show the inspector")
+                InspectorButton(isShown: $showsInspector, hasSubject: hasSelection)
             }
         }
-        .sheet(item: $sheet) { sheet in
+        .vaulthallaSheet(item: $sheet) { sheet in
             sheetContent(sheet, actor: actor)
         }
         .onChange(of: roleKind) { roleSelection = nil }
@@ -154,25 +152,39 @@ private struct AccessScreen: View {
         #endif
     }
 
-    private var controls: some View {
-        HStack(spacing: 14) {
-            Picker("Show", selection: $tab) {
-                ForEach(AccessTab.allCases) { Text($0.title).tag($0) }
+    private var hasSelection: Bool {
+        switch tab {
+        case .users: !userSelection.isEmpty
+        case .groups: groupSelection != nil
+        case .roles: roleSelection != nil
+        }
+    }
+
+    @ViewBuilder
+    private var pickers: some View {
+        Picker("Show", selection: $tab) {
+            ForEach(AccessTab.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+
+        if tab == .roles {
+            Picker("Role type", selection: $roleKind) {
+                ForEach(RoleKind.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+        }
+    }
 
-            if tab == .roles {
-                Picker("Role type", selection: $roleKind) {
-                    ForEach(RoleKind.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+    private var controls: some View {
+        LeadingAndTrailing {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { pickers }
+                VStack(alignment: .leading, spacing: 8) { pickers }
             }
-
-            Spacer(minLength: 0)
 
             if tab == .users, queries.query(Ws.Auth.Users.List.self).value?.users.contains(where: \.systemOnly) == true {
                 Toggle("Show system accounts", isOn: $showsSystem)

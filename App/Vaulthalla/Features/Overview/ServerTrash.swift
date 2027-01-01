@@ -36,7 +36,7 @@ struct ServerTrashPanel: View {
             }
         }
         .observing(query, polling: HealthPolling.detail)
-        .sheet(isPresented: Binding(get: { settings != nil }, set: { if !$0 { settings = nil } })) {
+        .vaulthallaSheet(isPresented: Binding(get: { settings != nil }, set: { if !$0 { settings = nil } })) {
             if let settings { ServerTrashSettings(server: settings, queries: queries) }
         }
         .serverConfirmation(empty, title: "Empty the trash of “\(emptying?.name ?? "")”?", confirmLabel: "Delete for Good", role: .destructive)

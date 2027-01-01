@@ -32,7 +32,7 @@ extension NodeSection {
         case .credentials: "key.2.on.ring"
         case .shares: "link"
         case .lockboxes: "lock.shield"
-        case .access: "person.2.badge.key"
+        case .access: "person.badge.key"
         case .sync: "arrow.triangle.2.circlepath"
         case .syncConflicts: "exclamationmark.arrow.triangle.2.circlepath"
         case .cost: "chart.bar.xaxis"

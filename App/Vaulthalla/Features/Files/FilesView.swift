@@ -133,6 +133,9 @@ private struct FilesScreen: View {
                                         ? "Your account can no longer open files in this vault."
                                         : "This vault is inactive."
                                 ) {
+                                    if choice.access == .manageOnly {
+                                        Button("Details") { model.showVault(choice.id, on: node.id) }.help("Its page, with settings")
+                                    }
                                     Button("Retry") { Task { await vaults.refresh() } }
                                     Button("Back to Vault List") { workspace.showVaultChooser() }
                                 }
@@ -179,19 +182,19 @@ private struct FilesScreen: View {
         }
         // Node ▸ Vault in the menu bar, with ⌃⌘1…⌃⌘9, while Files shows.
         .focusedSceneValue(\.filesVaultMenu, vaultMenu(vaults))
-        .sheet(isPresented: $openingByID) {
+        .vaulthallaSheet(isPresented: $openingByID) {
             OpenVaultSheet { id in workspace.open(vault: id, name: nil) }
         }
-        .sheet(item: $sharing) { item in
+        .vaulthallaSheet(item: $sharing) { item in
             ShareLinkSheet(node: node, queries: queries, purpose: .new(item, vaultID: item.vaultID))
         }
-        .sheet(item: $recoveryTarget) { item in
+        .vaulthallaSheet(item: $recoveryTarget) { item in
             if let vaultID = workspace.vaultID {
                 RecoveryHistorySheet(item: item, vaultID: vaultID, node: node, queries: queries)
             }
         }
         // Only its buttons close it, each request by itself: another drop may be waiting behind it.
-        .sheet(item: Binding(get: { replacing.first }, set: { _ in })) { request in
+        .vaulthallaSheet(item: Binding(get: { replacing.first }, set: { _ in })) { request in
             ReplaceSheet(question: request.question) { choice in
                 replacing.removeAll { $0.id == request.id }
                 Task { replaceAsking = await ReplaceAsking.current(on: queries) }
@@ -200,13 +203,13 @@ private struct FilesScreen: View {
             }
         }
         .task { replaceAsking = await ReplaceAsking.current(on: queries) }
-        .sheet(isPresented: $showingTrash) {
+        .vaulthallaSheet(isPresented: $showingTrash) {
             if let vaultID = workspace.vaultID {
                 TrashSheet(vaultID: vaultID, vaultName: workspace.vaultName ?? "this vault", queries: queries)
             }
         }
         .task(id: confirmingDelete.isEmpty) { await loadUndoText() }
-        .sheet(item: $serverSpace) { request in
+        .vaulthallaSheet(item: $serverSpace) { request in
             ServerSpaceSheet(request: request, queries: queries)
                 .environment(queries)
         }
@@ -462,6 +465,11 @@ private struct FilesScreen: View {
         }
         let queries = queries
         let vaultID = link.vault.vaultID
+        // Its files are closed to this account, its settings aren't: its page is where it opens.
+        if vaults.choices.first(where: { $0.id == vaultID })?.access == .manageOnly {
+            workspace.withdraw(link)
+            return model.showVault(vaultID, on: node.id)
+        }
         let landing = await FilesLinkResolver.land(link, vaults: known) { folder in
             await Self.probe(queries, vaultID: vaultID, folder: folder)
         }

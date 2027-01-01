@@ -68,8 +68,8 @@ struct OpaqueCopiesPanel: View {
             }
         }
         .task(id: "\(supported)-\(polling)") { await list?.observe(polling: polling) }
-        .sheet(item: $ask) { ask in question(ask) }
-        .sheet(item: $ending) { row in OpaqueEndCopySheet(row: row, queries: queries) }
+        .vaulthallaSheet(item: $ask) { ask in question(ask) }
+        .vaulthallaSheet(item: $ending) { row in OpaqueEndCopySheet(row: row, queries: queries) }
         #if DEBUG
         .task(id: rows.count) { openDebugSheet(rows) }
         #endif

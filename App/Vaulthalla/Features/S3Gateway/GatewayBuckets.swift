@@ -44,9 +44,7 @@ struct GatewayBucketsTab: View {
             Text("Each bucket name maps to one vault. Bindings don't grant access: a key still needs its principal's permissions or a gateway vault role.")
                 .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help("Each bucket name maps to one vault. Bindings don't grant access: a key still needs its principal's permissions or a gateway vault role.")
+                .lineLimit(2)
                 .padding(.horizontal, Theme.pagePadding)
 
             MutationError(error: unbind.error)
@@ -74,13 +72,14 @@ struct GatewayBucketsTab: View {
                 } else {
                     table(value.buckets.map { GatewayBucketRow(bucket: $0, vaults: vaults.value?.vaults ?? []) }
                         .sorted(using: sortOrder))
+                        .pageTable()
                         .fillsRemainingHeight()
                 }
             }
         }
         .observing(list)
         .observing(vaults)
-        .sheet(item: $sheet) { sheet in
+        .vaulthallaSheet(item: $sheet) { sheet in
             switch sheet {
             case .bind: BindBucketSheet(queries: queries)
             case .local: LocalBucketSheet(queries: queries)

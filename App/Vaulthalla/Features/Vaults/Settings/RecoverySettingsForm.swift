@@ -69,7 +69,7 @@ struct RecoverySettingsForm: View {
             localVersioningSection
             if isS3, !several { alertSection }
         }
-        .sheet(item: Binding(get: { disclosing.map(DisclosureRequest.init) }, set: { disclosing = $0?.retention })) { request in
+        .vaulthallaSheet(item: Binding(get: { disclosing.map(DisclosureRequest.init) }, set: { disclosing = $0?.retention })) { request in
             RecoveryDisclosureSheet(vaultID: saved.vaultID, vaultName: vaultName, retention: request.retention,
                                     queries: queries, base: payload ?? .init(vaultID: saved.vaultID)) { status in
                 state.accept(status)

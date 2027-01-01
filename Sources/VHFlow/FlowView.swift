@@ -17,17 +17,23 @@ public struct FlowView: NSViewRepresentable {
     private let scene: FlowScene
     private let zoomsOnScroll: Bool
     private let corner: CGSize
+    private let cover: CGRect?
+    private let memory: FlowMemory?
     private let navigator: FlowNavigator?
     private let onOpen: ((FlowNode.ID) -> Bool)?
 
     /// `zoomsOnScroll`: off where the realm stands in a page that scrolls, so the page keeps its scrolling. `corner`: the
-    /// upper left part of the view the host writes in, in points; no node or name stands there. `onOpen` says whether the
-    /// host had something to open.
-    public init(_ scene: FlowScene, zoomsOnScroll: Bool = true, corner: CGSize = .zero, navigator: FlowNavigator? = nil,
+    /// upper left part of the view the host writes in, in points; no node or name stands there. `cover`: what the host laid
+    /// over the view, in points from the top left: no name goes under it. `memory` keeps everybody's place until the app runs
+    /// again. `onOpen` says whether the host had something to open.
+    public init(_ scene: FlowScene, zoomsOnScroll: Bool = true, corner: CGSize = .zero, cover: CGRect? = nil, memory: FlowMemory? = nil,
+                navigator: FlowNavigator? = nil,
                 onOpen: ((FlowNode.ID) -> Bool)? = nil) {
         self.scene = scene
         self.zoomsOnScroll = zoomsOnScroll
         self.corner = corner
+        self.cover = cover
+        self.memory = memory
         self.navigator = navigator
         self.onOpen = onOpen
     }
@@ -38,6 +44,8 @@ public struct FlowView: NSViewRepresentable {
         guard let canvas = view as? FlowCanvas else { return }
         canvas.zoomsOnScroll = zoomsOnScroll
         canvas.corner = corner
+        canvas.cover = cover
+        canvas.memory = memory
         canvas.navigator = navigator
         navigator?.canvas = canvas
         canvas.onOpen = onOpen
@@ -65,11 +73,40 @@ public final class FlowNavigator {
     /// Flies to a server or this Mac, or back to the whole realm.
     public func fly(to id: FlowNode.ID?) { canvas?.fly(to: id) }
 
+    /// How much of the realm a card on `rect` (in points from the view's top left) would hide, once everything is at rest.
+    public func hidden(by rect: CGRect) -> Double { canvas?.hidden(by: rect) ?? 0 }
+
     func report(selected: FlowNode.ID?, place: CGPoint?, focused: FlowNode.ID?) {
         // The place first: who watches the selection reads it.
         if self.place != place { self.place = place }
         if self.focused != focused { self.focused = focused }
         if self.selected != selected { self.selected = selected }
+    }
+}
+
+/// Where the realm's places are kept while the app doesn't run: people find things by where they were.
+@MainActor
+public final class FlowMemory {
+    private let load: () -> Data?
+    private let save: (Data) -> Void
+    private var last: RealmLayout.Memory?
+
+    public init(load: @escaping () -> Data?, save: @escaping (Data) -> Void) {
+        self.load = load
+        self.save = save
+    }
+
+    /// In the app's preferences.
+    public convenience init(key: String, defaults: UserDefaults = .standard) {
+        self.init(load: { defaults.data(forKey: key) }, save: { defaults.set($0, forKey: key) })
+    }
+
+    var layout: RealmLayout.Memory? { load().flatMap { try? JSONDecoder().decode(RealmLayout.Memory.self, from: $0) } }
+
+    func keep(_ memory: RealmLayout.Memory) {
+        guard memory != last else { return }
+        last = memory
+        if let data = try? JSONEncoder().encode(memory) { save(data) }
     }
 }
 

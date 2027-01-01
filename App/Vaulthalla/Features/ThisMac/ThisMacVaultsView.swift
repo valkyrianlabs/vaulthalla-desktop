@@ -46,7 +46,7 @@ struct ThisMacVaultsView: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .follows(scroll, height: 160)
-        .sheet(isPresented: $managingRoles) {
+        .vaulthallaSheet(isPresented: $managingRoles) {
             if let aiApps { AIAppRolesSheet(access: aiApps) }
         }
         .task {
@@ -97,18 +97,18 @@ private struct ThisMacVaultsPanel: View {
                 }
             }
         }
-        .sheet(isPresented: $creating) { NewThisMacVaultSheet(desktop: desktop, cloudShows: cloud != nil) }
-        .sheet(isPresented: $recovering) { RecoverVaultSheet(desktop: desktop) }
-        .sheet(item: .init(get: { renaming.map(SheetUid.init) }, set: { renaming = $0?.id })) { item in
+        .vaulthallaSheet(isPresented: $creating) { NewThisMacVaultSheet(desktop: desktop, cloudShows: cloud != nil) }
+        .vaulthallaSheet(isPresented: $recovering) { RecoverVaultSheet(desktop: desktop) }
+        .vaulthallaSheet(item: .init(get: { renaming.map(SheetUid.init) }, set: { renaming = $0?.id })) { item in
             RenameDesktopVaultSheet(desktop: desktop, uid: item.id)
         }
-        .sheet(item: .init(get: { owningKey.map(SheetUid.init) }, set: { owningKey = $0?.id })) { item in
+        .vaulthallaSheet(item: .init(get: { owningKey.map(SheetUid.init) }, set: { owningKey = $0?.id })) { item in
             OwnKeySheet(desktop: desktop, uid: item.id)
         }
-        .sheet(item: .init(get: { browsing.map(SheetUid.init) }, set: { browsing = $0?.id })) { item in
+        .vaulthallaSheet(item: .init(get: { browsing.map(SheetUid.init) }, set: { browsing = $0?.id })) { item in
             DesktopVaultBrowser(desktop: desktop, uid: item.id)
         }
-        .sheet(item: .init(get: { aiAppsFor.map(SheetUid.init) }, set: { aiAppsFor = $0?.id })) { item in
+        .vaulthallaSheet(item: .init(get: { aiAppsFor.map(SheetUid.init) }, set: { aiAppsFor = $0?.id })) { item in
             if let aiApps {
                 VaultAIAppsSheet(access: aiApps, uid: item.id, vaultName: desktop.name(item.id) ?? "this vault")
             }

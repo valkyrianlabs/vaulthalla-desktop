@@ -102,6 +102,9 @@ extension AppModel {
         case .vault(let id, let vault):
             guard let node = node(withID: id) else { return }
             guard let domain = VaultDomainID(nodeID: id, vaultID: vault) else { return selectNode(id, section: .files) }
+            // One it may only manage has no files to show; where that isn't known yet, Files finds out and goes on there.
+            let known = liveQueries(for: node)?.query(Ws.Storage.Vault.Accessible.List.self).value?.vaults
+            if known?.first(where: { $0.id == vault }).map({ VaultChoice($0).access == .manageOnly }) == true { return showVault(vault, on: id) }
             selectNode(id, section: .files)
             FilesWorkspaces.workspace(for: node, model: self).follow(FilesLink(vault: domain, folder: .root))
         }

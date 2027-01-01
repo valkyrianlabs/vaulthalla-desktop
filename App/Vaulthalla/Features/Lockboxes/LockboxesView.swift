@@ -129,6 +129,7 @@ private struct LockboxesScreen: View {
                     Spacer(minLength: 0)
                 } else {
                     table(rows)
+                        .pageTable()
                         .fillsRemainingHeight()
                 }
             }
@@ -138,12 +139,12 @@ private struct LockboxesScreen: View {
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter Lockboxes")
         // As on Shares: the content's own minimum width must not reach the inspector's split view.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
+        .inspector(isPresented: Binding(get: { showsInspector && rows.contains { $0.id == selection } }, set: { showsInspector = $0 })) {
             inspector(rows: rows)
                 .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar { toolbar(session: session) }
-        .sheet(item: $composing) { composer in
+        .vaulthallaSheet(item: $composing) { composer in
             CreateLockboxSheet(node: node, flows: flows, draft: composer.draft) { issued, from in
                 fresh = IssuedLockboxLink(issued, from: from)
                 selection = issued.lockbox.id
@@ -151,7 +152,7 @@ private struct LockboxesScreen: View {
                 list.invalidate()
             }
         }
-        .sheet(item: $opening) { row in
+        .vaulthallaSheet(item: $opening) { row in
             OpenLockboxSheet(node: node, row: row, flows: flows, onePassword: onePasswordAccess) {
                 refreshHeld()
                 list.invalidate()
@@ -199,8 +200,7 @@ private struct LockboxesScreen: View {
                 .help("Ask someone for a password or key (⌥⌘N)")
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }
-                .help(showsInspector ? "Hide the inspector" : "Show the inspector")
+            InspectorButton(isShown: $showsInspector, hasSubject: selection != nil)
         }
     }
 

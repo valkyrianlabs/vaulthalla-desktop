@@ -150,7 +150,7 @@ struct VaultIdentitySection: View {
             Button("Identity Check Settings…") { editing = true }
                 .controlSize(.small)
         }
-        .sheet(isPresented: $editing) {
+        .vaulthallaSheet(isPresented: $editing) {
             VaultIdentitySheet(vault: vault, node: node, queries: queries)
                 .environment(queries)
         }

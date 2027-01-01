@@ -52,7 +52,6 @@ struct AddNodeSheet: View {
             }
         }
         .frame(width: 560)
-        .background(Color.canvasRaised)
         .preferredColorScheme(.dark)
         .tint(.accentFill)
     }

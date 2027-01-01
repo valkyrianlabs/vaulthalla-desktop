@@ -98,7 +98,7 @@ struct AllNodesView: View {
         }
         .scrollContentBackground(.hidden)
         .task { await model.linkedServers.watch() }
-        .sheet(item: $linking) { sheet in
+        .vaulthallaSheet(item: $linking) { sheet in
             switch sheet {
             case .link(let first, let second, let byAddress):
                 LinkServersSheet(preselected: first, other: second, byAddress: byAddress)
@@ -177,7 +177,7 @@ private struct FleetTotals<Extra: View>: View {
     @ViewBuilder var extra: Extra
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 10)], spacing: 10) {
+        StatGrid(minimum: 190) {
             StatTile(label: "Nodes", value: "\(summary.onlineCount) of \(summary.nodeCount) online",
                      systemImage: "server.rack", hint: reachabilityHint,
                      tone: summary.unreachableCount > 0 ? .warn : nil)

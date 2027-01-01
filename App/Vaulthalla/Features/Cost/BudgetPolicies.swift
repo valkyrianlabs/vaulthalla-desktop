@@ -94,6 +94,7 @@ struct BudgetPoliciesView: View {
             } primaryAction: { ids in
                 if let id = ids.first, let row = all.first(where: { $0.id == id }) { editing = row.target }
             }
+            .pageTable()
             .fillsRemainingHeight()
 
             if vaults.isEmpty {
@@ -104,7 +105,7 @@ struct BudgetPoliciesView: View {
                     .padding(.bottom, 12)
             }
         }
-        .sheet(item: $editing) { target in
+        .vaulthallaSheet(item: $editing) { target in
             BudgetPolicySheet(target: target, policy: target.policy(in: policies), queries: queries)
         }
         #if DEBUG

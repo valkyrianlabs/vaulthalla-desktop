@@ -212,7 +212,7 @@ struct HealthLead: View {
                         .foregroundStyle(.fgMuted)
                 }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12)], spacing: 12) {
+            StatGrid(minimum: 190, spacing: 12) {
                 if reading.overview == nil {
                     ForEach(0..<4, id: \.self) { _ in FigureTile(figure: nil, reading: reading) }
                 } else {
@@ -251,6 +251,7 @@ private struct FigureTile: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 13)
+        .frame(maxHeight: .infinity, alignment: .top)
         .panelSurface(radius: Theme.radiusCard)
         .accessibilityElement(children: .combine)
     }

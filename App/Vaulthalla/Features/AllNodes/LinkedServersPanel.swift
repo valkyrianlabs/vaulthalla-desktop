@@ -89,7 +89,7 @@ struct LinkedServersPanel: View {
                 ? "Links and gifts of \(target.node.displayName) that open at \(target.row.name) stop opening at once, and downloads that are running end."
                 : "Links and gifts of \(target.row.name) stop opening at \(target.node.displayName) at once, and downloads that are running end.")
         }
-        .sheet(item: $limiting) { target in
+        .vaulthallaSheet(item: $limiting) { target in
             ProxySpeedSheet(node: target.node, row: target.row) { speed in
                 Task { await linked.setProxySpeed(target.row, to: speed, on: target.node.id) }
             }

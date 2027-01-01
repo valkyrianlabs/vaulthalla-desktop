@@ -6,7 +6,8 @@ import simd
 ///
 /// It remembers. A node keeps its place while others come and go: a newcomer takes the widest free gap and only nudges
 /// what it would touch. When a vault leaves, the ones beside it on the same server close up a little; if it comes back it
-/// takes its old place and they make room again. The first placement gives each server room in proportion to its
+/// takes its old place and they make room again. So does a server or a bucket, in this run of the app or the next one
+/// (``Memory``): most arrive only once their server has answered. The first placement gives each server room in proportion to its
 /// vaults. No randomness: the same scenes in the same order give the same picture.
 struct RealmLayout: Sendable {
     /// Plane coordinates by node id, this Mac at the origin; x to the right, y towards the viewer.
@@ -14,8 +15,32 @@ struct RealmLayout: Sendable {
     /// Where everything stands before gaps are closed.
     private var base: [String: SIMD2<Double>] = [:]
     /// Vaults that left while their server stayed: the gaps, and the places to come back to.
-    private var gaps: [(id: String, home: String, place: SIMD2<Double>)] = []
+    private var gaps: [Gap] = []
+    /// Where servers and buckets stood that are gone now.
+    private var left: [Gap] = []
     private var homes: [String: String] = [:]
+
+    fileprivate struct Gap: Sendable, Equatable, Codable { var id: String, home: String, place: SIMD2<Double> }
+
+    /// All of it that outlives the app.
+    struct Memory: Sendable, Equatable, Codable {
+        fileprivate var base: [String: SIMD2<Double>]
+        fileprivate var gaps: [Gap]
+        fileprivate var left: [Gap]
+        fileprivate var homes: [String: String]
+    }
+
+    var memory: Memory { Memory(base: base, gaps: gaps, left: left, homes: homes) }
+
+    init() {}
+
+    init(_ memory: Memory) {
+        let places = memory.base.values + (memory.gaps + memory.left).map(\.place)
+        // A damaged memory is none: the realm is laid out anew.
+        guard places.allSatisfy({ $0.x.isFinite && $0.y.isFinite && simd_length($0) < 40 }) else { return }
+        (base, gaps, left, homes) = (memory.base, memory.gaps, memory.left, memory.homes)
+        positions = base
+    }
 
     static let stretch = SIMD2<Double>(1.42, 1)
     static let serverRadius = 1.08
@@ -29,10 +54,22 @@ struct RealmLayout: Sendable {
     mutating func update(_ scene: FlowScene) {
         let ids = Set(scene.nodes.map(\.id))
         for (id, home) in homes.sorted(by: { $0.key < $1.key }) where !ids.contains(id) && ids.contains(home) {
-            if let place = base[id] { gaps.append((id, home, place)) }
+            if let place = base[id] { gaps.append(Gap(id: id, home: home, place: place)) }
         }
         gaps = Array(gaps.filter { ids.contains($0.home) }.suffix(64))
+        // A server takes its vaults along, and brings them back.
+        for (id, place) in base.sorted(by: { $0.key < $1.key }) where !ids.contains(id) && place != .zero {
+            guard homes[id].map({ !ids.contains($0) }) ?? true else { continue }
+            left.append(Gap(id: id, home: homes[id] ?? "", place: place))
+        }
+        left = Array(left.suffix(128))
         base = base.filter { ids.contains($0.key) }
+        for gone in left where ids.contains(gone.id) && base[gone.id] == nil {
+            if base.values.allSatisfy({ simd_distance($0, gone.place) > Self.clearance(.vault) }) { base[gone.id] = gone.place }
+        }
+        // A vault whose server is back before it waits for it as a gap.
+        for gone in left where !ids.contains(gone.id) && ids.contains(gone.home) { gaps.append(gone) }
+        left.removeAll { ids.contains($0.id) || ids.contains($0.home) }
         for gap in gaps where ids.contains(gap.id) && base[gap.id] == nil {
             if base.values.allSatisfy({ simd_distance($0, gap.place) > Self.clearance(.vault) }) { base[gap.id] = gap.place }
         }

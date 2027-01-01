@@ -67,7 +67,7 @@ struct MirrorOffersPanel: View {
             }
         }
         .observing(pending, polling: MirrorPolling.list)
-        .sheet(item: $ask) { ask in question(ask) }
+        .vaulthallaSheet(item: $ask) { ask in question(ask) }
         #if DEBUG
         .task(id: incoming.count + outgoing.count) { openDebugQuestion(incoming: incoming, outgoing: outgoing) }
         #endif

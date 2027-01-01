@@ -51,7 +51,7 @@ private struct DevicesScreen: View {
         let own = PairingOffer.devices(queries)
         let offer = PairingOffer.availability(node: node, status: model.status(for: node), queries: queries)
 
-        VStack(alignment: .leading, spacing: 0) {
+        FillingPage {
             SectionHeader(eyebrow: node.displayName, title: "Devices",
                           subtitle: "Vaulthalla Desktop on your Macs. A paired device acts as the account that paired it, with that account's permissions.") {
                 HStack(spacing: 10) {
@@ -105,7 +105,7 @@ private struct DevicesScreen: View {
         .observing(list)
         .observing(session)
         .observing(own)
-        .sheet(isPresented: $pairing) {
+        .vaulthallaSheet(isPresented: $pairing) {
             PairDeviceSheet(node: node, account: pairingAccount)
         }
         #if DEBUG

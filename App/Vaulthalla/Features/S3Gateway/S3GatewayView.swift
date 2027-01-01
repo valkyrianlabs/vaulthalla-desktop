@@ -47,6 +47,14 @@ private struct GatewayScreen: View {
     @State private var selectedKey: Int64?
     @State private var showsInspector = true
 
+    private var sectionPicker: some View {
+        Picker("Section", selection: $tab) {
+            ForEach(Tab.allCases) { Text($0.title).tag($0) }
+        }
+        .labelsHidden()
+        .fixedSize()
+    }
+
     var body: some View {
         let status = queries.query(Ws.S3.Gateway.Status.self)
         let credentials = queries.query(Ws.S3.Gateway.Credentials.List.self, .init(includeDisabled: true))
@@ -54,7 +62,7 @@ private struct GatewayScreen: View {
         let buckets = queries.query(Ws.S3.Gateway.Buckets.List.self)
         let vaults = queries.query(Ws.Storage.Vault.List.self)
 
-        VStack(alignment: .leading, spacing: 0) {
+        FillingPage {
             SectionHeader(eyebrow: node.displayName, title: "S3 Gateway",
                           subtitle: "Let S3 clients (aws, rclone, mc, backup tools) use vaults as buckets, with scoped keys and per-key budgets.") {
                 HStack(spacing: 10) {
@@ -86,12 +94,11 @@ private struct GatewayScreen: View {
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 14)
 
-                Picker("Section", selection: $tab) {
-                    ForEach(Tab.allCases) { Text($0.title).tag($0) }
+                // Beside the inspector at the smallest window the segments don't fit: a menu then.
+                ViewThatFits(in: .horizontal) {
+                    sectionPicker.pickerStyle(.segmented)
+                    sectionPicker.pickerStyle(.menu)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.bottom, 14)
 
@@ -117,7 +124,7 @@ private struct GatewayScreen: View {
         // The content's own minimum width must not reach the inspector's split view: a Table's column
         // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: Binding(get: { showsInspector && tab == .keys && !(credentials.value?.credentials.isEmpty ?? true) },
+        .inspector(isPresented: Binding(get: { showsInspector && tab == .keys && selectedKey != nil && !(credentials.value?.credentials.isEmpty ?? true) },
                                         set: { showsInspector = $0 })) {
             Group {
                 if let id = selectedKey, let credential = credentials.value?.credentials.first(where: { $0.id == id }) {
@@ -134,12 +141,11 @@ private struct GatewayScreen: View {
         .toolbar {
             if tab == .keys {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }
-                        .help(showsInspector ? "Hide the inspector" : "Show the inspector")
+                    InspectorButton(isShown: $showsInspector, hasSubject: selectedKey != nil)
                 }
             }
         }
-        .sheet(isPresented: $creating) {
+        .vaulthallaSheet(isPresented: $creating) {
             CreateGatewayKeySheet(queries: queries) { tab = .keys }
         }
         #if DEBUG
