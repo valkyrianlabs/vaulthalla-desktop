@@ -209,7 +209,11 @@ enum DebugSnapshot {
             if let scene = HealthScene.current, let node = model.selectedNode {
                 try? await Task.sleep(for: .seconds(1.5))
                 switch scene {
-                case .inspector, .older, .run: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .inspector, .older: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .run:
+                    model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                    // Its row opens the run once the events are there.
+                    for _ in 1...40 where !NSApp.windows.contains(where: isPopover) { try? await Task.sleep(for: .milliseconds(200)) }
                 case .cleared:
                     model.inspect("system.fuse.error_rate_elevated", on: node.id)
                     try? await Task.sleep(for: .seconds(1))
@@ -263,7 +267,7 @@ enum DebugSnapshot {
                     above = sheet.attachedSheet
                     depth += 1
                 }
-                for popover in window.childWindows ?? [] where popover.isVisible && String(describing: type(of: popover)).contains("Popover") {
+                for popover in window.childWindows ?? [] where isPopover(popover) {
                     write(popover, to: url.deletingPathExtension().appendingPathExtension("popover.png"))
                 }
                 for palette in window.childWindows ?? [] where palette is PalettePanel {
@@ -397,6 +401,10 @@ enum DebugSnapshot {
         return descendants(of: content, ofType: NSCollectionView.self).last.map { grid in
             (0..<grid.numberOfSections).reduce(0) { $0 + grid.numberOfItems(inSection: $1) }
         }
+    }
+
+    private static func isPopover(_ window: NSWindow) -> Bool {
+        window.isVisible && String(describing: type(of: window)).contains("Popover")
     }
 
     private static func hostingLeaves(in view: NSView) -> [NSView] {

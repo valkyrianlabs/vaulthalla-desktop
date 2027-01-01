@@ -147,9 +147,9 @@ private struct FindingTimelineRow: View {
                 .background { if isRevealed { FocusReveal(always: true).accessibilityHidden(true) } }
                 .task {
                     guard HealthScene.current == HealthScene.run else { return }
-                    try? await Task.sleep(for: .seconds(2))
+                    try? await Task.sleep(for: .seconds(1))
                     isRevealed = true
-                    try? await Task.sleep(for: .milliseconds(300))
+                    try? await Task.sleep(for: .milliseconds(200))
                     showsRun = true
                 }
                 #endif
