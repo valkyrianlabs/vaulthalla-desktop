@@ -33,9 +33,7 @@ struct NodeOverviewView: View {
                 withAnimation(Motion.move(.slow)) { proxy.scrollTo(anchor, anchor: .top) }
             }
         }
-        // The content's own minimum width must not reach the inspector's split view.
-        .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: inspecting) {
+        .pageInspector(isShown: inspecting) {
             Group {
                 if let queries, let inspected = model.inspectedFinding {
                     FindingInspector(inspected: inspected, node: node, queries: queries).environment(queries)
@@ -43,7 +41,6 @@ struct NodeOverviewView: View {
                     Color.clear
                 }
             }
-            .inspectorColumn(min: 320, ideal: 380, max: 480)
         }
         .background {
             if node.pairing.isPaired, let queries { SetupGuideRefresher(queries: queries) }

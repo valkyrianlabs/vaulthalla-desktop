@@ -38,8 +38,18 @@ public struct HealthTrend: Sendable, Hashable, Identifiable {
         self.points = points.sorted { $0.date < $1.date }
     }
 
+    /// Where the server's own label is a shorthand ("Mutations 24h"): the words the charts use.
+    static let names = [
+        "activity_mutations_24h": "Changes in 24 hours",
+        "sync_bytes_24h": "Sent and received in 24 hours",
+        "sync_errors_24h": "Failed syncs in 24 hours",
+        "sync_failed_ops_24h": "Failed sync operations in 24 hours",
+        "retention_trash_bytes": "In the trash",
+        "operations_failed_24h": "Failed operations in 24 hours",
+    ]
+
     public init(_ serie: WsModel.StatsTrends.Serie) {
-        self.init(key: serie.key, label: serie.label.isEmpty ? serie.key : serie.label, unit: serie.unit,
+        self.init(key: serie.key, label: Self.names[serie.key] ?? (serie.label.isEmpty ? serie.key : serie.label), unit: serie.unit,
                   points: serie.points.filter(\.value.isFinite).map {
                       var range: ClosedRange<Double>?
                       if let low = $0.min?.wrapped, let high = $0.max?.wrapped, low <= high { range = low...high }

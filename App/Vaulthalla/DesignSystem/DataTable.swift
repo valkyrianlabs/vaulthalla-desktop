@@ -76,7 +76,8 @@ struct DataColumn<Row>: Identifiable {
 
 /// A sortable table that lives inside a scrolling page (a SwiftUI `Table` scrolls on its own and wants the whole
 /// page): column headers sort, rows highlight on hover and select on click, ↑ ↓ move the selection, ⌘C copies the
-/// selected row, and columns marked `hideBelow` give way on a narrow window. Meant for tens of rows, not thousands.
+/// selected row, and columns marked `hideBelow` give way on a narrow window; where the rest still need more, the table scrolls
+/// sideways. Meant for tens of rows, not thousands.
 struct DataTable<Row, ID: Hashable>: View {
     var rows: [Row]
     var id: (Row) -> ID
@@ -94,6 +95,8 @@ struct DataTable<Row, ID: Hashable>: View {
     var empty = "Nothing to show."
 
     @State private var hovered: ID?
+    /// Of the place it has; nil until known.
+    @State private var width: CGFloat?
     @FocusState private var focused: Bool
 
     private static var rowHeight: CGFloat { 32 }
@@ -101,21 +104,15 @@ struct DataTable<Row, ID: Hashable>: View {
 
     var body: some View {
         let sorted = sortedRows
-        VStack(spacing: 0) {
-            header
-            Rectangle().fill(Color.line).frame(height: 1)
-            if sorted.isEmpty {
-                Text(empty)
-                    .font(.secondaryText)
-                    .foregroundStyle(.fgSubtle)
-                    .frame(maxWidth: .infinity, minHeight: 56)
+        Group {
+            if let least = width.flatMap(leastWidth) {
+                ScrollView(.horizontal) { table(sorted).frame(width: least) }
             } else {
-                ForEach(Array(sorted.enumerated()), id: \.offset) { index, row in
-                    rowView(row, index: index)
-                }
+                table(sorted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
@@ -141,6 +138,34 @@ struct DataTable<Row, ID: Hashable>: View {
             RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
                 .strokeBorder(focused ? Color.accentLine : Color.line, lineWidth: 1)
         }
+    }
+
+    private func table(_ sorted: [Row]) -> some View {
+        VStack(spacing: 0) {
+            header
+            Rectangle().fill(Color.line).frame(height: 1)
+            if sorted.isEmpty {
+                Text(empty)
+                    .font(.secondaryText)
+                    .foregroundStyle(.fgSubtle)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+            } else {
+                ForEach(Array(sorted.enumerated()), id: \.offset) { index, row in
+                    rowView(row, index: index)
+                }
+            }
+        }
+    }
+
+    /// What the columns shown in `width` need, when that is more than it.
+    private func leastWidth(in width: CGFloat) -> CGFloat? {
+        let least = columns.filter { width >= $0.hideBelow }.reduce(3) { total, column in
+            switch column.width {
+            case .fixed(let value): total + value
+            case .flexible(let min, _): total + min
+            }
+        }
+        return least > width ? least : nil
     }
 
     // MARK: Header

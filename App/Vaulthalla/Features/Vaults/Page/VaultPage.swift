@@ -58,9 +58,7 @@ struct VaultPage: View {
                 unread(detail)
             }
         }
-        // The content's own minimum width must not reach the inspector's split view.
-        .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: inspecting) {
+        .pageInspector(isShown: inspecting) {
             Group {
                 if let vault, let inspected = model.inspectedFinding, inspected.node == node.id {
                     FindingInspector(inspected: inspected, node: node, queries: queries).id(vault.id)
@@ -74,7 +72,6 @@ struct VaultPage: View {
                 }
             }
             .environment(queries)
-            .inspectorColumn(min: 320, ideal: 380, max: 480)
         }
         .toolbar { if let vault { tools(vault) } }
         .observing(detail)
