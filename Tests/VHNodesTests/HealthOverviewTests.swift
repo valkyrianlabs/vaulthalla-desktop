@@ -192,6 +192,15 @@ import VHCore
         #expect(say([Self.finding("a"), Self.finding("b", state: "silenced")]).detail == nil)
         let one = Array(Self.rows(Self.with(Self.card("system.db", reason: "No"))).values)
         #expect(say([], one) == HealthHeadline(state: .unknown, title: "1 check can’t report", detail: "The others found nothing wrong"))
+        // A check the server marks without a finding: the title follows its chip.
+        var marked = calm
+        marked[0].state = .warning
+        marked[0].fact = "Error rate is above 2%."
+        #expect(say([], marked) == HealthHeadline(state: .warning, title: "1 check needs a look", detail: "Error rate is above 2%."))
+        marked[1].state = .critical
+        #expect(say([], marked) == HealthHeadline(state: .critical, title: "2 checks need a look"))
+        // With a finding open, the finding is the news.
+        #expect(say([Self.finding("a")], marked).title == "1 thing needs attention")
     }
 
     // MARK: What stands open

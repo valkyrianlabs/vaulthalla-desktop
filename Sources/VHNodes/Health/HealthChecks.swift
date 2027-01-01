@@ -277,6 +277,14 @@ public struct HealthHeadline: Sendable, Hashable {
             }
             return
         }
+        // A server can mark a check without sending a finding for it. Its chip shows that, so the title does too: "All is
+        // well" never stands beside a Warning.
+        let marked = rows.filter { $0.state == .critical || $0.state == .warning }
+        if let worst = HealthState.worst(marked.map(\.state)) {
+            self.init(state: worst, title: "\(HealthCheckRow.count(Int64(marked.count), "check")) need\(marked.count == 1 ? "s" : "") a look",
+                      detail: marked.count == 1 ? marked[0].fact : nil)
+            return
+        }
         let unknown = rows.filter { $0.state == .unknown }.count
         if unknown > 0 {
             self.init(state: .unknown, title: "\(HealthCheckRow.count(Int64(unknown), "check")) can’t report",
