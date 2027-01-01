@@ -51,8 +51,12 @@ shoot() {
             [ -s "${png%png}${kind:+$kind.}png" ] || missing+=" ${kind:-window}"
         fi
     done
+    # A table hangs out of the window only once its columns are as narrow as they may get.
+    while read -r _ past give; do
+        [ "${past#past=}" -gt 0 ] && [ "${give#give=}" -gt 8 ] && missing+=" whole table ($past, $give)"
+    done < <(grep -a '^VHDebugTable ' <<<"$said")
     if [ -n "$missing" ]; then
-        echo "FAIL $size $name: no picture of the$missing (exit $status)"
+        echo "FAIL $size $name: missing$missing (exit $status)"
         failures=$((failures + 1))
     fi
 }
