@@ -74,6 +74,12 @@ struct VaultPage: View {
             .environment(queries)
         }
         .toolbar { if let vault { tools(vault) } }
+        // Escape closes what is open beside the page first, which has a button of its own for it, then the page.
+        .background {
+            if !inspecting.wrappedValue {
+                Button("Back") { model.closeVaultPage() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+            }
+        }
         .observing(detail)
         .vaulthallaSheet(item: $configuring) { tab in
             if let vault {

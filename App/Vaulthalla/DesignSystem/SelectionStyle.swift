@@ -4,7 +4,7 @@ import SwiftUI
 extension View {
     /// The selected row of a native list or table in Vaulthalla's own colours: the selection token with a cyan marker at
     /// its leading edge, instead of the system's highlight. `value` is the selection, so the drawing follows it. `slides`: the mark
-    /// of a single selection moves to the next row. `isCursor`: the keys stand there and nothing is opened yet: an outline.
+    /// of a single selection moves to the next row, and the list shows it. `isCursor`: the keys stand there and nothing is opened yet: an outline.
     func vaulthallaSelection<Value: Equatable>(_ value: Value, slides: Bool = false, isCursor: Bool = false) -> some View {
         background { SelectionPainter(value: value, slides: slides, isCursor: isCursor).accessibilityHidden(true) }
     }
@@ -103,6 +103,36 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
             }
         }
 
+        private var watch: CFRunLoopObserver?
+
+        /// Rows that fold and unfold are built some time after the update, each with the system's highlight: it is taken off the
+        /// selected one before it is drawn, for as long as the list shows.
+        func watchRows() {
+            guard watch == nil, window != nil else { return }
+            // Just ahead of Core Animation's own, which draws.
+            watch = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 1_999_000) { [weak self] observer, _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.window != nil else { return CFRunLoopObserverInvalidate(observer) }
+                    for row in self.table?.selectedRowIndexes ?? [] where row < self.table?.numberOfRows ?? 0 {
+                        if let view = self.table?.rowView(atRow: row, makeIfNecessary: false) { Self.quiet(view) }
+                    }
+                }
+            }
+            if let watch { CFRunLoopAddObserver(CFRunLoopGetMain(), watch, .commonModes) }
+        }
+
+        // Row by row: `table.selectionHighlightStyle` makes the table build its rows anew, outside SwiftUI's update, and
+        // a cell that reads the model from its environment then finds none and brings the app down.
+        private func quiet() {
+            table?.enumerateAvailableRowViews { row, _ in Self.quiet(row) }
+        }
+
+        private static func quiet(_ row: NSTableRowView) {
+            if row.selectionHighlightStyle != .none { row.selectionHighlightStyle = .none }
+            // A row that was selected when it was built keeps the highlight it was built with.
+            for highlight in row.subviews where highlight is NSVisualEffectView && !highlight.isHidden { highlight.isHidden = true }
+        }
+
         /// A table that scrolls to a row selected before it showed puts that row's inset edge at its own: every column
         /// stands that far left of its page until something scrolls it back.
         private func straighten() {
@@ -118,11 +148,7 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
             if table?.window !== window { attach() }
             guard let table else { return }
             columns.fit(table)
-            // Row by row: `table.selectionHighlightStyle` makes the table build its rows anew, outside SwiftUI's update, and
-            // a cell that reads the model from its environment then finds none and brings the app down.
-            table.enumerateAvailableRowViews { row, _ in
-                if row.selectionHighlightStyle != .none { row.selectionHighlightStyle = .none }
-            }
+            quiet()
             let rows = table.selectedRowIndexes.filter { $0 < table.numberOfRows }
             while marks.count > rows.count { marks.removeLast().removeFromSuperview() }
             while marks.count < rows.count { marks.append(Mark()) }
@@ -140,6 +166,7 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
                 } else {
                     mark.frame = frame
                 }
+                if slides { table.scrollRowToVisible(row) }
             }
         }
 
@@ -147,6 +174,7 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
             detach()
             guard let found = nearestTable() else { return }
             table = found
+            if slides { watchRows() }
             found.postsFrameChangedNotifications = true
             let center = NotificationCenter.default
             // A selected row that is scrolled in comes with the system's highlight.
@@ -166,6 +194,8 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
         }
 
         private func detach() {
+            if let watch { CFRunLoopObserverInvalidate(watch) }
+            watch = nil
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             marks.forEach { $0.removeFromSuperview() }

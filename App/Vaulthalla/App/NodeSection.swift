@@ -2,6 +2,17 @@ import VHCore
 
 typealias NodeSection = VHCore.NodeSection
 
+extension NodeSection.Group {
+    var title: String? {
+        switch self {
+        case .holdings: nil
+        case .sharing: "Sharing and sync"
+        case .oversight: "Oversight"
+        case .manage: "Manage"
+        }
+    }
+}
+
 extension NodeSection {
     var title: String {
         switch self {

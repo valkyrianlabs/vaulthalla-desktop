@@ -25,6 +25,9 @@ struct Sidebar: View {
     @State private var cursor: SidebarItem?
     /// The switcher's row was scrolled out of sight: it stands at the top instead.
     @State private var isSwitcherAway = false
+    /// How tall the sidebar is: a low window has no room for the name of the app it is in.
+    @State private var height: CGFloat = 0
+    @Environment(\.openSettings) private var openSettings
     @FocusState private var isListFocused: Bool
     /// Whether the list had the keyboard when it was last on screen.
     @State private var hadKeys = false
@@ -35,25 +38,37 @@ struct Sidebar: View {
         let rows = rows
         // The owner's order (design/lite-node.md, step 10): Home, then This Mac, then the Servers, then Vaulthalla Cloud.
         List(selection: selection) {
+            if height > 660 {
+                Brand()
+                    .padding(.bottom, 8)
+                    .selectionDisabled()
+            }
             Label("Home", systemImage: "house")
                 .modifier(shown(.home))
 
             // This Mac's own vaults, apart from the servers below; only with Desktop-held vaults on (off by default).
             if model.thisMacVaults != nil {
-                Section("This Mac") {
+                Section {
                     Label("Vaults", systemImage: "internaldrive")
                         .modifier(shown(.thisMacVaults))
-                }
+                } header: { SidebarHeading("This Mac") }
             }
 
-            Section("Servers") {
+            Section {
                 Label("All Nodes", systemImage: "square.grid.2x2")
                     .modifier(shown(.allNodes))
                 Label("Recovery Keys", systemImage: NodeSection.recoveryKeys.systemImage)
                     .recoveryKeysBadge()
                     .modifier(shown(.allRecoveryKeys))
                 ForEach(listed(rows)) { entry in
-                    if let node = model.node(withID: entry.row.server) { serverRow(entry, node) }
+                    if let heading = entry.heading {
+                        SidebarHeading(heading)
+                            .padding(.top, 8)
+                            .selectionDisabled()
+                            .moveDisabled(true)
+                    } else if let node = model.node(withID: entry.row.server) {
+                        serverRow(entry, node)
+                    }
                 }
                 .onMove { from, to in
                     guard let move = ServerRow.move(from: from, to: to, in: rows) else { return }
@@ -64,15 +79,15 @@ struct Sidebar: View {
                 if model.registryProblem == nil, navigation.entered == nil {
                     addNodeRow
                 }
-            }
+            } header: { SidebarHeading("Servers") }
 
             if model.cloud != nil {
-                Section("Vaulthalla Cloud") {
+                Section {
                     ForEach(CloudSection.allCases) { section in
                         Label(section.title, systemImage: section.systemImage)
                             .modifier(shown(.cloud(section)))
                     }
-                }
+                } header: { SidebarHeading("Vaulthalla Cloud") }
             }
         }
         .listStyle(.sidebar)
@@ -108,7 +123,7 @@ struct Sidebar: View {
                 SwitcherRow(node: node, anchorsList: true)
                     .onTapGesture { model.clickSwitcher() }
                     .contextMenu { contextMenu(for: node) }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 16)
                     .padding(.vertical, 6)
                     .background(Color.rail)
             }
@@ -119,6 +134,8 @@ struct Sidebar: View {
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .onAppear { AppModel.navigationLog.notice("Sidebar appeared nodes=\(model.nodes.count, privacy: .public)") }
         .onDisappear { AppModel.navigationLog.notice("Sidebar disappeared") }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .safeAreaInset(edge: .bottom, spacing: 0) { settingsRow }
         .safeAreaInset(edge: .bottom) {
             if let problem = model.registryProblem {
                 RegistryProblemBanner(message: problem, fileURL: model.registryURL) { model.loadNodes() }
@@ -139,16 +156,22 @@ struct Sidebar: View {
     /// A row with what it is to the list: the pages of the entered server are the same rows whichever server that is, so a switch
     /// changes what they say and moves none of them.
     private struct Listed: Identifiable {
-        enum ID: Hashable { case row(ServerRow), section(NodeSection) }
+        enum ID: Hashable { case row(ServerRow), section(NodeSection), heading(NodeSection.Group) }
         var id: ID
         var row: ServerRow
         var position: Int
+        /// Stands over the row's group instead of being the row.
+        var heading: String?
     }
 
     private func listed(_ rows: [ServerRow]) -> [Listed] {
-        rows.enumerated().map { position, row in
-            if case .page(navigation.entered, let section) = row { return Listed(id: .section(section), row: row, position: position) }
-            return Listed(id: .row(row), row: row, position: position)
+        var group: NodeSection.Group?
+        return rows.enumerated().flatMap { position, row -> [Listed] in
+            guard case .page(navigation.entered, let section) = row else { return [Listed(id: .row(row), row: row, position: position)] }
+            let entry = Listed(id: .section(section), row: row, position: position)
+            defer { group = section.group }
+            guard section.group != group, let title = section.group.title else { return [entry] }
+            return [Listed(id: .heading(section.group), row: row, position: position, heading: title), entry]
         }
     }
 
@@ -194,6 +217,23 @@ struct Sidebar: View {
         .moveDisabled(isEntered || !entry.row.isServer)
     }
 
+    /// Always in sight, under whatever the list holds.
+    private var settingsRow: some View {
+        Button { openSettings() } label: {
+            Label("Settings", systemImage: "gearshape")
+                .foregroundStyle(.fgMuted)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Settings (⌘,)")
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.rail)
+        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1).padding(.horizontal, 18) }
+    }
+
     private var addNodeRow: some View {
         Button {
             model.presentAddNode()
@@ -230,7 +270,8 @@ struct Sidebar: View {
     // MARK: Keys and clicks
 
     private func key(_ key: KeyEquivalent) -> KeyPress.Result {
-        guard case .server(let row) = cursor ?? shownItem else { return .ignored }
+        // They come by here on their way to the switcher's open list, too.
+        guard !model.isSwitcherOpen, case .server(let row) = cursor ?? shownItem else { return .ignored }
         let step: ServerNavigation.Step? = switch key {
         case .leftArrow: navigation.step(.left, at: row)
         case .rightArrow: navigation.step(.right, at: row)
@@ -290,6 +331,21 @@ struct Sidebar: View {
     }
 
     private func shown(_ item: SidebarItem) -> ShownRow { ShownRow(item: item, isMarked: cursor != nil && item == shownItem) }
+}
+
+/// The small label over a group of rows.
+private struct SidebarHeading: View {
+    var words: String
+
+    init(_ words: String) { self.words = words }
+
+    var body: some View {
+        Text(words.uppercased())
+            .eyebrow()
+            .foregroundStyle(.fgFaint)
+            .accessibilityLabel(words)
+            .accessibilityAddTraits(.isHeader)
+    }
 }
 
 /// Tags a row, and keeps the page that shows recognizable while the keys stand on another row.

@@ -20,6 +20,7 @@ struct SwitcherRow: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.fgSubtle)
         }
+        .foregroundStyle(.fg)
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
         .background(Color.canvasRaised, in: shape)
