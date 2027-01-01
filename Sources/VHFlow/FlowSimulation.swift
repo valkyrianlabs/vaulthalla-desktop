@@ -84,6 +84,8 @@ struct FlowSimulation: Sendable {
     private(set) var zoom = 1.0
     /// The upper left part of the view the host writes in, 0 to 1 of its width and height: no node or name goes there.
     private(set) var corner = SIMD2<Double>.zero
+    /// What the host laid over the view (a card), 0 to 1 of its width and height: names keep out from under it.
+    private(set) var cover: Cover?
     private var pan = SIMD2<Double>.zero
     /// Goes up whenever words may need new places: they are placed for where things come to rest, once.
     private(set) var revision = 0
@@ -118,6 +120,9 @@ struct FlowSimulation: Sendable {
         show(before)
         settle()
     }
+
+    /// Where things stood when the app last ran: whoever comes finds its place again.
+    mutating func recall(_ layout: RealmLayout) { self.layout = layout }
 
     /// How wide the view is, in points: what is too much for it folds away.
     mutating func setWidth(_ points: Double) {
@@ -343,6 +348,33 @@ struct FlowSimulation: Sendable {
         corner = next
         refit()
         revision += 1
+    }
+
+    struct Cover: Sendable, Equatable {
+        var middle: SIMD2<Double>, half: SIMD2<Double>
+        init(_ rect: CGRect, in size: CGSize) {
+            (middle, half) = ([rect.midX / size.width, rect.midY / size.height], [rect.width / size.width / 2, rect.height / size.height / 2])
+        }
+    }
+
+    mutating func setCover(_ next: Cover?) {
+        guard next != cover else { return }
+        cover = next
+        revision += 1
+    }
+
+    /// How much something laid there would hide, once everything is at rest: a node counts whole when its middle is under
+    /// it, less where only its rings or its name are.
+    func hidden(by cover: Cover) -> Double {
+        let rest = atRest(), size = SIMD2(aspect, 1)
+        return rest.nodes.values.reduce(0) { sum, node in
+            guard !node.leaving, !node.isAway else { return sum }
+            let p = rest.camera.project(node.world), at = SIMD2((p.x + 1) / 2, (1 - p.y) / 2)
+            let apart = simd_length(simd_max((abs(at - cover.middle) - cover.half) * size, .zero))
+            // A name reaches about this far, in parts of the view's height.
+            let reach = 0.07, weight = node.node.kind == .server || node.node.kind == .thisMac ? 2.0 : 1
+            return sum + weight * max(1 - apart / reach, 0)
+        }
     }
 
     private mutating func restCamera() {

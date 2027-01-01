@@ -54,7 +54,7 @@ import simd
     }
 
     /// Worth: catches words that vanish while they could be shorter, and ones that lie on something rather than give way.
-    @Test func withoutRoomTheSecondLineGoesFirstThenTheName() {
+    @Test func withoutRoomTheSecondLineGoesFirstThenTheName() throws {
         var layout = LabelLayout()
         let node = LabelLayout.Disc(center: [500, 400], radius: 20)
         // Bright strands all round, room for one line below.
@@ -65,8 +65,23 @@ import simd
             layout.places(for: [.init(id: "a", subject: .node(node), size: [30, 40], short: short, rank: 5, isNeeded: needed)])["a"]
         }
         #expect(place([30, 14]) == .init(spot: .beside(.below), isShort: true))
+        // With no shorter form it looks beyond the strands, and lies on nothing there either.
+        let further = try #require(place(nil))
+        #expect(Self.problems(layout, [.init(id: "a", subject: .node(node), size: [30, 40], rank: 5)], ["a": further]) == [])
+        // Shut in all round, it goes; what is needed stays.
+        for y in stride(from: 250.0, through: 550, by: 12) { layout.paths.append(Self.line("wall \(y)", [350, y], [650, y])) }
         #expect(place(nil) == nil)
         #expect(place(nil, needed: true) != nil)
+    }
+
+    /// Worth: catches a name under the card that says more about its node.
+    @Test func aNameKeepsOutFromUnderTheCard() throws {
+        var layout = LabelLayout()
+        layout.discs = [.init(center: [500, 400], radius: 20)]
+        layout.cover = .init(center: [600, 520], half: [146, 90])
+        let item = Item(id: "a", subject: .node(layout.discs[0]), size: [60, 28], rank: 5, isNeeded: true)
+        let place = try #require(layout.places(for: [item])["a"]), box = try #require(layout.box(item, place))
+        #expect(box.overlap(try #require(layout.cover)) == 0)
     }
 
     /// Worth: catches the figure of a level, a steep or an upright strand lying on it.

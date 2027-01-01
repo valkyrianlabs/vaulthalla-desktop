@@ -15,6 +15,7 @@ import VHFlow
 /// `-VHDebugSheet` takes `addNode` or `pair:<position>`.
 /// `-VHDebugPreviewData YES` serves the preview nodes from PREVIEW DATA (`PreviewTransport`); with it,
 /// `-VHDebugVault <id>` selects a vault and `-VHDebugDeleteVault YES` opens its delete sheet; with `1:vaults`,
+/// `-VHDebugOpenVault <id>` opens that vault of the selected node as a double click on Home's map does;
 /// `-VHDebugNewVault local|s3|adopt` opens the New Vault sheet;
 /// `1:email` with `-VHDebugEmail none|ses|key|resend|off|nokey` shows a server's email settings set up that way,
 /// `-VHDebugEmailOlder YES` as one that takes changes in its web console only,
@@ -108,6 +109,9 @@ enum DebugSnapshot {
                     }
                 }
             }
+        }
+        if let vault = defaults.string(forKey: "VHDebugOpenVault").flatMap({ Int64($0) }), let node = model.selectedNodeID {
+            model.open(.vault(node, vault))
         }
         if let sheet = defaults.string(forKey: "VHDebugSheet") {
             if sheet == "addNode" {

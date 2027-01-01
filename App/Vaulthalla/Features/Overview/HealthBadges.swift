@@ -33,11 +33,16 @@ private enum HealthSeverity {
         }
     }
 
+    /// What still asks for a person, as the Overview's title counts it; an older server counts everything.
+    static func counts(_ stats: WsModel.DashboardSeverity) -> (errors: Int64, warnings: Int64) {
+        (stats.unattendedErrorCount ?? stats.errorCount, stats.unattendedWarningCount ?? stats.warningCount)
+    }
+
     static func issues(_ query: NodeQuery<Ws.Stats.Dashboard.Severity>) -> (count: Int64, tone: StatusTone)? {
         guard query.error == nil, let stats = query.value?.stats else { return nil }
-        let count = stats.errorCount + stats.warningCount
-        guard count > 0 else { return nil }
-        return (count, stats.errorCount > 0 ? .danger : .warn)
+        let counts = counts(stats)
+        guard counts.errors + counts.warnings > 0 else { return nil }
+        return (counts.errors + counts.warnings, counts.errors > 0 ? .danger : .warn)
     }
 }
 
@@ -77,12 +82,13 @@ struct NodeHealthPill: View {
         if let query = HealthSeverity.query(model, node) {
             Group {
                 if let stats = query.value?.stats, let issues = HealthSeverity.issues(query) {
+                    let counts = HealthSeverity.counts(stats)
                     Button {
                         showing.toggle()
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: Severity.symbol(stats.errorCount > 0 ? "error" : "warning"))
-                            Text(Severity.issueCount(errors: stats.errorCount, warnings: stats.warningCount))
+                            Image(systemName: Severity.symbol(counts.errors > 0 ? "error" : "warning"))
+                            Text(Severity.issueCount(errors: counts.errors, warnings: counts.warnings))
                             Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                         }
                         .font(.secondaryText.weight(.medium))

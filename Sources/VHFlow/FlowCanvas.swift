@@ -4,7 +4,7 @@ import AppKit
 /// ``FlowSimulation`` and ``FlowTargets``, tested without a view.
 @MainActor
 final class FlowCanvas: MetalCanvas {
-    @MainActor private final class Holder { var renderer: FlowRenderer?, scene = FlowScene(), corner = SIMD2<Double>.zero }
+    @MainActor private final class Holder { var renderer: FlowRenderer?, scene = FlowScene(), corner = SIMD2<Double>.zero, memory: FlowMemory? }
 
     var zoomsOnScroll = true
     var onOpen: ((FlowNode.ID) -> Bool)?
@@ -17,6 +17,18 @@ final class FlowCanvas: MetalCanvas {
             contentChanged()
         }
     }
+
+    /// What the host laid over the view, in points from the top left.
+    var cover: CGRect? {
+        didSet {
+            guard cover != oldValue else { return }
+            renderer?.cover = cover
+            contentChanged()
+        }
+    }
+
+    /// Where places are kept between runs of the app.
+    var memory: FlowMemory? { get { holder.memory } set { holder.memory = newValue } }
 
     /// The realm as it was last on screen. The app has one, and its page is made anew on every visit.
     private static var last: (scene: FlowScene, layout: RealmLayout)?
@@ -34,8 +46,10 @@ final class FlowCanvas: MetalCanvas {
             let renderer = FlowRenderer(gpu: gpu)
             renderer.corner = holder.corner
             if let last = Self.last { renderer.resume(last.scene, layout: last.layout) }
+            else if let memory = holder.memory?.layout { renderer.recall(RealmLayout(memory)) }
             renderer.show(holder.scene)
             Self.last = (holder.scene, renderer.simulation.layout)
+            holder.memory?.keep(renderer.simulation.layout.memory)
             holder.renderer = renderer
             return renderer
         }
@@ -53,6 +67,7 @@ final class FlowCanvas: MetalCanvas {
         if let renderer {
             renderer.show(scene)
             Self.last = (scene, renderer.simulation.layout)
+            holder.memory?.keep(renderer.simulation.layout.memory)
         }
         changed()
         if nodes != scene.nodes.map(\.id) { NSAccessibility.post(element: self, notification: .layoutChanged) }
@@ -85,6 +100,12 @@ final class FlowCanvas: MetalCanvas {
         NSAccessibility.post(element: self, notification: .layoutChanged)
         // The keys go on from here: Escape flies back.
         window?.makeFirstResponder(self)
+    }
+
+    /// How much of the realm something laid over `rect` would hide.
+    func hidden(by rect: CGRect) -> Double {
+        guard bounds.width > 0, bounds.height > 0 else { return 0 }
+        return renderer?.simulation.hidden(by: .init(rect, in: bounds.size)) ?? 0
     }
 
     // MARK: Pointer

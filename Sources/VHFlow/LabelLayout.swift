@@ -3,7 +3,8 @@ import simd
 
 /// Where the words go. Every name has a few places round its node, every figure a few beside its link, and each takes
 /// the one that touches nothing: no node, no other words, no bright strand. What finds no such place gives up its second
-/// line, then itself (it is one hover away), rather than lie on something. Points from the top left; pure, no GPU.
+/// line, then looks a little further out. A figure then goes (it is one hover away) rather than lie on something; a name
+/// never does. Points from the top left; pure, no GPU.
 struct LabelLayout: Sendable {
     /// A disc nothing may be written on: a node with its rings, a badge, a mark.
     struct Disc: Sendable { var center: SIMD2<Double>, radius: Double }
@@ -16,6 +17,8 @@ struct LabelLayout: Sendable {
     /// One of the places words can take.
     enum Spot: Sendable, Hashable {
         case beside(Side)
+        /// The same, some points further from the node: for what finds no room next to it.
+        case further(Side, Double)
         /// Along the strand (0 to 1), above or below it, and further away in points.
         case along(Double, above: Bool, away: Double)
     }
@@ -29,7 +32,7 @@ struct LabelLayout: Sendable {
         var short: SIMD2<Double>?
         /// Lower goes first and gives way last.
         var rank: Int
-        /// Shown even where it touches something, there as little as can be: this Mac, a server, what is pointed at.
+        /// Shown even where it touches something, there as little as can be: every name.
         var isNeeded = false
     }
 
@@ -54,6 +57,8 @@ struct LabelLayout: Sendable {
     var size = SIMD2<Double>(1440, 900)
     /// The upper left corner the host writes in: no words of ours there.
     var corner = SIMD2<Double>.zero
+    /// What the host laid over the view: words under it can't be read.
+    var cover: Box?
 
     /// Room kept round words, and between a node's rim and its name. The first also covers the camera's drift.
     static let clear = 4.0, gap = 5.0
@@ -99,6 +104,8 @@ struct LabelLayout: Sendable {
         switch (item.subject, place.spot) {
         case (.node(let disc), .beside(let side)):
             return Box(center: disc.center + Self.offset(side, radius: disc.radius, size: size), half: size / 2)
+        case (.node(let disc), .further(let side, let away)):
+            return Box(center: disc.center + Self.offset(side, radius: disc.radius + away, size: size), half: size / 2)
         case (.strand(let id), .along(let t, let above, let away)):
             guard let path = paths.first(where: { $0.id == id }) else { return nil }
             let (point, along) = Self.at(t, on: path.points)
@@ -118,6 +125,7 @@ struct LabelLayout: Sendable {
         var blocked = 0.0
         var taste: Double = switch place.spot {
         case .beside(let side): [0, 9, 9, 11, 11, 13, 15, 15][side.rawValue]
+        case .further(let side, let away): [0, 9, 9, 11, 11, 13, 15, 15][side.rawValue] + away
         case .along(let t, let above, let away): abs(t - 0.5) * 42 + (above ? 0 : 3) + away * 0.5
         }
         if let kept, kept.spot != place.spot { taste += 10 }
@@ -137,10 +145,15 @@ struct LabelLayout: Sendable {
             let over = roomy.overlap(Box(center: corner / 2, half: corner / 2))
             if over > 0 { blocked += 20 + over * 0.05 }
         }
+        if let cover {
+            let over = roomy.overlap(cover)
+            if over > 0 { blocked += 20 + over * 0.05 }
+        }
         return Choice(place: place, box: box, taste: taste, blocked: blocked)
     }
 
     private static let besides = Side.allCases.map(Spot.beside)
+    private static let furthers = [7.0, 15, 24].flatMap { away in Side.allCases.map { Spot.further($0, away) } }
     private static let alongs: [Spot] = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74].flatMap { t in
         [true, false].flatMap { above in [0.0, 9, 20].map { .along(t, above: above, away: $0) } }
     }
@@ -148,8 +161,8 @@ struct LabelLayout: Sendable {
     /// The place of each item that has one. `keeping` is where they are now: words move only for a reason.
     func places(for items: [Item], keeping: [String: Place] = [:]) -> [String: Place] {
         let items = items.sorted { ($0.rank, $0.id) < ($1.rank, $1.id) }
-        func choices(_ item: Item, short: Bool, clear: Double = Self.clear) -> [Choice] {
-            let spots = if case .node = item.subject { Self.besides } else { Self.alongs }
+        func choices(_ item: Item, short: Bool, clear: Double = Self.clear, isLast: Bool = false) -> [Choice] {
+            let spots = if case .node = item.subject { isLast ? Self.besides + Self.furthers : Self.besides } else { Self.alongs }
             return spots.compactMap { judge(item, Place(spot: $0, isShort: short), kept: keeping[item.id], clear: clear) }
         }
         var options = items.map { choices($0, short: false) }
@@ -192,7 +205,8 @@ struct LabelLayout: Sendable {
         }
         // Room may have opened since, and close is better than gone: the most telling first, with less room round them.
         for i in items.indices where hidden.contains(i) {
-            options[i] = choices(items[i], short: false, clear: Self.tight) + (items[i].short == nil ? [] : choices(items[i], short: true, clear: Self.tight))
+            options[i] = choices(items[i], short: false, clear: Self.tight, isLast: true)
+                + (items[i].short == nil ? [] : choices(items[i], short: true, clear: Self.tight, isLast: true))
             if let again = best(i, clear: Self.tight), again.blocked == 0 || items[i].isNeeded { chosen[i] = again.choice }
         }
         return Dictionary(uniqueKeysWithValues: zip(items, chosen).compactMap { item, choice in choice.map { (item.id, $0.place) } })

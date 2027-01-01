@@ -163,6 +163,11 @@ final class FilesWorkspace {
         linkNotice = nil
     }
 
+    /// The link leads somewhere else than Files.
+    func withdraw(_ link: FilesLink) {
+        if pendingLink == link { pendingLink = nil }
+    }
+
     /// Where `link` landed (``FilesLinkResolver/land(_:vaults:probe:)``). Ignored when another link replaced it.
     func finish(_ link: FilesLink, at landing: FilesLanding, vaultName: String?) {
         guard pendingLink == link else { return }

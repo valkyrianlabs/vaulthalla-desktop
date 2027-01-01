@@ -117,6 +117,39 @@ import simd
         #expect(layout.positions == was)
     }
 
+    /// Worth: catches a map that is another one after the app is opened again. Its servers are known at once, their vaults and
+    /// buckets only as each server answers, in any order.
+    @Test(arguments: [["s0", "s1", "s2"], ["s2", "s0", "s1"]])
+    func theNextRunFindsEverythingWhereItWas(order: [String]) throws {
+        var layout = RealmLayout()
+        var whole = Self.scene(servers: 3, vaults: 5)
+        whole.nodes.append(FlowNode(id: "bucket", name: "Shared", kind: .bucket))
+        whole.links += [FlowLink(from: "s0/1", to: "bucket"), FlowLink(from: "s1/1", to: "bucket")]
+        // A history, so the places are not the ones a fresh layout gives.
+        var first = whole
+        first.nodes.removeAll { $0.id.hasPrefix("s1") || $0.id == "bucket" }
+        layout.update(first)
+        layout.update(whole)
+        let was = layout.positions, kept = try JSONEncoder().encode(layout.memory)
+        #expect(was != Self.laidOut(whole).positions)
+
+        var next = RealmLayout(try JSONDecoder().decode(RealmLayout.Memory.self, from: kept))
+        func scene(_ answered: Set<String>) -> FlowScene {
+            var scene = whole
+            scene.nodes.removeAll { node in node.home.map { $0 != "mac" && !answered.contains($0) } ?? (node.kind == .bucket && answered.count < 2) }
+            let ids = Set(scene.nodes.map(\.id))
+            scene.links.removeAll { !ids.contains($0.from) || !ids.contains($0.to) }
+            return scene
+        }
+        next.update(scene([]))
+        for i in 1...3 { next.update(scene(Set(order.prefix(i)))) }
+        #expect(next.positions == was)
+        // Nor does an empty list on the way lose them.
+        next.update(FlowScene(nodes: whole.nodes.filter { $0.kind == .thisMac }))
+        next.update(whole)
+        #expect(next.positions == was)
+    }
+
     /// Worth: catches a layout that depends on hashing order, or creeps a little with every poll until nothing is where it
     /// was: the same nodes stand in the same places.
     @Test func figuresAndRunsDoNotMoveAnything() {

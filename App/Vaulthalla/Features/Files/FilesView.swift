@@ -133,6 +133,9 @@ private struct FilesScreen: View {
                                         ? "Your account can no longer open files in this vault."
                                         : "This vault is inactive."
                                 ) {
+                                    if choice.access == .manageOnly {
+                                        Button("Details") { model.showVault(choice.id, on: node.id) }.help("Its page, with settings")
+                                    }
                                     Button("Retry") { Task { await vaults.refresh() } }
                                     Button("Back to Vault List") { workspace.showVaultChooser() }
                                 }
@@ -462,6 +465,11 @@ private struct FilesScreen: View {
         }
         let queries = queries
         let vaultID = link.vault.vaultID
+        // Its files are closed to this account, its settings aren't: its page is where it opens.
+        if vaults.choices.first(where: { $0.id == vaultID })?.access == .manageOnly {
+            workspace.withdraw(link)
+            return model.showVault(vaultID, on: node.id)
+        }
         let landing = await FilesLinkResolver.land(link, vaults: known) { folder in
             await Self.probe(queries, vaultID: vaultID, folder: folder)
         }

@@ -94,7 +94,7 @@ nonisolated enum FindingsPreviewData: PreviewFeature {
         }
     }
 
-    private static func snapshot(catalog withCatalog: Bool) -> WsModel.HealthFindings {
+    static func snapshot(catalog withCatalog: Bool) -> WsModel.HealthFindings {
         let overview = PreviewData.overview
         let marks = marks.withLock { $0 }
         let findings = overview.attention.map { item in
