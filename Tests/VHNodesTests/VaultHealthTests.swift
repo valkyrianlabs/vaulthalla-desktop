@@ -138,7 +138,7 @@ import VHCore
         ("stalled|over|2", "The last run succeeded. 2 earlier runs that stopped are still on record."),
         ("error|said", "AccessDenied: no"),
         ("error|budget", "It reached this vault’s limit of GET requests in one run"),
-        ("error|ops", "4 operations failed in 24 hours"),
+        ("error|ops", "4 sync operations failed in 24 hours"),
         ("error", "The last run failed"),
         ("diverged", "The vault and its bucket don’t hold the same files"),
         ("warning|conflicts", "2 conflicts to decide about"),

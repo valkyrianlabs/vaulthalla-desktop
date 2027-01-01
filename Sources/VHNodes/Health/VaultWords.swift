@@ -104,7 +104,7 @@ public struct VaultWords: Sendable {
                     VaultReason((over ? "Before the last run, which succeeded: " : "") + reason.text, advice: reason.advice ?? next,
                                 place: reason.place ?? .syncSettings)
                 },
-                sync.failedOps24h > 0 ? VaultReason("\(count(sync.failedOps24h, "operation")) failed in 24 hours.") : nil,
+                sync.failedOps24h > 0 ? VaultReason("\(count(sync.failedOps24h, "sync operation")) failed in 24 hours.") : nil,
             ].compactMap(\.self).nonEmpty ?? [.init("The last run failed.", advice: next, place: .syncSettings)]
         case "diverged":
             return [.init("The vault and its bucket don’t hold the same files.",
@@ -115,7 +115,7 @@ public struct VaultWords: Sendable {
                                                          advice: "Nothing is overwritten until you choose which version to keep.", place: .conflicts) : nil,
                 sync.errorCount24h > 0 ? VaultReason("\(count(sync.errorCount24h, "run")) failed in 24 hours, the last one succeeded.")
                     : sync.errorCount7d > 0 ? VaultReason("\(count(sync.errorCount7d, "run")) failed in 7 days, the last one succeeded.")
-                    : sync.failedOps24h > 0 ? VaultReason("\(count(sync.failedOps24h, "operation")) failed in 24 hours, the last run succeeded.") : nil,
+                    : sync.failedOps24h > 0 ? VaultReason("\(count(sync.failedOps24h, "sync operation")) failed in 24 hours, the last run succeeded.") : nil,
                 sync.remoteIndexStale ? VaultReason("What is known of the bucket is older than it may be.") : nil,
                 sync.s3BudgetUnlimitedLegacy ? VaultReason("No limit is set under Request guardrails, so a run may send any number of requests.",
                                                            place: .syncSettings) : nil,
