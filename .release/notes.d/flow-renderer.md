@@ -1,4 +1,4 @@
-## Under the hood: a live picture of your servers
+## Under the hood: drawn on the GPU
 
-Desktop now contains a renderer that draws this Mac, its servers, their vaults and buckets as one live graph on the GPU, with
-particles that follow the real transfer rates, and a moving backdrop for page headers. No page shows either yet.
+The map and the page headers are drawn by Desktop's own Metal renderer. It stops while its window is in the background or
+covered, and holds still with Reduce Motion, in Low Power Mode and on a Mac that runs hot.

@@ -66,9 +66,10 @@ public final class FlowNavigator {
     public func fly(to id: FlowNode.ID?) { canvas?.fly(to: id) }
 
     func report(selected: FlowNode.ID?, place: CGPoint?, focused: FlowNode.ID?) {
-        if self.selected != selected { self.selected = selected }
+        // The place first: who watches the selection reads it.
         if self.place != place { self.place = place }
         if self.focused != focused { self.focused = focused }
+        if self.selected != selected { self.selected = selected }
     }
 }
 

@@ -12,6 +12,8 @@ struct HomeMap: View {
     @Environment(AppModel.self) private var model
     @State private var navigator = FlowNavigator()
     @State private var corner = CGSize.zero
+    /// Away from what the card is about. Flying closer doesn't change it: its vaults open away from this Mac too.
+    @State private var cardSide = Alignment.bottomTrailing
 
     var body: some View {
         let welcome = home.dashboard.welcome
@@ -38,6 +40,9 @@ struct HomeMap: View {
                         .transition(.opacity)
                 }
             }
+            .onChange(of: navigator.selected) {
+                if navigator.focused == nil { cardSide = (navigator.place?.x ?? 0) < 0.5 ? .bottomTrailing : .bottomLeading }
+            }
             // The map's own dark goes on behind the title.
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .animation(Motion.fade(), value: navigator.selected)
@@ -50,9 +55,6 @@ struct HomeMap: View {
             }
             #endif
     }
-
-    /// Away from what it is about.
-    private var cardSide: Alignment { (navigator.place?.x ?? 0) < 0.5 ? .bottomTrailing : .bottomLeading }
 
     private func open(_ id: FlowNode.ID) -> Bool {
         guard let target = home.realm.cards[id]?.target else { return false }

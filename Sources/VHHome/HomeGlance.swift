@@ -8,7 +8,7 @@ public struct HomeGlance: Sendable, Hashable {
     public var title: String
     /// The worst of what needs attention; `.ok` only with "All is well".
     public var tone: HomeDashboard.Tone
-    /// "All 3 servers online", "38 vaults", "1.16 TB stored", "No open conflicts": only what was reported.
+    /// "All 3 servers online", "38 vaults", "1.16 TB stored", "2 open conflicts": only what was reported.
     public var facts: [String]
 }
 
@@ -49,7 +49,7 @@ extension HomeDashboard {
             out.append(held == 0 ? "No vaults on this Mac" : "\(Self.count(held, "vault")) on this Mac")
         }
         if let used = servers?.usedBytes { out.append("\(ByteSize.text(used)) stored") }
-        if let open = servers?.openConflicts { out.append(open == 0 ? "No open conflicts" : Self.count(Int(open), "open conflict")) }
+        if let open = servers?.openConflicts, open > 0 { out.append(Self.count(Int(open), "open conflict")) }
         return out
     }
 

@@ -183,7 +183,7 @@ import VHVault
 
     @Test func factsAreOnlyWhatWasReported() {
         let servers = [Base.server(Base.a, .online, health: "healthy", vaults: 3, conflicts: 0), Base.server(Base.b, .online)]
-        #expect(HomeDashboard(local: nil, servers: servers).glance.facts == ["All 2 servers online", "3 vaults", "3 kB stored", "No open conflicts"])
+        #expect(HomeDashboard(local: nil, servers: servers).glance.facts == ["All 2 servers online", "3 vaults", "3 kB stored"])
         #expect(HomeDashboard(local: nil, servers: [Base.server(Base.a, .online)]).glance.facts == ["1 server online"])
     }
 

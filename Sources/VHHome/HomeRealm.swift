@@ -419,11 +419,10 @@ public struct HomeRealm: Sendable, Equatable {
                                      title: "\(HomeDashboard.count(broken, "mirrored vault")) stopped",
                                      message: "Changes wait until the mirror runs again.", target: .mirrors(pair.reporter)))
             }
-            var text = HomeDashboard.count(rows.count, "vault")
-            if broken > 0 { text += ", \(broken) stopped" } else if waiting > 0 { text += ", \(HomeDashboard.count(waiting, "change")) waiting" }
+            let text = broken > 0 ? "\(broken) stopped" : waiting > 0 ? "\(HomeDashboard.count(waiting, "change")) waiting" : HomeDashboard.count(rows.count, "vault")
             for (one, other) in [(from, to), (to, from)] {
                 let name = cards[other]?.name ?? ""
-                cards[one]?.facts.append(Fact(term: "Mirrors with \(name)", value: text))
+                cards[one]?.facts.append(Fact(term: "Mirror, \(name)", value: text))
             }
         }
     }
