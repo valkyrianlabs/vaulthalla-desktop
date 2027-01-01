@@ -49,6 +49,7 @@ nonisolated enum VaultPagePreviewData: PreviewFeature {
         case let ask as Ws.Stats.Vault.Shares.Payload: ask.vaultID
         case let ask as Ws.Stats.Vault.Pricing.Payload: ask.vaultID
         case let ask as Ws.Stats.Vault.Retention.Payload: ask.vaultID
+        case let ask as Ws.Stats.Vault.Recovery.Payload: ask.vaultID
         case let ask as Ws.Stats.Vault.Trends.Payload: ask.vaultID
         default: nil
         }
@@ -63,6 +64,7 @@ nonisolated enum VaultPagePreviewData: PreviewFeature {
         case .statsVaultShares: Ws.Stats.Vault.Shares.Response(stats: shares(id))
         case .statsVaultPricing: Ws.Stats.Vault.Pricing.Response(stats: pricing(id))
         case .statsVaultRetention: Ws.Stats.Vault.Retention.Response(stats: retention(id))
+        case .statsVaultRecovery: Ws.Stats.Vault.Recovery.Response(stats: backup(id))
         case .statsVaultTrends: Ws.Stats.Vault.Trends.Response(
             stats: trends(id, hours: (payload as? Ws.Stats.Vault.Trends.Payload)?.windowHours ?? 168))
         default: nil
@@ -94,6 +96,10 @@ nonisolated enum VaultPagePreviewData: PreviewFeature {
             var vault = vault
             vault.quotaBytes = PreviewData.vaults.first { $0.id == id }?.quota ?? 0
             vault.minFreeSpaceOk = true
+            if vault.type == "s3" {
+                (vault.providerLatencyAvgMs, vault.providerLatencyMaxMs) = (84, 1_310)
+                (vault.providerOpsTotal, vault.providerErrorsTotal) = (18_402, 3)
+            }
             vault.backendStatus = vault.active ? "healthy" : "degraded"
             return vault
         }
@@ -137,7 +143,7 @@ nonisolated enum VaultPagePreviewData: PreviewFeature {
         let files: Int64 = isNew ? 0 : 12_400
         return .init(
             vaultID: id, overallStatus: "healthy", encryptionStatus: "encrypted", currentKeyVersion: 2, keyAgeDays: 118,
-            trashedKeyVersionsCount: 1, fileCount: files, filesCurrentKeyVersion: files, filesLegacyKeyVersion: 0,
+            trashedKeyVersionsCount: 1, fileCount: files, filesCurrentKeyVersion: files - (id == 3 ? 212 : 0), filesLegacyKeyVersion: id == 3 ? 212 : 0,
             filesUnknownKeyVersion: 0, unauthorizedAccessAttempts24h: 0, rateLimitedAttempts24h: 0, integrityCheckStatus: "not_available",
             checkedAt: now)
     }
@@ -169,6 +175,15 @@ nonisolated enum VaultPagePreviewData: PreviewFeature {
         (stats.vaultID, stats.scope) = (id, "vault")
         if isNew { (stats.trashedFilesCount, stats.trashedBytesTotal) = (0, 0) }
         return stats
+    }
+
+    private static func backup(_ id: Int64) -> WsModel.VaultRecoveryStats {
+        let isSet = PreviewData.storage.vaults.contains { $0.vaultID == id && $0.type == "s3" }, bad = id == 3 && fails
+        let last = now - (bad ? 31 * 3_600 : 540)
+        return .init(vaultID: id, backupPolicyPresent: isSet, backupEnabled: isSet, backupStatus: bad ? "error" : isSet ? "idle" : "unknown",
+                     backupIntervalSeconds: isSet ? 900 : 0, lastBackupAt: isNew ? nil : last, lastSuccessAt: isNew ? nil : last,
+                     nextExpectedBackupAt: isNew ? nil : last + 900, backupStale: bad, missedBackupCountEstimate: bad ? 123 : 0,
+                     retryCount: 0, recoveryReadiness: bad ? "failing" : isSet ? "ready" : "unknown", checkedAt: now)
     }
 
     private static func trends(_ id: Int64, hours: Int64) -> WsModel.StatsTrends {

@@ -15,6 +15,8 @@ struct NodePage<Content: View>: View {
     var showsArt = false
     /// ``NodeArt/isLit``.
     var isLit = true
+    /// The health page this is: its header stays in place while it scrolls, and speaks of that page's check only.
+    var healthPage: HealthPage?
     @ViewBuilder var content: Content
 
     @Environment(AppModel.self) private var model
@@ -26,14 +28,22 @@ struct NodePage<Content: View>: View {
                 ArtHeader(height: 184) { header } backdrop: { NodeArt(node: node, scroll: scroll, isLit: isLit) }
             }
             VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
-                if !showsArt { header }
+                if !showsArt, healthPage == nil { header }
                 content
             }
             .padding([.horizontal, .bottom], Theme.pagePadding)
-            .padding(.top, showsArt ? Theme.stackSpacing : Theme.pagePadding)
+            .padding(.top, showsArt || healthPage != nil ? Theme.stackSpacing : Theme.pagePadding)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollContentBackground(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if healthPage != nil, !showsArt {
+                header
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.vertical, 14)
+                    .pinnedBar()
+            }
+        }
         .follows(showsArt ? scroll : nil, height: 184)
     }
 
@@ -42,7 +52,7 @@ struct NodePage<Content: View>: View {
                       subtitle: subtitle ?? section.summary) {
             let status = model.status(for: node)
             HStack(spacing: 6) {
-                NodeHealthPill(node: node)
+                NodeHealthPill(node: node, page: healthPage)
                 if model.incompatibility(for: node) != nil {
                     StatusBadge(label: "Incompatible", tone: .danger)
                 }
@@ -50,6 +60,15 @@ struct NodePage<Content: View>: View {
             }
             .onArt(showsArt)
         }
+    }
+}
+
+extension View {
+    /// A bar at the top of a page, which scrolls away under it.
+    func pinnedBar() -> some View {
+        frame(maxWidth: .infinity)
+            .background(Color.canvas)
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 }
 

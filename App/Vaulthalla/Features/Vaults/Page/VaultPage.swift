@@ -363,6 +363,7 @@ private struct VaultTrends: View {
 
     @AppStorage("vaultTrendsOpen") private var isOpen = false
     @State private var hours: Int64 = 168
+    @State private var crosshair = TrendCrosshair()
 
     #if DEBUG
     private static let debugHours = Int64(UserDefaults.standard.integer(forKey: "VHDebugVaultTrends"))
@@ -383,6 +384,7 @@ private struct VaultTrends: View {
         } content: {
             content(reader.trends(hours: hours)).id(hours).transition(.opacity)
         }
+        .environment(\.trendCrosshair, crosshair)
         .animation(Motion.fade(.base), value: hours)
         #if DEBUG
         .onAppear { if Self.debugHours > 0 { hours = Self.debugHours } }

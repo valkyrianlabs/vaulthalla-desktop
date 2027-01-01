@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import SwiftUI
 import VHNodes
 
@@ -138,11 +140,13 @@ struct Placeholder: View {
     }
 }
 
-/// The page follows the server as it goes. The one thing that keeps moving, and still under Reduce Motion.
+/// The page follows the server as it goes. The one thing that keeps moving, and only in front of somebody: it is still in a
+/// window that isn't active, under Reduce Motion and while the Mac saves power.
 struct LiveMarker: View {
     var help: String
 
-    @State private var expanded = false
+    @Environment(\.appearsActive) private var isInFront
+    @State private var isStill = Motion.isStill
 
     var body: some View {
         HStack(spacing: 7) {
@@ -150,20 +154,35 @@ struct LiveMarker: View {
                 .fill(Color.statusOk)
                 .frame(width: 6, height: 6)
                 .background {
-                    if let loop = Motion.loop {
-                        Circle()
-                            .stroke(Color.statusOk.opacity(expanded ? 0 : 0.7), lineWidth: 1)
-                            .scaleEffect(expanded ? 2.4 : 1)
-                            .animation(loop, value: expanded)
-                            .onAppear { expanded = true }
-                            .onDisappear { expanded = false }
-                    }
+                    // Taken away rather than stopped: an animation that repeats for ever ends with its view.
+                    if isInFront, !isStill, let loop = Motion.loop { LiveRing(loop: loop) }
                 }
+                .onReceive(Self.changes) { _ in isStill = Motion.isStill }
             Text("Live")
         }
         .help(help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Live. \(help)")
+    }
+
+    /// What `Motion.isStill` depends on and no view hears of by itself. The power state is told on any thread.
+    private static let changes = NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+        .merge(with: NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification),
+               NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification))
+        .receive(on: DispatchQueue.main)
+}
+
+private struct LiveRing: View {
+    var loop: Animation
+
+    @State private var expanded = false
+
+    var body: some View {
+        Circle()
+            .stroke(Color.statusOk.opacity(expanded ? 0 : 0.7), lineWidth: 1)
+            .scaleEffect(expanded ? 2.4 : 1)
+            .animation(loop, value: expanded)
+            .onAppear { expanded = true }
     }
 }
 

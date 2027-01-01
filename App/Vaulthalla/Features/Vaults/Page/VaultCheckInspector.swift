@@ -227,6 +227,10 @@ struct VaultCheckInspector: View {
             .monospacedDigit()
     }
 
+    private static let words = VaultWords()
+
+    private func more(_ items: [VaultFigure]?) -> [(String, String?)] { (items ?? []).map { ($0.term, $0.value) } }
+
     private func moment(_ epoch: Int64?) -> String? {
         epoch.map { FindingWords.moment(Date(timeIntervalSince1970: TimeInterval($0))) }
     }
@@ -249,7 +253,7 @@ struct VaultCheckInspector: View {
                     ("Sent", "\(Format.bytes(sync.bytesUp24h)) in 24 hours"),
                     ("Received", "\(Format.bytes(sync.bytesDown24h)) in 24 hours"),
                     ("Conflicts", sync.conflictCountOpen > 0 ? Format.count(sync.conflictCountOpen) : nil),
-                ])
+                ] + more(Self.words.syncFigures(sync)))
             }
         }
         if reader.subject.hasBucket, queries.showsBuckets, vault.hasSeveralBuckets {
@@ -264,7 +268,7 @@ struct VaultCheckInspector: View {
         let capacity = readings.base.value?.capacity
         let backend = readings.storage.value
         section("Figures") {
-            VaultStorageFigures(reader: reader) { trash in
+            VaultLookedAt(command: .statsVaultRetention, query: reader.retention, queries: queries) { answer in
                 figures([
                     ("Stored", (capacity?.logicalSize ?? backend?.vaultSizeBytes).map(Format.bytes)),
                     ("On disk", capacity.map { Format.bytes($0.physicalSize) }),
@@ -272,8 +276,7 @@ struct VaultCheckInspector: View {
                     ("Folders", capacity.map { Format.count($0.directoryCount) }),
                     ("Largest file", capacity.flatMap { $0.fileCount > 0 ? Format.bytes($0.largestFileSize) : nil }),
                     ("Quota", vault.quota > 0 ? Format.bytes(vault.quota) : "Unlimited"),
-                    ("In trash", trash),
-                ])
+                ] + more(backend.map(Self.words.storageFigures)) + more(answer?.stats.map(Self.words.retentionFigures)))
             }
         }
         if let types = capacity?.topFileExtensions.filter({ $0.value > 0 && !$0.key.isEmpty }), !types.isEmpty {
@@ -330,16 +333,19 @@ struct VaultCheckInspector: View {
     private var protection: some View {
         let (security, recovery) = (readings.security.value, readings.recovery.value)
         section("Figures") {
-            figures([
-                ("Encryption", security.map { Format.words($0.encryptionStatus) }),
-                ("Key version", security?.currentKeyVersion.map { version in
-                    "v\(version)" + (security?.keyAgeDays.map { ", \(FindingWords.duration($0 * 86_400)) old" } ?? "")
-                }),
-                ("Key backup", readings.key.value?.fact),
-                ("Recovery", recovery?.modeText),
-                ("Local versions", recovery.map { $0.localVersioning.enabled ? $0.localVersioning.keepLast.map { "Keep last \($0)" } ?? "On" : "Off" }),
-                ("Snapshots", recovery.map { $0.snapshots.count == 0 ? "None" : "\(Format.count($0.snapshots.count)), \(Format.bytes($0.snapshots.storedBytes))" }),
-            ])
+            VaultLookedAt(command: .statsVaultRecovery, query: reader.backup, queries: queries) { backup in
+                figures([
+                    ("Encryption", security.map { Format.words($0.encryptionStatus) }),
+                    ("Key version", security?.currentKeyVersion.map { version in
+                        "v\(version)" + (security?.keyAgeDays.map { ", \(FindingWords.duration($0 * 86_400)) old" } ?? "")
+                    }),
+                ] + more(security.map(Self.words.encryptionFigures)) + [
+                    ("Key backup", readings.key.value?.fact),
+                    ("Recovery", recovery?.modeText),
+                    ("Local versions", recovery.map { $0.localVersioning.enabled ? $0.localVersioning.keepLast.map { "Keep last \($0)" } ?? "On" : "Off" }),
+                    ("Snapshots", recovery.map { $0.snapshots.count == 0 ? "None" : "\(Format.count($0.snapshots.count)), \(Format.bytes($0.snapshots.storedBytes))" }),
+                ] + more(backup?.stats.map(Self.words.backupFigures)))
+            }
         }
         if let detail = readings.key.value?.detail, readings.key.value?.state == .healthy {
             Text(detail).foregroundStyle(.fgMuted).fixedSize(horizontal: false, vertical: true)
@@ -376,8 +382,7 @@ struct VaultCheckInspector: View {
                 figures([
                     ("Spend", CostFormat.money(stats.currentMonthlySpend, stats.currency) ?? CostFormat.notEstimated),
                     ("Projected", CostFormat.money(stats.projectedMonthlySpend, stats.currency)),
-                    ("Budgets", Format.count(stats.activePolicies)),
-                ])
+                ] + more(Self.words.costFigures(stats)))
             }
         }
     }
@@ -399,20 +404,18 @@ struct VaultCheckInspector: View {
     }
 }
 
-/// The storage figures with the trash in them, which is only asked for while they are looked at.
-private struct VaultStorageFigures<Content: View>: View {
-    var reader: VaultReader
-    @ViewBuilder var content: (String?) -> Content
+/// Figures with an answer in them that is only asked for while they are looked at. Without it they are shown all the same.
+private struct VaultLookedAt<R: WsRequest, Content: View>: View {
+    var command: WsCommand
+    var query: NodeQuery<R>
+    var queries: NodeQueries
+    @ViewBuilder var content: (R.Response?) -> Content
 
     var body: some View {
-        if reader.queries.supports(command: .statsVaultRetention) == .no {
+        if queries.supports(command: command) == .no {
             content(nil)
         } else {
-            let query = reader.retention
-            content(query.value?.stats.map {
-                $0.trashedFilesCount == 0 ? "Empty" : "\(Format.count($0.trashedFilesCount)) file\($0.trashedFilesCount == 1 ? "" : "s"), \(Format.bytes($0.trashedBytesTotal))"
-            })
-            .observing(query)
+            content(query.value).observing(query)
         }
     }
 }

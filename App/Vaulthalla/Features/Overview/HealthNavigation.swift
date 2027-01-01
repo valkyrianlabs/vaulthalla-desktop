@@ -2,9 +2,9 @@ import Foundation
 import VHContract
 import VHNodes
 
-/// The Overview's pages: the summary and the web console's four Health drill-downs.
+/// The Overview's pages: the summary and the web console's five Health drill-downs.
 nonisolated enum HealthPage: String, CaseIterable, Identifiable, Codable, Sendable {
-    case summary, runtime, filesystem, storage, activity
+    case summary, runtime, filesystem, storage, database, activity
 
     var id: Self { self }
 
@@ -14,6 +14,7 @@ nonisolated enum HealthPage: String, CaseIterable, Identifiable, Codable, Sendab
         case .runtime: "Runtime"
         case .filesystem: "Filesystem"
         case .storage: "Storage"
+        case .database: "Database"
         case .activity: "Activity"
         }
     }
@@ -24,6 +25,7 @@ nonisolated enum HealthPage: String, CaseIterable, Identifiable, Codable, Sendab
         case .runtime: "cpu"
         case .filesystem: "folder.badge.gearshape"
         case .storage: "externaldrive"
+        case .database: "cylinder.split.1x2"
         case .activity: "chart.xyaxis.line"
         }
     }
@@ -33,20 +35,30 @@ nonisolated enum HealthPage: String, CaseIterable, Identifiable, Codable, Sendab
         case .summary: "Health, storage and activity for this node."
         case .runtime: "Services, protocols and dependencies, worker pools and connected sessions."
         case .filesystem: "FUSE operations and their errors, the filesystem cache and the preview cache."
-        case .storage: "Vault backends, the database and retention cleanup."
+        case .storage: "Vault backends, the trash and retention cleanup."
+        case .database: "What the server’s database holds and how busy it is."
         case .activity: "The operation queue, recent failures and trends over time."
         }
     }
 
-    /// The overview sections whose severity this page shows (`stats.dashboard.overview` section ids).
-    var sectionIDs: [String] {
+    /// The check the page is about; nil for the summary, which is about them all.
+    var check: HealthCheck? {
         switch self {
-        case .summary: []
-        case .runtime: ["runtime"]
-        case .filesystem: ["filesystem"]
-        case .storage: ["storage"]
-        case .activity: ["operations", "trends"]
+        case .summary: nil
+        case .runtime: .runtime
+        case .filesystem: .filesystem
+        case .storage: .storage
+        case .database: .database
+        case .activity: .operations
         }
+    }
+
+    /// The checks whose findings the server sends here too: what is wrong with a sync or a bucket is raised by the storage card.
+    var alsoShows: [HealthCheck] { self == .storage ? [.sync] : [] }
+
+    func mark(_ reading: HealthReading) -> HealthPageMark? {
+        guard let check, let findings = reading.findings else { return nil }
+        return HealthPageMark(check, also: alsoShows, rows: reading.rows, findings: findings.findings)
     }
 }
 
@@ -59,6 +71,7 @@ nonisolated enum HealthAnchor: String, CaseIterable, Sendable {
     case fsCache = "fs-cache"
     case httpCache = "http-cache"
     case storageBackend = "storage-backend"
+    case restoredServer = "restored-server"
     case database
     case retention
     case operationQueue = "operation-queue"
@@ -68,7 +81,8 @@ nonisolated enum HealthAnchor: String, CaseIterable, Sendable {
         switch self {
         case .systemHealth, .threadPools, .connections: .runtime
         case .fuse, .fsCache, .httpCache: .filesystem
-        case .storageBackend, .database, .retention: .storage
+        case .storageBackend, .restoredServer, .retention: .storage
+        case .database: .database
         case .operationQueue, .trends: .activity
         }
     }
@@ -82,7 +96,7 @@ nonisolated enum HealthAnchor: String, CaseIterable, Sendable {
         case .fuse: "system.fuse"
         case .fsCache: "system.fs_cache"
         case .httpCache: "system.http_cache"
-        case .storageBackend: "system.storage"
+        case .storageBackend, .restoredServer: "system.storage"
         case .database: "system.db"
         case .retention: "system.retention"
         case .operationQueue: "system.operations"
@@ -154,6 +168,8 @@ nonisolated enum HealthRoute: Equatable {
         let pageName = path.dropFirst("/health".count).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         if pageName.isEmpty { return .health(anchor?.page ?? .summary, anchor) }
         guard let page = HealthPage(rawValue: pageName) else { return nil }
+        // The database had its place on the Storage page; older servers still link there.
+        if anchor == .database { return .health(.database, anchor) }
         return .health(page, anchor)
     }
 }
