@@ -57,6 +57,54 @@ struct InspectorButton: View {
     }
 }
 
+/// In a list's row: takes the system's highlight off as the row is laid out for the first time. Without an animation, as under Reduce
+/// Motion, a list builds its new rows while they are laid out to be drawn, after ``vaulthallaSelection(_:slides:isCursor:)`` had its
+/// turn, and the selected one was bright for a frame or two.
+struct QuietRow: NSViewRepresentable {
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ probe: Probe, context: Context) { probe.needsLayout = true }
+
+    final class Probe: NSView {
+        override var wantsUpdateLayer: Bool { true }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            (needsLayout, needsDisplay) = (true, true)
+        }
+
+        override func layout() {
+            super.layout()
+            quiet()
+        }
+
+        override func updateLayer() { quiet() }
+
+        private func quiet() {
+            var view = superview
+            while let next = view, !(next is NSTableRowView) { view = next.superview }
+            (view as? NSTableRowView)?.quiet()
+        }
+    }
+}
+
+extension NSTableRowView {
+    /// Without the system's highlight.
+    fileprivate func quiet() {
+        if selectionHighlightStyle != .none { selectionHighlightStyle = .none }
+        // A row that was selected when it was built keeps the highlight it was built with.
+        for highlight in subviews where highlight is NSVisualEffectView && !highlight.isHidden { highlight.isHidden = true }
+    }
+}
+
 /// Finds the `NSTableView` SwiftUI put beside it, turns its own highlight off, draws the selection behind its
 /// rows and fits its columns to its width. SwiftUI has no say over any of that on macOS.
 private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
@@ -122,13 +170,7 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
         // Row by row: `table.selectionHighlightStyle` makes the table build its rows anew, outside SwiftUI's update, and
         // a cell that reads the model from its environment then finds none and brings the app down.
         private func quiet() {
-            table?.enumerateAvailableRowViews { row, _ in Self.quiet(row) }
-        }
-
-        private static func quiet(_ row: NSTableRowView) {
-            if row.selectionHighlightStyle != .none { row.selectionHighlightStyle = .none }
-            // A row that was selected when it was built keeps the highlight it was built with.
-            for highlight in row.subviews where highlight is NSVisualEffectView && !highlight.isHidden { highlight.isHidden = true }
+            table?.enumerateAvailableRowViews { row, _ in row.quiet() }
         }
 
         /// A table that scrolls to a row selected before it showed puts that row's inset edge at its own: every column

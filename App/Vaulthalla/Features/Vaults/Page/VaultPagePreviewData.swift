@@ -90,6 +90,8 @@ nonisolated enum VaultPagePreviewData: PreviewFeature {
             checkedAt: now)
     }
 
+    private static func size(_ id: Int64) -> Int64 { PreviewData.storage.vaults.first { $0.vaultID == id }?.vaultSizeBytes ?? 0 }
+
     private static func storage(_ id: Int64) -> WsModel.StorageBackendStats {
         var stats = PreviewData.storage
         stats.vaults = stats.vaults.filter { $0.vaultID == id }.map { vault in
@@ -140,7 +142,7 @@ nonisolated enum VaultPagePreviewData: PreviewFeature {
     }
 
     private static func security(_ id: Int64) -> WsModel.VaultSecurity {
-        let files: Int64 = isNew ? 0 : 12_400
+        let files: Int64 = isNew ? 0 : size(id) / 3_100_000
         return .init(
             vaultID: id, overallStatus: "healthy", encryptionStatus: "encrypted", currentKeyVersion: 2, keyAgeDays: 118,
             trashedKeyVersionsCount: 1, fileCount: files, filesCurrentKeyVersion: files - (id == 3 ? 212 : 0), filesLegacyKeyVersion: id == 3 ? 212 : 0,
@@ -195,13 +197,15 @@ nonisolated enum VaultPagePreviewData: PreviewFeature {
             })
         }
         let wave = { (t: Double, period: Double) in (sin(t * .pi * 2 * period) + 1) / 2 }
-        let size = Double(PreviewData.storage.vaults.first { $0.vaultID == id }?.vaultSizeBytes ?? 0)
+        let size = Double(size(id))
+        // Ends at what `sync` says of the last day.
+        let moved = Double(sync(id).bytesTotal24h)
         let bad = id == 3 && fails, grown = Double(hours) / 720 * 0.3
         return .init(scope: "vault", vaultID: id, windowHours: hours, series: isNew ? [] : [
             serie("capacity_logical_size", "Logical size", "bytes") { size * (1 - grown * (1 - $0) - 0.004 * wave($0, 9)) },
             serie("capacity_physical_size", "Physical size", "bytes") { size * 1.025 * (1 - grown * (1 - $0)) },
             serie("activity_mutations_24h", "Mutations 24h", "count") { (12 + 60 * wave($0, 3) * wave($0, 11)).rounded() },
-            serie("sync_bytes_24h", "Sync bytes 24h", "bytes") { bad && $0 > 0.4 ? 0 : 3e8 + 2.1e10 * wave($0, 2) * wave($0, 7) },
+            serie("sync_bytes_24h", "Sync bytes 24h", "bytes") { bad && $0 > 0.4 ? 0 : moved * (0.06 + 3.76 * wave($0, 2) * wave($0, 7)) },
             serie("sync_errors_24h", "Sync errors 24h", "count") { bad ? (14 * max(0, ($0 - 0.4) / 0.6)).rounded() : 0 },
             serie("sync_failed_ops_24h", "Failed sync ops 24h", "count") { bad ? (42 * max(0, ($0 - 0.4) / 0.6)).rounded() : 0 },
             serie("retention_trash_bytes", "Trash bytes", "bytes") { 2.3e9 * (0.4 + 0.6 * wave($0, 2)) },

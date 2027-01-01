@@ -146,7 +146,7 @@ private struct StorageBody: View {
             Text(vault.vaultName.isEmpty ? "Vault \(vault.vaultID)" : vault.vaultName)
                 .fontWeight(.medium).foregroundStyle(vault.active ? .fg : .fgSubtle)
         },
-        DataColumn("type", "Backend", width: .flexible(min: 64, weight: 0.6), sortKey: { .text($0.type) }) { vault in
+        DataColumn("type", "Backend", width: .flexible(min: 78, weight: 0.6), sortKey: { .text($0.type) }) { vault in
             Text(vault.type.uppercased()).font(.secondaryText.weight(.medium)).foregroundStyle(.fgMuted)
         },
         DataColumn("status", "Status", width: .flexible(min: 96), sortKey: { vault in

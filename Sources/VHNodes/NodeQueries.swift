@@ -143,6 +143,9 @@ public final class NodeQueries {
         for (key, _) in oldest.prefix(entries.count - configuration.capacity + 1) { entries[key] = nil }
     }
 
+    /// Whether something a view shows has no answer yet: what is on screen still grows. Not observed.
+    public var isFirstLoading: Bool { entries.values.contains { $0.isObserved && $0.isFirstLoading } }
+
     /// Queries held (tests).
     var cachedCount: Int { entries.count }
 
@@ -379,6 +382,7 @@ private extension WsError {
 protocol QueryEntry: AnyObject {
     var isObserved: Bool { get }
     var isFetching: Bool { get }
+    var isFirstLoading: Bool { get }
     var lastObserved: Duration { get }
     func invalidate()
     func refetch()
@@ -387,6 +391,11 @@ protocol QueryEntry: AnyObject {
 
 extension NodeQuery: QueryEntry {
     var isObserved: Bool { !observers.isEmpty }
+
+    var isFirstLoading: Bool {
+        if case .loading = state { return true }
+        return false
+    }
 
     func refetch() {
         Task { await refresh() }

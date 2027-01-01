@@ -4,12 +4,13 @@
 # where there is one. It catches AppKit layout loops (for example a Table's column
 # minimums fighting an inspector) that unit tests and fixed-size previews miss.
 #
-#   tools/ui/sweep.sh [path/to/Vaulthalla.app] [output dir] [window sizes, "980x640 1100x700 1600x1000"]
+#   tools/ui/sweep.sh [path/to/Vaulthalla.app] [output dir] [window sizes, "980x640 1100x700 1600x1000"] [names, as a regular expression]
 set -u
 app="${1:-build/DerivedData.noindex/Build/Products/Debug/Vaulthalla.app}/Contents/MacOS/Vaulthalla"
 out="${2:-$(mktemp -d "${TMPDIR:-/tmp}/vh-sweep.XXXXXX")}"
 mkdir -p "$out"
-sections="all allKeys 1:overview 1:overview:runtime 1:overview:filesystem 1:overview:storage 1:overview:activity 1:files 1:vaults 1:mirroredVaults 1:credentials 1:shares 1:lockboxes 1:access 1:syncConflicts 1:cost 1:s3Gateway 1:recoveryKeys 1:devices 1:audit 0:overview"
+only="${4:-.}"
+sections="all allKeys 1:overview 1:overview:runtime 1:overview:filesystem 1:overview:storage 1:overview:database 1:overview:activity 1:files 1:vaults 1:mirroredVaults 1:credentials 1:shares 1:lockboxes 1:access 1:syncConflicts 1:cost 1:s3Gateway 1:recoveryKeys 1:devices 1:audit 0:overview"
 # Home's map and list (HomePreviewData): what follows the colon goes to the app as it is.
 homes=(
     "quiet:-VHDebugHome quiet"
@@ -38,6 +39,7 @@ failures=0
 # every column of its table, or the state the keys leave: "state=all=true,node=1"> <flags...>
 shoot() {
     local name="$1" others="$2" png="$out/$size-$1.png" missing="" status kind said
+    [[ $1 =~ $only ]] || return 0
     shift 2
     for kind in "" sheet. sheet2. popover. palette.; do rm -f "${png%png}${kind}png"; done
     # Without saved state: after a crash macOS asks whether to reopen the windows, and every later render would wait there.
@@ -73,9 +75,32 @@ for size in ${3:-980x640 1100x700 1600x1000}; do
         shoot "home-${home%%:*}" "" -VHDebugSelect home "${flags[@]}" -VHDebugSnapshotDelay 6
     done
     for section in $sections; do
-        # These fit the smallest window; the others keep more columns than it has room for.
-        case "$section" in allKeys | 1:lockboxes | 1:syncConflicts | 1:s3Gateway | 1:recoveryKeys) whole=table ;; *) whole="" ;; esac
+        # Every table fits the smallest window.
+        case "$section" in
+            allKeys | 1:lockboxes | 1:syncConflicts | 1:s3Gateway | 1:recoveryKeys | 1:vaults | 1:mirroredVaults | 1:credentials | 1:shares | \
+                1:access | 1:devices) whole=table ;;
+            *) whole="" ;;
+        esac
         shoot "${section//:/-}" "$whole" -VHDebugSelect "$section"
+    done
+    # Tables in another tab or scope, and scrolled: whole too, and without a grey band above their header.
+    for state in "access-users:-VHDebugSelect 1:access -VHDebugAccessTab users" "devices-all:-VHDebugSelect 1:devices -VHDebugDevicesScope all" \
+        "devices-down:-VHDebugSelect 1:devices -VHDebugScroll 700" "mirrors-down:-VHDebugSelect 1:mirroredVaults -VHDebugScroll 700" \
+        "gateway-keys:-VHDebugSelect 1:s3Gateway -VHDebugGatewayTab keys" "gateway-buckets:-VHDebugSelect 1:s3Gateway -VHDebugGatewayTab buckets"; do
+        read -ra flags <<<"${state#*:}"
+        shoot "table-${state%%:*}" table "${flags[@]}"
+    done
+    # A health page's own states: the header that stays, the gap and the crosshair in the trends, a restored server, and the
+    # first page's answer once its header has scrolled away.
+    for state in "activity-failures:-VHDebugSelect 1:overview:activity -VHDebugHealth failures" \
+        "trends:-VHDebugSelect 1:overview:/health/activity#trends -VHDebugTrendHours 24 -VHDebugTrendGap YES -VHDebugCrosshair 0.27" \
+        "storage-restored:-VHDebugSelect 1:overview:storage -VHDebugHealth restored" \
+        "database-quiet:-VHDebugSelect 1:overview:database -VHDebugHealth quiet" "database-many:-VHDebugSelect 1:overview:database -VHDebugHealth many" \
+        "database-down:-VHDebugSelect 1:overview:database -VHDebugHealth quiet -VHDebugScroll 400" \
+        "summary-down:-VHDebugSelect 1:overview -VHDebugScroll 500" "denied:-VHDebugSelect 3:overview" \
+        "all-down:-VHDebugSelect all -VHDebugScroll 400"; do
+        read -ra flags <<<"${state#*:}"
+        shoot "page-${state%%:*}" "" "${flags[@]}"
     done
     # The sidebar: a server entered, its switcher open, with something typed and with another server unfolded in it; the list of
     # servers with one of them looked at, from Home and from All Nodes with another server the current one.

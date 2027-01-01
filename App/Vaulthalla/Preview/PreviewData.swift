@@ -306,9 +306,9 @@ nonisolated enum PreviewData {
                 metric("fuse", "FUSE", "mounted"), metric("s3_gateway", "S3 Gateway", "running"),
             ]),
             card("system.threadpools", "runtime", "Thread Pools", "healthy", [
-                metric("pressure", "Max Pressure", "18%", 0.18), metric("queue", "Queue", "0", 0),
+                metric("pressure", "Max Pressure", "18%", 0.18), metric("queue", "Queue", "3", 3),
                 metric("saturated", "Saturated", "0", 0), metric("workers", "Workers", "48", 48),
-                metric("busy", "Busy", "3", 3), metric("pools", "Pools", "6", 6),
+                metric("busy", "Busy", "7", 7), metric("pools", "Pools", "6", 6),
             ], series: series([4, 6, 5, 9, 7, 12, 8, 6, 10, 18, 11, 7])),
             card("system.connections", "runtime", "Connection Health", "healthy", [
                 metric("sessions", "Sessions", "7", 7), metric("unauthenticated", "Unauth", "0", 0),

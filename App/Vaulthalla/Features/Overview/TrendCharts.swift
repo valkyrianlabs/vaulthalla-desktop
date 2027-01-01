@@ -9,7 +9,7 @@ import VHNodes
 struct ServerTrendsSection: View {
     var queries: NodeQueries
     var reading: HealthReading
-    /// The charts to show; nil for all of them and any other series.
+    /// The series to chart; nil for all of them and any other.
     var only: Set<String>?
 
     @State private var windowHours: Int64 = 168
@@ -346,7 +346,8 @@ private struct TrendsBody: View {
     var body: some View {
         if let stats, !stats.series.isEmpty {
             let window = DayTrends.window(stats)
-            let charts = TrendCharts.recorded(in: stats).filter { chart in only.map { only in chart.series.contains { only.contains($0.key) } } ?? true }
+            let charts = TrendCharts.recorded(in: stats)
+                .map { (title: $0.title, series: $0.series.filter { only?.contains($0.key) ?? true }) }.filter { !$0.series.isEmpty }
             let events = happened.map { TrendEvents($0, in: window) }
             let moments = events?.moments ?? []
             let focus = model.healthTarget(on: .trends)

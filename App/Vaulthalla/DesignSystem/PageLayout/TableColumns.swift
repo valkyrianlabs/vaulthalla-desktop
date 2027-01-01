@@ -45,12 +45,12 @@ nonisolated enum ShareColumn: TableColumnSet {
 
     var width: ColumnWidth {
         switch self {
-        case .link: .init(170, 202)
+        case .link: .init(162, 202)
         case .vault: .init(84, 96)
-        case .gives: .init(140, 150)
+        case .gives: .init(136, 150)
         case .state: .init(100, 120)
         case .expires: .init(90, 112)
-        case .downloads: .init(100, 146)
+        case .downloads: .init(112, 146)
         case .lastAccess: .init(90, 112)
         case .created: .init(100, 124)
         }
@@ -105,12 +105,12 @@ nonisolated enum MirrorColumn: TableColumnSet {
 
     var width: ColumnWidth {
         switch self {
-        case .vault: .init(170, 212)
+        case .vault: .init(156, 212)
         case .server: .init(78, 146, max: 224)
         case .role: .init(96, 112, max: 146)
-        case .state: .init(156, 292)
-        case .pending: .init(70, 80, max: 100)
-        case .confirmed: .init(86, 156, max: 202)
+        case .state: .init(166, 292)
+        case .pending: .init(60, 80, max: 100)
+        case .confirmed: .init(100, 156, max: 202)
         case .link: .init(110, 124, max: 156)
         }
     }
@@ -144,13 +144,14 @@ nonisolated enum DeviceColumn: TableColumnSet {
 
     var width: ColumnWidth {
         switch self {
-        case .name: .init(246, 336)
+        case .name: .init(236, 336)
         case .owner: .init(78, 124)
         case .platform: .init(68, 90)
         case .appVersion: .init(78, 100)
-        case .paired: .init(90, 112)
-        case .lastSeen: .init(90, 112)
-        case .lastIP: .init(90, 124)
+        case .paired: .init(78, 112)
+        // An address keeps its last figures.
+        case .lastSeen: .init(104, 112)
+        case .lastIP: .init(104, 124)
         case .deviceID: .init(112, 134)
         }
     }

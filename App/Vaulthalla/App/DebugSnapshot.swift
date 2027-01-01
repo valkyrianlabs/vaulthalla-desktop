@@ -296,10 +296,10 @@ enum DebugSnapshot {
         }
     }
 
-    /// For tools/ui/sweep.sh: how far a table's columns reach past its edge, and how much narrower they may still get.
+    /// For tools/ui/sweep.sh: how far a table or its columns reach past its edge, and how much narrower they may still get.
     private static func tellTables(in content: NSView) {
         for table in descendants(of: content, ofType: NSTableView.self) where table.headerView != nil && table.numberOfColumns > 1 {
-            let past = table.rect(ofColumn: table.numberOfColumns - 1).maxX - (table.enclosingScrollView?.contentView.bounds.width ?? 0)
+            let past = max(table.rect(ofColumn: table.numberOfColumns - 1).maxX, table.frame.maxX) - (table.enclosingScrollView?.contentView.bounds.width ?? 0)
             let give = table.tableColumns.reduce(0) { $0 + max(0, $1.width - $1.minWidth) }
             print("VHDebugTable past=\(Int(max(0, past))) give=\(Int(give))")
         }

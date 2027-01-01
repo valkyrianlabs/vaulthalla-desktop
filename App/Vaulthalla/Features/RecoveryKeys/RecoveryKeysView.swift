@@ -310,7 +310,7 @@ struct RecoveryKeysScreen: View {
                     .monospacedDigit()
                     .foregroundStyle(.fgMuted)
             }
-            .width(min: 60, ideal: 72)
+            .width(min: 52, ideal: 72)
 
             TableColumn("Key check") { row in
                 Text(row.shortCheck)

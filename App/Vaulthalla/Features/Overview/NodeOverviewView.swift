@@ -35,6 +35,8 @@ struct NodeOverviewView: View {
                 // Let the page lay out (it may have just switched) before scrolling to its part. A failed operation is further down
                 // in it, and there only once the server has answered; without an answer, the part itself will do.
                 try? await Task.sleep(for: .milliseconds(target.operation == nil || showsFailures ? 180 : 1500))
+                // A page that only now gets its first answers has nowhere to scroll to before them.
+                for _ in 0..<40 where queries?.isFirstLoading == true { try? await Task.sleep(for: .milliseconds(100)) }
                 guard !Task.isCancelled else { return }
                 withAnimation(Motion.move(.slow)) {
                     if showsFailures { proxy.scrollTo(FailuresAnchor.failures, anchor: .top) } else { proxy.scrollTo(anchor, anchor: .top) }
@@ -175,6 +177,8 @@ private struct ScrolledHealthBar: View {
             if let headline = reading.headline {
                 Image(systemName: headline.state.symbol).foregroundStyle(headline.state.tone.color).accessibilityHidden(true)
                 Text(headline.title).foregroundStyle(.fg)
+                // The marks below are more than the title counts.
+                if let detail = headline.detail { Text(detail).font(.secondaryText).foregroundStyle(.fgSubtle) }
             }
             Spacer(minLength: 12)
             Text(node.displayName).font(.secondaryText).foregroundStyle(.fgSubtle)
@@ -271,7 +275,8 @@ private struct ServerDetails: View {
 }
 
 /// Switches the Overview between its summary and drill-downs (Activity Monitor's tabs). A page whose check has something wrong
-/// says so in its label. ⌥⌘1…6 from the View menu.
+/// says so in the corner of its segment: in the label it would widen all six, and the picker would fold away in a small window.
+/// ⌥⌘1…6 from the View menu.
 private struct HealthPagePicker: View {
     var reading: HealthReading?
 
@@ -280,7 +285,8 @@ private struct HealthPagePicker: View {
     var body: some View {
         Picker("Health", selection: page) {
             ForEach(HealthPage.allCases) { page in
-                Label(label(page), systemImage: page.systemImage)
+                Label(page.title, systemImage: page.systemImage)
+                    .accessibilityLabel(mark(page).map { "\(page.title), \($0.word)" } ?? page.title)
                     .tag(page)
             }
         }
@@ -288,16 +294,34 @@ private struct HealthPagePicker: View {
         .labelStyle(.titleOnly)
         .help("Overview pages")
         .fixedSize()
+        .overlay {
+            // The segments are all as wide as the widest.
+            HStack(spacing: 0) {
+                ForEach(HealthPage.allCases) { page in
+                    Color.clear.overlay(alignment: .topTrailing) {
+                        if let state = mark(page) {
+                            Image(systemName: state.symbol)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(state.tone.color)
+                                .padding(.top, 5)
+                                .padding(.trailing, 1)
+                        }
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     private var page: Binding<HealthPage> {
         Binding(get: { model.healthPage }, set: { model.openHealth($0) })
     }
 
-    /// "Filesystem ⚠︎" when that page's check has one, or a sync that the page shows.
-    private func label(_ page: HealthPage) -> String {
+    /// What is wrong with that page's check, or with a sync that the page shows.
+    private func mark(_ page: HealthPage) -> HealthState? {
         let state = reading.flatMap { page.mark($0)?.state }
-        return state == .critical || state == .warning ? "\(page.title) ⚠︎" : page.title
+        return state == .critical || state == .warning ? state : nil
     }
 }
 

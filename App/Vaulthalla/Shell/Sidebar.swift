@@ -372,6 +372,7 @@ private struct ShownRow: ViewModifier {
             }
         }
         .labelStyle(RowLabel(isSelected: isSelected))
+        .background { QuietRow().accessibilityHidden(true) }
         .tag(item)
     }
 

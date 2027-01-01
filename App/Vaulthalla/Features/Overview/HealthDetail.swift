@@ -180,6 +180,7 @@ extension HealthDetailSection where Actions == EmptyView {
 /// The top of a Health page: its checks in a sentence each, then the few figures that matter, each with its last day.
 struct HealthLead: View {
     var reading: HealthReading
+    /// The page's own first; what is wrong goes before it.
     var checks: [HealthCheck]
     var figures: [Figure]
 
@@ -191,10 +192,15 @@ struct HealthLead: View {
         var id: String { label }
     }
 
+    private var ordered: [HealthCheck] {
+        func isWrong(_ check: HealthCheck) -> Bool { [.critical, .warning].contains(reading.row(check)?.state) }
+        return checks.filter(isWrong) + checks.filter { !isWrong($0) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(checks) { check in
+                ForEach(ordered) { check in
                     if let row = reading.row(check) {
                         HStack(alignment: .firstTextBaseline, spacing: 11) {
                             Image(systemName: row.state.symbol)

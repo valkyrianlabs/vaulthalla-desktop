@@ -250,7 +250,9 @@ private struct VaultPageHeader: View {
                     .font(.pageTitle)
                     .foregroundStyle(.fg)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .truncationMode(.middle)
+                    .help(vault.name)
                     .accessibilityAddTraits(.isHeader)
             }
             if let headline = health.headline {

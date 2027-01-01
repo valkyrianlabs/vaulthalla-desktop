@@ -168,9 +168,12 @@ nonisolated enum HealthPreviewData: PreviewFeature {
 
     // MARK: Storage
 
+    /// As busy as the finding of `-VHDebugHealth many` says.
+    private static let isBusy = HealthScene.current == .many
+
     static let database = WsModel.DbStats(
-        connected: true, status: "healthy", databaseName: "vaulthalla", dbSizeBytes: 412_000_000, connectionsActive: 2,
-        connectionsIdle: 10, connectionsIdleInTransaction: 0, connectionsTotal: 12, connectionsMax: 100,
+        connected: true, status: "healthy", databaseName: "vaulthalla", dbSizeBytes: 412_000_000, connectionsActive: isBusy ? 61 : 2,
+        connectionsIdle: isBusy ? 25 : 10, connectionsIdleInTransaction: 0, connectionsTotal: isBusy ? 86 : 12, connectionsMax: 100,
         cacheHitRatio: 0.9961, pgStatStatementsEnabled: false, deadlocks: 0, tempBytes: 0,
         oldestTransactionAgeSeconds: 0,
         largestTables: [

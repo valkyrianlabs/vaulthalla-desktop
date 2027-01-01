@@ -68,7 +68,7 @@ struct GatewayKeysTab: View {
                 .lineLimit(1)
                 .padding(.vertical, 3)
             }
-            .width(min: 180, ideal: 268)
+            .width(min: 158, ideal: 268)
 
             TableColumn("Acts As", value: \.principal) { row in
                 Text(row.principal)
@@ -80,7 +80,7 @@ struct GatewayKeysTab: View {
                 Text(row.scope)
                     .foregroundStyle(.fgMuted)
             }
-            .width(min: 100, ideal: 146)
+            .width(min: 114, ideal: 146)
 
             TableColumn("Status", value: \.state) { row in
                 HStack(spacing: 6) {

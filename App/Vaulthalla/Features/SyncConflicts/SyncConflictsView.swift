@@ -224,7 +224,7 @@ private struct SyncConflictsScreen: View {
                 .padding(.vertical, 3)
                 .help(row.conflict.canOverwrite ? row.conflict.path : ConflictResolution.noOverwrite)
             }
-            .width(min: 168, ideal: 314)
+            .width(min: 154, ideal: 314)
 
             TableColumn("Vault", value: \.sortVault) { row in
                 Text(row.conflict.vaultName)
@@ -248,7 +248,7 @@ private struct SyncConflictsScreen: View {
                     .foregroundStyle(.fgMuted)
                     .help(Format.moment(iso: row.conflict.createdAt) ?? "")
             }
-            .width(min: 68, ideal: 100)
+            .width(min: 84, ideal: 100)
 
             TableColumn("Resolve") { row in
                 HStack(spacing: 6) {
@@ -265,7 +265,7 @@ private struct SyncConflictsScreen: View {
                 .controlSize(.small)
                 .disabled(!row.conflict.canOverwrite || resolver.busy.contains(row.id))
             }
-            .width(min: 146, ideal: 156)
+            .width(min: 136, ideal: 156)
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))

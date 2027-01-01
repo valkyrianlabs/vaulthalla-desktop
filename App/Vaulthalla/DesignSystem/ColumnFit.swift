@@ -59,6 +59,8 @@ final class ColumnFit: NSObject {
         defer { isFitting = false }
         for (column, width) in zip(columns, fitted) { column.width = width }
         if share == 0 { spread(table) }
+        // Narrower columns leave the table as wide as it was: it could be scrolled sideways into nothing.
+        table.tile()
     }
 
     /// After columns came or went: from their own widths, a dragged one from the width it was given.
