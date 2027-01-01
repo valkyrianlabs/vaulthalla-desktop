@@ -126,8 +126,11 @@ final class PaletteController {
         let at = selected.flatMap(ids.firstIndex(of:)) ?? (step > 0 ? -1 : 0)
         // One step goes round; a page stops at the end.
         let next = abs(step) == 1 ? (at + step + ids.count) % ids.count : min(max(at + step, 0), ids.count - 1)
-        keyMoves += 1
-        withAnimation(Motion.move(.instant)) { selected = ids[next] }
+        // Together: the list scrolls to what is chosen by then.
+        withAnimation(Motion.move(.instant)) {
+            selected = ids[next]
+            keyMoves += 1
+        }
     }
 
     func point(at id: String) {
