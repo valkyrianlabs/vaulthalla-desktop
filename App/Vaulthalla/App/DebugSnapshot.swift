@@ -482,4 +482,9 @@ enum DebugSnapshot {
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 }
+
+// Health pages (`1:overview:<page>`, a page being runtime, filesystem, storage, database or activity):
+// `-VHDebugHealth restored` is a server restored from a backup older than its buckets, which its Storage page asks about;
+// `-VHDebugTrendGap YES` leaves two hours and a half out of every recorded series, before the server started again;
+// `-VHDebugTrendHours 24|168|720` is how far back a health page's trends go, and `-VHDebugCrosshair 0.4` points at that part of them.
 #endif

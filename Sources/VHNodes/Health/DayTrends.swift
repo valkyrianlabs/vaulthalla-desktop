@@ -67,9 +67,7 @@ public struct HealthTrend: Sendable, Hashable, Identifiable {
     /// The points in unbroken runs. A silence longer than two and a half times the usual distance between samples ends one:
     /// a sample that is late isn't a gap, one that is missing is.
     public var runs: [[Point]] {
-        let steps = zip(points.dropFirst(), points).map { $0.date.timeIntervalSince($1.date) }.filter { $0 > 0 }.sorted()
-        guard !steps.isEmpty else { return points.isEmpty ? [] : [points] }
-        let limit = steps[(steps.count - 1) / 2] * 2.5
+        guard let limit = silence else { return points.isEmpty ? [] : [points] }
         var runs: [[Point]] = []
         for point in points {
             if let last = runs.last?.last, point.date.timeIntervalSince(last.date) <= limit {
@@ -79,6 +77,34 @@ public struct HealthTrend: Sendable, Hashable, Identifiable {
             }
         }
         return runs
+    }
+
+    /// How long there may be nothing between two samples of one run; nil with fewer than two.
+    private var silence: TimeInterval? {
+        let steps = zip(points.dropFirst(), points).map { $0.date.timeIntervalSince($1.date) }.filter { $0 > 0 }.sorted()
+        return steps.isEmpty ? nil : steps[(steps.count - 1) / 2] * 2.5
+    }
+
+    /// One unbroken line of a chart.
+    public struct Stroke: Sendable, Hashable, Identifiable {
+        /// No two in a chart share it, whatever series they are of: marks of one id are joined.
+        public var id: String
+        public var points: [Point]
+        /// A sample with silence on both sides: a dot, since no line goes through it.
+        public var isDot: Bool { points.count == 1 }
+    }
+
+    /// The series as lines to draw: a gap in the data is a gap in the line. What is counted has bars instead.
+    public var strokes: [Stroke] {
+        isCount ? [] : runs.enumerated().map { Stroke(id: "\(key)|\($0.offset)", points: $0.element) }
+    }
+
+    /// The reading nearest to `date`; nil where nothing was recorded around it.
+    public func value(at date: Date) -> Double? {
+        guard let nearest = points.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }) else { return nil }
+        guard let silence else { return nearest.value }
+        if runs.contains(where: { $0[0].date <= date && date <= $0[$0.count - 1].date }) { return nearest.value }
+        return abs(nearest.date.timeIntervalSince(date)) <= silence / 2 ? nearest.value : nil
     }
 
     /// The stretches with a range behind the line. None is drawn towards a point without one, or across a gap.

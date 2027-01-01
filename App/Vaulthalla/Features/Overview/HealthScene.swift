@@ -6,15 +6,16 @@ import VHNodes
 import VHTransport
 
 /// PREVIEW DATA scenes of "Home lab"'s health: `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading|run|cleared|
-/// failures|failure|failureOlder|vault`.
+/// failures|failure|failureOlder|vault|restored`.
 /// Without it, three findings, of which one is acknowledged and one silenced.
 ///
 /// `inspector` is `one` with the finding open; `older` the same from a server that sends no reasons; `resolved` is `one`,
 /// whose finding clears at the next read; `unreachable` answers once and never again; `loading` never answers. `run` is
 /// `inspector` with the run of a failed sync open, `cleared` the same finding once it cleared. `failures` is a finding about
-/// failed operations, `failure` what one of them leads to and `failureOlder` one the list doesn't have any more. `vault` is a vault whose sync fails.
+/// failed operations, `failure` what one of them leads to and `failureOlder` one the list doesn't have any more. `vault` is a vault whose sync fails,
+/// `restored` a server that was restored from a backup older than its buckets.
 nonisolated enum HealthScene: String {
-    case quiet, one, many, inspector, older, resolved, unreachable, loading, run, cleared, failures, failure, failureOlder, vault
+    case quiet, one, many, inspector, older, resolved, unreachable, loading, run, cleared, failures, failure, failureOlder, vault, restored
 
     static let current = UserDefaults.standard.string(forKey: "VHDebugHealth").flatMap(HealthScene.init)
 
@@ -46,6 +47,7 @@ nonisolated enum HealthScene: String {
         case .one, .inspector, .older, .resolved, .unreachable, .loading, .run, .cleared: ["system.fuse.error_rate_elevated"]
         case .failures, .failure, .failureOlder: ["system.operations.failed_recent"]
         case .vault: ["system.storage.sync_failing"]
+        case .restored: ["system.storage.bucket_ahead"]
         case .many: ["system.operations.stalled", "system.fuse.error_rate_elevated", "system.storage.degraded_vaults",
                      "system.db.connections_high", "system.pricing.warnings"]
         }
@@ -84,6 +86,13 @@ nonisolated enum HealthScene: String {
                     var metric = metric
                     if metric.key == "alertable_error_rate" { (metric.value, metric.numericValue, metric.tone) = ("0.04%", 0.0004, "healthy") }
                     if metric.key == "alertable_errors" { (metric.value, metric.numericValue) = ("0", 0) }
+                    return metric
+                }
+            }
+            if card.id == "system.operations", issues.contains(where: { $0.code == "system.operations.failed_recent" }) {
+                card.metrics = card.metrics.map { metric in
+                    var metric = metric
+                    if metric.key == "failed_24h" { (metric.value, metric.numericValue, metric.tone) = ("3", 3, "warning") }
                     return metric
                 }
             }
@@ -148,6 +157,9 @@ nonisolated enum HealthScene: String {
         .init(code: "system.storage.sync_failing", severity: "error", cardID: "system.storage", title: "Storage Backend",
               message: "Vault Offsite Backup (preview) has failed every recent sync. Changes may not be reaching the upstream storage.",
               href: "/health/storage#storage-backend", metricKey: "vaults"),
+        .init(code: "system.storage.bucket_ahead", severity: "error", cardID: "system.storage", title: "Storage Backend",
+              message: "The bucket of Offsite Backup (preview) is newer than this server.",
+              href: "/health/storage#restored-server", metricKey: "vaults"),
         .init(code: "system.operations.stalled", severity: "error", cardID: "system.operations", title: "Operation Queue",
               message: "3 operations have made no progress for more than 15 minutes.",
               href: "/health/activity#operation-queue", metricKey: "stalled"),

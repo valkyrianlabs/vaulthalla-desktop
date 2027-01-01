@@ -73,6 +73,18 @@ public struct FindingTimeline: Sendable, Hashable {
             guard times > 1, let run = moment.run else { return moment.title }
             return "\(times) syncs of \(run.vaultName) failed"
         }
+
+        init(_ moment: HealthMoment) { (self.moment, since) = (moment, moment.date) }
+    }
+
+    /// `moment` is older than all of `rows`.
+    static func add(_ moment: HealthMoment, to rows: inout [Row]) {
+        if let run = moment.run, let last = rows.last, last.moment.run?.vaultID == run.vaultID, !last.isFollowedByGap {
+            rows[rows.count - 1].times += 1
+            rows[rows.count - 1].since = moment.date
+        } else {
+            rows.append(Row(moment))
+        }
     }
 
     /// Every one of them, newest first.
@@ -128,17 +140,12 @@ public struct FindingTimeline: Sendable, Hashable {
             seen[key] = count + 1
             let moment = HealthMoment(event, id: count == 0 ? key : "\(key)|\(count)", isOwn: isOwn(event))
             moments.append(moment)
-            if let run = moment.run, let last = rows.last, last.moment.run?.vaultID == run.vaultID, !last.isFollowedByGap {
-                rows[rows.count - 1].times += 1
-                rows[rows.count - 1].since = moment.date
-            } else {
-                rows.append(Row(moment: moment, since: moment.date))
-            }
+            Self.add(moment, to: &rows)
             if key == gapID { rows[rows.count - 1].isFollowedByGap = true }
         }
     }
 
-    private static func key(_ event: WsModel.HealthEvent) -> String {
+    static func key(_ event: WsModel.HealthEvent) -> String {
         [event.kind, String(event.at), event.class ?? "", event.subject ?? "", event.runID.map(String.init) ?? event.message]
             .joined(separator: "|")
     }

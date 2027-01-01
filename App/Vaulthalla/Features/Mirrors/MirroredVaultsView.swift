@@ -65,6 +65,8 @@ private struct MirrorListScreen: View {
     @State private var filter = ""
     @State private var adding = false
     @State private var offeringOpaque = false
+    /// The header's buttons have no room beside its text with all their words.
+    @State private var isNarrow = false
 
     var body: some View {
         let list = queries.query(Ws.Mirror.List.self)
@@ -80,10 +82,13 @@ private struct MirrorListScreen: View {
                 HStack(spacing: 12) {
                     let status = model.status(for: node)
                     StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional)
-                    Button(OpaqueMirrorCopy.offerOpen, systemImage: "lock.rectangle.on.rectangle") { offeringOpaque = true }
+                    Button { offeringOpaque = true } label: {
+                        let label = Label(OpaqueMirrorCopy.offerOpen, systemImage: "lock.rectangle.on.rectangle")
+                        if isNarrow { label.labelStyle(.iconOnly) } else { label }
+                    }
                         .disabled(!opaqueSupported || linked.isEmpty || opaque?.value == nil)
                         .help(!opaqueSupported || opaque?.error?.isUnknownCommand == true ? OpaqueMirrorCopy.olderServer
-                            : linked.isEmpty ? MirrorCopy.noLinksBody : OpaqueMirrorCopy.offerDescription)
+                            : linked.isEmpty ? MirrorCopy.noLinksBody : "\(OpaqueMirrorCopy.offerOpen). \(OpaqueMirrorCopy.offerDescription)")
                     Button(MirrorOfferCopy.addAction, systemImage: "plus") { adding = true }
                         .buttonStyle(.borderedProminent)
                         .tint(.accentFill)
@@ -142,6 +147,7 @@ private struct MirrorListScreen: View {
                 }
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 800 } action: { isNarrow = $0 }
         .observing(list, polling: MirrorPolling.list)
         .observing(peers, polling: MirrorPolling.list)
         .vaulthallaSheet(isPresented: $adding) {
@@ -195,71 +201,86 @@ private struct MirrorListScreen: View {
     // MARK: Table
 
     private func table(_ rows: [MirrorListRow]) -> some View {
-        Table(rows, selection: selectionOpening(rows), sortOrder: $sortOrder) {
-            TableColumn(MirrorCopy.colVault, value: \.sortName) { row in
-                HStack(spacing: 10) {
-                    MirrorGlyph(role: row.vault.role)
-                    Text(row.vault.displayName)
-                        .foregroundStyle(.fg)
+        FittedColumns { (columns: Set<MirrorColumn>) in
+            Table(rows, selection: selectionOpening(rows), sortOrder: $sortOrder) {
+                TableColumn(MirrorCopy.colVault, value: \.sortName) { row in
+                    HStack(spacing: 10) {
+                        MirrorGlyph(role: row.vault.role)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.vault.displayName)
+                                .foregroundStyle(.fg)
+                            let place = [columns.contains(.role) ? nil : MirrorModel.roleText(row.vault.role).label,
+                                         columns.contains(.server) ? nil : MirrorModel.peerName(row.vault)].compactMap(\.self)
+                            if !place.isEmpty {
+                                Text(place.joined(separator: " · "))
+                                    .foregroundStyle(.fgSubtle)
+                                    .help(place.joined(separator: " · "))
+                            }
+                        }
                         .lineLimit(1)
+                    }
+                    .padding(.vertical, 4)
+                    .help(row.vault.vaultID > 0 ? "" : "Not created on this server yet")
                 }
-                .padding(.vertical, 4)
-                .help(row.vault.vaultID > 0 ? "" : "Not created on this server yet")
-            }
-            .width(min: 134, ideal: 212)
+                .sized(MirrorColumn.vault)
 
-            TableColumn(MirrorCopy.colServer, value: \.sortServer) { row in
-                Text(MirrorModel.peerName(row.vault))
-                    .foregroundStyle(row.vault.peer == nil ? Color.fgFaint : Color.fgMuted)
-                    .lineLimit(1)
-            }
-            .width(min: 78, ideal: 146, max: 224)
-
-            TableColumn(MirrorCopy.colRole, value: \.sortRole) { row in
-                MirrorRoleBadge(role: row.vault.role)
-            }
-            .width(min: 96, ideal: 112, max: 146)
-
-            TableColumn(MirrorCopy.colState, value: \.status.label) { row in
-                VStack(alignment: .leading, spacing: 3) {
-                    StatusBadge(label: row.status.label, tone: row.status.tone.statusTone)
-                    Text(row.status.sentence)
-                        .font(.secondaryText)
-                        .foregroundStyle(.fgSubtle)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                if columns.contains(.server) {
+                    TableColumn(MirrorCopy.colServer, value: \.sortServer) { row in
+                        Text(MirrorModel.peerName(row.vault))
+                            .foregroundStyle(row.vault.peer == nil ? Color.fgFaint : Color.fgMuted)
+                            .lineLimit(1)
+                    }
+                    .sized(MirrorColumn.server)
                 }
-                .help(row.status.sentence)
-            }
-            .width(min: 156, ideal: 292)
 
-            TableColumn(MirrorCopy.colPending, value: \.sortPending) { row in
-                pending(row.vault)
-            }
-            .width(min: 70, ideal: 80, max: 100)
+                if columns.contains(.role) {
+                    TableColumn(MirrorCopy.colRole, value: \.sortRole) { row in
+                        MirrorRoleBadge(role: row.vault.role)
+                    }
+                    .sized(MirrorColumn.role)
+                }
 
-            TableColumn(MirrorCopy.colConfirmed, value: \.sortConfirmed) { row in
-                confirmed(row.vault)
-            }
-            .width(min: 86, ideal: 156, max: 202)
+                TableColumn(MirrorCopy.colState, value: \.status.label) { row in
+                    VStack(alignment: .leading, spacing: 3) {
+                        StatusBadge(label: row.status.label, tone: row.status.tone.statusTone)
+                        Text(row.status.sentence)
+                            .font(.secondaryText)
+                            .foregroundStyle(.fgSubtle)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .help(row.status.sentence)
+                }
+                .sized(MirrorColumn.state)
 
-            TableColumn(MirrorCopy.colLink, value: \.sortLink) { row in
-                MirrorLinkLabel(link: row.vault.link)
+                TableColumn(MirrorCopy.colPending, value: \.sortPending) { row in
+                    pending(row.vault)
+                }
+                .sized(MirrorColumn.pending)
+
+                TableColumn(MirrorCopy.colConfirmed, value: \.sortConfirmed) { row in
+                    confirmed(row.vault)
+                }
+                .sized(MirrorColumn.confirmed)
+
+                TableColumn(MirrorCopy.colLink, value: \.sortLink) { row in
+                    MirrorLinkLabel(link: row.vault.link)
+                }
+                .sized(MirrorColumn.link)
             }
-            .width(min: 110, ideal: 124, max: 156)
-        }
-        .font(.secondaryText)
-        .focused($isTableFocused)
-        .tableStyle(.inset(alternatesRowBackgrounds: false))
-        .vaulthallaSelection(selection)
-        .scrollContentBackground(.hidden)
-        .contextMenu(forSelectionType: MirrorListRow.ID.self) { ids in
-            if let id = ids.first, let row = rows.first(where: { $0.id == id }), row.vault.vaultID > 0 {
-                Button("Show Details") { model.openMirror(row.vault.vaultID, on: node.id) }
-            }
-        } primaryAction: { ids in
-            if let id = ids.first, let row = rows.first(where: { $0.id == id }), row.vault.vaultID > 0 {
-                model.openMirror(row.vault.vaultID, on: node.id)
+            .font(.secondaryText)
+            .focused($isTableFocused)
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .vaulthallaSelection(selection)
+            .scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: MirrorListRow.ID.self) { ids in
+                if let id = ids.first, let row = rows.first(where: { $0.id == id }), row.vault.vaultID > 0 {
+                    Button("Show Details") { model.openMirror(row.vault.vaultID, on: node.id) }
+                }
+            } primaryAction: { ids in
+                if let id = ids.first, let row = rows.first(where: { $0.id == id }), row.vault.vaultID > 0 {
+                    model.openMirror(row.vault.vaultID, on: node.id)
+                }
             }
         }
     }

@@ -1,72 +1,84 @@
+import AppKit
 import SwiftUI
 import VHContract
 import VHCore
 import VHNodes
 
-/// The web console's Health → Storage: each vault's backend, the database, and retention cleanup.
+/// The web console's Health → Storage: each vault's backend, the trash and retention cleanup.
 struct StorageHealthPage: View {
     var queries: NodeQueries
     var reading: HealthReading
 
     var body: some View {
         let storage = queries.query(Ws.Stats.System.Storage.self)
-        let db = queries.query(Ws.Stats.System.Db.self)
         let retention = queries.query(Ws.Stats.System.Retention.self)
         VStack(alignment: .leading, spacing: Theme.stackSpacing) {
-            HealthLead(reading: reading, checks: [.storage, .database], figures: [
+            HealthLead(reading: reading, checks: [.storage] + (hasSyncFinding ? [.sync] : []), figures: [
                 .init(label: "Vaults", value: reading.card("system.storage")?.metric("vaults")?.display),
-                .init(label: "Database size", value: reading.card("system.db")?.metric("size")?.display, trendKey: "db_size_bytes"),
-                .init(label: "Database connections", value: reading.card("system.db")?.metric("connections")?.display,
-                      trendKey: "db_connections_total"),
-                .init(label: "Reads from cache", value: reading.card("system.db")?.metric("cache_hit")?.display,
-                      trendKey: "db_cache_hit_ratio"),
+                .init(label: "In the trash", value: reading.card("system.retention")?.metric("trash_bytes")?.display,
+                      trendKey: "retention_trash_bytes"),
+                .init(label: "Cached files", value: reading.card("system.retention")?.metric("cache_bytes")?.display,
+                      trendKey: "retention_cache_bytes"),
             ])
             .padding(.bottom, 8)
+            if reading.findings?.findings.contains(where: \.isBucketAhead) == true {
+                RestoredServerPanel(console: queries.nodeProtocol?.restoredServerPage).id(HealthAnchor.restoredServer)
+            }
             HealthDetailSection(anchor: .storageBackend, title: "Vaults and their storage", reading: reading, query: storage,
                                 subject: "storage backends", summary: { Self.describe($0.stats) }) { response in
                 StorageBody(stats: response.stats)
             }
             if queries.supports(command: .trashServerGet) != .no { ServerTrashPanel(queries: queries) }
-            Group {
-                HealthDetailSection(anchor: .database, title: "Database", reading: reading, query: db,
-                                    subject: "database statistics", summary: { $0.stats.map(Self.describe) }) { response in
-                    if let stats = response.stats {
-                        DatabaseBody(stats: stats)
-                    } else {
-                        Text("The daemon has no database statistics yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
-                    }
-                }
-                HealthDetailSection(anchor: .retention, title: "Retention and cleanup", reading: reading,
-                                    query: retention, subject: "retention", summary: { $0.stats.map(Self.describe) }) { response in
-                    if let stats = response.stats {
-                        RetentionBody(stats: stats)
-                    } else {
-                        Text("The daemon has no retention statistics yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
-                    }
+            HealthDetailSection(anchor: .retention, title: "Retention and cleanup", reading: reading,
+                                query: retention, subject: "retention", summary: { $0.stats.map(Self.describe) }) { response in
+                if let stats = response.stats {
+                    RetentionBody(stats: stats)
+                } else {
+                    Text("The daemon has no retention statistics yet.").font(.secondaryText).foregroundStyle(.fgSubtle)
                 }
             }
         }
         .observing(storage, polling: HealthPolling.detail)
-        .observing(db, polling: HealthPolling.detail)
         .observing(retention, polling: HealthPolling.detail)
     }
+
+    /// What is wrong with a sync or a bucket is raised by the storage card, and its remedies lead here.
+    private var hasSyncFinding: Bool { reading.findings?.findings.contains { $0.check == .sync } == true }
 
     private static func describe(_ stats: WsModel.StorageBackendStats) -> String {
         "\(Format.count(stats.activeVaultCount)) active, \(Format.count(stats.localVaultCount)) on this server only, "
             + "\(Format.count(stats.s3VaultCount)) with a bucket"
     }
 
-    private static func describe(_ stats: WsModel.DbStats) -> String {
-        guard stats.connected else { return "Not connected" }
-        return "\(Format.bytes(stats.dbSizeBytes)), \(Format.count(stats.connectionsTotal))"
-            + (stats.connectionsMax.map { " of \(Format.count($0))" } ?? "") + " connections"
-            + (stats.cacheHitRatio.map { ", \(Format.percent($0, digits: 1)) of reads from cache" } ?? "")
-    }
-
     private static func describe(_ stats: WsModel.RetentionStats) -> String {
         let late = stats.trashedFilesPastRetentionCount + stats.syncEventsPastRetentionCount + stats.auditLogEntriesPastRetentionCount
         return "\(Format.count(stats.trashedFilesCount)) in the trash, "
             + (late == 0 ? "nothing kept too long" : "\(Format.count(late)) kept longer than they should be")
+    }
+}
+
+// MARK: - A restored server
+
+/// What it means that a bucket holds more than this server knows. What is to happen is decided in the web console, which shows
+/// every vault it is about before it asks.
+private struct RestoredServerPanel: View {
+    var console: URL?
+
+    var body: some View {
+        Panel(title: "Was this server restored from a backup?") {
+            Text("Some buckets hold newer files than this server knows, written under its own name. "
+                + "Nothing is uploaded or deleted there until you say what to do, once for all of them.")
+                .foregroundStyle(.fgMuted)
+                .frame(maxWidth: Theme.proseWidth, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if let console {
+                Button("Decide in Web Console", systemImage: "safari") { NSWorkspace.shared.open(console) }
+                    .buttonStyle(.borderedProminent)
+                    .help("This question on \(console.host() ?? "the server"), in your browser")
+            } else {
+                Text("Open the server’s web console, and there Health, then Storage.").foregroundStyle(.fgSubtle)
+            }
+        }
     }
 }
 
@@ -193,51 +205,6 @@ private struct StorageBody: View {
         case .warn: "warning"
         case .unknown: "unknown"
         default: "healthy"
-        }
-    }
-}
-
-// MARK: - Database
-
-private struct DatabaseBody: View {
-    var stats: WsModel.DbStats
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if let error = stats.error, !error.isEmpty {
-                Callout(tone: .danger) {
-                    Text(error).fontDesign(.monospaced).textSelection(.enabled)
-                }
-            }
-            StatGrid(minimum: 150, uniformHeight: true) {
-                StatTile(label: "Connected", value: stats.connected ? "Yes" : "No", hint: stats.databaseName,
-                         tone: stats.connected ? nil : .danger)
-                StatTile(label: "Size", value: Format.bytes(stats.dbSizeBytes))
-                StatTile(label: "Connections",
-                         value: "\(stats.connectionsTotal) / \(stats.connectionsMax.map(String.init) ?? "—")",
-                         hint: stats.connectionsMax == nil ? "limit not reported" : "in use / max")
-                StatTile(label: "Active / idle", value: "\(stats.connectionsActive) / \(stats.connectionsIdle)")
-                StatTile(label: "Idle in transaction", value: Format.count(stats.connectionsIdleInTransaction))
-                StatTile(label: "Cache hit ratio", value: stats.cacheHitRatio.map { Format.percent($0) })
-                StatTile(label: "Oldest transaction",
-                         value: stats.oldestTransactionAgeSeconds.map { FindingWords.duration($0) })
-                StatTile(label: "Deadlocks", value: Format.count(stats.deadlocks))
-                StatTile(label: "Temp files", value: Format.bytes(stats.tempBytes))
-                StatTile(label: "Slow queries", value: stats.slowQueryCount.map(Format.count),
-                         hint: stats.pgStatStatementsEnabled ? nil : "needs pg_stat_statements")
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                SubHeading("Largest tables")
-                BarList(items: stats.largestTables.map { table in
-                    BarItem(id: table.tableName,
-                            label: table.tableName.replacingOccurrences(of: "public.", with: ""),
-                            detail: "~\(Format.count(table.rowEstimate)) rows",
-                            value: Double(table.totalBytes), display: Format.bytes(table.totalBytes),
-                            help: "\(table.tableName): table \(Format.bytes(table.tableBytes)), "
-                                + "indexes \(Format.bytes(table.indexBytes))",
-                            monospaced: true)
-                }, empty: "No table sizes reported.")
-            }
         }
     }
 }

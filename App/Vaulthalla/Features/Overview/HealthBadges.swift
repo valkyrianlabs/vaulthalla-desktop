@@ -71,39 +71,31 @@ private struct HealthSidebarBadge: ViewModifier {
     }
 }
 
-/// "2 warnings" in a node page's header. Click it for what they are; click one to go there.
+/// "2 warnings" in a node page's header. Click it for what they are; click one to go there. On a health page it is about that
+/// page's check and nothing else of the server, and says "Healthy" where there is nothing to count.
 struct NodeHealthPill: View {
     var node: Node
+    var page: HealthPage?
 
     @Environment(AppModel.self) private var model
-    @State private var showing = false
 
     var body: some View {
-        if let query = HealthSeverity.query(model, node) {
+        if let page {
+            if let queries = model.liveQueries(for: node) {
+                let reading = HealthReading(queries, sync: model.syncFeed(for: node.id))
+                if reading.isReachable, let mark = page.mark(reading) {
+                    if !mark.attention.isEmpty {
+                        HealthCountPill(node: node, page: page, errors: Int64(mark.errors), warnings: Int64(mark.warnings))
+                    } else if let state = mark.state {
+                        HealthStateChip(state: state)
+                    }
+                }
+            }
+        } else if let query = HealthSeverity.query(model, node) {
             Group {
-                if let stats = query.value?.stats, let issues = HealthSeverity.issues(query) {
+                if let stats = query.value?.stats, HealthSeverity.issues(query) != nil {
                     let counts = HealthSeverity.counts(stats)
-                    Button {
-                        showing.toggle()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: Severity.symbol(counts.errors > 0 ? "error" : "warning"))
-                            Text(Severity.issueCount(errors: counts.errors, warnings: counts.warnings))
-                            Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                        }
-                        .font(.secondaryText.weight(.medium))
-                        .foregroundStyle(issues.tone.color)
-                        .padding(.horizontal, 9)
-                        .frame(height: 24)
-                        .background(issues.tone.soft, in: Capsule())
-                        .overlay { Capsule().strokeBorder(issues.tone.line, lineWidth: 1) }
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .help("What needs attention on \(node.displayName)")
-                    .popover(isPresented: $showing, arrowEdge: .bottom) {
-                        AttentionPopover(node: node) { showing = false }
-                    }
+                    HealthCountPill(node: node, page: nil, errors: counts.errors, warnings: counts.warnings)
                 }
             }
             .task(id: ObjectIdentifier(query)) {
@@ -113,9 +105,44 @@ struct NodeHealthPill: View {
     }
 }
 
-/// What needs attention, worst first, each opening beside the Overview.
+private struct HealthCountPill: View {
+    var node: Node
+    var page: HealthPage?
+    var errors: Int64
+    var warnings: Int64
+
+    @State private var showing = false
+
+    var body: some View {
+        let tone: StatusTone = errors > 0 ? .danger : .warn
+        Button {
+            showing.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: Severity.symbol(errors > 0 ? "error" : "warning"))
+                Text(Severity.issueCount(errors: errors, warnings: warnings))
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+            }
+            .font(.secondaryText.weight(.medium))
+            .foregroundStyle(tone.color)
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background(tone.soft, in: Capsule())
+            .overlay { Capsule().strokeBorder(tone.line, lineWidth: 1) }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(page.map { "What needs attention in \($0.title) on \(node.displayName)" } ?? "What needs attention on \(node.displayName)")
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
+            AttentionPopover(node: node, page: page) { showing = false }
+        }
+    }
+}
+
+/// What needs attention, worst first, each opening beside the Overview, or beside the health page it was opened from.
 private struct AttentionPopover: View {
     var node: Node
+    var page: HealthPage?
     var dismiss: () -> Void
 
     @Environment(AppModel.self) private var model
@@ -128,9 +155,9 @@ private struct AttentionPopover: View {
                 Group {
                     if let findings = reading.findings {
                         VStack(alignment: .leading, spacing: 0) {
-                            ForEach(FindingStack(findings).attention) { finding in
+                            ForEach(page.flatMap { $0.mark(reading)?.attention } ?? FindingStack(findings).attention) { finding in
                                 IssueRow(severity: finding.severity, title: finding.name, message: finding.message) {
-                                    model.openHealth(.summary)
+                                    if page == nil { model.openHealth(.summary) }
                                     model.inspect(finding.id, on: node.id)
                                     dismiss()
                                 }

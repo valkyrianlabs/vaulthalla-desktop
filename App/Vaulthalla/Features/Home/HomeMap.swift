@@ -147,7 +147,7 @@ private struct HomeMapSummary: View {
             if !items.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(items.prefix(HomeDashboard.attentionShown)) { item in
-                        HStack(spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
                             HomeMapAttention(item: item)
                             if case .finding(let node, let alert) = item.target { FindingActionsMenu(alert: alert, node: node) }
                         }
