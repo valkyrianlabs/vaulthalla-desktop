@@ -54,7 +54,7 @@ struct TrashSheet: View {
             buttons
                 .padding(16)
         }
-        .frame(width: 680, height: 540)
+        .sheetFrame(width: 680, height: 540)
         .task { await trash.load() }
         .serverConfirmation(trash.empty, title: chosen.isEmpty ? "Empty the trash?" : "Delete \(TrashText.files(Int64(chosen.count))) for good?",
                             confirmLabel: "Delete for Good", role: .destructive)

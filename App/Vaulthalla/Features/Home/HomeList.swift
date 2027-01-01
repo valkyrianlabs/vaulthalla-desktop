@@ -443,6 +443,7 @@ private struct HomeRow<Content: View>: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .onHover { hovering = $0 }
+        .opensByKey(radius: Theme.radiusControl, action)
         .help(help)
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Open", action)

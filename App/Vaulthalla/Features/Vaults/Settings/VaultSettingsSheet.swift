@@ -172,7 +172,7 @@ struct VaultSettingsSheet: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
         }
-        .frame(width: 640, height: 700)
+        .sheetFrame(width: 640, height: 700)
         .environment(queries)
         .observing(detail)
         .observing(status)

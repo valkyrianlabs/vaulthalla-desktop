@@ -92,8 +92,29 @@ struct MenuBarPanel: View {
         let fleet = model.fleet
         let summary = fleet.summary
         let status = fleet.status
-        return VStack(alignment: .leading, spacing: 0) {
-            header(status, fleet: fleet)
+        // With much to say on a small screen, what is between its header and its buttons scrolls.
+        return HeightCap(height: (NSScreen.main?.visibleFrame.height ?? .infinity) - 16) {
+            VStack(alignment: .leading, spacing: 0) {
+                header(status, fleet: fleet)
+                ViewThatFits(in: .vertical) {
+                    sections(summary)
+                    ScrollView { sections(summary) }
+                }
+                divider
+                footer
+            }
+        }
+        .frame(width: Self.width)
+        .background(Color.canvasRaised)
+        .preferredColorScheme(.dark)
+        .tint(.accentFill)
+        // Opening the panel asks the nodes now (unless the monitor is already asking).
+        .task { await fleet.checkNow(figures: true) }
+    }
+
+    /// Everything between the header and the buttons.
+    private func sections(_ summary: FleetSummary) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             if !model.nodes.isEmpty {
                 divider
                 totals(summary)
@@ -142,15 +163,7 @@ struct MenuBarPanel: View {
                     }
                 }
             }
-            divider
-            footer
         }
-        .frame(width: Self.width)
-        .background(Color.canvasRaised)
-        .preferredColorScheme(.dark)
-        .tint(.accentFill)
-        // Opening the panel asks the nodes now (unless the monitor is already asking).
-        .task { await fleet.checkNow(figures: true) }
     }
 
     private var divider: some View {

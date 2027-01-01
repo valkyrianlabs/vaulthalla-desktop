@@ -14,6 +14,8 @@ struct MirrorActionSheet<Content: View, Buttons: View>: View {
     var title: String
     var description: String?
     var width: CGFloat = 540
+    /// False for a sheet whose content brings its own ``SheetScroll``.
+    var scrolls = true
     @ViewBuilder var content: Content
     @ViewBuilder var buttons: Buttons
 
@@ -46,8 +48,12 @@ struct MirrorActionSheet<Content: View, Buttons: View>: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 14) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if scrolls {
+                SheetScroll { content }
+            } else {
+                VStack(alignment: .leading, spacing: 14) { content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
                 buttons

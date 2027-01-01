@@ -58,7 +58,7 @@ struct VaultAIAppsSheet: View {
                     }
                 }
             }
-            .frame(minHeight: 220)
+            .frame(minHeight: 120)
             VStack(alignment: .leading, spacing: 6) {
                 Label(AIAppsWording.finderLimit, systemImage: "folder")
                 Label(AIAppsWording.bridgeLimit, systemImage: "person.badge.shield.checkmark")
@@ -79,9 +79,17 @@ struct VaultAIAppsSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 620, height: 680)
+        .sheetFrame(width: 620, height: 680)
         .task {
             access.reload()
+            #if DEBUG
+            switch UserDefaults.standard.string(forKey: "VHDebugThisMacSheet") {
+            case "rules": rulesFor = .claudeCode
+            case "role": newRoleFor = .claudeCode
+            case "roles": managingRoles = true
+            default: break
+            }
+            #endif
             await access.refreshBridges()
         }
         .vaulthallaSheet(item: $rulesFor) { client in
@@ -198,32 +206,35 @@ struct AIAppFolderRulesSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             SheetTitle(title: "Folder Rules for \(client.displayName)", systemImage: "slider.horizontal.3",
                        subtitle: "On top of its role, \u{201C}\(grant.map { access.roleName($0.role) } ?? "none")\u{201D}, in \(vaultName). A matching rule wins over the role.")
-            if grant == nil {
-                Text("\(client.displayName) has no access to this vault, so there is nothing to limit.")
-                    .font(.secondaryText).foregroundStyle(.fgSubtle)
-            } else {
-                PathOverrideList(
-                    items: overrides.map { rule in
-                        PathOverrideItem(id: rule.id, permission: rule.permission,
-                                         help: access.permissions.first { $0.qualified == rule.permission }?.description ?? "",
-                                         glob: rule.glob, effect: rule.effect.rawValue, enabled: rule.enabled)
-                    },
-                    busy: false,
-                    setEffect: { item, value in
-                        change(item) { $0.effect = PathOverride.Effect(rawValue: value) ?? $0.effect }
-                    },
-                    setEnabled: { item, on in change(item) { $0.enabled = on } },
-                    remove: { item in removing = overrides.first { $0.id == item.id } })
-                PathOverrideAddForm(
-                    permissions: access.permissions, permission: $permission, effect: $effect, pattern: $pattern,
-                    patternProblem: access.patternProblem(pattern), busy: false, add: add
-                ) {
-                    if let problem {
-                        Text(problem).font(.bodyText).toned(.danger)
-                            .fixedSize(horizontal: false, vertical: true)
+            SheetScroll(spacing: 16) {
+                if grant == nil {
+                    Text("\(client.displayName) has no access to this vault, so there is nothing to limit.")
+                        .font(.secondaryText).foregroundStyle(.fgSubtle)
+                } else {
+                    PathOverrideList(
+                        items: overrides.map { rule in
+                            PathOverrideItem(id: rule.id, permission: rule.permission,
+                                             help: access.permissions.first { $0.qualified == rule.permission }?.description ?? "",
+                                             glob: rule.glob, effect: rule.effect.rawValue, enabled: rule.enabled)
+                        },
+                        busy: false,
+                        setEffect: { item, value in
+                            change(item) { $0.effect = PathOverride.Effect(rawValue: value) ?? $0.effect }
+                        },
+                        setEnabled: { item, on in change(item) { $0.enabled = on } },
+                        remove: { item in removing = overrides.first { $0.id == item.id } })
+                    PathOverrideAddForm(
+                        permissions: access.permissions, permission: $permission, effect: $effect, pattern: $pattern,
+                        patternProblem: access.patternProblem(pattern), busy: false, add: add
+                    ) {
+                        if let problem {
+                            Text(problem).font(.bodyText).toned(.danger)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
+
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }
@@ -344,7 +355,7 @@ struct AIAppRoleEditorSheet: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 14)
         }
-        .frame(width: 820, height: 720)
+        .sheetFrame(width: 820, height: 720)
         .onAppear(perform: load)
     }
 
@@ -394,29 +405,32 @@ struct AIAppRolesSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             SheetTitle(title: "AI App Roles", systemImage: "lock.shield",
                        subtitle: "Custom roles you made for AI apps on this Mac. Each can be used for any app and vault; changing one changes every grant that uses it.")
-            if access.customRoles.isEmpty {
-                Text("No custom roles yet. The basic roles (\(access.basicRoles.map(\.name).joined(separator: ", "))) are always there.")
-                    .font(.secondaryText).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
-            } else {
-                InspectorList {
-                    ForEach(access.customRoles) { role in
-                        InspectorRow(systemImage: "lock.shield", title: role.name,
-                                     subtitle: role.description.isEmpty ? nil : role.description) {
-                            Text(AccessFormat.count(access.uses(role.ref), "grant"))
-                                .font(.secondaryText).foregroundStyle(.fgSubtle).monospacedDigit()
-                            PermissionMeter(granted: role.granted.count, total: access.permissions.count)
-                            if case .custom(let id) = role.ref {
-                                Button("Edit\u{2026}") { editing = id }.controlSize(.small)
-                                Button("Delete\u{2026}", role: .destructive) { deleting = id }.controlSize(.small)
+            SheetScroll(spacing: 16) {
+                if access.customRoles.isEmpty {
+                    Text("No custom roles yet. The basic roles (\(access.basicRoles.map(\.name).joined(separator: ", "))) are always there.")
+                        .font(.secondaryText).foregroundStyle(.fgSubtle).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    InspectorList {
+                        ForEach(access.customRoles) { role in
+                            InspectorRow(systemImage: "lock.shield", title: role.name,
+                                         subtitle: role.description.isEmpty ? nil : role.description) {
+                                Text(AccessFormat.count(access.uses(role.ref), "grant"))
+                                    .font(.secondaryText).foregroundStyle(.fgSubtle).monospacedDigit()
+                                PermissionMeter(granted: role.granted.count, total: access.permissions.count)
+                                if case .custom(let id) = role.ref {
+                                    Button("Edit\u{2026}") { editing = id }.controlSize(.small)
+                                    Button("Delete\u{2026}", role: .destructive) { deleting = id }.controlSize(.small)
+                                }
                             }
+                            if role.id != access.customRoles.last?.id { Divider().opacity(0.4) }
                         }
-                        if role.id != access.customRoles.last?.id { Divider().opacity(0.4) }
                     }
                 }
+                if let problem {
+                    Text(problem).font(.bodyText).toned(.danger).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            if let problem {
-                Text(problem).font(.bodyText).toned(.danger).fixedSize(horizontal: false, vertical: true)
-            }
+
             HStack {
                 Button("New Custom Role\u{2026}") { creating = true }
                     .disabled(access.state.book == nil)

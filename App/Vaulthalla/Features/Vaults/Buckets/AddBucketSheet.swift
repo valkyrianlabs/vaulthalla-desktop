@@ -47,11 +47,12 @@ struct AddBucketSheet: View {
         MirrorActionSheet(systemImage: "externaldrive.badge.plus",
                           title: estimated == nil ? "Add a bucket to “\(vault.name)”" : "What adding this bucket does",
                           description: estimated != nil || refused != nil ? nil
-                              : "It gets a full copy of the vault, encrypted, and stays up to date with it. You see what that costs before anything is sent.") {
+                              : "It gets a full copy of the vault, encrypted, and stays up to date with it. You see what that costs before anything is sent.",
+                          scrolls: false) {
             if let refused {
                 BucketRefusalView(refusal: refused, onOpen: leave)
             } else {
-                BucketSheetScroll {
+                SheetScroll(maxHeight: 480) {
                     if let estimated {
                         BucketEstimateView(estimate: estimated.estimate)
                     } else {
@@ -205,7 +206,7 @@ struct BucketEstimateView: View {
 }
 
 #Preview("What adding costs (preview data)") {
-    BucketSheetScroll { BucketEstimateView(estimate: BucketEstimate(VaultBucketsPreviewData.estimate())) }
+    SheetScroll(maxHeight: 480) { BucketEstimateView(estimate: BucketEstimate(VaultBucketsPreviewData.estimate())) }
         .padding(24)
         .frame(width: 540)
         .vaulthallaCanvas()

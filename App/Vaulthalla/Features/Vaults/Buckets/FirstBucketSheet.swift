@@ -97,11 +97,11 @@ struct FirstBucketSheet: View {
     // MARK: Body
 
     var body: some View {
-        MirrorActionSheet(systemImage: "externaldrive.badge.icloud", title: title, description: explanation) {
+        MirrorActionSheet(systemImage: "externaldrive.badge.icloud", title: title, description: explanation, scrolls: false) {
             if let refused {
                 BucketRefusalView(refusal: refused, onOpen: leave)
             } else {
-                BucketSheetScroll(maxHeight: 560, top: refusals) {
+                SheetScroll(maxHeight: 560, top: refusals) {
                     BucketFailureView(failure: failure, vaultID: vault.id, node: node, onOpen: leave,
                                       onNewCredential: maySwitchCredential ? { newCredential = .init(seed: $0) } : nil)
                     if isReviewing {

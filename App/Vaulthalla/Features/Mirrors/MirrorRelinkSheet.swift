@@ -294,15 +294,13 @@ struct MirrorRelinkSheet: View {
     private func entryList(_ entries: NodeQuery<Ws.Mirror.Relink.Entries>, core: RelinkCore) -> some View {
         if let page = entries.value {
             let rows = page.entries.map(RelinkEntry.init)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(rows) { entry in
-                        entryRow(entry, core: core)
-                        if entry.id != rows.last?.id { Divider().overlay(Color.line) }
-                    }
+            // One page of them, in the sheet's own scroll.
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(rows) { entry in
+                    entryRow(entry, core: core)
+                    if entry.id != rows.last?.id { Divider().overlay(Color.line) }
                 }
             }
-            .frame(height: min(CGFloat(max(rows.count, 1)) * 49, 288))
             .background(Color.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous).strokeBorder(Color.line, lineWidth: 1)

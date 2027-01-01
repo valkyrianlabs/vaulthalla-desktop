@@ -54,18 +54,20 @@ struct PairDeviceSheet: View {
                 }
             }
 
-            if let pairing, pairing.mayPairForOthers, let account {
-                AccountChoice(node: node, approver: account, pairing: pairing)
-            }
-
-            if let pairing {
-                content(pairing)
-            } else if model.transport(for: node.id) == nil {
-                Callout(tone: .warn, systemImage: "bolt.horizontal.circle") {
-                    Text("\(node.displayName) isn't connected.").fontWeight(.medium)
+            SheetScroll(spacing: 18) {
+                if let pairing, pairing.mayPairForOthers, let account {
+                    AccountChoice(node: node, approver: account, pairing: pairing)
                 }
-            } else {
-                spinner("Opening a pairing window…")
+
+                if let pairing {
+                    content(pairing)
+                } else if model.transport(for: node.id) == nil {
+                    Callout(tone: .warn, systemImage: "bolt.horizontal.circle") {
+                        Text("\(node.displayName) isn't connected.").fontWeight(.medium)
+                    }
+                } else {
+                    spinner("Opening a pairing window…")
+                }
             }
 
             HStack {

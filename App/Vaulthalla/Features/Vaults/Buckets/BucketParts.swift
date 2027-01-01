@@ -148,6 +148,7 @@ struct BucketAccessWays: View {
                     Text("You set it up in AWS with one click. It gets a role of its own, for this bucket only.")
                         .font(.secondaryText)
                         .foregroundStyle(.fgSubtle)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let grant {
@@ -218,28 +219,6 @@ struct BucketPaths: View {
                            more: more > 0 ? "and \(more.formatted()) more" : nil)
                 .padding(.top, 4)
         }
-    }
-}
-
-/// A sheet's body that scrolls once it is taller than fits on a small display, so its buttons stay in reach.
-struct BucketSheetScroll<Content: View>: View {
-    var maxHeight: CGFloat = 480
-    /// Goes back to the top when it changes: what is said there is new.
-    var top = 0
-    @ViewBuilder var content: Content
-
-    @State private var position = ScrollPosition()
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollPosition($position)
-        .scrollBounceBehavior(.basedOnSize)
-        .onChange(of: top) { position.scrollTo(edge: .top) }
-        .frame(maxHeight: maxHeight)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

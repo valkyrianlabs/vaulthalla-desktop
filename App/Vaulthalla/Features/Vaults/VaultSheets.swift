@@ -56,26 +56,28 @@ struct DeleteVaultSheet: View {
                     .foregroundStyle(.fg)
             }
 
-            switch plan.state {
-            case .idle, .loading:
-                ProgressView("Asking \(node.displayName) what deleting it would do…")
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, minHeight: 80)
-            case .failed(let error):
-                InlineProblem(error: error, subject: "deleting this vault")
-            case .loaded(let response, _):
-                switch step {
-                case .choose: choose(response.plan)
-                case .now: now(response.plan)
+            SheetScroll(spacing: 16) {
+                switch plan.state {
+                case .idle, .loading:
+                    ProgressView("Asking \(node.displayName) what deleting it would do…")
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity, minHeight: 80)
+                case .failed(let error):
+                    InlineProblem(error: error, subject: "deleting this vault")
+                case .loaded(let response, _):
+                    switch step {
+                    case .choose: choose(response.plan)
+                    case .now: now(response.plan)
+                    }
                 }
-            }
 
-            if remove.error?.code == "several_remotes_unsupported" {
-                Callout(tone: .warn) {
-                    Text("This vault is in several buckets now. Nothing was deleted. Check again what happens to them.")
+                if remove.error?.code == "several_remotes_unsupported" {
+                    Callout(tone: .warn) {
+                        Text("This vault is in several buckets now. Nothing was deleted. Check again what happens to them.")
+                    }
+                } else {
+                    MutationError(error: remove.error)
                 }
-            } else {
-                MutationError(error: remove.error)
             }
 
             buttons

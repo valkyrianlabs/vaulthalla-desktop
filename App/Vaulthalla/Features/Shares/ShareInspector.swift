@@ -108,7 +108,7 @@ struct ShareInspector: View {
             if let link {
                 IssuedLinkField(link: link)
             }
-            HStack(spacing: 8) {
+            FlowLayout {
                 Button("Copy Link", systemImage: "doc.on.doc", action: onCopy)
                     .disabled(link == nil)
                     .help(link == nil

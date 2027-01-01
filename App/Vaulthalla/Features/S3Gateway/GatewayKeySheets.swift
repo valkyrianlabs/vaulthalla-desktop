@@ -288,7 +288,7 @@ struct GatewayAccessSheet: View {
             }
             .padding(20)
         }
-        .frame(width: 640, height: 700)
+        .sheetFrame(width: 640, height: 700)
         .observing(defaultRole)
         .observing(selected)
         .observing(defaultOverrides)
@@ -561,7 +561,7 @@ struct GatewayBudgetSheet: View {
             }
             .padding(20)
         }
-        .frame(width: 600, height: 660)
+        .sheetFrame(width: 600, height: 660)
         .observing(policies)
         .observing(status)
         .observing(ledger)

@@ -29,7 +29,7 @@ struct RoleEditorSheet: View {
                 }
             }
         }
-        .frame(width: 820, height: 720)
+        .sheetFrame(width: 820, height: 720)
     }
 
     private func form(role: any RoleRecord) -> some View {

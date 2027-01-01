@@ -1,0 +1,128 @@
+import AppKit
+import SwiftUI
+
+extension View {
+    /// The details of a table's selected row: a column beside the table where the window has room for both, and where it
+    /// hasn't, a panel over the table's far side, so the table keeps its columns. The panel has a close button, Escape
+    /// closes it too, and it comes back with the next row somebody picks; ``InspectorButton`` shows and hides either.
+    ///
+    /// `subject` is what is selected, nil while there is nothing to show.
+    func tableInspector<Subject: Hashable>(
+        isShown: Binding<Bool>, subject: Subject?, min: CGFloat = 300, ideal: CGFloat = 340, max: CGFloat = 460,
+        @ViewBuilder content: @escaping () -> some View
+    ) -> some View {
+        modifier(TableInspector(isShown: isShown, subject: subject, min: min, ideal: ideal, max: max, details: content))
+    }
+}
+
+private struct TableInspector<Subject: Hashable, Details: View>: ViewModifier {
+    @Binding var isShown: Bool
+    var subject: Subject?
+    var min: CGFloat
+    var ideal: CGFloat
+    var max: CGFloat
+    @ViewBuilder var details: () -> Details
+
+    /// From the table's leading edge to the window's other edge, whatever is beside the table now; nil until known.
+    @State private var room: CGFloat?
+    /// Closed for the row it was about, not put away for good.
+    @State private var closed = false
+
+    /// What a table needs to be worth having beside its inspector: its names and about three more columns.
+    private static var tableWidth: CGFloat { 600 }
+
+    private var isOpen: Bool { isShown && subject != nil }
+    private var isBeside: Bool? { room.map { $0 >= Self.tableWidth + ideal } }
+
+    func body(content: Content) -> some View {
+        content
+            // The content's own minimum width must not reach the inspector's split view: a Table's column minimums plus
+            // the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .background { RoomProbe { room = $0 }.accessibilityHidden(true) }
+            .overlay(alignment: .trailing) {
+                ZStack(alignment: .trailing) {
+                    if isOpen, isBeside == false {
+                        panel.transition(Motion.isReduced ? .opacity : .move(edge: .trailing))
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                .clipped()
+                .animation(Motion.move(), value: isOpen)
+            }
+            .inspector(isPresented: Binding(get: { isOpen && isBeside == true }, set: { shown in
+                // Only the person's own doing counts, not the column making way for the panel.
+                if isBeside == true { isShown = shown }
+            })) {
+                details().inspectorColumn(min: min, ideal: ideal, max: max)
+            }
+            .onChange(of: subject) {
+                if closed { (isShown, closed) = (true, false) }
+            }
+            .onChange(of: isShown) { _, shown in
+                if shown { closed = false }
+            }
+    }
+
+    private var panel: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button("Close", systemImage: "xmark") { (closed, isShown) = (true, false) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.fgMuted)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Close the details (Esc)")
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            Divider().overlay(Color.line)
+            details()
+                .scrollContentBackground(.hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: ideal)
+        .background(Color.canvasRaised.shadow(.drop(color: .black.opacity(0.5), radius: 18, x: -4)))
+        .overlay(alignment: .leading) { Rectangle().fill(Color.line).frame(width: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Details")
+    }
+}
+
+/// Tells how wide the window is from this view's leading edge on. SwiftUI knows only the view's own width, which changes
+/// with the very inspector it is to decide about.
+private struct RoomProbe: NSViewRepresentable {
+    var changed: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ probe: Probe, context: Context) { probe.changed = changed }
+
+    final class Probe: NSView {
+        var changed: ((CGFloat) -> Void)?
+        private var told: CGFloat?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            tellSoon()
+        }
+
+        override func setFrameSize(_ size: NSSize) {
+            super.setFrameSize(size)
+            tellSoon()
+        }
+
+        /// Once the views around it have their places too.
+        private func tellSoon() {
+            Task { [weak self] in
+                guard let self, let content = window?.contentView, bounds.width > 0 else { return }
+                let room = content.bounds.width - content.convert(convert(bounds, to: nil), from: nil).minX
+                guard room != told else { return }
+                told = room
+                changed?(room)
+            }
+        }
+    }
+}

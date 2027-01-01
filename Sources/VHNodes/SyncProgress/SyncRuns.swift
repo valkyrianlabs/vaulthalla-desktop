@@ -83,14 +83,15 @@ extension WsModel.SyncRun {
     /// Why it ended as it did, in the server's words.
     public var reason: String? { [errorMessage, stallReason, errorCode].compactMap(\.self).first { !$0.isEmpty } }
 
-    /// "by the schedule", "as retry 2"
+    /// "by the schedule", "as retry 2". Servers before 1.46.0 wrote `webhook` for every run outside the schedule, a person's
+    /// included, and such runs stay on record for weeks after an update: what it says is true of both, and the console's words.
     public var triggerText: String {
         if retryAttempt > 0 { return "as retry \(retryAttempt)" }
         return switch trigger {
         case Trigger.schedule: "by the schedule"
         case Trigger.manual: "by hand"
         case Trigger.startup: "when the server started"
-        case Trigger.webhook: "by a webhook"
+        case Trigger.webhook: "outside the schedule"
         case Trigger.retry: "as a retry"
         default: trigger
         }

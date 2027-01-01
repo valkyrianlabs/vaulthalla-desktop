@@ -135,6 +135,7 @@ enum PreviewSamples {
             for: nodes[1].id)
         model.usePreviewRoute(studioRoute, stats: nil, for: nodes[3].id)
         RecoveryKeysPreviewData.install(on: model)
+        if let scene = UserDefaults.standard.string(forKey: "VHDebugThisMac") { model.usePreviewVaults(scene) }
         return model
     }
 }

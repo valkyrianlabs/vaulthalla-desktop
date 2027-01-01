@@ -26,39 +26,41 @@ struct PairingStepView: View {
                 subtitle: "Pairing gives this Mac its own key on the node. No password is stored."
             )
 
-            VStack(alignment: .leading, spacing: 16) {
-                status
-                if !flow.phase.isFinished {
-                    if flow.approvingLocally {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.mini)
-                            Text("Approving through Vaulthalla on this Mac…")
-                                .font(.secondaryText)
-                                .foregroundStyle(.fgSubtle)
+            SheetScroll(spacing: 0) {
+                VStack(alignment: .leading, spacing: 16) {
+                    status
+                    if !flow.phase.isFinished {
+                        if flow.approvingLocally {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.mini)
+                                Text("Approving through Vaulthalla on this Mac…")
+                                    .font(.secondaryText)
+                                    .foregroundStyle(.fgSubtle)
+                            }
+                        } else {
+                            instructions
                         }
-                    } else {
-                        instructions
+                    }
+                    if let problem = flow.localProblem {
+                        Label(problem, systemImage: "exclamationmark.triangle")
+                            .font(.bodyText)
+                            .foregroundStyle(StatusTone.warn.color)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Toggle("Keep me signed in on this Mac", isOn: $keepSignedIn)
+                        .font(.bodyText)
+                        .help(keepSignedIn ? "This Mac stays paired across quits, restarts and macOS logins."
+                              : "Quitting Vaulthalla or logging out of macOS signs this Mac out of every node. Use this on a Mac that isn't yours.")
+                    if flow.backend == .software {
+                        Label(KeyBackend.software.displayName, systemImage: "key")
+                            .font(.secondaryText)
+                            .foregroundStyle(.fgSubtle)
+                            .help("This build can't use the Secure Enclave, so the key is a software key in the login keychain.")
                     }
                 }
-                if let problem = flow.localProblem {
-                    Label(problem, systemImage: "exclamationmark.triangle")
-                        .font(.bodyText)
-                        .foregroundStyle(StatusTone.warn.color)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Toggle("Keep me signed in on this Mac", isOn: $keepSignedIn)
-                    .font(.bodyText)
-                    .help(keepSignedIn ? "This Mac stays paired across quits, restarts and macOS logins."
-                          : "Quitting Vaulthalla or logging out of macOS signs this Mac out of every node. Use this on a Mac that isn't yours.")
-                if flow.backend == .software {
-                    Label(KeyBackend.software.displayName, systemImage: "key")
-                        .font(.secondaryText)
-                        .foregroundStyle(.fgSubtle)
-                        .help("This build can't use the Secure Enclave, so the key is a software key in the login keychain.")
-                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 16)
 
             SheetFooter { buttons }
         }

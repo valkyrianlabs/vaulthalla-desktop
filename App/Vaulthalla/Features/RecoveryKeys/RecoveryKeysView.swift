@@ -70,11 +70,9 @@ struct RecoveryKeysScreen: View {
             }
             content(rows)
         }
-        // A Table's column minimums plus the inspector must not push the split view past the window (layout loop).
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .inspector(isPresented: Binding(get: { showsInspector && rows.contains { $0.id == selection } }, set: { showsInspector = $0 })) {
+        .tableInspector(isShown: $showsInspector, subject: rows.first { $0.id == selection }?.id) {
             inspector(rows)
-                .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

@@ -56,8 +56,8 @@ struct ServerSpaceSheet: View {
 
     var body: some View {
         MirrorActionSheet(systemImage: action.symbol, title: action.sheetTitle(request.items.map(\.name)),
-                          description: action.explanation) {
-            BucketSheetScroll {
+                          description: action.explanation, scrolls: false) {
+            SheetScroll(maxHeight: 480) {
                 if isTooMany {
                     Callout(tone: .info, systemImage: "info.circle") { Text(ServerSpaceAction.tooMany) }
                 } else if let outcomes = run.outcomes {

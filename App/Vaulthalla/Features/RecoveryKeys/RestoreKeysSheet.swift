@@ -245,7 +245,7 @@ struct RestoreKeysSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 600, height: 640)
+        .sheetFrame(width: 600, height: 640)
     }
 
     private static let salvageAnchor = "salvage"

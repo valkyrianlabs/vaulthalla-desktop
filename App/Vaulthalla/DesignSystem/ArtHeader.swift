@@ -30,6 +30,13 @@ struct ArtHeader<Content: View, Backdrop: View>: View {
     }
 }
 
+extension View {
+    /// A button over the picture: its own ground under it, so its words read over the bright parts too.
+    func onArt() -> some View {
+        background(Color.canvasRaised.opacity(0.8), in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
+    }
+}
+
 /// How far a page has scrolled under its picture. Only the picture reads it, so scrolling lays nothing else out again.
 @Observable
 final class ArtScroll {

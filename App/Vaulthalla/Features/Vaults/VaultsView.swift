@@ -96,12 +96,8 @@ private struct VaultsScreen: View {
         }
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter Vaults")
         // Nothing to inspect without vaults.
-        // The content's own minimum width must not reach the inspector's split view: a Table's column
-        // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
-        .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: Binding(get: { showsInspector && rows.contains { $0.id == selection } }, set: { showsInspector = $0 })) {
+        .tableInspector(isShown: $showsInspector, subject: rows.first { $0.id == selection }?.id) {
             inspector(rows: rows, finderEligible: finderEligible)
-                .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

@@ -95,15 +95,18 @@ struct MirrorLinkSettingsSheet: View {
             SheetHeader(systemImage: "gearshape", title: MirrorOfferCopy.settingsDialogTitle(name),
                         subtitle: unknown ? MirrorOfferCopy.settingsUnknown : MirrorOfferCopy.settingsBody)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(MirrorLinkSetting.allCases, id: \.self) { setting in
-                    MirrorSettingRow(queries: queries, peer: peer, setting: setting,
-                                     reported: MirrorOffers.current(setting, peerID: peer.id, rows: rows))
+            SheetScroll(spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(MirrorLinkSetting.allCases, id: \.self) { setting in
+                        MirrorSettingRow(queries: queries, peer: peer, setting: setting,
+                                         reported: MirrorOffers.current(setting, peerID: peer.id, rows: rows))
+                    }
                 }
+                .padding(.horizontal, 24)
+                .padding(.top, 14)
+                .padding(.bottom, 22)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 14)
-            .padding(.bottom, 22)
+
             SheetFooter {
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)

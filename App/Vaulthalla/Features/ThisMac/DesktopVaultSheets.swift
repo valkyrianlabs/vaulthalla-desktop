@@ -51,6 +51,7 @@ struct RenameDesktopVaultSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
                 Button("Rename") {
                     Task {
                         problem = await desktop.rename(uid, to: name)
@@ -111,6 +112,7 @@ struct OwnKeySheet: View {
                     secret = ""
                     dismiss()
                 }
+                .keyboardShortcut(.cancelAction)
                 Button("Check and Use Key") {
                     checking = true
                     let typed = secret
@@ -196,6 +198,7 @@ struct ManagedVaultForm: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { done() }
+                    .keyboardShortcut(.cancelAction)
                 Button("Create Vault") {
                     Task { if await desktop.create(name: name) { done() } }
                 }

@@ -73,7 +73,7 @@ struct GatewayBucketsTab: View {
                     table(value.buckets.map { GatewayBucketRow(bucket: $0, vaults: vaults.value?.vaults ?? []) }
                         .sorted(using: sortOrder))
                         .pageTable()
-                        .fillsRemainingHeight()
+                        .showsEveryRow(of: value.buckets.count)
                 }
             }
         }

@@ -427,45 +427,47 @@ struct DeleteUserSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             SheetTitle(title: "Delete \(user.displayName)?", systemImage: "trash", tone: .danger)
 
-            Group {
-                if let question {
-                    let lines = question.message.split(separator: "\n", maxSplits: 1).map(String.init)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(lines.first ?? question.message)
-                            .foregroundStyle(.fgMuted)
-                        if lines.count > 1 {
-                            Text(lines[1])
-                                .foregroundStyle(.fg)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(.surface2, in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
+            SheetScroll(spacing: 16) {
+                Group {
+                    if let question {
+                        let lines = question.message.split(separator: "\n", maxSplits: 1).map(String.init)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(lines.first ?? question.message)
+                                .foregroundStyle(.fgMuted)
+                            if lines.count > 1 {
+                                Text(lines[1])
+                                    .foregroundStyle(.fg)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(.surface2, in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
+                            }
+                        }
+                        .font(.bodyText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    } else if remove.error == nil {
+                        ProgressView("Asking \(node.displayName) what deleting the account would do…")
+                            .controlSize(.small)
+                            .frame(maxWidth: .infinity, minHeight: 60)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("Their vaults", selection: $transferTo) {
+                        Text("Destroy them").tag(Int64?.none)
+                        ForEach(heirs, id: \.id) { heir in
+                            Text("Transfer to \(heir.displayName)").tag(Int64?.some(heir.id))
                         }
                     }
-                    .font(.bodyText)
-                    .fixedSize(horizontal: false, vertical: true)
-                } else if remove.error == nil {
-                    ProgressView("Asking \(node.displayName) what deleting the account would do…")
-                        .controlSize(.small)
-                        .frame(maxWidth: .infinity, minHeight: 60)
+                    .disabled(remove.isRunning)
+                    Text(transferTo == nil ? "Every vault this account owns is destroyed with it."
+                                           : "Ownership moves to this account before the user is deleted.")
+                        .font(.secondaryText)
+                        .foregroundStyle(.fgSubtle)
                 }
-            }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Picker("Their vaults", selection: $transferTo) {
-                    Text("Destroy them").tag(Int64?.none)
-                    ForEach(heirs, id: \.id) { heir in
-                        Text("Transfer to \(heir.displayName)").tag(Int64?.some(heir.id))
-                    }
-                }
-                .disabled(remove.isRunning)
-                Text(transferTo == nil ? "Every vault this account owns is destroyed with it."
-                                       : "Ownership moves to this account before the user is deleted.")
-                    .font(.secondaryText)
-                    .foregroundStyle(.fgSubtle)
+                MutationError(error: remove.error)
             }
-
-            MutationError(error: remove.error)
 
             SheetButtons(primary: "Delete User", role: .destructive, running: remove.isRunning, enabled: question != nil) {
                 guard let question else { return }

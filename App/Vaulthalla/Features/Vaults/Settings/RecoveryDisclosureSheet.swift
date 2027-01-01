@@ -87,7 +87,7 @@ struct RecoveryDisclosureSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 600, height: 640)
+        .sheetFrame(width: 600, height: 640)
         .environment(queries)
         .task { await disclosure.refresh() }
         .onChange(of: disclosure.value?.disclosure.token) { _, _ in acknowledged = [] }

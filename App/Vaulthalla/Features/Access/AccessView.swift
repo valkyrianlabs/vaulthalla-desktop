@@ -123,12 +123,8 @@ private struct AccessScreen: View {
         }
         .observing(session)
         .searchable(text: $filter, placement: .toolbar, prompt: "Filter \(tab.title)")
-        // The content's own minimum width must not reach the inspector's split view: a Table's column
-        // minimums plus the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
-        .frame(minWidth: 0, maxWidth: .infinity)
-        .inspector(isPresented: Binding(get: { showsInspector && hasSelection }, set: { showsInspector = $0 })) {
+        .tableInspector(isShown: $showsInspector, subject: subject) {
             inspector(actor: actor)
-                .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -152,12 +148,16 @@ private struct AccessScreen: View {
         #endif
     }
 
-    private var hasSelection: Bool {
-        switch tab {
-        case .users: !userSelection.isEmpty
-        case .groups: groupSelection != nil
-        case .roles: roleSelection != nil
+    private var hasSelection: Bool { subject != nil }
+
+    /// What the inspector is about.
+    private var subject: Set<Int64>? {
+        let ids = switch tab {
+        case .users: userSelection
+        case .groups: Set([groupSelection].compactMap(\.self))
+        case .roles: Set([roleSelection].compactMap(\.self))
         }
+        return ids.isEmpty ? nil : ids
     }
 
     @ViewBuilder

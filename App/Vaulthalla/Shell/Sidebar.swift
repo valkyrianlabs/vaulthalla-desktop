@@ -26,6 +26,8 @@ struct Sidebar: View {
     /// row's tap both report a click, and it must act once.
     @State private var handledClick: Int?
     @FocusState private var isListFocused: Bool
+    /// Whether the list had the keyboard when it was last on screen.
+    @State private var hadKeys = false
 
     var body: some View {
         // The owner's order (design/lite-node.md, step 10): Home, then This Mac, then the Servers, then Vaulthalla Cloud.
@@ -95,6 +97,14 @@ struct Sidebar: View {
         // The arrow keys walk the pages from the start, and no toolbar button wears the focus ring at launch.
         .focused($isListFocused)
         .task { isListFocused = true }
+        // Hidden, it gives the keys up; back, it takes them again when it had them.
+        .onChange(of: isListFocused) { _, focused in
+            if model.columnVisibility != .detailOnly { hadKeys = focused }
+        }
+        .onChange(of: model.columnVisibility) { old, new in
+            guard old == .detailOnly, new != .detailOnly, hadKeys else { return }
+            Task { isListFocused = true }
+        }
         .vaulthallaSelection(selection.wrappedValue)
         .scrollContentBackground(.hidden)
         .background { Color.rail.ignoresSafeArea() }

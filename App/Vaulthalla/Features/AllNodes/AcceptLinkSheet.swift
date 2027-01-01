@@ -36,10 +36,12 @@ struct AcceptLinkSheet: View {
                 }
             }
 
-            if let acceptance = linked.acceptance, acceptance.node == node {
-                content(acceptance)
-            } else {
-                spinner("Opening a window for linking…")
+            SheetScroll(spacing: 18) {
+                if let acceptance = linked.acceptance, acceptance.node == node {
+                    content(acceptance)
+                } else {
+                    spinner("Opening a window for linking…")
+                }
             }
 
             HStack {

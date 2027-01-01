@@ -131,7 +131,8 @@ struct FindingStateLine: View {
             Label(text, systemImage: FindingWording.symbol(alert.state))
                 .font(.secondaryText)
                 .foregroundStyle(.fgSubtle)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .labelStyle(FindingLabelStyle())
         }
     }

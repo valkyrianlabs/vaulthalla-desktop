@@ -39,61 +39,63 @@ struct AddMirrorSheet: View {
                         subtitle: MirrorOfferCopy.addDescription)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: 18) {
-                if let offered {
-                    Callout(tone: .ok, systemImage: "checkmark.circle") {
-                        Text(MirrorOfferCopy.offered(offered.name, peerName(offered.peerID)))
-                            .fontWeight(.medium)
-                            .foregroundStyle(.fg)
-                        Text(MirrorOfferCopy.offeredHint).foregroundStyle(.fgMuted)
-                    }
-                } else {
-                    field(MirrorOfferCopy.addVault, hint: choices.isEmpty ? nil : MirrorOfferCopy.addVaultHint) {
-                        switch vaults.state {
-                        case .idle, .loading:
-                            ProgressView().controlSize(.small)
-                        case .failed(let error):
-                            Text(InlineProblemText.text(error)).foregroundStyle(.fgSubtle)
-                        case .loaded:
-                            if choices.isEmpty {
-                                Text(MirrorOfferCopy.addVaultNone).foregroundStyle(.fgSubtle)
-                            } else {
-                                Picker(MirrorOfferCopy.addVault, selection: $vaultID) {
-                                    Text(MirrorOfferCopy.addChoose).tag(Int64?.none)
-                                    ForEach(choices, id: \.id) { Text($0.name).tag(Int64?.some($0.id)) }
+            SheetScroll(spacing: 0) {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let offered {
+                        Callout(tone: .ok, systemImage: "checkmark.circle") {
+                            Text(MirrorOfferCopy.offered(offered.name, peerName(offered.peerID)))
+                                .fontWeight(.medium)
+                                .foregroundStyle(.fg)
+                            Text(MirrorOfferCopy.offeredHint).foregroundStyle(.fgMuted)
+                        }
+                    } else {
+                        field(MirrorOfferCopy.addVault, hint: choices.isEmpty ? nil : MirrorOfferCopy.addVaultHint) {
+                            switch vaults.state {
+                            case .idle, .loading:
+                                ProgressView().controlSize(.small)
+                            case .failed(let error):
+                                Text(InlineProblemText.text(error)).foregroundStyle(.fgSubtle)
+                            case .loaded:
+                                if choices.isEmpty {
+                                    Text(MirrorOfferCopy.addVaultNone).foregroundStyle(.fgSubtle)
+                                } else {
+                                    Picker(MirrorOfferCopy.addVault, selection: $vaultID) {
+                                        Text(MirrorOfferCopy.addChoose).tag(Int64?.none)
+                                        ForEach(choices, id: \.id) { Text($0.name).tag(Int64?.some($0.id)) }
+                                    }
+                                    .labelsHidden()
+                                    .frame(maxWidth: 320, alignment: .leading)
                                 }
-                                .labelsHidden()
-                                .frame(maxWidth: 320, alignment: .leading)
                             }
                         }
-                    }
-                    field(MirrorOfferCopy.addServer, hint: MirrorOfferCopy.addServerHint) {
-                        Picker(MirrorOfferCopy.addServer, selection: $peerID) {
-                            Text(MirrorOfferCopy.addChoose).tag(Int64?.none)
-                            ForEach(peers, id: \.id) { Text(MirrorOffers.peerLabel($0.name)).tag(Int64?.some($0.id)) }
+                        field(MirrorOfferCopy.addServer, hint: MirrorOfferCopy.addServerHint) {
+                            Picker(MirrorOfferCopy.addServer, selection: $peerID) {
+                                Text(MirrorOfferCopy.addChoose).tag(Int64?.none)
+                                ForEach(peers, id: \.id) { Text(MirrorOffers.peerLabel($0.name)).tag(Int64?.some($0.id)) }
+                            }
+                            .labelsHidden()
+                            .frame(maxWidth: 320, alignment: .leading)
                         }
-                        .labelsHidden()
-                        .frame(maxWidth: 320, alignment: .leading)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(MirrorOfferCopy.addSteps.enumerated()), id: \.offset) { index, step in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text("\(index + 1).")
-                                    .monospacedDigit()
-                                    .foregroundStyle(.fgSubtle)
-                                Text(step)
-                                    .foregroundStyle(.fgMuted)
-                                    .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(MirrorOfferCopy.addSteps.enumerated()), id: \.offset) { index, step in
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text("\(index + 1).")
+                                        .monospacedDigit()
+                                        .foregroundStyle(.fgSubtle)
+                                    Text(step)
+                                        .foregroundStyle(.fgMuted)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
                         }
+                        .font(.bodyText)
+                        MirrorChangeNote(change: change)
                     }
-                    .font(.bodyText)
-                    MirrorChangeNote(change: change)
                 }
+                .padding(.horizontal, 24)
+                .padding(.top, 14)
+                .padding(.bottom, 22)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 14)
-            .padding(.bottom, 22)
 
             SheetFooter {
                 if offered != nil {

@@ -46,8 +46,8 @@ struct RemoveBucketSheet: View {
 
     var body: some View {
         MirrorActionSheet(destructive: true, systemImage: "externaldrive.badge.minus",
-                          title: "Remove \(bucket.bucket) from “\(vault.name)”?", description: BucketRemovalText.sheet) {
-            BucketSheetScroll {
+                          title: "Remove \(bucket.bucket) from “\(vault.name)”?", description: BucketRemovalText.sheet, scrolls: false) {
+            SheetScroll(maxHeight: 480) {
                 if let report {
                     BucketRemovalReportView(report: report, choices: $choices, isCurrent: report.choices == choices)
                         .disabled(isRemoving)

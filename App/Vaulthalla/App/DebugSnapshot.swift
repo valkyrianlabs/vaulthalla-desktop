@@ -68,6 +68,10 @@ import VHNodes
 /// `started|finished|failed|stalled|warned|alarmed|cleared|lost|found|storm` let that happen after three seconds, which
 /// `-VHDebugHomeEventHold <seconds>` stops so far in, and `story` plays all of it;
 /// `-VHDebugHomeSelect <id>` with that node selected (`node|northstar`), `-homePresentation list|map` one way of showing it.
+/// `thisMac` with `-VHDebugThisMac full|empty|problem` shows this Mac's own vaults over PREVIEW DATA, and
+/// `-VHDebugThisMacSheet new|recover|rename|key|browse|apps|rules|role|roles` opens that sheet (`DesktopVaultsModel.preview`).
+/// `-VHDebugKeys "tab;down;cmd+alt+i;..."` presses those keys before the capture and prints what has the focus after each
+/// (`wheel` turns the wheel over the page's table).
 /// `-VHDebugFrames YES` (any page, no snapshot needed) prints each live picture's frame rate to standard error.
 /// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`, one over it to `<name>.sheet2.png`, a
 /// popover to `<name>.popover.png`), then the app exits. Glass can't be
@@ -97,6 +101,8 @@ enum DebugSnapshot {
                 model.showHome()
             } else if parts.first == "all" {
                 model.showAllNodes()
+            } else if parts.first == "thisMac" {
+                model.showThisMacVaults()
             } else if parts.first == "allKeys" {
                 model.showAllRecoveryKeys()
             } else if let position = Int(parts[0]) {
@@ -164,6 +170,18 @@ enum DebugSnapshot {
                     }
                     try? await Task.sleep(for: .milliseconds(700))
                     print("VHDebugState after click \(point):", state(model))
+                }
+            }
+            if let keys = defaults.string(forKey: "VHDebugKeys") {
+                try? await Task.sleep(for: .seconds(1.5))
+                NSApp.activate(ignoringOtherApps: true)
+                if !showsSettings { (NSApp.windows.first { $0.isVisible && $0.sheetParent == nil })?.makeKeyAndOrderFront(nil) }
+                try? await Task.sleep(for: .milliseconds(600))
+                print("VHDebugFocus at first:", focus())
+                for key in keys.split(separator: ";").map(String.init) {
+                    press(key)
+                    try? await Task.sleep(for: .milliseconds(450))
+                    print("VHDebugFocus after \(key):", focus(), state(model))
                 }
             }
             // `-VHDebugHealth`: opens the finding, or lets the server go on, once the first answers are on screen.
@@ -252,6 +270,67 @@ enum DebugSnapshot {
             try? Data(lines(menu, "").joined(separator: "\n").utf8).write(to: url)
             return
         }
+    }
+
+    /// A key press through the app's own event queue, in the key window (a sheet, while one is up).
+    private static func press(_ name: String) {
+        let parts = name.split(separator: "+").map(String.init)
+        guard let key = parts.last, let window = NSApp.keyWindow else { return }
+        if key == "wheel" {
+            // The wheel over the page's table: 300 points down.
+            guard let content = window.contentView,
+                  let table = descendants(of: content, ofType: NSTableView.self).last(where: { $0.convert($0.bounds, to: nil).minX > 200 }),
+                  let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -300, wheel2: 0, wheel3: 0)
+            else { return }
+            let point = window.convertPoint(toScreen: table.convert(NSPoint(x: table.visibleRect.midX, y: table.visibleRect.minY + 20), to: nil))
+            wheel.location = CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - point.y)
+            if let event = NSEvent(cgEvent: wheel) { table.scrollWheel(with: event) }
+            if let clip = table.enclosingScrollView?.contentView {
+                print("VHDebugWheel the table's own scroll:", Int(clip.bounds.minY + clip.contentInsets.top))
+            }
+            return
+        }
+        var flags: NSEvent.ModifierFlags = []
+        for part in parts.dropLast() {
+            switch part {
+            case "cmd": flags.insert(.command)
+            case "alt": flags.insert(.option)
+            case "ctrl": flags.insert(.control)
+            default: flags.insert(.shift)
+            }
+        }
+        let named: [String: (UInt16, String)] = [
+            "tab": (48, flags.contains(.shift) ? "\u{19}" : "\t"), "return": (36, "\r"), "esc": (53, "\u{1b}"), "space": (49, " "),
+            "left": (123, "\u{F702}"), "right": (124, "\u{F703}"), "down": (125, "\u{F701}"), "up": (126, "\u{F700}"),
+        ]
+        let letters: [String: UInt16] = ["a": 0, "s": 1, "f": 3, "i": 34, "l": 37, "n": 45, "r": 15, "w": 13, ",": 43, "[": 33,
+                                         "0": 29, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23]
+        let (code, characters) = named[key] ?? (letters[key] ?? 0, key)
+        if (123...126).contains(code) { flags.formUnion([.numericPad, .function]) }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                            windowNumber: window.windowNumber, context: nil, characters: characters,
+                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+    }
+
+    /// What has the keyboard: the accessibility element VoiceOver would name, else the responder, and where.
+    private static func focus() -> String {
+        guard let window = NSApp.keyWindow else { return "no key window" }
+        let sheet = window.sheetParent == nil ? "" : "sheet "
+        let element = NSApp.accessibilityFocusedUIElement as? any NSAccessibilityProtocol
+        let words = [element?.accessibilityRole()?.rawValue, element?.accessibilityLabel(), element?.accessibilityTitle(),
+                     (element?.accessibilityValue()).map { "=\($0)" }].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " ")
+        let frame = element?.accessibilityFrame() ?? .zero
+        let at = "(\(Int(frame.minX - window.frame.minX)),\(Int(window.frame.maxY - frame.maxY)) \(Int(frame.width))x\(Int(frame.height)))"
+        // Where a SwiftUI control really is, which accessibility says only of its scroll view.
+        let place = (window.firstResponder as? NSView).map { view in
+            let frame = view.convert(view.focusRingMaskBounds.isEmpty ? view.visibleRect : view.focusRingMaskBounds, to: nil)
+            return " shown=(\(Int(frame.minX)),\(Int(window.frame.height - frame.maxY)) \(Int(frame.width))x\(Int(frame.height)))"
+        } ?? ""
+        return "\(sheet)\(words) \(at)\(place) responder=\(window.firstResponder.map { String(describing: type(of: $0)).prefix(60) } ?? "none")"
     }
 
     /// Where the shell is, in one line, for a script to read.
