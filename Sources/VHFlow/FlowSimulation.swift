@@ -87,12 +87,23 @@ struct FlowSimulation: Sendable {
     /// What the host laid over the view (a card), 0 to 1 of its width and height: names keep out from under it.
     private(set) var cover: Cover?
     private var pan = SIMD2<Double>.zero
+    /// What just happened and is shown once.
+    var events = FlowEventQueue()
+    /// Where the pointer is over the view, 0 to 1 from the top left; `nil` outside.
+    private(set) var pointer: SIMD2<Double>?
+    /// The pointer eased: how far it is there, and where the eye leans with it, -1 to 1 from the middle.
+    private(set) var presence = 0.0, gaze = SIMD2<Double>.zero
+    /// How lit what stands back still is.
+    var dimmest = 0.15
     /// Goes up whenever words may need new places: they are placed for where things come to rest, once.
     private(set) var revision = 0
 
     /// How far each strand bows, by its two ends: where it hangs now, and where it is going.
     private var bows: [[String]: (now: Double, target: Double)] = [:]
     private var fitted = (distance: 14.0, target: SIMD3<Double>.zero)
+    /// The same without what the host laid over the view.
+    private var uncovered = (distance: 14.0, target: SIMD3<Double>.zero)
+    private var fittedFor: Fit?
     private var cameraVelocity = SIMD4<Double>.zero
     private var cameraPace = FlowSimulation.flying
     private var aspect = 1.6
@@ -134,7 +145,7 @@ struct FlowSimulation: Sendable {
     }
 
     private mutating func arrange() {
-        scene = detail == .folded ? given.foldingQuietVaults(open: focus, keep: Set([selected, focus].compactMap { $0 })) : given
+        scene = detail == .folded ? given.foldingQuietVaults(open: focus, keep: Set([selected, focus].compactMap { $0 }).union(eventful)) : given
         revision += 1
         // Everybody keeps a place, folded or not, so the realm is the same one when the view is widened again.
         layout.update(given)
@@ -192,6 +203,44 @@ struct FlowSimulation: Sendable {
         aimFlows(drawn)
         refit()
     }
+
+    /// Where something is being shown: no vault folds away under it.
+    private var eventful: Set<FlowNode.ID> {
+        events.places.reduce(into: []) { out, place in
+            switch place {
+            case .node(let id): out.insert(id)
+            case .link(let id): if let link = given.links.first(where: { $0.id == id }) { out.formUnion([link.from, link.to]) }
+            }
+        }
+    }
+
+    // MARK: What happens
+
+    /// Shows these once each, when there is room (``FlowEventQueue``).
+    mutating func play(_ new: [FlowEvent]) {
+        guard !new.isEmpty else { return }
+        events.add(new)
+        if detail == .folded { arrange() }
+    }
+
+    /// What happened stands long enough in a picture that holds still.
+    mutating func dismissEvents() { events.clear() }
+
+    private func isThere(_ place: FlowEvent.Place) -> Bool {
+        switch place {
+        case .node(let id): nodes[id].map { !$0.isAway } ?? false
+        case .link(let id): links[id].map { !$0.isAway && nodes[$0.link.from]?.isAway == false && nodes[$0.link.to]?.isAway == false } ?? false
+        }
+    }
+
+    // MARK: The pointer
+
+    /// The pointer is over the view, or `nil`: it left. The realm leans a little towards it and its light lies on the floor.
+    mutating func point(at place: SIMD2<Double>?) { pointer = place.map { simd_clamp($0, .zero, .one) } }
+
+    private var gazeGoal: SIMD2<Double> { pointer.map { $0 * 2 - 1 } ?? .zero }
+    /// How far the camera turns with the pointer, in radians.
+    static let leaning = SIMD2(0.040, 0.026)
 
     /// Vaults the host gave that this width folds away.
     private var wasFolded: Set<String> = []
@@ -265,6 +314,7 @@ struct FlowSimulation: Sendable {
         guard id != selected, id == nil || nodes[id!].map({ !$0.leaving && !$0.isAway }) == true else { return }
         selected = id
         revision += 1
+        if cover != nil { refit() }
     }
 
     static func canFocus(_ kind: FlowNode.Kind) -> Bool { kind == .server || kind == .thisMac }
@@ -360,13 +410,14 @@ struct FlowSimulation: Sendable {
     mutating func setCover(_ next: Cover?) {
         guard next != cover else { return }
         cover = next
+        refit()
         revision += 1
     }
 
     /// How much something laid there would hide, once everything is at rest: a node counts whole when its middle is under
     /// it, less where only its rings or its name are.
     func hidden(by cover: Cover) -> Double {
-        let rest = atRest(), size = SIMD2(aspect, 1)
+        let rest = atRest(uncovered: true), size = SIMD2(aspect, 1)
         return rest.nodes.values.reduce(0) { sum, node in
             guard !node.leaving, !node.isAway else { return sum }
             let p = rest.camera.project(node.world), at = SIMD2((p.x + 1) / 2, (1 - p.y) / 2)
@@ -382,22 +433,40 @@ struct FlowSimulation: Sendable {
         (camera.aspect, camera.distance, camera.target, cameraVelocity) = (aspect, goal.distance, goal.target, .zero)
     }
 
+    /// Everything the camera's place follows from: with the same, it stays.
+    private struct Fit: Equatable {
+        var places: [String: SIMD2<Double>], aspect: Double, corner: SIMD2<Double>, cover: Cover?, selected: FlowNode.ID?, focus: FlowNode.ID?
+    }
+
     private mutating func refit() {
+        let shown = nodes.values.filter { !$0.leaving && !$0.isAway }.sorted { $0.node.id < $1.node.id }
+        let next = Fit(places: Dictionary(shown.map { ($0.node.id, $0.target) }, uniquingKeysWith: { a, _ in a }), aspect: aspect, corner: corner,
+                       cover: cover, selected: cover == nil ? nil : selected, focus: focus)
+        defer { if time == 0 { restCamera() } }
+        guard next != fittedFor else { return }
+        fittedFor = next
         var probe = FlowCamera()
         // A plain scene is not blown up to fill the window, and a node that comes or goes barely moves the camera.
-        let shown = nodes.values.filter { !$0.leaving && !$0.isAway }
         probe.fit(shown.map { Self.world($0.target, $0.node.kind) }, aspect: aspect, closest: focus == nil ? 6.5 : 5.2, fill: focus == nil ? 1 : 0.88)
         probe.clear(corner: corner, of: shown.map { (Self.world($0.target, $0.node.kind), Self.radius($0.node.kind)) }, fill: focus == nil ? 1 : 0.94)
+        uncovered = (probe.distance, probe.target)
+        if let cover, let selected {
+            // What the card is about stays in sight beside it.
+            let telling = scene.related(to: selected)
+            probe.clear(cover: (cover.middle, cover.half), corner: corner, of: shown.map {
+                (Self.world($0.target, $0.node.kind), Self.radius($0.node.kind), telling.contains($0.node.id))
+            })
+        }
         fitted = (probe.distance, probe.target)
         cameraPace = Self.flying
-        if time == 0 { restCamera() }
     }
 
     // MARK: Time
 
     /// Something travels, or a change is still easing.
     var isMoving: Bool {
-        if !flows.isEmpty { return true }
+        if !flows.isEmpty || (!events.isEmpty && !events.isResting) { return true }
+        if abs(presence - (pointer == nil ? 0 : 1)) > 0.01 || simd_distance(gaze, gazeGoal) > 0.004 { return true }
         let goal = goalCamera
         if abs(goal.distance - camera.distance) > 0.01 || simd_distance(goal.target, camera.target) > 0.004 { return true }
         let marks = emphasis()
@@ -410,9 +479,9 @@ struct FlowSimulation: Sendable {
 
     /// Who is lit while something is selected.
     private struct Emphasis {
-        var core: Set<String>?, related: Set<String> = [], beside: Set<String> = []
-        func of(_ id: String) -> Double { core == nil ? (beside.contains(id) ? 0.55 : 1) : related.contains(id) ? 1 : 0.15 }
-        func of(_ link: FlowLink) -> Double { core.map { $0.contains(link.from) || $0.contains(link.to) } ?? true ? 1 : 0.12 }
+        var core: Set<String>?, related: Set<String> = [], beside: Set<String> = [], dimmest = 0.15
+        func of(_ id: String) -> Double { core == nil ? (beside.contains(id) ? 0.55 : 1) : related.contains(id) ? 1 : dimmest }
+        func of(_ link: FlowLink) -> Double { core.map { $0.contains(link.from) || $0.contains(link.to) } ?? true ? 1 : dimmest * 0.8 }
     }
 
     private func emphasis() -> Emphasis {
@@ -422,7 +491,7 @@ struct FlowSimulation: Sendable {
             let core = scene.core(of: focus)
             return Emphasis(beside: Set(scene.nodes.filter { ($0.kind == .server || $0.kind == .thisMac) && !core.contains($0.id) }.map(\.id)))
         }
-        return Emphasis(core: scene.core(of: selected), related: scene.related(to: selected))
+        return Emphasis(core: scene.core(of: selected), related: scene.related(to: selected), dimmest: dimmest)
     }
 
     mutating func step(_ elapsed: Double) {
@@ -433,14 +502,24 @@ struct FlowSimulation: Sendable {
         for key in flows.keys {
             flows[key]!.phase = (flows[key]!.phase + flows[key]!.speed * dt).truncatingRemainder(dividingBy: 1)
         }
+        // The light finds the pointer at once, the eye follows it.
+        presence += ((pointer == nil ? 0 : 1) - presence) * (1 - exp(-dt / 0.16))
+        gaze += (gazeGoal - gaze) * (1 - exp(-dt / 0.38))
         // The drift is a few points on screen, however near the camera is.
         let drift = fitted.distance > 0 ? min(camera.distance / fitted.distance, 1) : 1
-        camera.yaw = 0.050 * drift * sin(time * 2 * .pi / 70)
-        camera.pitchOffset = 0.016 * drift * sin(time * 2 * .pi / 53)
+        camera.yaw = drift * (0.034 * sin(time * 2 * .pi / 70) + Self.leaning.x * gaze.x)
+        camera.pitchOffset = drift * (0.012 * sin(time * 2 * .pi / 53) - Self.leaning.y * gaze.y)
+        let changed = events.step(dt)
+        if changed || !events.playing.isEmpty { events.settle(where: isThere) }
+        if changed, detail == .folded { arrange() }
     }
 
-    /// Everything where the scene says, at once: the still frame. Time doesn't pass, so playing on from it is seamless.
+    /// Everything where the scene says, at once: the still frame. Time doesn't pass, so playing on from it is seamless. What
+    /// just happened stands beside its place, without travelling.
     mutating func settle() {
+        events.rest()
+        events.settle(where: isThere)
+        (pointer, presence) = (nil, 0)
         for id in nodes.keys {
             (nodes[id]!.sweep, nodes[id]!.age, nodes[id]!.place, nodes[id]!.velocity) = (1, Self.assembling, nodes[id]!.target, .zero)
             if nodes[id]!.leaving { nodes[id]!.release = 1 }
@@ -454,8 +533,10 @@ struct FlowSimulation: Sendable {
     }
 
     /// The realm as it comes to rest, seen without the camera's drift: what words are placed for.
-    func atRest() -> FlowSimulation {
+    /// `uncovered`: with nothing of the host's laid over it.
+    func atRest(uncovered isUncovered: Bool = false) -> FlowSimulation {
         var rest = self
+        if isUncovered { rest.fitted = uncovered }
         rest.settle()
         (rest.camera.yaw, rest.camera.pitchOffset) = (0, 0)
         return rest
@@ -564,7 +645,7 @@ struct FlowSimulation: Sendable {
 
     /// Where a node is once everything has arrived, 0 to 1 from the top left.
     func restingPlace(_ id: String) -> SIMD2<Double>? {
-        let rest = atRest()
+        let rest = atRest(uncovered: true)
         return rest.nodes[id].map { rest.camera.project($0.world) }.map { SIMD2(($0.x + 1) / 2, (1 - $0.y) / 2) }
     }
 

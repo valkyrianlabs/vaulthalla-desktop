@@ -4,7 +4,7 @@ import AppKit
 /// ``FlowSimulation`` and ``FlowTargets``, tested without a view.
 @MainActor
 final class FlowCanvas: MetalCanvas {
-    @MainActor private final class Holder { var renderer: FlowRenderer?, scene = FlowScene(), corner = SIMD2<Double>.zero, memory: FlowMemory? }
+    @MainActor private final class Holder { var renderer: FlowRenderer?, scene = FlowScene(), corner = SIMD2<Double>.zero, memory: FlowMemory?, look = FlowLook() }
 
     var zoomsOnScroll = true
     var onOpen: ((FlowNode.ID) -> Bool)?
@@ -31,7 +31,22 @@ final class FlowCanvas: MetalCanvas {
     var memory: FlowMemory? { get { holder.memory } set { holder.memory = newValue } }
 
     /// The realm as it was last on screen. The app has one, and its page is made anew on every visit.
-    private static var last: (scene: FlowScene, layout: RealmLayout)?
+    private static var last: (scene: FlowScene, layout: RealmLayout, names: FlowWords.Usual)?
+
+    /// What macOS was asked for.
+    var look: FlowLook {
+        get { holder.look }
+        set {
+            guard newValue != holder.look else { return }
+            holder.look = newValue
+            renderer?.look = newValue
+            contentChanged()
+        }
+    }
+
+    /// How long what happened stands in a picture that holds still.
+    static let eventsStand = Duration.seconds(6)
+    private var dismissal: Task<Void, Never>?
 
     private let holder: Holder
     private var renderer: FlowRenderer? { holder.renderer }
@@ -45,11 +60,17 @@ final class FlowCanvas: MetalCanvas {
         super.init(mayBeBright: true) { gpu in
             let renderer = FlowRenderer(gpu: gpu)
             renderer.corner = holder.corner
-            if let last = Self.last { renderer.resume(last.scene, layout: last.layout) }
-            else if let memory = holder.memory?.layout { renderer.recall(RealmLayout(memory)) }
+            renderer.look = holder.look
+            if let last = Self.last {
+                renderer.recall(last.names)
+                renderer.resume(last.scene, layout: last.layout)
+            } else if let kept = holder.memory?.kept {
+                renderer.recall(RealmLayout(kept.layout))
+                renderer.recall(kept.names)
+            }
             renderer.show(holder.scene)
-            Self.last = (holder.scene, renderer.simulation.layout)
-            holder.memory?.keep(renderer.simulation.layout.memory)
+            Self.remember(holder, renderer)
+            Self.follow(holder, renderer)
             holder.renderer = renderer
             return renderer
         }
@@ -60,14 +81,42 @@ final class FlowCanvas: MetalCanvas {
                                        owner: self, userInfo: nil))
     }
 
+    private static func follow(_ holder: Holder, _ renderer: FlowRenderer) {
+        renderer.onNames = { [weak holder, weak renderer] in if let holder, let renderer { remember(holder, renderer) } }
+    }
+
+    private static func remember(_ holder: Holder, _ renderer: FlowRenderer) {
+        last = (holder.scene, renderer.simulation.layout, renderer.names)
+        holder.memory?.keep(.init(layout: renderer.simulation.layout.memory, names: renderer.names))
+    }
+
+    /// What just happened, each shown once.
+    func play(_ events: [FlowEvent]) {
+        // Nobody sees a hidden window, and it isn't news any more when they come back: how things stand then says it.
+        guard let renderer, !events.isEmpty, mode != .paused else { return }
+        #if DEBUG
+        // `-VHDebugHomeEventHold 0.4`: what happened stands still so many seconds in, for a picture of it.
+        if let hold = UserDefaults.standard.object(forKey: "VHDebugHomeEventHold") { renderer.holdEvents(at: (hold as? NSString)?.doubleValue ?? 0) }
+        #endif
+        renderer.play(events)
+        contentChanged()
+        // A picture that holds still says it beside its place for a while, then is drawn without.
+        dismissal?.cancel()
+        dismissal = Task { [weak self] in
+            try? await Task.sleep(for: Self.eventsStand)
+            guard !Task.isCancelled, let self, self.renderer?.showsEventsAtRest == true else { return }
+            self.renderer?.dismissEvents()
+            self.contentChanged()
+        }
+    }
+
     func show(_ scene: FlowScene) {
         guard scene != holder.scene else { return }
         let nodes = holder.scene.nodes.map(\.id)
         holder.scene = scene
         if let renderer {
             renderer.show(scene)
-            Self.last = (scene, renderer.simulation.layout)
-            holder.memory?.keep(renderer.simulation.layout.memory)
+            Self.remember(holder, renderer)
         }
         changed()
         if nodes != scene.nodes.map(\.id) { NSAccessibility.post(element: self, notification: .layoutChanged) }
@@ -126,6 +175,8 @@ final class FlowCanvas: MetalCanvas {
 
     private func hover(_ point: SIMD2<Double>?) {
         guard let renderer else { return }
+        // Somebody who wants nothing to move gets no light that follows, and nothing that leans.
+        if !reduceMotion { renderer.point(at: point) }
         let id = point.flatMap { renderer.node(at: $0) }
         (id == nil ? NSCursor.arrow : .pointingHand).set()
         guard id != renderer.simulation.hovered else { return }

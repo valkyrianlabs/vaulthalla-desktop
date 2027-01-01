@@ -12,8 +12,21 @@ protocol Painter: AnyObject {
     func settle()
     /// The view's size in points, before anything is laid out for it.
     func resize(width: Double, height: Double)
+    /// One frame took the GPU so long, at `rate` frames a second. True when the next ones are to be cheaper or dearer.
+    func drew(in seconds: Double, rate: Int) -> Bool
+    /// What it may ask for of the frames and the pixels there are.
+    func framesPerSecond(_ wanted: Int) -> Int
+    var pixelScale: Double { get }
+    var debugNote: String { get }
     /// `headroom`: how far above SDR white the output may go; 1 is SDR.
     func draw(into output: any MTLTexture, scale: Double, headroom: Double, commands: any MTLCommandBuffer)
+}
+
+extension Painter {
+    func drew(in seconds: Double, rate: Int) -> Bool { false }
+    func framesPerSecond(_ wanted: Int) -> Int { wanted }
+    var pixelScale: Double { 1 }
+    var debugNote: String { "" }
 }
 
 extension FlowRenderer: Painter {}
@@ -35,11 +48,12 @@ class MetalCanvas: NSView {
     private var link: CADisplayLink?
     private var lastTimestamp: CFTimeInterval?
     private var conditions = FlowPlayback.Conditions()
-    private var mode = FlowPlayback.Mode.paused
+    private(set) var mode = FlowPlayback.Mode.paused
     private var needsStill = true
     private var batteryChecked: CFTimeInterval = -.infinity
     private let slots = DispatchSemaphore(value: FlowRenderer.inFlight)
     private let unshown = UnshownFrames()
+    private let spent = GPUTime()
     private var loading: Task<Void, Never>?
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
 
@@ -158,7 +172,8 @@ class MetalCanvas: NSView {
 
     private func apply() {
         guard let painter, let link else { return }
-        let next = FlowPlayback.mode(conditions, isMoving: painter.isMoving)
+        var next = FlowPlayback.mode(conditions, isMoving: painter.isMoving)
+        if case .playing(let rate) = next { next = .playing(framesPerSecond: painter.framesPerSecond(rate)) }
         if next != mode {
             // Coming to rest: one composed frame, so no change stays half done.
             if next == .still || next == .paused { needsStill = true }
@@ -184,9 +199,13 @@ class MetalCanvas: NSView {
         painter.step(lastTimestamp.map { link.timestamp - $0 } ?? 0)
         lastTimestamp = link.timestamp
         needsStill = false
+        if case .playing(let rate) = mode, let seconds = spent.take() {
+            let scale = painter.pixelScale
+            if painter.drew(in: seconds, rate: rate), painter.pixelScale != scale { resized() }
+        }
         #if DEBUG
         let begun = CACurrentMediaTime(), drawn = draw()
-        FrameCount.shared.add(self, drawn: drawn, seconds: CACurrentMediaTime() - begun)
+        FrameCount.shared.add(self, drawn: drawn, seconds: CACurrentMediaTime() - begun, gpu: spent.last, note: painter.debugNote)
         #else
         draw()
         #endif
@@ -215,7 +234,7 @@ class MetalCanvas: NSView {
     private func resized() {
         guard bounds.width > 0, bounds.height > 0 else { return }
         let backing = Double(window?.backingScaleFactor ?? 2), pixels = bounds.width * bounds.height * backing * backing
-        let scale = backing * min(1, (Self.maximumPixels / pixels).squareRoot())
+        let scale = backing * min(1, (Self.maximumPixels / pixels).squareRoot()) * (painter?.pixelScale ?? 1)
         metalLayer.contentsScale = scale
         painter?.resize(width: bounds.width, height: bounds.height)
         metalLayer.drawableSize = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
@@ -240,7 +259,10 @@ class MetalCanvas: NSView {
         // What the display gives now: it falls with the brightness setting and the light in the room.
         let headroom = isBright ? Double(window?.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1) : 1
         painter.draw(into: drawable.texture, scale: metalLayer.contentsScale, headroom: headroom, commands: commands)
-        commands.addCompletedHandler { [slots] _ in slots.signal() }
+        commands.addCompletedHandler { [slots, spent] done in
+            slots.signal()
+            spent.add(done.gpuEndTime - done.gpuStartTime)
+        }
         unshown.sent(now: CACurrentMediaTime())
         drawable.addPresentedHandler { [unshown] _ in unshown.shown() }
         commands.present(drawable)
@@ -275,6 +297,15 @@ class MetalCanvas: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+/// What the last frames took the GPU. Written on a thread of Metal's.
+final class GPUTime: Sendable {
+    private let state = Mutex<(next: Double?, last: Double)>((nil, 0))
+    func add(_ seconds: Double) { state.withLock { $0 = (max($0.next ?? 0, seconds), seconds) } }
+    /// The dearest since it was last asked.
+    func take() -> Double? { state.withLock { let next = $0.next; $0.next = nil; return next } }
+    var last: Double { state.withLock { $0.last } }
+}
+
 /// Frames sent to the display that it hasn't shown. The handler that counts down runs on a thread of Metal's.
 final class UnshownFrames: Sendable {
     private let state = Mutex((count: 0, last: CFTimeInterval.zero))
@@ -298,19 +329,20 @@ final class UnshownFrames: Sendable {
 private final class FrameCount {
     static let shared = FrameCount()
     private let isOn = UserDefaults.standard.bool(forKey: "VHDebugFrames")
-    private var counts: [ObjectIdentifier: (since: CFTimeInterval, frames: Int, busy: Double)] = [:]
+    private var counts: [ObjectIdentifier: (since: CFTimeInterval, frames: Int, busy: Double, gpu: Double)] = [:]
 
-    func add(_ view: MetalCanvas, drawn: Bool, seconds: Double) {
+    func add(_ view: MetalCanvas, drawn: Bool, seconds: Double, gpu: Double, note: String) {
         guard isOn else { return }
         let now = CACurrentMediaTime()
-        var one = counts[ObjectIdentifier(view)] ?? (now, 0, 0)
+        var one = counts[ObjectIdentifier(view)] ?? (now, 0, 0, 0)
+        one.gpu += gpu
         one.frames += drawn ? 1 : 0
         one.busy += seconds
         if now - one.since >= 1 {
-            let words = String(format: "VHDebugFrames %@ %.1f fps, %.2f ms on the main thread a frame\n", "\(type(of: view))",
-                               Double(one.frames) / (now - one.since), one.busy / Double(max(one.frames, 1)) * 1000)
+            let words = String(format: "VHDebugFrames %@ %.1f fps, %.2f ms on the main thread and %.2f ms on the GPU a frame%@\n", "\(type(of: view))",
+                               Double(one.frames) / (now - one.since), one.busy / Double(max(one.frames, 1)) * 1000, one.gpu / Double(max(one.frames, 1)) * 1000, note)
             FileHandle.standardError.write(Data(words.utf8))
-            one = (now, 0, 0)
+            one = (now, 0, 0, 0)
         }
         counts[ObjectIdentifier(view)] = one
     }

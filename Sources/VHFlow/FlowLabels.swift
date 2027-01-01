@@ -30,7 +30,8 @@ final class FlowLabels {
     static let margin: CGFloat = 9
     static let widest: CGFloat = 170
 
-    func prepare(_ keys: Set<Key>, scale: CGFloat, gpu: FlowGPU, commands: any MTLCommandBuffer) {
+    /// Without a GPU the words are only measured (tests place them without one).
+    func prepare(_ keys: Set<Key>, scale: CGFloat, gpu: FlowGPU?, commands: (any MTLCommandBuffer)?) {
         guard scale != self.scale || !keys.isSubset(of: entries.keys) || entries.count > keys.count + 200 else { return }
         self.scale = scale
         let lines = keys.sorted { ($0.text, "\($0.style)") < ($1.text, "\($1.style)") }.map { key -> (Key, CTLine, CGSize, CGFloat) in
@@ -66,6 +67,7 @@ final class FlowLabels {
                 uv: SIMD4(Float(place.x / 1024), Float(place.y / tall), Float((place.x + size.width) / 1024), Float((place.y + size.height) / tall)),
                 size: SIMD2(Float(size.width * scale), Float(size.height * scale)))
         }
+        guard let gpu, let commands else { return }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: width, height: height, mipmapped: true)
         d.usage = .shaderRead
         d.storageMode = .shared

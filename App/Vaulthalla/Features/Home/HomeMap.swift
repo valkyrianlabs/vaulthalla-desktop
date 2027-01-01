@@ -11,6 +11,7 @@ struct HomeMap: View {
 
     @Environment(AppModel.self) private var model
     @State private var navigator = FlowNavigator()
+    @State private var pulse = HomePulse()
     @State private var corner = CGSize.zero
     /// The card on screen, in the corner where it hides the least of the map.
     @State private var shown: Shown?
@@ -55,6 +56,7 @@ struct HomeMap: View {
                         .transition(.opacity)
                 }
             }
+            .onChange(of: home.realm, initial: true) { navigator.play(pulse.take(home.realm)) }
             .onChange(of: navigator.selected) { place() }
             .onChange(of: navigator.focused) { place() }
             // The map's own dark goes on behind the title.
@@ -217,6 +219,7 @@ private struct HomeCard: View {
     var navigator: FlowNavigator
 
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -267,7 +270,7 @@ private struct HomeCard: View {
         }
         .padding(16)
         .frame(width: Self.width, alignment: .leading)
-        .background(Color.canvasRaised.opacity(0.94), in: RoundedRectangle(cornerRadius: Theme.radiusCard))
+        .background(Color.canvasRaised.opacity(reduceTransparency ? 1 : 0.94), in: RoundedRectangle(cornerRadius: Theme.radiusCard))
         .overlay { RoundedRectangle(cornerRadius: Theme.radiusCard).strokeBorder(Color.lineStrong, lineWidth: 1) }
         .shadow(color: .black.opacity(0.45), radius: 24, y: 8)
         .accessibilityElement(children: .contain)

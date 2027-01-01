@@ -64,7 +64,9 @@ import VHNodes
 /// `-VHDebugVault 2` opens that vault's Identity check settings, `node` the node's Identity Checks sheet, `prompt` (or
 /// `cancelled`, with a dismissed prompt's notice) with `1:files -VHDebugFilesVault 2` shows the check in place of
 /// the locked vault's files, and `1:s3Gateway` shows the gateway's warning for the protected vault.
-/// `home` with `-VHDebugHome quiet|busy|trouble|empty` shows Home's map of PREVIEW DATA (`HomePreviewData`),
+/// `home` with `-VHDebugHome quiet|busy|trouble|empty|twoWays` shows Home's map of PREVIEW DATA (`HomePreviewData`);
+/// `started|finished|failed|stalled|warned|alarmed|cleared|lost|found|storm` let that happen after three seconds, which
+/// `-VHDebugHomeEventHold <seconds>` stops so far in, and `story` plays all of it;
 /// `-VHDebugHomeSelect <id>` with that node selected (`node|northstar`), `-homePresentation list|map` one way of showing it.
 /// `-VHDebugFrames YES` (any page, no snapshot needed) prints each live picture's frame rate to standard error.
 /// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`, one over it to `<name>.sheet2.png`, a

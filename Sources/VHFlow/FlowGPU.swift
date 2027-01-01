@@ -28,7 +28,7 @@ package final class FlowGPU: @unchecked Sendable {
     package static let brightFormat = MTLPixelFormat.rgba16Float
 
     enum Pass: String, CaseIterable {
-        case backdrop, placeBackdrop, plane, pool, strand, particle, node, label, bright, finish, finishBright, headerArt
+        case backdrop, placeBackdrop, plane, pool, ripple, strand, particle, dust, node, moment, label, bright, finish, finishBright, headerArt
 
         var functions: (vertex: String, fragment: String) {
             switch self {
@@ -50,7 +50,7 @@ package final class FlowGPU: @unchecked Sendable {
         /// Premultiplied "over"; light has no alpha, so it adds.
         var blends: Bool {
             switch self {
-            case .plane, .pool, .strand, .particle, .node, .label: true
+            case .plane, .pool, .ripple, .strand, .particle, .dust, .node, .moment, .label: true
             default: false
             }
         }
