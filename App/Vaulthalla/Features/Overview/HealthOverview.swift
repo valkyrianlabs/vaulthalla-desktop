@@ -63,7 +63,7 @@ struct HealthHeader: View {
                 Placeholder(width: 210).frame(height: 18)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 128, alignment: .bottomLeading)
+        .frame(maxWidth: .infinity, alignment: .bottomLeading)
         .accessibilityElement(children: .contain)
     }
 
@@ -86,45 +86,6 @@ struct HealthHeader: View {
         .foregroundStyle(.fgSubtle)
         .monospacedDigit()
         .lineLimit(1)
-    }
-}
-
-/// The server's gate, behind the header: lit while the server answers. It drifts a little slower than the page and
-/// fades as the page is read.
-struct HealthArt: View {
-    var isLit: Bool
-    @State private var page: CGFloat = 1_000
-
-    var body: some View {
-        Image(.midnightGate)
-            .resizable()
-            .scaledToFill()
-            .frame(height: 290)
-            .frame(maxWidth: 760)
-            .clipped()
-            .mask {
-                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.55),
-                                       .init(color: .black, location: 0.94), .init(color: .clear, location: 1)],
-                               startPoint: .leading, endPoint: .trailing)
-            }
-            .mask { LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)],
-                                   startPoint: .top, endPoint: .bottom) }
-            // Up behind the toolbar, where the page begins.
-            .padding(.top, -60)
-            .saturation(isLit ? 1 : 0)
-            // Under the words on a narrow page, it steps back.
-            .opacity((isLit ? 0.92 : 0.35) * (page < 600 ? 0.3 : 1))
-            .animation(Motion.fade(.slow), value: page < 600)
-            .animation(Motion.fade(.long), value: isLit)
-            .visualEffect { [still = Motion.isReduced] content, proxy in
-                let scrolled = max(0, -proxy.frame(in: .scrollView).minY)
-                return content
-                    .offset(y: still ? 0 : scrolled * 0.35)
-                    .opacity(1 - min(scrolled / 190, 1))
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.bounds(of: .scrollView)?.width ?? 1_000 } action: { page = $0 }
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
     }
 }
 

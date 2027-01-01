@@ -46,6 +46,8 @@ import Testing
         "VHLockbox": .nodes, "VHKeyBackup": .nodes, "VHMCP": .nodes,
         "VHOnePassword": .appOnly, "VHAgents": .appOnly,
         "VHHome": .composition,
+        // The GPU-drawn realm and header art: values in, pixels out. Knows neither space, uses AppKit, linked by the app only.
+        "VHFlow": .composition,
     ]
 
     struct Edge: Hashable, CustomStringConvertible {
@@ -185,7 +187,8 @@ import Testing
     /// would carry both spaces into it: only the app links a composition module.
     @Test func noModuleLinksTheAppsComposition() throws {
         let m = try Self.manifest()
-        for (name, deps) in m.deps.sorted(by: { $0.key < $1.key }) {
+        // The composition itself may be made of parts: VHHome turns what the app holds into VHFlow's plain values.
+        for (name, deps) in m.deps.sorted(by: { $0.key < $1.key }) where Self.space(name) != .composition {
             let composed = deps.filter { Self.space($0) == .composition }
             #expect(composed.isEmpty, "\(name) links \(composed.sorted()): only the app composes both spaces")
         }

@@ -118,7 +118,7 @@ private struct AttentionPopover: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Needs attention").font(.bodyText.weight(.semibold)).foregroundStyle(.fg)
             if let queries = model.liveQueries(for: node) {
-                let reading = HealthReading(queries, syncing: nil)
+                let reading = HealthReading(queries)
                 Group {
                     if let findings = reading.findings {
                         VStack(alignment: .leading, spacing: 0) {

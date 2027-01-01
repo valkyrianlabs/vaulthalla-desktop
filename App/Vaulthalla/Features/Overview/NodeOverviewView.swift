@@ -12,6 +12,8 @@ struct NodeOverviewView: View {
     var node: Node
 
     @Environment(AppModel.self) private var model
+    /// How far the first page has scrolled under its picture.
+    @State private var scroll = ArtScroll()
 
     var body: some View {
         let queries = model.liveQueries(for: node)
@@ -70,12 +72,19 @@ struct NodeOverviewView: View {
 
     // MARK: The first page
 
+    private static let headerHeight: CGFloat = 184
+
     private func summary(_ queries: NodeQueries) -> some View {
         let reading = reading(queries)
         let overview = HealthReading.overview(queries)
         return ScrollView {
-            VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
+            ArtHeader(height: Self.headerHeight) {
                 HealthHeader(reading: reading, node: node, query: overview)
+            } backdrop: {
+                // Grey and still while it loads and while the server doesn't answer.
+                NodeArt(node: node, scroll: scroll, isLit: reading.isReachable && reading.headline != nil)
+            }
+            VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
                 if reading.overview == nil, reading.isReachable, let error = reading.failure {
                     ProblemPanel(problem: QueryProblem(error), node: node, subject: "health") {
                         Task { await overview.refresh() }
@@ -87,11 +96,12 @@ struct NodeOverviewView: View {
                 ServerDetails(node: node, queries: queries)
                 guide(queries, .last)
             }
-            .padding(Theme.pagePadding)
+            .padding([.horizontal, .bottom], Theme.pagePadding)
+            .padding(.top, Theme.stackSpacing)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(alignment: .topTrailing) { HealthArt(isLit: reading.isReachable && reading.headline != nil) }
         }
         .scrollContentBackground(.hidden)
+        .follows(scroll, height: Self.headerHeight)
         .observingHealth(queries)
         .environment(queries)
     }
@@ -102,8 +112,7 @@ struct NodeOverviewView: View {
     }
 
     private func reading(_ queries: NodeQueries) -> HealthReading {
-        let sign = model.syncFeed(for: node.id)?.sign
-        return HealthReading(queries, syncing: sign == .moving ? sign?.text : nil, syncTrouble: sign == .trouble ? sign?.text : nil)
+        HealthReading(queries, sync: model.syncFeed(for: node.id))
     }
 
     // MARK: The pages behind it
@@ -111,7 +120,8 @@ struct NodeOverviewView: View {
     private func page(_ queries: NodeQueries?) -> some View {
         let page = model.healthPage
         return NodePage(node: node, section: .overview, title: page == .summary ? nil : page.title,
-                        subtitle: page == .summary ? nil : page.subtitle) {
+                        subtitle: page == .summary ? nil : page.subtitle,
+                        showsArt: page == .summary, isLit: queries != nil) {
             if let queries {
                 Group {
                     if isDenied(queries), let error = HealthReading.overview(queries).error {

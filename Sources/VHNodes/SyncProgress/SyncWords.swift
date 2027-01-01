@@ -203,6 +203,11 @@ extension WsModel.SyncRemoteProgress {
         return round.failed.files > 0 || round.isStuck(clock: clock, now: now) ? .trouble : .moving
     }
 
+    /// Stalled, or left files behind that no running round takes up. A running round some of whose files failed isn't over.
+    public func needsAttention(clock: ServerClock, now: Date) -> Bool {
+        failedRound != nil || round?.isStuck(clock: clock, now: now) == true
+    }
+
     public func nextText(clock: ServerClock, now: Date) -> String {
         switch next.state {
         case Next.State.scheduled:

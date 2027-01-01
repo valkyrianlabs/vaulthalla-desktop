@@ -2,6 +2,7 @@
 import AppKit
 import SwiftUI
 import VHCore
+import VHFlow
 
 /// DEBUG-only hooks so agents and scripts can check the UI without Screen Recording permission:
 ///
@@ -60,6 +61,9 @@ import VHCore
 /// `-VHDebugVault 2` opens that vault's Identity check settings, `node` the node's Identity Checks sheet, `prompt` (or
 /// `cancelled`, with a dismissed prompt's notice) with `1:files -VHDebugFilesVault 2` shows the check in place of
 /// the locked vault's files, and `1:s3Gateway` shows the gateway's warning for the protected vault.
+/// `home` with `-VHDebugHome quiet|busy|trouble|empty` shows Home's map of PREVIEW DATA (`HomePreviewData`),
+/// `-VHDebugHomeSelect <id>` with that node selected (`node|northstar`), `-homePresentation list|map` one way of showing it.
+/// `-VHDebugFrames YES` (any page, no snapshot needed) prints each live picture's frame rate to standard error.
 /// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`, one over it to `<name>.sheet2.png`), then
 /// the app exits. Glass can't be
 /// captured this way, so it shows as flat gray with its content drawn on top.
@@ -262,6 +266,7 @@ enum DebugSnapshot {
         rep.size = size
         let cg = context.cgContext
         cg.scaleBy(x: scale, y: scale)
+        FlowCapture.freeze(in: view)
         layer.render(in: cg)
         // Glass doesn't survive CALayer rendering (it comes out white), and vibrant text on it renders black. Stand in
         // a mid-gray fill so that text stays legible, then draw what sits on the glass.

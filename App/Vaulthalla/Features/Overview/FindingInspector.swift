@@ -21,7 +21,7 @@ struct FindingInspector: View {
     @State private var isFlying = false
 
     var body: some View {
-        let reading = HealthReading(queries, syncing: nil)
+        let reading = HealthReading(queries)
         // A card's issue names only the class: then the first finding of it.
         let listed = reading.findings?.findings ?? []
         let raised = listed.first { $0.id == inspected.id } ?? listed.first { $0.findingClass == inspected.id }

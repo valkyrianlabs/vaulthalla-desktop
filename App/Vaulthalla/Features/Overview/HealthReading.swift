@@ -22,7 +22,7 @@ struct HealthReading {
     /// How long the server has been running, when it says.
     var uptime: String?
 
-    init(_ queries: NodeQueries, syncing: String?, syncTrouble: String? = nil) {
+    init(_ queries: NodeQueries, sync: SyncFeed? = nil) {
         let source = Self.overview(queries)
         overview = source.value?.stats
         failure = source.error
@@ -39,10 +39,13 @@ struct HealthReading {
         let disk = queries.supports(command: .trashServerGet) == .no ? nil
             : queries.query(Ws.Trash.Server.Get.self, .init()).value?.server.disk
         let stack = FindingStack(findings)
-        rows = HealthCheckRow.rows(overview, .init(findings: stack.attention + stack.silenced, disk: disk, syncing: syncing,
-                                             syncTrouble: syncTrouble),
+        let sign = sync?.sign, troubledSyncs = sync?.troubled ?? 0
+        rows = HealthCheckRow.rows(overview, .init(findings: stack.attention + stack.silenced, disk: disk,
+                                             syncing: sign == nil || troubledSyncs > 0 ? nil : SyncSign.moving.text,
+                                             troubledSyncs: troubledSyncs, hasFailedFiles: sign == .trouble),
                                    reachable: isReachable)
-        headline = isReachable ? HealthHeadline(rows: rows, findings: findings.findings) : .unreachable(last: updatedAt)
+        headline = isReachable
+            ? HealthHeadline(rows: rows, findings: findings.findings, troubledSyncs: troubledSyncs) : .unreachable(last: updatedAt)
         uptime = overview.cards.first { $0.id == "system.health" }?.metric("uptime")?.display
     }
 
@@ -140,7 +143,7 @@ extension AppModel {
         case .health(let page, let anchor): openHealth(page, anchor: anchor)
         case .section(let section): select(section)
         case .vault(let id):
-            vaultFocus = id
+            vaultToShow = id
             select(.vaults)
         case .priceCatalog: openPriceCatalog()
         }

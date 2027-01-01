@@ -45,11 +45,14 @@ private struct VaultsScreen: View {
         let firstVault = list.value?.vaults.isEmpty == true
 
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(eyebrow: node.displayName, title: "Vaults", subtitle: NodeSection.vaults.summary) {
-                let status = model.status(for: node)
-                StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional)
+            ArtHeader(height: 132) {
+                SectionHeader(eyebrow: node.displayName, title: "Vaults", subtitle: NodeSection.vaults.summary) {
+                    let status = model.status(for: node)
+                    StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional).onArt()
+                }
+            } backdrop: {
+                NodeArt(node: node)
             }
-            .padding([.horizontal, .top], Theme.pagePadding)
             .padding(.bottom, 16)
 
             switch list.state {
@@ -87,11 +90,6 @@ private struct VaultsScreen: View {
         .observing(storage, polling: .seconds(30))
         .observing(users)
         .task(id: finderChoices.observation) { await finderChoices.observe() }
-        .task(id: model.vaultFocus) {
-            guard let vault = model.vaultFocus else { return }
-            model.vaultFocus = nil
-            (selection, showsInspector) = (vault, true)
-        }
         .task {
             if model.sessions != nil { await model.finderVaults.refresh() }
         }
@@ -141,6 +139,11 @@ private struct VaultsScreen: View {
             }
         }
         .finderRemovalFlow()
+        .task(id: model.vaultToShow) {
+            guard let vault = model.vaultToShow else { return }
+            model.vaultToShow = nil
+            (selection, showsInspector) = (vault, true)
+        }
         #if DEBUG
         .task { await selectDebugVault() }
         #endif

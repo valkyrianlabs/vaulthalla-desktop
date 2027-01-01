@@ -109,15 +109,18 @@ public struct HealthCheckRow: Sendable, Hashable, Identifiable {
         public var disk: WsModel.TrashServer.Disk?
         /// What the sidebar's Sync row says while files are on their way.
         public var syncing: String?
-        /// What it says when a file failed or nothing moves: "none failing" must not stand beside that.
-        public var syncTrouble: String?
+        /// Buckets whose sync stalled or left files behind (``SyncFeed/troubled``). Each needs attention, as on Home.
+        public var troubledSyncs: Int
+        /// A file failed, if only in a round that still runs: "none failing" must not stand beside that.
+        public var hasFailedFiles: Bool
 
         public init(findings: [HealthFindings.Finding] = [], disk: WsModel.TrashServer.Disk? = nil, syncing: String? = nil,
-                    syncTrouble: String? = nil) {
+                    troubledSyncs: Int = 0, hasFailedFiles: Bool = false) {
             self.findings = findings
             self.disk = disk
             self.syncing = syncing
-            self.syncTrouble = syncTrouble
+            self.troubledSyncs = troubledSyncs
+            self.hasFailedFiles = hasFailedFiles
         }
     }
 
@@ -129,7 +132,9 @@ public struct HealthCheckRow: Sendable, Hashable, Identifiable {
             let own = context.findings.filter { $0.check == check }
             let calm = quiet(check, cards, context)
             // One that could not be checked is only the worst fact while nothing else is wrong.
-            let worst = (own.first { !$0.isUnchecked } ?? own.first)?.message
+            var worst = (own.first { !$0.isUnchecked } ?? own.first)?.message
+            // A sync in trouble is news; a finding somebody has seen is not.
+            if check == .sync, context.troubledSyncs > 0, !own.contains(where: { $0.state == .active }) { worst = nil }
             let reason = check.cardIDs.first.flatMap { cards[$0]?.unavailableReason }
             return HealthCheckRow(check: check, state: reachable ? state(check, own, cards, context) : .unknown,
                                   fact: worst ?? calm.fact ?? reason ?? "Not measured", figure: calm.figure)
@@ -159,7 +164,8 @@ public struct HealthCheckRow: Sendable, Hashable, Identifiable {
 
     private static func state(_ check: HealthCheck, _ own: [HealthFindings.Finding],
                               _ cards: [String: WsModel.DashboardCardSummary], _ context: Context) -> HealthState {
-        if let worst = HealthState.worst(own.map { $0.isUnchecked ? .unknown : $0.healthState }) { return worst }
+        let trouble: [HealthState] = check == .sync && context.troubledSyncs > 0 ? [.warning] : []
+        if let worst = HealthState.worst(own.map { $0.isUnchecked ? .unknown : $0.healthState } + trouble) { return worst }
         if check == .sync {
             guard let buckets = cards["system.storage"]?.metric("s3")?.number else { return .unknown }
             return buckets > 0 ? .healthy : .idle
@@ -222,8 +228,11 @@ public struct HealthCheckRow: Sendable, Hashable, Identifiable {
                     running == nil && waiting == nil ? nil : parts.isEmpty ? "Queue idle" : parts.joined(separator: ", "))
         case .sync:
             let buckets = number("system.storage", "s3")
-            if let trouble = context.syncTrouble { return (trouble, buckets.map { "\(count($0, "vault")) with a bucket" }) }
-            return (buckets.map { $0 == 0 ? "No vault has a bucket" : "\(count($0, "vault")) with a bucket, none failing" },
+            let having = buckets.map { "\(count($0, "vault")) with a bucket" }
+            if context.troubledSyncs > 0 {
+                return (context.troubledSyncs == 1 ? SyncSign.trouble.text : "\(context.troubledSyncs.formatted()) syncs need a look", having)
+            }
+            return (buckets == 0 ? "No vault has a bucket" : context.hasFailedFiles ? having : having.map { "\($0), none failing" },
                     context.syncing)
         case .cost:
             let policies = number("system.pricing_budget", "active_policies")
@@ -250,16 +259,21 @@ public struct HealthHeadline: Sendable, Hashable {
     }
 
     /// What nobody acknowledged or silenced asks for a person; the rest is still open and is counted, but isn't news.
-    public init(rows: [HealthCheckRow], findings: [HealthFindings.Finding]) {
-        let fresh = findings.filter { $0.state == .active }.count
-        let seen = findings.count - fresh
-        if let worst = HealthState.worst(findings.map(\.healthState)) {
+    /// A sync in trouble asks too, unless a new finding about the syncs already does.
+    public init(rows: [HealthCheckRow], findings: [HealthFindings.Finding], troubledSyncs: Int = 0) {
+        let active = findings.filter { $0.state == .active }
+        let syncs = active.contains { $0.check == .sync } ? 0 : troubledSyncs
+        let fresh = active.count + syncs
+        let seen = findings.filter { $0.state == .acknowledged }.count
+        let silenced = findings.count - active.count - seen
+        if let worst = HealthState.worst(findings.map(\.healthState) + (syncs > 0 ? [.warning] : [])) {
             if fresh > 0 {
                 self.init(state: worst, title: "\(fresh.formatted()) thing\(fresh == 1 ? " needs" : "s need") attention",
                           detail: seen > 0 ? "\(seen.formatted()) more already seen" : nil)
             } else {
                 self.init(state: worst, title: "Nothing new",
-                          detail: "\(HealthCheckRow.count(Int64(seen), "problem")) still open, already seen")
+                          detail: seen > 0 ? "\(HealthCheckRow.count(Int64(seen), "problem")) still open, already seen"
+                              : "\(silenced.formatted()) silenced, still open")
             }
             return
         }

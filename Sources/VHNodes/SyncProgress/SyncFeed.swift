@@ -111,6 +111,14 @@ public final class SyncFeed {
         return SyncSign.of(vaults.values.flatMap(\.remotes).compactMap { $0.sign(clock: clock, now: now) })
     }
 
+    /// How many buckets ask for a person, by Home's rule (`HomeRealm`): each that stalled, and each whose last round left
+    /// files behind. 0 while the node can't be reached.
+    public var troubled: Int {
+        guard queries.isConnected else { return 0 }
+        let now = now()
+        return vaults.values.flatMap(\.remotes).filter { $0.needsAttention(clock: clock, now: now) }.count
+    }
+
     // MARK: The connection
 
     /// The app reports the node's connection. Online: subscribe, once per connection. Offline: what is on hand stays, and

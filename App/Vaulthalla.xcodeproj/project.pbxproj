@@ -36,6 +36,7 @@
 		7AB0000000000000000000A1 /* VHReports in Frameworks */ = {isa = PBXBuildFile; productRef = 7AB0000000000000000000C1 /* VHReports */; };
 		7AC0000000000000000000A1 /* VHAppLock in Frameworks */ = {isa = PBXBuildFile; productRef = 7AC0000000000000000000C1 /* VHAppLock */; };
 		7AD0000000000000000000A1 /* VHHome in Frameworks */ = {isa = PBXBuildFile; productRef = 7AD0000000000000000000C1 /* VHHome */; };
+		7AD0000000000000000000A2 /* VHFlow in Frameworks */ = {isa = PBXBuildFile; productRef = 7AD0000000000000000000C2 /* VHFlow */; };
 		7AE0000000000000000000A1 /* VHPreview in Frameworks */ = {isa = PBXBuildFile; productRef = 7AE0000000000000000000C1 /* VHPreview */; };
 		7AF0000000000000000000A1 /* VHVaultAccess in Frameworks */ = {isa = PBXBuildFile; productRef = 7AF0000000000000000000C1 /* VHVaultAccess */; };
 		7AF0000000000000000000A2 /* VHAgentWire in Frameworks */ = {isa = PBXBuildFile; productRef = 7AF0000000000000000000C2 /* VHAgentWire */; };
@@ -164,6 +165,7 @@
 				7AB0000000000000000000A1 /* VHReports in Frameworks */,
 				7AC0000000000000000000A1 /* VHAppLock in Frameworks */,
 				7AD0000000000000000000A1 /* VHHome in Frameworks */,
+				7AD0000000000000000000A2 /* VHFlow in Frameworks */,
 				7AE0000000000000000000A1 /* VHPreview in Frameworks */,
 				7AE0000000000000000000A2 /* VHReplica in Frameworks */,
 				7A40000000000000000000A6 /* VHFinder in Frameworks */,
@@ -285,6 +287,7 @@
 				7AB0000000000000000000C1 /* VHReports */,
 				7AC0000000000000000000C1 /* VHAppLock */,
 				7AD0000000000000000000C1 /* VHHome */,
+				7AD0000000000000000000C2 /* VHFlow */,
 				7AE0000000000000000000C1 /* VHPreview */,
 				7AE0000000000000000000C2 /* VHReplica */,
 				7A40000000000000000000C5 /* VHFinder */,
@@ -816,6 +819,10 @@
 		7AD0000000000000000000C1 /* VHHome */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = VHHome;
+		};
+		7AD0000000000000000000C2 /* VHFlow */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VHFlow;
 		};
 		7AE0000000000000000000C1 /* VHPreview */ = {
 			isa = XCSwiftPackageProductDependency;

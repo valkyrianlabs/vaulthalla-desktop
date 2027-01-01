@@ -126,9 +126,37 @@ import VHCore
     @Test func aSyncInTroubleIsNeverCalledNoneFailing() {
         var overview = FleetSamples.overview(status: "healthy")
         overview.cards = [Self.card("system.storage", "healthy", [Self.metric("s3", "2", 2)])]
-        let row = HealthCheckRow.rows(overview, .init(syncTrouble: "A sync needs a look")).first { $0.check == .sync }
+        func sync(_ context: HealthCheckRow.Context) -> HealthCheckRow? {
+            HealthCheckRow.rows(overview, context).first { $0.check == .sync }
+        }
+        let row = sync(.init(troubledSyncs: 1, hasFailedFiles: true))
         #expect(row?.fact == "A sync needs a look")
         #expect(row?.figure == "2 vaults with a bucket")
+        #expect(sync(.init(troubledSyncs: 2))?.fact == "2 syncs need a look")
+        // A file failed in a round that still runs: no one is asked yet, as on Home.
+        let running = sync(.init(syncing: "Syncing", hasFailedFiles: true))
+        #expect(running?.state == .healthy && running?.fact == "2 vaults with a bucket" && running?.figure == "Syncing")
+    }
+
+    @Test func aSyncInTroubleIsTheSameInRowChipAndTitle() {
+        let cards = Self.with(Self.card("system.storage", "healthy", [Self.metric("s3", "2", 2)]))
+        var overview = FleetSamples.overview(status: "healthy")
+        overview.cards = cards
+        func read(_ findings: [HealthFindings.Finding], troubled: Int) -> (row: HealthCheckRow?, headline: HealthHeadline) {
+            let rows = HealthCheckRow.rows(overview, .init(findings: findings, troubledSyncs: troubled))
+            return (rows.first { $0.check == .sync }, HealthHeadline(rows: rows, findings: findings, troubledSyncs: troubled))
+        }
+        let plain = read([], troubled: 1)
+        #expect(plain.row?.state == .warning && plain.row?.fact == "A sync needs a look")
+        #expect(plain.headline == HealthHeadline(state: .warning, title: "1 thing needs attention"))
+        #expect(read([], troubled: 2).headline.title == "2 things need attention")
+        // The server's own new finding says it already; one somebody has seen doesn't.
+        let failing = "system.storage.sync_failing"
+        let told = read([Self.finding(failing)], troubled: 1)
+        #expect(told.headline.title == "1 thing needs attention" && told.row?.state == .warning)
+        let seen = read([Self.finding(failing, state: "acknowledged")], troubled: 1)
+        #expect(seen.headline.title == "1 thing needs attention" && seen.headline.detail == "1 more already seen")
+        #expect(seen.row?.fact == "A sync needs a look")
     }
 
     @Test func whatCouldNotBeCheckedIsUnknownAndSaysWhy() {
@@ -157,7 +185,11 @@ import VHCore
         #expect(say([Self.finding("a"), Self.finding("b", "error")]).state == .critical)
         #expect(say([Self.finding("a"), Self.finding("b", state: "acknowledged")]).detail == "1 more already seen")
         #expect(say([Self.finding("a", state: "silenced")])
+            == HealthHeadline(state: .warning, title: "Nothing new", detail: "1 silenced, still open"))
+        #expect(say([Self.finding("a", state: "acknowledged"), Self.finding("b", state: "silenced")])
             == HealthHeadline(state: .warning, title: "Nothing new", detail: "1 problem still open, already seen"))
+        // Silenced ones are counted under "silenced" only.
+        #expect(say([Self.finding("a"), Self.finding("b", state: "silenced")]).detail == nil)
         let one = Array(Self.rows(Self.with(Self.card("system.db", reason: "No"))).values)
         #expect(say([], one) == HealthHeadline(state: .unknown, title: "1 check can’t report", detail: "The others found nothing wrong"))
     }
