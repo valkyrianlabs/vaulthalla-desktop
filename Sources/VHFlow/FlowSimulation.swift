@@ -111,6 +111,14 @@ struct FlowSimulation: Sendable {
         arrange()
     }
 
+    /// A realm shown before, looked at again: everything stands where it stood and is at rest, so that only what has changed
+    /// since plays when the present scene is shown.
+    mutating func resume(_ before: FlowScene, layout: RealmLayout) {
+        self.layout = layout
+        show(before)
+        settle()
+    }
+
     /// How wide the view is, in points: what is too much for it folds away.
     mutating func setWidth(_ points: Double) {
         let next = FlowDetail(width: points, now: isMeasured ? detail : nil)

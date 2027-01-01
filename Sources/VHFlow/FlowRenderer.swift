@@ -86,6 +86,7 @@ package final class FlowRenderer {
     package func focus(on id: FlowNode.ID?) { simulation.focus(on: id) }
     package func zoom(by factor: Double, at point: SIMD2<Double>) -> Bool { simulation.zoom(by: factor, at: point) }
     func pan(by delta: SIMD2<Double>) -> Bool { simulation.pan(by: delta) }
+    func resume(_ before: FlowScene, layout: RealmLayout) { simulation.resume(before, layout: layout) }
     func resetZoom() { simulation.resetZoom() }
 
     // MARK: Drawing

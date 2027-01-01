@@ -84,7 +84,7 @@ private struct HomeMapSummary: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.opacity)
                     .accessibilityAddTraits(.isHeader)
-                let words = dashboard.welcome == nil ? glance.facts.map { $0.replacing(" ", with: "\u{00A0}") }.joined(separator: "  · ") : dashboard.headline
+                let words = dashboard.welcome == nil ? glance.facts.map { $0.replacing(" ", with: "\u{00A0}") }.joined(separator: "\u{00A0} ·  ") : dashboard.headline
                 if !words.isEmpty {
                     Text(words)
                         .font(.secondaryText)

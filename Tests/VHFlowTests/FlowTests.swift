@@ -281,6 +281,27 @@ import simd
         #expect(simulation.node(at: SIMD2(0.01, 0.99)) == nil)
     }
 
+    /// Worth: catches a map that is arranged anew, and assembles itself again, each time its page is opened.
+    @Test func comingBackFindsEverythingInItsPlace() {
+        var scene = FlowScene(nodes: [FlowNode(id: "mac", name: "This Mac", kind: .thisMac)])
+        var first = FlowSimulation()
+        // As the figures come in: the servers first, their vaults later.
+        for server in ["a", "b", "c"] { scene.nodes.append(FlowNode(id: server, name: server, kind: .server)) }
+        first.show(scene)
+        for i in 0..<5 { scene.nodes.append(FlowNode(id: "b\(i)", name: "v", kind: .vault, home: "b")) }
+        first.show(scene)
+        first.settle()
+        var again = FlowSimulation()
+        again.resume(scene, layout: first.layout)
+        again.show(scene)
+        #expect(scene.nodes.allSatisfy { again.nodes[$0.id]!.place == first.nodes[$0.id]!.target && again.nodes[$0.id]!.age == first.nodes[$0.id]!.age })
+        // Only the one that came meanwhile arrives; its neighbours may make a little room.
+        scene.nodes.append(FlowNode(id: "d", name: "d", kind: .server))
+        again.show(scene)
+        #expect(first.nodes.allSatisfy { id, was in simd_distance(again.nodes[id]!.target, was.target) < 0.2 && again.nodes[id]!.age == was.age })
+        #expect(again.nodes["d"]!.age < first.nodes["a"]!.age)
+    }
+
     /// Worth: catches a node or a name under the words Home writes in the upper left corner.
     @Test(arguments: [(860.0, 640.0), (1150, 760), (1600, 1000)])
     func nothingStandsInTheHostsCorner(width: Double, height: Double) {

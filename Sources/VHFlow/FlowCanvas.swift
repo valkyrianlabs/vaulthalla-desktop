@@ -18,6 +18,9 @@ final class FlowCanvas: MetalCanvas {
         }
     }
 
+    /// The realm as it was last on screen. The app has one, and its page is made anew on every visit.
+    private static var last: (scene: FlowScene, layout: RealmLayout)?
+
     private let holder: Holder
     private var renderer: FlowRenderer? { holder.renderer }
     private var reported: (selected: FlowNode.ID?, focused: FlowNode.ID?) = (nil, nil)
@@ -30,7 +33,9 @@ final class FlowCanvas: MetalCanvas {
         super.init(mayBeBright: true) { gpu in
             let renderer = FlowRenderer(gpu: gpu)
             renderer.corner = holder.corner
+            if let last = Self.last { renderer.resume(last.scene, layout: last.layout) }
             renderer.show(holder.scene)
+            Self.last = (holder.scene, renderer.simulation.layout)
             holder.renderer = renderer
             return renderer
         }
@@ -45,7 +50,10 @@ final class FlowCanvas: MetalCanvas {
         guard scene != holder.scene else { return }
         let nodes = holder.scene.nodes.map(\.id)
         holder.scene = scene
-        renderer?.show(scene)
+        if let renderer {
+            renderer.show(scene)
+            Self.last = (scene, renderer.simulation.layout)
+        }
         changed()
         if nodes != scene.nodes.map(\.id) { NSAccessibility.post(element: self, notification: .layoutChanged) }
     }
