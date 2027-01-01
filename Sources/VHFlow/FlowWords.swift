@@ -70,7 +70,7 @@ final class FlowWords {
                 lines.append(Line(key: .init(text: detail, style: .detail), color: alarm ? FlowPalette.color(node.state) : FlowPalette.textFaint))
             }
             let rank = isAsked ? 0 : node.kind == .thisMac ? 0 : big ? 1 : alarm ? 2 : busy.contains(id) ? 4 : 5
-            out.append(Block(id: id, lines: lines, rank: rank, isNeeded: isAsked || big, isNode: true))
+            out.append(Block(id: id, lines: lines, rank: rank, isNeeded: isAsked || big || alarm, isNode: true))
         }
         for id in simulation.linkOrder {
             guard let link = simulation.links[id]?.link, simulation.links[id]?.isAway == false, simulation.nodes[link.from]?.isAway == false, simulation.nodes[link.to]?.isAway == false else { continue }

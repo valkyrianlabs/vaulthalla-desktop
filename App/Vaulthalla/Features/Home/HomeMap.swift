@@ -38,6 +38,8 @@ struct HomeMap: View {
                         .transition(.opacity)
                 }
             }
+            // The map's own dark goes on behind the title.
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .animation(Motion.fade(), value: navigator.selected)
             .animation(Motion.fade(), value: navigator.focused)
             #if DEBUG
@@ -80,7 +82,7 @@ private struct HomeMapSummary: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.opacity)
                     .accessibilityAddTraits(.isHeader)
-                let words = dashboard.welcome == nil ? glance.facts.joined(separator: "  ·  ") : dashboard.headline
+                let words = dashboard.welcome == nil ? glance.facts.map { $0.replacing(" ", with: "\u{00A0}") }.joined(separator: "  · ") : dashboard.headline
                 if !words.isEmpty {
                     Text(words)
                         .font(.secondaryText)
@@ -114,9 +116,10 @@ private struct HomeMapSummary: View {
         .frame(maxWidth: 380, alignment: .leading)
         .padding(.leading, Theme.pagePadding)
         .padding([.top, .trailing, .bottom], 22)
-        .background {
+        .background(alignment: .topLeading) {
             // Quiet under the words, gone before the map.
-            RadialGradient(colors: [.canvas.opacity(0.85), .canvas.opacity(0.55), .canvas.opacity(0)], center: .topLeading, startRadius: 0, endRadius: 480)
+            EllipticalGradient(colors: [.canvas.opacity(0.85), .canvas.opacity(0.6), .canvas.opacity(0)], center: .topLeading, startRadiusFraction: 0, endRadiusFraction: 1)
+                .padding([.trailing, .bottom], -140)
                 .allowsHitTesting(false)
         }
     }
@@ -198,7 +201,6 @@ private struct HomeCard: View {
                         Button(openTitle(target)) { model.open(target) }
                             .buttonStyle(.borderedProminent)
                             .tint(.accentFill)
-                            .foregroundStyle(.accentInk)
                             .help("Open (Return or a double click)")
                     }
                     if case .vault(let node, let vault)? = card.target {
@@ -260,7 +262,6 @@ private struct HomeInvitation: View {
                     Button("Add Node…") { model.presentAddNode() }
                         .buttonStyle(.borderedProminent)
                         .tint(.accentFill)
-                        .foregroundStyle(.accentInk)
                         .disabled(model.registryProblem != nil)
                     if welcome.offersThisMac {
                         Button("Vaults on This Mac") { model.showThisMacVaults() }

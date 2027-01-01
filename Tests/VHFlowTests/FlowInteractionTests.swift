@@ -326,3 +326,19 @@ import simd
         #expect(elements.first { $0.accessibilityIdentifier() == "atlas" }?.accessibilityLabel()?.hasPrefix("Atlas, server, offline") == true)
     }
 }
+
+@Suite struct UnshownFramesTests {
+    /// Worth: catches the main thread held for a whole refresh, and a picture that stands still for good after a lost handler.
+    @Test func twoOnTheirWayLeaveNoRoomUntilOneIsShown() {
+        let frames = UnshownFrames()
+        frames.sent(now: 1)
+        #expect(frames.hasRoom(now: 1.01))
+        frames.sent(now: 1.01)
+        #expect(!frames.hasRoom(now: 1.02))
+        frames.shown()
+        #expect(frames.hasRoom(now: 1.03))
+        frames.sent(now: 1.03)
+        #expect(!frames.hasRoom(now: 1.2))
+        #expect(frames.hasRoom(now: 1.3))
+    }
+}

@@ -48,7 +48,7 @@ private struct VaultsScreen: View {
             ArtHeader(height: 132) {
                 SectionHeader(eyebrow: node.displayName, title: "Vaults", subtitle: NodeSection.vaults.summary) {
                     let status = model.status(for: node)
-                    StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional)
+                    StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional).onArt()
                 }
             } backdrop: {
                 NodeArt(node: node)

@@ -18,8 +18,11 @@ struct ArtHeader<Content: View, Backdrop: View>: View {
             .background {
                 backdrop
                     // Into the page, so the picture has no lower edge.
-                    .overlay(alignment: .bottom) {
-                        LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 44)
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 44)
+                        }
                     }
                     .allowsHitTesting(false)
             }
@@ -52,15 +55,17 @@ struct ArtBackdrop: View {
     var bytesPerSecond = 0.0
     var scroll: ArtScroll?
 
+    /// As wide as the title's lines get, in a narrow window too.
+    private static func words(in width: CGFloat) -> CGFloat { min(max(460 / max(width, 1), 0.4), 0.8) }
+
     @SwiftUI.State private var image: CGImage?
 
     var body: some View {
-        ZStack {
-            Color.canvas
+        GeometryReader { proxy in
             if let image {
                 let collapse = scroll?.collapse ?? 0
                 HeaderArtView(HeaderArt(plate: plate.plate, tint: tint, state: state, bytesPerSecond: bytesPerSecond,
-                                        words: CGRect(x: 0, y: 0, width: 0.55, height: 1)),
+                                        words: CGRect(x: 0, y: 0, width: Self.words(in: proxy.size.width), height: 1)),
                               image: image, collapse: collapse, isHeld: collapse >= 1)
                     .transition(.opacity)
             }
@@ -73,6 +78,11 @@ struct ArtBackdrop: View {
 }
 
 extension View {
+    /// Badges and buttons on a picture, which may be bright behind them.
+    func onArt(_ isOnArt: Bool = true) -> some View {
+        background(Color.canvas.opacity(isOnArt ? 0.78 : 0), in: Capsule())
+    }
+
     /// Tells `scroll` how far this scroll view has gone, in steps the picture can show.
     @ViewBuilder
     func follows(_ scroll: ArtScroll?, height: CGFloat) -> some View {

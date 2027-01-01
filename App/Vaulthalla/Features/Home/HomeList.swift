@@ -20,7 +20,8 @@ struct HomeList: View {
                     if !dashboard.attention.isEmpty { HomeAttentionPanel(items: dashboard.attention) }
                 } else {
                     if !dashboard.attention.isEmpty { HomeAttentionPanel(items: dashboard.attention) }
-                    if !home.realm.traffic.isEmpty { HomeTrafficPanel(traffic: home.realm.traffic) }
+                    // What doesn't get on is among the attention already.
+                    if !moving.isEmpty { HomeTrafficPanel(traffic: moving) }
                     AdaptiveColumns(minColumnWidth: 380) {
                         if let mac = dashboard.thisMac { ThisMacSummaryPanel(mac: mac) }
                         if let servers = dashboard.servers { ServersSummaryPanel(servers: servers) }
@@ -34,6 +35,8 @@ struct HomeList: View {
         .scrollContentBackground(.hidden)
     }
 
+    private var moving: [HomeRealm.Traffic] { home.realm.traffic.filter { $0.bytesPerSecond > 0 } }
+
     /// The servers' vaults; this Mac's are in its own panel.
     private var vaults: [HomeRealm.Card] {
         home.realm.whole.nodes.filter { $0.kind == .vault && $0.home != HomeRealm.mac }.compactMap { home.realm.cards[$0.id] }
@@ -42,7 +45,7 @@ struct HomeList: View {
 
 // MARK: - Moving now
 
-/// The map's moving links in words, and the ones that don't get on.
+/// The map's moving links in words.
 private struct HomeTrafficPanel: View {
     var traffic: [HomeRealm.Traffic]
 
@@ -55,15 +58,13 @@ private struct HomeTrafficPanel: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(traffic.prefix(Self.shown)) { one in
                     HomeRow(action: { one.target.map(model.open) }, help: "Open \(one.to)") {
-                        Image(systemName: one.tone.symbol)
-                            .symbolVariant(one.tone == .info ? .none : .fill)
-                            .foregroundStyle(one.tone.status.color)
+                        Image(systemName: "arrow.left.arrow.right")
+                            .foregroundStyle(.accentText)
                             .frame(width: 16)
                             .accessibilityHidden(true)
-                        Text("\(one.from) \(Image(systemName: "arrow.left.and.right")) \(one.to)").foregroundStyle(.fg).lineLimit(1)
-                            .accessibilityLabel("\(one.from) and \(one.to)")
+                        Text("\(one.from) and \(one.to)").foregroundStyle(.fg).lineLimit(1)
                         Spacer(minLength: 8)
-                        Text(one.words).foregroundStyle(one.tone == .info ? Color.fgMuted : one.tone.status.color)
+                        Text(one.words).foregroundStyle(.fgMuted)
                             .monospacedDigit().lineLimit(1)
                     }
                 }

@@ -2,6 +2,7 @@ public import AppKit
 import IOKit.ps
 import Metal
 import QuartzCore
+import Synchronization
 
 /// Something that draws itself into a texture and moves with time.
 @MainActor
@@ -38,6 +39,7 @@ class MetalCanvas: NSView {
     private var needsStill = true
     private var batteryChecked: CFTimeInterval = -.infinity
     private let slots = DispatchSemaphore(value: FlowRenderer.inFlight)
+    private let unshown = UnshownFrames()
     private var loading: Task<Void, Never>?
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
 
@@ -182,7 +184,12 @@ class MetalCanvas: NSView {
         painter.step(lastTimestamp.map { link.timestamp - $0 } ?? 0)
         lastTimestamp = link.timestamp
         needsStill = false
+        #if DEBUG
+        let begun = CACurrentMediaTime(), drawn = draw()
+        FrameCount.shared.add(self, drawn: drawn, seconds: CACurrentMediaTime() - begun)
+        #else
         draw()
+        #endif
         checkBattery()
         apply()
     }
@@ -221,6 +228,9 @@ class MetalCanvas: NSView {
     @discardableResult
     private func draw(waiting: Bool = false) -> Bool {
         guard let gpu, let painter, metalLayer.drawableSize.width > 0 else { return false }
+        // `nextDrawable` holds the main thread until the display gives one back, for a whole refresh at a time: with one on
+        // screen and two on their way there is none to give, so this frame is skipped instead.
+        guard waiting || unshown.hasRoom(now: CACurrentMediaTime()) else { return false }
         // A GPU that is behind skips a frame rather than holding the main thread.
         guard slots.wait(timeout: waiting ? .now() + 0.25 : .now()) == .success else { return false }
         guard let drawable = metalLayer.nextDrawable(), let commands = gpu.queue.makeCommandBuffer() else {
@@ -231,6 +241,8 @@ class MetalCanvas: NSView {
         let headroom = isBright ? Double(window?.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1) : 1
         painter.draw(into: drawable.texture, scale: metalLayer.contentsScale, headroom: headroom, commands: commands)
         commands.addCompletedHandler { [slots] _ in slots.signal() }
+        unshown.sent(now: CACurrentMediaTime())
+        drawable.addPresentedHandler { [unshown] _ in unshown.shown() }
         commands.present(drawable)
         commands.commit()
         return true
@@ -262,6 +274,48 @@ class MetalCanvas: NSView {
     /// Decoration takes no clicks; ``FlowCanvas`` does.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
+
+/// Frames sent to the display that it hasn't shown. The handler that counts down runs on a thread of Metal's.
+final class UnshownFrames: Sendable {
+    private let state = Mutex((count: 0, last: CFTimeInterval.zero))
+
+    /// Room for another. A count that stayed up for a quarter of a second is a handler that never came (the window went
+    /// away under a frame): it starts again rather than holding the picture still for good.
+    func hasRoom(now: CFTimeInterval) -> Bool {
+        state.withLock { state in
+            if state.count >= 2, now - state.last > 0.25 { state.count = 0 }
+            return state.count < 2
+        }
+    }
+
+    func sent(now: CFTimeInterval) { state.withLock { $0 = ($0.count + 1, now) } }
+    func shown() { state.withLock { $0.count = max($0.count - 1, 0) } }
+}
+
+#if DEBUG
+/// `-VHDebugFrames YES`: what each view really does, once a second, on standard error.
+@MainActor
+private final class FrameCount {
+    static let shared = FrameCount()
+    private let isOn = UserDefaults.standard.bool(forKey: "VHDebugFrames")
+    private var counts: [ObjectIdentifier: (since: CFTimeInterval, frames: Int, busy: Double)] = [:]
+
+    func add(_ view: MetalCanvas, drawn: Bool, seconds: Double) {
+        guard isOn else { return }
+        let now = CACurrentMediaTime()
+        var one = counts[ObjectIdentifier(view)] ?? (now, 0, 0)
+        one.frames += drawn ? 1 : 0
+        one.busy += seconds
+        if now - one.since >= 1 {
+            let words = String(format: "VHDebugFrames %@ %.1f fps, %.2f ms on the main thread a frame\n", "\(type(of: view))",
+                               Double(one.frames) / (now - one.since), one.busy / Double(max(one.frames, 1)) * 1000)
+            FileHandle.standardError.write(Data(words.utf8))
+            one = (now, 0, 0)
+        }
+        counts[ObjectIdentifier(view)] = one
+    }
+}
+#endif
 
 /// For a window that draws itself into a picture (`CALayer.render(in:)`): Metal's layers come out empty there, so each gets
 /// its picture as an ordinary layer on top.

@@ -46,6 +46,7 @@ struct NodePage<Content: View>: View {
                 }
                 StatusBadge(label: status.label, tone: status.tone, pulse: status.isTransitional)
             }
+            .onArt(showsArt)
         }
     }
 }

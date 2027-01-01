@@ -60,6 +60,7 @@ import VHFlow
 /// the locked vault's files, and `1:s3Gateway` shows the gateway's warning for the protected vault.
 /// `home` with `-VHDebugHome quiet|busy|trouble|empty` shows Home's map of PREVIEW DATA (`HomePreviewData`),
 /// `-VHDebugHomeSelect <id>` with that node selected (`node|northstar`), `-homePresentation list|map` one way of showing it.
+/// `-VHDebugFrames YES` (any page, no snapshot needed) prints each live picture's frame rate to standard error.
 /// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`, one over it to `<name>.sheet2.png`), then
 /// the app exits. Glass can't be
 /// captured this way, so it shows as flat gray with its content drawn on top.
