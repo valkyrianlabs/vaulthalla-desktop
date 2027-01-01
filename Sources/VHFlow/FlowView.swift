@@ -1,0 +1,141 @@
+public import AppKit
+public import CoreGraphics
+public import Observation
+public import SwiftUI
+
+/// The realm, live: what is connected, what is moving and what is wrong. Give it a new ``FlowScene`` whenever the
+/// figures change; it eases from one to the next and rests when there is nothing to show.
+///
+/// Pointing at a node shows its figures and a click selects it (``FlowNavigator/selected``). A double click or Return
+/// asks the host to open it (`onOpen`); what the host has no page for, and Space on a server, flies there and opens its
+/// vaults and buckets. Escape steps back: out of a zoom, away from the server, then nothing selected. Pinching and
+/// scrolling zoom, dragging moves a zoomed view, the arrow keys and Tab walk from node to node.
+///
+/// Under Reduce Motion, in Low Power Mode and on a hot Mac it is one composed still, redrawn when something changes.
+/// VoiceOver finds every node where it stands, with its state and figures in words.
+public struct FlowView: NSViewRepresentable {
+    private let scene: FlowScene
+    private let zoomsOnScroll: Bool
+    private let corner: CGSize
+    private let navigator: FlowNavigator?
+    private let onOpen: ((FlowNode.ID) -> Bool)?
+
+    /// `zoomsOnScroll`: off where the realm stands in a page that scrolls, so the page keeps its scrolling. `corner`: the
+    /// upper left part of the view the host writes in, in points; no node or name stands there. `onOpen` says whether the
+    /// host had something to open.
+    public init(_ scene: FlowScene, zoomsOnScroll: Bool = true, corner: CGSize = .zero, navigator: FlowNavigator? = nil,
+                onOpen: ((FlowNode.ID) -> Bool)? = nil) {
+        self.scene = scene
+        self.zoomsOnScroll = zoomsOnScroll
+        self.corner = corner
+        self.navigator = navigator
+        self.onOpen = onOpen
+    }
+
+    public func makeNSView(context: Context) -> NSView { FlowCanvas() }
+
+    public func updateNSView(_ view: NSView, context: Context) {
+        guard let canvas = view as? FlowCanvas else { return }
+        canvas.zoomsOnScroll = zoomsOnScroll
+        canvas.corner = corner
+        canvas.navigator = navigator
+        navigator?.canvas = canvas
+        canvas.onOpen = onOpen
+        canvas.reduceMotion = context.environment.accessibilityReduceMotion
+        canvas.show(scene)
+    }
+
+    public static func dismantleNSView(_ view: NSView, coordinator: ()) { (view as? FlowCanvas)?.stop() }
+}
+
+/// What the person is looking at in a ``FlowView``, and the host's way to change it (a card's buttons).
+@MainActor
+@Observable
+public final class FlowNavigator {
+    public fileprivate(set) var selected: FlowNode.ID?
+    /// Where the selected node comes to rest, 0 to 1 from the view's top left: a card stands on the other side.
+    public fileprivate(set) var place: CGPoint?
+    /// The server (or this Mac) the camera is with.
+    public fileprivate(set) var focused: FlowNode.ID?
+    @ObservationIgnored weak var canvas: FlowCanvas?
+
+    public init() {}
+
+    public func select(_ id: FlowNode.ID?) { canvas?.choose(id) }
+    /// Flies to a server or this Mac, or back to the whole realm.
+    public func fly(to id: FlowNode.ID?) { canvas?.fly(to: id) }
+
+    func report(selected: FlowNode.ID?, place: CGPoint?, focused: FlowNode.ID?) {
+        // The place first: who watches the selection reads it.
+        if self.place != place { self.place = place }
+        if self.focused != focused { self.focused = focused }
+        if self.selected != selected { self.selected = selected }
+    }
+}
+
+/// A page header's living backdrop: the plate (or a realm drawn from nothing) with slow light through mist, tinted for
+/// the node and reacting to its state. The left stays dark enough for a title. Purely decorative, so VoiceOver skips it.
+public struct HeaderArtView: View {
+    private let art: HeaderArt
+    private let image: CGImage?
+    private let collapse: Double
+    private let isHeld: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// `collapse`: 0 at rest, 1 when the header is at its smallest; the picture lags behind the page. `isHeld`: it has
+    /// scrolled out of view, so it draws nothing.
+    public init(_ art: HeaderArt, image: CGImage? = nil, collapse: Double = 0, isHeld: Bool = false) {
+        self.isHeld = isHeld
+        self.art = art
+        self.image = image
+        self.collapse = collapse
+    }
+
+    public var body: some View {
+        Backdrop(art: art, image: image, collapse: reduceMotion ? 0 : collapse, reduceMotion: reduceMotion, isHeld: isHeld)
+            .accessibilityHidden(true)
+    }
+
+    private struct Backdrop: NSViewRepresentable {
+        var art: HeaderArt
+        var image: CGImage?
+        var collapse: Double
+        var reduceMotion: Bool
+        var isHeld: Bool
+
+        @MainActor final class Coordinator {
+            var art = HeaderArt()
+            var image: CGImage?
+            var collapse = 0.0
+            var renderer: HeaderArtRenderer?
+        }
+
+        func makeCoordinator() -> Coordinator { Coordinator() }
+
+        func makeNSView(context: Context) -> MetalCanvas {
+            let coordinator = context.coordinator
+            return MetalCanvas { gpu in
+                let renderer = HeaderArtRenderer(gpu: gpu)
+                renderer.setPlate(coordinator.image)
+                renderer.scroll = coordinator.collapse
+                renderer.show(coordinator.art)
+                coordinator.renderer = renderer
+                return renderer
+            }
+        }
+
+        func updateNSView(_ view: MetalCanvas, context: Context) {
+            let coordinator = context.coordinator
+            view.reduceMotion = reduceMotion
+            view.isHeld = isHeld
+            guard coordinator.art != art || coordinator.image !== image || coordinator.collapse != collapse else { return }
+            if coordinator.image !== image { coordinator.renderer?.setPlate(image) }
+            (coordinator.art, coordinator.image, coordinator.collapse) = (art, image, collapse)
+            coordinator.renderer?.scroll = collapse
+            coordinator.renderer?.show(art)
+            view.contentChanged()
+        }
+
+        static func dismantleNSView(_ view: MetalCanvas, coordinator: Coordinator) { view.stop() }
+    }
+}

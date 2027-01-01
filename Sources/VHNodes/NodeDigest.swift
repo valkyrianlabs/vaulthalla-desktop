@@ -247,12 +247,29 @@ public struct NodeDigest: Sendable, Hashable {
         public var quotaBytes: Int64?
         /// Active vaults without a quota.
         public var unlimitedVaultCount: Int
-        /// The vaults, for the activity fan-out.
+        /// The vaults, for the activity fan-out and Home's map.
         public var vaults: [VaultRef]
 
         public struct VaultRef: Sendable, Hashable {
             public var id: Int64
             public var name: String
+            /// What the node said about it; nil where only its name is known.
+            public var usedBytes: Int64?
+            /// The daemon's word for how its storage is.
+            public var status: String?
+            public var isActive = true
+            /// The one bucket of an S3 vault, as `stats.system.storage` names it.
+            public var bucket: String?
+
+            public init(id: Int64, name: String, usedBytes: Int64? = nil, status: String? = nil, isActive: Bool = true,
+                        bucket: String? = nil) {
+                self.id = id
+                self.name = name
+                self.usedBytes = usedBytes
+                self.status = status
+                self.isActive = isActive
+                self.bucket = bucket
+            }
         }
 
         public init(_ stats: WsModel.StorageBackendStats) {
@@ -264,7 +281,10 @@ public struct NodeDigest: Sendable, Hashable {
             let active = stats.vaults.filter(\.active)
             unlimitedVaultCount = active.filter { $0.quotaBytes == 0 }.count
             quotaBytes = active.isEmpty || unlimitedVaultCount > 0 ? nil : active.reduce(0) { $0 + $1.quotaBytes }
-            vaults = stats.vaults.map { VaultRef(id: $0.vaultID, name: $0.vaultName) }
+            vaults = stats.vaults.map {
+                VaultRef(id: $0.vaultID, name: $0.vaultName, usedBytes: $0.vaultSizeBytes, status: $0.backendStatus,
+                         isActive: $0.active, bucket: $0.bucket.flatMap { $0.isEmpty ? nil : $0 })
+            }
         }
 
         /// How full the quotas are, when every vault has one.

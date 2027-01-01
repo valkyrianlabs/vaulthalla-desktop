@@ -16,7 +16,7 @@ struct NodeOverviewView: View {
         let page = model.healthPage
         let queries = model.liveQueries(for: node)
         NodePage(node: node, section: .overview, title: page == .summary ? nil : page.title,
-                 subtitle: page == .summary ? nil : page.subtitle) {
+                 subtitle: page == .summary ? nil : page.subtitle, showsArt: true) {
             if page == .summary, node.pairing.isPaired, let queries {
                 SetupGuidePanel(node: node, queries: queries, place: .first)
             }

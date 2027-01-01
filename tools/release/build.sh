@@ -40,6 +40,9 @@ rm -rf "$work"
 mkdir -p "$work"
 
 log "Archive $version ($build)"
+# The realm's shaders, compiled ahead of time where the Metal toolchain is installed; a no-op where it isn't.
+"$repo/tools/flow/build-shaders.sh"
+
 xcodebuild -project "$repo/App/Vaulthalla.xcodeproj" -scheme Vaulthalla -configuration Release \
     -destination 'generic/platform=macOS' -derivedDataPath "$work/DerivedData" \
     -archivePath "$work/Vaulthalla.xcarchive" -xcconfig "$here/DeveloperID.xcconfig" \

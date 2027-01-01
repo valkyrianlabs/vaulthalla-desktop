@@ -9,8 +9,30 @@ app="${1:-build/DerivedData.noindex/Build/Products/Debug/Vaulthalla.app}/Content
 out="${2:-$(mktemp -d "${TMPDIR:-/tmp}/vh-sweep.XXXXXX")}"
 mkdir -p "$out"
 sections="all allKeys 1:overview 1:overview:runtime 1:overview:filesystem 1:overview:storage 1:overview:activity 1:files 1:vaults 1:mirroredVaults 1:credentials 1:shares 1:lockboxes 1:access 1:syncConflicts 1:cost 1:s3Gateway 1:recoveryKeys 1:devices 0:overview"
+# Home's map and list (HomePreviewData): what follows the colon goes to the app as it is.
+homes=(
+    "quiet:-VHDebugHome quiet"
+    "busy:-VHDebugHome busy"
+    "trouble:-VHDebugHome trouble"
+    "selected:-VHDebugHome busy -VHDebugHomeSelect node|northstar"
+    "empty:-VHDebugHome empty"
+    "list:-VHDebugHome trouble -homePresentation list"
+    "models:-homePresentation map"
+)
 failures=0
 for size in 980x640 1100x700 1600x1000; do
+    for home in "${homes[@]}"; do
+        png="$out/$size-home-${home%%:*}.png"
+        read -ra flags <<<"${home#*:}"
+        # Long enough for the camera and the links to come to rest.
+        perl -e 'alarm 90; exec @ARGV' "$app" -VHDebugPreviewData YES -VHDebugSelect home "${flags[@]}" -VHDebugSnapshotDelay 6 \
+            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
+        status=$?
+        if [ ! -s "$png" ]; then
+            echo "FAIL $size home ${home%%:*} (exit $status)"
+            failures=$((failures + 1))
+        fi
+    done
     for section in $sections; do
         png="$out/$size-${section//:/-}.png"
         # macOS has no timeout(1); perl's alarm bounds a hung render.

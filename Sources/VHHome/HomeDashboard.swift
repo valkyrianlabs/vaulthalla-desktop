@@ -71,11 +71,15 @@ public struct HomeDashboard: Sendable, Equatable {
         public var unpublished: Bool
         /// The app's sentence about it (``DesktopVaultSession/Status/sentence``), for the row's detail.
         public var sentence: String?
+        /// The person's own bucket, by name, when this Mac knows it.
+        public var bucket: String?
 
         public var id: String { uid }
 
         public init(uid: String, name: String, storage: Storage, recovery: Recovery = .accountKey, shownInFinder: Bool = false,
-                    state: DesktopVaultSession.State? = nil, unpublished: Bool = false, sentence: String? = nil) {
+                    state: DesktopVaultSession.State? = nil, unpublished: Bool = false, sentence: String? = nil,
+                    bucket: String? = nil) {
+            self.bucket = bucket
             self.uid = uid
             self.name = name
             self.storage = storage
@@ -224,6 +228,11 @@ public struct HomeDashboard: Sendable, Equatable {
             case node(NodeID)
             case pair(NodeID)
             case finding(NodeID, NodeDigest.Alert)
+            /// Recovery Keys across every node.
+            case recoveryKeys
+            /// A server's Sync or Mirrored Vaults page.
+            case sync(NodeID)
+            case mirrors(NodeID)
         }
 
         public var id: String
@@ -238,9 +247,18 @@ public struct HomeDashboard: Sendable, Equatable {
 
     // MARK: Building
 
+    /// With what the map found in the links (``HomeRealm/trouble``): "All is well" never stands beside a stalled one.
+    public func including(_ trouble: [Attention]) -> HomeDashboard {
+        var out = self
+        out.attention = (attention + trouble).enumerated().sorted { ($0.element.tone, $0.offset) < ($1.element.tone, $1.offset) }.map(\.element)
+        return out
+    }
+
     /// `local`: nil while Desktop-held vaults are off. `servers`: every saved node, in sidebar order. `muted`: nodes whose
-    /// notifications are off (the fleet line leaves them out, as the menu bar does).
-    public init(local: Local?, servers: [Server], muted: Set<NodeID> = [], settingUpLocalServer: Bool = false) {
+    /// notifications are off (the fleet line leaves them out, as the menu bar does). `keysNeedingAttention`: recovery keys
+    /// the Recovery Keys page marks (not backed up, a backup that failed a check).
+    public init(local: Local?, servers: [Server], muted: Set<NodeID> = [], settingUpLocalServer: Bool = false,
+                keysNeedingAttention: Int = 0) {
         let paired = servers.filter { $0.member.reachability != .notPaired }
         let held = local?.vaults ?? []
         let waiting = local?.waitingToSync ?? 0
@@ -286,6 +304,15 @@ public struct HomeDashboard: Sendable, Equatable {
             self.servers = summary
             for server in servers {
                 if let item = Self.nodeItem(server) { items.append((items.count, item)) }
+            }
+            // A lost key outranks a warning about a cache: before the findings of the same tone.
+            if keysNeedingAttention > 0 {
+                let one = keysNeedingAttention == 1
+                items.append((items.count, Attention(
+                    id: "keys", space: .servers, tone: .warn, subject: "Recovery Keys",
+                    title: one ? "1 recovery key needs attention" : "\(keysNeedingAttention) recovery keys need attention",
+                    message: "Without a backup of its key, a vault can't be recovered if its server is lost.",
+                    target: .recoveryKeys)))
             }
             // Findings only from nodes that are online now: an unreachable node is listed as such, its last answer is
             // not current. Acknowledged and silenced findings ask for no one; info is not attention.
