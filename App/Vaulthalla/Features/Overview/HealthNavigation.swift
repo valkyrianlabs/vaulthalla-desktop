@@ -185,8 +185,4 @@ extension AppModel {
         UserDefaults.standard.set(CostTab.catalog.rawValue, forKey: CostTab.storageKey)
         select(.cost)
     }
-
-    func openHealth(_ issue: WsModel.DashboardIssueSummary, cardID: String) {
-        openHealth(href: issue.href, cardID: cardID, code: issue.code, metricKey: issue.metricKey)
-    }
 }
