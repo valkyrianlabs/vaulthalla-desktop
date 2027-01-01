@@ -67,7 +67,7 @@ struct VaultAIAppsSheet: View {
             .foregroundStyle(.fgSubtle)
             .fixedSize(horizontal: false, vertical: true)
             if let problem {
-                Text(problem).font(.bodyText).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(.bodyText).toned(.danger).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("Custom Roles\u{2026}") { managingRoles = true }
@@ -219,7 +219,7 @@ struct AIAppFolderRulesSheet: View {
                     patternProblem: access.patternProblem(pattern), busy: false, add: add
                 ) {
                     if let problem {
-                        Text(problem).font(.bodyText).foregroundStyle(StatusTone.danger.color)
+                        Text(problem).font(.bodyText).toned(.danger)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -415,7 +415,7 @@ struct AIAppRolesSheet: View {
                 }
             }
             if let problem {
-                Text(problem).font(.bodyText).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(.bodyText).toned(.danger).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("New Custom Role\u{2026}") { creating = true }
@@ -478,7 +478,7 @@ private struct DeleteAIAppRoleSheet: View {
                 }
             }
             if let problem {
-                Text(problem).font(.bodyText).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                Text(problem).font(.bodyText).toned(.danger).fixedSize(horizontal: false, vertical: true)
             }
             SheetButtons(primary: "Delete Role", role: .destructive, running: false, enabled: uses == 0 || destination != nil) {
                 let go: AIAppGrants.Reassignment = switch destination {

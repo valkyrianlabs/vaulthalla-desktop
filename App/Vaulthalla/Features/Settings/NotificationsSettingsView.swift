@@ -74,7 +74,7 @@ struct NotificationsSettingsView: View {
             } label: {
                 Text("macOS")
                 Text("Notifications are turned off for Vaulthalla in System Settings, so none of these arrive.")
-                    .foregroundStyle(StatusTone.warn.color)
+                    .toned(.warn)
             }
         case .unknown:
             LabeledContent("macOS", value: "Not available")

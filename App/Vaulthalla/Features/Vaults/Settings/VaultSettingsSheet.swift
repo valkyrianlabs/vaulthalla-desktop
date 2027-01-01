@@ -392,7 +392,7 @@ struct SettingFooter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let problem {
-                Text(problem).foregroundStyle(StatusTone.danger.color)
+                Text(problem).toned(.danger)
             }
             if let unavailable {
                 Label(unavailable, systemImage: "lock")

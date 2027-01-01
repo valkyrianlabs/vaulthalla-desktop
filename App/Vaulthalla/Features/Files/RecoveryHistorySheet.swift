@@ -219,7 +219,7 @@ private struct RestorePlanSheet: View {
             if destructive, plan.blockers.isEmpty {
                 Text("Existing content is replaced. The current contents become a recovery point only if versioning keeps them. Type RESTORE to confirm.")
                     .font(.bodyText)
-                    .foregroundStyle(StatusTone.warn.color)
+                    .toned(.warn)
                     .fixedSize(horizontal: false, vertical: true)
                 TextField("RESTORE", text: $typed)
                     .textFieldStyle(.roundedBorder)

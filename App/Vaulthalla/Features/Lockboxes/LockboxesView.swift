@@ -140,7 +140,7 @@ private struct LockboxesScreen: View {
         .frame(minWidth: 0, maxWidth: .infinity)
         .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
             inspector(rows: rows)
-                .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
+                .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar { toolbar(session: session) }
         .sheet(item: $composing) { composer in
@@ -258,6 +258,7 @@ private struct LockboxesScreen: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {

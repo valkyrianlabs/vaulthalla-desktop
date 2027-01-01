@@ -33,6 +33,8 @@ import VHFlow
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
 /// `-VHDebugServerSpaceSheet keep|stopKeeping|free|disk|cloud` opens that sheet for the item, and
 /// `-VHDebugFilesMenu YES` writes its menu (as icons) to `<name>.menu.txt`;
+/// `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading` sets what the Overview's health shows
+/// (`HealthScene`); `inspector` and `older` open the finding beside it;
 /// `-VHDebugSetupGuide <question id>|summary` opens a new server's setup guide there, `-VHDebugSetupGuideAnswered YES` with
 /// the recommended answers given (`SetupGuidePreviewData`);
 /// `-VHDebugVaultTrash YES`, with `-VHDebugVault <id>`, opens its settings on its trash;
@@ -50,6 +52,7 @@ import VHFlow
 /// `-VHDebugClicks "102,171;18,569"` left-clicks those window points (from the top left, at 1x) before the capture,
 /// through the app's own event queue, and prints the shell's state after each (`VHDebugState ...`): how the sidebar's
 /// click behaviour is checked without Accessibility permission.
+/// `-VHDebugScroll <points>` scrolls the page before the capture.
 /// `-VHDebugLockScreen YES` shows the app lock's lock screen (`failed` adds a failed check's reason line) and
 /// `-VHDebugSettings security` opens Settings on the Security pane (any `SettingsPane` name works): both with
 /// throwaway preferences and a check that never really runs (`AppModel.makeGates`), so nothing prompts or changes.
@@ -153,6 +156,30 @@ enum DebugSnapshot {
                     }
                     try? await Task.sleep(for: .milliseconds(700))
                     print("VHDebugState after click \(point):", state(model))
+                }
+            }
+            // `-VHDebugHealth`: opens the finding, or lets the server go on, once the first answers are on screen.
+            if let scene = HealthScene.current, let node = model.selectedNode {
+                try? await Task.sleep(for: .seconds(1.5))
+                switch scene {
+                case .inspector, .older: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .resolved, .unreachable:
+                    HealthScene.moved.withLock { $0 = true }
+                    if let queries = model.liveQueries(for: node) {
+                        await HealthReading.overview(queries).refresh()
+                        await queries.healthFindings(includeCatalog: true).refresh()
+                    }
+                default: break
+                }
+            }
+            // `-VHDebugScroll <points>`: scrolls the page (and an inspector beside it) down that far.
+            let scroll = defaults.double(forKey: "VHDebugScroll")
+            if scroll > 0, let content = NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil })?.contentView {
+                try? await Task.sleep(for: .seconds(1.5))
+                for view in descendants(of: content, ofType: NSScrollView.self) where !(view.documentView is NSTableView) {
+                    let end = max(0, (view.documentView?.frame.height ?? 0) - view.contentView.bounds.height)
+                    view.contentView.scroll(to: NSPoint(x: 0, y: min(scroll, end)))
+                    view.reflectScrolledClipView(view.contentView)
                 }
             }
             // `-VHDebugSnapshotDelay <seconds>`: wait longer before the capture (a sheet that runs a few steps first).

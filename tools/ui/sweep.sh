@@ -25,7 +25,7 @@ for size in 980x640 1100x700 1600x1000; do
         png="$out/$size-home-${home%%:*}.png"
         read -ra flags <<<"${home#*:}"
         # Long enough for the camera and the links to come to rest.
-        perl -e 'alarm 90; exec @ARGV' "$app" -VHDebugPreviewData YES -VHDebugSelect home "${flags[@]}" -VHDebugSnapshotDelay 6 \
+        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect home "${flags[@]}" -VHDebugSnapshotDelay 6 \
             -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
         status=$?
         if [ ! -s "$png" ]; then
@@ -35,12 +35,24 @@ for size in 980x640 1100x700 1600x1000; do
     done
     for section in $sections; do
         png="$out/$size-${section//:/-}.png"
+        # Without saved state: after a crash macOS asks whether to reopen the windows, and every later render would wait there.
         # macOS has no timeout(1); perl's alarm bounds a hung render.
-        perl -e 'alarm 90; exec @ARGV' "$app" -VHDebugPreviewData YES -VHDebugSelect "$section" \
+        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect "$section" \
             -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
         status=$?
         if [ ! -s "$png" ]; then
             echo "FAIL $size $section (exit $status)"
+            failures=$((failures + 1))
+        fi
+    done
+    # The states of a server's health (`HealthScene`).
+    for scene in quiet one many inspector older resolved unreachable loading; do
+        png="$out/$size-health-$scene.png"
+        perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:overview -VHDebugHealth "$scene" \
+            -VHDebugWindowSize "$size" -VHDebugSnapshot "$png" >/dev/null 2>&1
+        status=$?
+        if [ ! -s "$png" ]; then
+            echo "FAIL $size health $scene (exit $status)"
             failures=$((failures + 1))
         fi
     done

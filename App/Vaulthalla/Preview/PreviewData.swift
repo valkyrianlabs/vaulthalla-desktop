@@ -33,6 +33,7 @@ nonisolated final class PreviewTransport: NodeTransport {
 
     func send<R: WsRequest>(_ request: R.Type, payload: R.Payload) async throws(WsError) -> R.Response {
         try? await Task.sleep(for: .milliseconds(120))
+        try await HealthScene.hold(R.command)
         let answer = try self.answer(R.command, payload)
         guard let typed = answer as? R.Response else {
             throw .contractMismatch("preview data has no \(R.command.rawValue) answer")
@@ -273,7 +274,9 @@ nonisolated enum PreviewData {
 
     // MARK: Health
 
-    static let overview = WsModel.DashboardOverview(
+    static var overview: WsModel.DashboardOverview { HealthScene.applied(to: baseOverview) }
+
+    private static let baseOverview = WsModel.DashboardOverview(
         overallStatus: "warning", warningCount: 3, errorCount: 0, checkedAt: now - 40,
         attention: [
             .init(code: "system.fuse.error_rate_elevated", severity: "warning", cardID: "system.fuse",
@@ -311,6 +314,7 @@ nonisolated enum PreviewData {
             ]),
             card("system.fuse", "filesystem", "FUSE Filesystem", "warning", [
                 metric("alertable_error_rate", "Alertable Errors", "2.29%", 0.0229, tone: "warning"),
+                metric("alertable_errors", "Alertable Error Count", "38421", 38_421),
                 metric("ops", "Ops", "1.67M", 1_670_000), metric("avg_latency", "Avg Latency", "0.9 ms", 0.9),
                 metric("open_handles", "Open Handles", "37", 37),
             ], series: series([120, 340, 280, 510, 460, 390, 720, 650, 300, 280, 410, 380]),
@@ -326,12 +330,13 @@ nonisolated enum PreviewData {
                 metric("used", "Used", "0 B", 0), metric("occupancy", "Occupancy", "unknown", nil, tone: "unknown"),
             ], summary: "No preview traffic yet."),
             card("system.storage", "storage", "Storage Backend", "warning", [
-                metric("vaults", "Vaults", "5", 5), metric("problem", "Problem", "1", 1, tone: "warning"),
+                metric("vaults", "Vaults", "5", 5), metric("s3", "S3 Vaults", "2", 2), metric("problem", "Problem", "1", 1, tone: "warning"),
                 metric("backend_errors", "Backend Errors", "0", 0), metric("degraded", "Degraded", "1", 1, tone: "warning"),
             ], warnings: [.init(code: "system.storage.degraded_vaults", severity: "warning",
                                 message: "1 vault backend(s) are degraded.")]),
             card("system.db", "storage", "Database Health", "healthy", [
-                metric("cache_hit", "Cache Hit", "99.6%", 0.996), metric("connections", "Connections", "12/100"),
+                metric("cache_hit", "Cache Hit", "99.6%", 0.996), metric("connections", "Connections", "12", 12),
+                metric("max_connections", "Max Connections", "100", 100),
                 metric("size", "Size", "412 MB", 4.12e8), metric("oldest_tx", "Oldest Tx", "0s", 0),
             ], series: series([10, 11, 12, 12, 11, 13, 12, 12, 14, 12, 12, 12])),
             card("system.retention", "storage", "Retention / Cleanup", "healthy", [

@@ -85,6 +85,7 @@ struct BudgetPoliciesView: View {
             }
             .font(.secondaryText)
             .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .vaulthallaSelection(selection)
             .scrollContentBackground(.hidden)
             .contextMenu(forSelectionType: String.self) { ids in
                 if let id = ids.first, let row = all.first(where: { $0.id == id }) {
@@ -260,9 +261,9 @@ struct BudgetPolicySheet: View {
                     Text("Limits")
                 } footer: {
                     if !currencyValid {
-                        Text("Use a 3–8 letter currency code.").foregroundStyle(StatusTone.danger.color)
+                        Text("Use a 3–8 letter currency code.").toned(.danger)
                     } else if !(limitValid(run) && limitValid(daily) && limitValid(monthly)) {
-                        Text("Use a plain amount, such as 25 or 12.50.").foregroundStyle(StatusTone.danger.color)
+                        Text("Use a plain amount, such as 25 or 12.50.").toned(.danger)
                     } else if mode != .off, [run, daily, monthly].allSatisfy({ $0.trimmingCharacters(in: .whitespaces).isEmpty }) {
                         Text("With no limits set, this budget only records spend.").foregroundStyle(.fgSubtle)
                     } else {

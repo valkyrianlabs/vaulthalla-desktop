@@ -44,7 +44,7 @@ struct ServerSpaceJobView: View {
                 .foregroundStyle(.fgSubtle)
                 .monospacedDigit()
             if let stopError {
-                Text(stopError).font(.secondaryText).foregroundStyle(StatusTone.danger.color)
+                Text(stopError).font(.secondaryText).toned(.danger)
             }
         }
         .accessibilityElement(children: .contain)

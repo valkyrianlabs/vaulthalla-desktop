@@ -76,6 +76,8 @@ final class AppModel {
     /// The health card a drill-down should bring forward (a dashboard card id such as "system.fuse"), set when an
     /// All Nodes alert opens a node's Overview. The Overview reads it and sets it back to nil.
     var healthFocus: String?
+    /// The finding shown beside the Overview (``inspect(_:on:from:)``).
+    var inspectedFinding: InspectedFinding?
     /// The vault the Vaults page should select (``showVault(_:on:)``); the page reads it and sets it back to nil.
     var vaultToShow: Int64?
     /// The mirrored vault whose detail the Mirrored Vaults page shows (``openMirror(_:on:)``); nil shows the list.
@@ -1092,8 +1094,10 @@ final class AppModel {
         case .sync where alert.cardID.hasPrefix("sync"):
             selectNode(id, section: .syncConflicts)
         default:
-            healthFocus = alert.cardID
+            healthPage = .summary
+            healthTarget = nil
             selectNode(id, section: .overview)
+            inspect(HealthFindings.key(alert.code, alert.subject), on: id)
         }
     }
 

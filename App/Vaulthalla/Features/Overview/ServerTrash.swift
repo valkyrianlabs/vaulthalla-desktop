@@ -14,6 +14,7 @@ struct ServerTrashPanel: View {
     @State private var emptying: WsModel.TrashServer.Vault?
     @State private var settings: WsModel.TrashServer?
     @State private var sort: DataSort?
+    @State private var choice: Bool?
 
     init(queries: NodeQueries) {
         self.queries = queries
@@ -22,16 +23,16 @@ struct ServerTrashPanel: View {
     }
 
     var body: some View {
-        Panel(title: "Disk and trash", subtitle: "Deleted and replaced files wait in the trash for a while, and take space until they are gone.") {
-            switch query.state {
-            case .idle, .loading: ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 90)
-            case .failed(let error): InlineProblem(error: error, subject: "the trash")
-            case .loaded(let answer, _): content(answer.server)
-            }
-        } actions: {
+        NamedDisclosure(title: "Disk and trash", summary: summary, isOpen: Binding(get: { isOpen }, set: { choice = $0 })) {
             if let server = query.value?.server {
                 Button("Time and Size…") { settings = server }
                     .controlSize(.small)
+            }
+        } content: {
+            switch query.state {
+            case .idle, .loading: Placeholder(width: 240).frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+            case .failed(let error): InlineProblem(error: error, subject: "the trash")
+            case .loaded(let answer, _): content(answer.server)
             }
         }
         .observing(query, polling: HealthPolling.detail)
@@ -39,6 +40,15 @@ struct ServerTrashPanel: View {
             if let settings { ServerTrashSettings(server: settings, queries: queries) }
         }
         .serverConfirmation(empty, title: "Empty the trash of “\(emptying?.name ?? "")”?", confirmLabel: "Delete for Good", role: .destructive)
+    }
+
+    /// Open from the start while the disk runs low.
+    private var isOpen: Bool { choice ?? (query.value?.server.disk?.warning.isEmpty == false) }
+
+    private var summary: String? {
+        guard let server = query.value?.server else { return nil }
+        return [server.disk.map { "\(Format.bytes($0.freeBytes)) free of \(Format.bytes($0.sizeBytes))" },
+                "\(Format.bytes(server.hereBytes)) in the trash"].compactMap(\.self).joined(separator: ", ")
     }
 
     private func content(_ server: WsModel.TrashServer) -> some View {

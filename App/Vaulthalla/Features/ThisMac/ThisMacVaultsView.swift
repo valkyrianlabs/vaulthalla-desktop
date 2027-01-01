@@ -85,7 +85,7 @@ private struct ThisMacVaultsPanel: View {
                     row(record)
                 }
                 if let problem = problem ?? desktop.problem {
-                    Text(problem).font(.secondaryText).foregroundStyle(StatusTone.danger.color).fixedSize(horizontal: false, vertical: true)
+                    Text(problem).font(.secondaryText).toned(.danger).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     // No Vaulthalla Cloud account needed: the person's own bucket and a recovery kit; managed storage is

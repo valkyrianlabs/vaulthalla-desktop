@@ -13,6 +13,8 @@ struct NodePage<Content: View>: View {
     var subtitle: String?
     /// The server's own picture behind the header (its Overview); the other sections stay plain.
     var showsArt = false
+    /// ``NodeArt/isLit``.
+    var isLit = true
     @ViewBuilder var content: Content
 
     @Environment(AppModel.self) private var model
@@ -21,7 +23,7 @@ struct NodePage<Content: View>: View {
     var body: some View {
         ScrollView {
             if showsArt {
-                ArtHeader(height: 184) { header } backdrop: { NodeArt(node: node, scroll: scroll) }
+                ArtHeader(height: 184) { header } backdrop: { NodeArt(node: node, scroll: scroll, isLit: isLit) }
             }
             VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
                 if !showsArt { header }

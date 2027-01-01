@@ -18,7 +18,31 @@ struct Panel<Content: View, Actions: View>: View {
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
 
+    @Environment(\.isNestedPanel) private var isNested
+
     var body: some View {
+        if isNested {
+            // Inside a disclosure that already names it: no second surface and no second title.
+            VStack(alignment: .leading, spacing: 14) {
+                if subtitle != nil || Actions.self != EmptyView.self {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        if let subtitle {
+                            Text(subtitle).font(.secondaryText).foregroundStyle(.fgSubtle)
+                                .frame(maxWidth: Theme.proseWidth, alignment: .leading)
+                        }
+                        Spacer(minLength: 0)
+                        actions
+                    }
+                }
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            surface
+        }
+    }
+
+    private var surface: some View {
         VStack(alignment: .leading, spacing: 12) {
             if title != nil || Actions.self != EmptyView.self {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -50,6 +74,11 @@ struct Panel<Content: View, Actions: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelSurface(radius: size.radius)
     }
+}
+
+extension EnvironmentValues {
+    /// Whether a panel stands in a named disclosure, which already is its surface and its title.
+    @Entry var isNestedPanel = false
 }
 
 extension Panel where Actions == EmptyView {

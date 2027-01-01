@@ -11,23 +11,10 @@ enum HealthPolling {
     static let trends: Duration = .seconds(300)
 }
 
-/// A daemon severity with its issue counts. A missing severity reads "Unknown", never healthy.
-struct HealthBadge: View {
-    var severity: String?
-    var errors = 0
-    var warnings = 0
-
-    var body: some View {
-        let severity = severity == "unavailable" ? "unknown" : severity ?? "unknown"
-        let counts = Severity.issueCount(errors: Int64(errors), warnings: Int64(warnings))
-        StatusBadge(label: counts.isEmpty ? Severity.text(severity) : counts, tone: StatusTone(severity: severity))
-    }
-}
-
-/// The daemon's warnings and errors, worst first. Each one leads to the panel and metric behind it.
+/// The daemon's warnings and errors, worst first. Each one opens beside the page: why, since when, what can be done.
 struct IssueList: View {
     var issues: [WsModel.DashboardIssueSummary]
-    var cardID: String
+    var node: NodeID
 
     @Environment(AppModel.self) private var model
 
@@ -35,7 +22,7 @@ struct IssueList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(sorted.enumerated()), id: \.offset) { index, issue in
                 IssueRow(severity: issue.severity, title: nil, message: issue.message) {
-                    model.openHealth(issue, cardID: cardID)
+                    model.inspect(issue.code, on: node)
                 }
                 if index < sorted.count - 1 {
                     Rectangle().fill(Color.line).frame(height: 1)
@@ -93,44 +80,57 @@ struct IssueRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Show what caused this")
+        .help("Why, since when and what can be done")
     }
 }
 
-/// A panel on a Health page: its anchor (warnings scroll here), the overview card's severity and issues, the live
-/// status of its read, and the read's content. A failed read says why inside the panel; its neighbours still show.
+/// A named part of a Health page, closed until somebody wants it: what it holds in one line, its state, and its content. It
+/// is open from the start when the server reports a problem there, or when a link leads to it. A failed read says why
+/// in its place; its neighbours still show.
 struct HealthDetailSection<R: WsRequest, Content: View, Actions: View>: View {
     var anchor: HealthAnchor
     var title: String
-    var overview: WsModel.DashboardOverview?
+    var reading: HealthReading
     var query: NodeQuery<R>
     var subject: String
+    var startsOpen = false
+    /// What it holds, for the closed row.
+    var summary: (R.Response) -> String?
     @ViewBuilder var actions: Actions
     @ViewBuilder var content: (R.Response) -> Content
 
     @Environment(AppModel.self) private var model
+    /// nil until somebody opens or closes it, or a link leads here.
+    @State private var choice: Bool?
     @State private var flash = false
 
-    private var card: WsModel.DashboardCardSummary? {
-        overview?.cards.first { $0.id == anchor.cardID }
-    }
+    private var card: WsModel.DashboardCardSummary? { reading.card(anchor.cardID) }
 
     var body: some View {
         let card = card
-        Panel(title: title, subtitle: subtitle(card)) {
-            VStack(alignment: .leading, spacing: 16) {
-                if let card, !(card.errors + card.warnings).isEmpty {
-                    IssueList(issues: card.errors + card.warnings, cardID: card.id)
+        let issues = card.map { $0.errors + $0.warnings } ?? []
+        let isOpen = choice ?? (startsOpen || !issues.isEmpty)
+        NamedDisclosure(title: title, summary: line(card), isOpen: Binding(get: { isOpen }, set: { choice = $0 })) {
+            HStack(spacing: 10) {
+                if query.refreshError != nil, reading.isReachable, let updated = query.updatedAt {
+                    StatusBadge(label: "Last read \(FindingWords.moment(updated))", tone: .unknown)
                 }
+                if card != nil { HealthStateChip(state: reading.isReachable ? HealthCheckRow.state(of: card) : .unknown) }
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 18) {
+                actions
+                if !issues.isEmpty, let node = model.selectedNodeID { IssueList(issues: issues, node: node) }
                 switch query.state {
                 case .idle, .loading:
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text("Loading \(subject)…").font(.secondaryText).foregroundStyle(.fgSubtle)
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach([260, 200, 230], id: \.self) { Placeholder(width: $0) }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 90)
+                    .frame(maxWidth: .infinity, minHeight: 90, alignment: .leading)
+                    .accessibilityElement()
+                    .accessibilityLabel("Loading \(subject)")
                 case .loaded(let value, _):
-                    content(value)
+                    content(value).opacity(reading.isReachable ? 1 : 0.55)
                 case .failed(let error):
                     HStack(spacing: 12) {
                         InlineProblem(error: error, subject: subject)
@@ -141,23 +141,16 @@ struct HealthDetailSection<R: WsRequest, Content: View, Actions: View>: View {
                     .frame(maxWidth: .infinity, minHeight: 60)
                 }
             }
-        } actions: {
-            HStack(spacing: 10) {
-                actions
-                if let card {
-                    HealthBadge(severity: card.severity, errors: card.errors.count, warnings: card.warnings.count)
-                }
-                LiveStatus(query: query)
-            }
         }
         .overlay {
-            RoundedRectangle(cornerRadius: Theme.radiusPanel, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
                 .strokeBorder(Color.accentFill, lineWidth: 2)
                 .opacity(flash ? 0.9 : 0)
                 .allowsHitTesting(false)
         }
         .task(id: model.healthTarget?.id) {
             guard model.healthTarget?.targets(anchor) == true else { return }
+            choice = true
             withAnimation(Motion.fade(.base)) { flash = true }
             try? await Task.sleep(for: .seconds(1.4))
             withAnimation(Motion.fade(.long, .exit)) { flash = false }
@@ -165,18 +158,101 @@ struct HealthDetailSection<R: WsRequest, Content: View, Actions: View>: View {
         .id(anchor)
     }
 
-    private func subtitle(_ card: WsModel.DashboardCardSummary?) -> String? {
-        guard let card else { return nil }
-        if !card.available { return card.unavailableReason ?? card.description }
-        return card.summary.isEmpty ? card.description : card.summary
+    private func line(_ card: WsModel.DashboardCardSummary?) -> String? {
+        if let card, !card.available, let reason = card.unavailableReason { return reason }
+        return query.value.flatMap(summary)
     }
 }
 
 extension HealthDetailSection where Actions == EmptyView {
-    init(anchor: HealthAnchor, title: String, overview: WsModel.DashboardOverview?, query: NodeQuery<R>,
-         subject: String, @ViewBuilder content: @escaping (R.Response) -> Content) {
-        self.init(anchor: anchor, title: title, overview: overview, query: query, subject: subject,
-                  actions: { EmptyView() }, content: content)
+    init(anchor: HealthAnchor, title: String, reading: HealthReading, query: NodeQuery<R>, subject: String,
+         startsOpen: Bool = false, summary: @escaping (R.Response) -> String?,
+         @ViewBuilder content: @escaping (R.Response) -> Content) {
+        self.init(anchor: anchor, title: title, reading: reading, query: query, subject: subject, startsOpen: startsOpen,
+                  summary: summary, actions: { EmptyView() }, content: content)
+    }
+}
+
+// MARK: - What a page leads with
+
+/// The top of a Health page: its checks in a sentence each, then the few figures that matter, each with its last day.
+struct HealthLead: View {
+    var reading: HealthReading
+    var checks: [HealthCheck]
+    var figures: [Figure]
+
+    struct Figure: Identifiable {
+        var label: String
+        /// nil: the server didn't say, and the figure is left out.
+        var value: String?
+        var trendKey: String?
+        var id: String { label }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(checks) { check in
+                    if let row = reading.row(check) {
+                        HStack(alignment: .firstTextBaseline, spacing: 11) {
+                            Image(systemName: row.state.symbol)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(row.state.tone.color)
+                                .accessibilityLabel(row.state.word)
+                            RollingText(row.fact, color: reading.isReachable ? .fg : .fgSubtle)
+                                .font(.groupTitle)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        Placeholder(width: 320, height: 18).frame(height: 24)
+                    }
+                }
+                if !reading.isReachable, let headline = reading.headline {
+                    Text([headline.title, headline.detail].compactMap(\.self).joined(separator: ". "))
+                        .foregroundStyle(.fgMuted)
+                }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12)], spacing: 12) {
+                if reading.overview == nil {
+                    ForEach(0..<4, id: \.self) { _ in FigureTile(figure: nil, reading: reading) }
+                } else {
+                    ForEach(figures.filter { $0.value != nil }) { FigureTile(figure: $0, reading: reading) }
+                }
+            }
+        }
+    }
+}
+
+private struct FigureTile: View {
+    /// nil while loading.
+    var figure: HealthLead.Figure?
+    var reading: HealthReading
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let figure {
+                Text(figure.label).font(.secondaryText).foregroundStyle(.fgSubtle).lineLimit(1)
+                RollingText(figure.value ?? "", color: reading.isReachable ? .fg : .fgSubtle)
+                    .font(.system(size: 22, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(height: 27)
+            } else {
+                Placeholder(width: 90).frame(height: 17)
+                Placeholder(width: 60, height: 20).frame(height: 27)
+            }
+            ZStack {
+                if let key = figure?.trendKey, let day = reading.day, let trend = day.drawable(key) {
+                    Sparkline(trend: trend, window: day.window).opacity(reading.isReachable ? 1 : 0.4)
+                }
+            }
+            .frame(height: 30)
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .panelSurface(radius: Theme.radiusCard)
+        .accessibilityElement(children: .combine)
     }
 }
 

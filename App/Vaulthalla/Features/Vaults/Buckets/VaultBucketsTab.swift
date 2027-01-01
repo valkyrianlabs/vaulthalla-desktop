@@ -403,7 +403,7 @@ struct BucketSyncText: View {
         case .stopped(let at): Text("Stopped \(Format.relative(epoch: at))").help(Self.moment(at))
         case .failed(let at):
             Text("Failed \(Format.relative(epoch: at))")
-                .foregroundStyle(StatusTone.danger.color)
+                .toned(.danger)
                 .help(Self.moment(at))
         }
     }

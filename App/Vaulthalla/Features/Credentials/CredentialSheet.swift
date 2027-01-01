@@ -73,7 +73,7 @@ struct CredentialSheet: View {
                 } footer: {
                     if !draft.endpoint.allSatisfy(\.isWhitespace), !draft.endpointValid {
                         Text("Use the provider's full S3 API URL, such as https://s3.us-east-1.amazonaws.com.")
-                            .foregroundStyle(StatusTone.danger.color)
+                            .toned(.danger)
                     } else {
                         Text(footer)
                             .foregroundStyle(.fgSubtle)

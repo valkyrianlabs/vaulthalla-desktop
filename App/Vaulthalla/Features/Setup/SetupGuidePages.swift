@@ -135,7 +135,7 @@ struct SetupGuideQuestionPage: View {
                 if !amount.isEmpty, !isAmount {
                     Text("Enter an amount such as 10 or 12.50.")
                         .font(.secondaryText)
-                        .foregroundStyle(StatusTone.danger.color)
+                        .toned(.danger)
                 }
             }
             .fixedSize()

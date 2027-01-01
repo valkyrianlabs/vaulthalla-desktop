@@ -158,7 +158,7 @@ struct LiveHealthPushTests {
             let events = Recorder(session.events)
             await session.start()
             try #require(await events.first(within: .seconds(20)) { $0.status == .online } != nil)
-            let listed = try? await session.send(Ws.Health.Findings.List.self, payload: .init())
+            let listed = try? await session.send(HealthFindingsRead.self, payload: .init())
             print("[live] the seeded user's list: \(listed.map { "can_manage \($0.health.canManage)" } ?? "refused")")
             if let listed { #expect(!listed.health.canManage) }
             do throws(WsError) {

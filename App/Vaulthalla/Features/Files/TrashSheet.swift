@@ -91,6 +91,7 @@ struct TrashSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .vaulthallaSelection(selection)
         }
     }
 

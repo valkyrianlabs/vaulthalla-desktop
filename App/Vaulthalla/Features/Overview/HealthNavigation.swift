@@ -112,6 +112,8 @@ nonisolated struct HealthFocus: Equatable, Sendable {
 nonisolated enum HealthRoute: Equatable {
     case health(HealthPage, HealthAnchor?)
     case section(NodeSection)
+    /// A vault of the node, selected on its Vaults page.
+    case vault(Int64)
     /// Cost ▸ Price Catalog: the console's `/settings#pricing` (choosing a pricing source, server #547).
     case priceCatalog
 
@@ -140,6 +142,9 @@ nonisolated enum HealthRoute: Equatable {
         let path = parts.first ?? ""
         let fragment = parts.count > 1 ? parts[1] : nil
         if path == "/cost" || path.hasPrefix("/cost/") { return .section(.cost) }
+        if path == "/sync" { return .section(.sync) }
+        if path == "/sync/conflicts" { return .section(.syncConflicts) }
+        if path.hasPrefix("/vaults/"), let id = Int64(path.dropFirst("/vaults/".count)) { return .vault(id) }
         if path == "/settings", fragment == "pricing" { return .priceCatalog }
         guard path == "/health" || path.hasPrefix("/health/") else { return nil }
         let anchor = fragment.flatMap(HealthAnchor.init(rawValue:))
@@ -170,10 +175,8 @@ extension AppModel {
         case .health(let page, let anchor):
             openHealth(page, anchor: anchor ?? cardID.flatMap(HealthAnchor.init(cardID:)), code: code,
                        metricKey: metricKey)
-        case .section(let section):
-            select(section)
-        case .priceCatalog:
-            openPriceCatalog()
+        case let route:
+            follow(route)
         }
     }
 
@@ -181,13 +184,5 @@ extension AppModel {
     func openPriceCatalog() {
         UserDefaults.standard.set(CostTab.catalog.rawValue, forKey: CostTab.storageKey)
         select(.cost)
-    }
-
-    func openHealth(_ item: WsModel.DashboardOverview.AttentionItem) {
-        openHealth(href: item.href, cardID: item.cardID, code: item.code, metricKey: item.metricKey)
-    }
-
-    func openHealth(_ issue: WsModel.DashboardIssueSummary, cardID: String) {
-        openHealth(href: issue.href, cardID: cardID, code: issue.code, metricKey: issue.metricKey)
     }
 }

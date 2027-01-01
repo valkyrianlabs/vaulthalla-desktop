@@ -170,7 +170,7 @@ private struct EmailRecipientsPanel: View {
         if !list.sent.contains(kind) {
             Text("Switched off").foregroundStyle(.fgFaint)
         } else if to.isEmpty {
-            Text("Nobody").foregroundStyle(StatusTone.warn.color)
+            Text("Nobody").toned(.warn)
         } else {
             Text(to.joined(separator: ", ")).foregroundStyle(.fg).textSelection(.enabled)
         }

@@ -264,10 +264,10 @@ struct NewVaultSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 if credential != nil, !draft.trimmedBucket.isEmpty || draft.bucketMode == .create,
                    let problem = draft.bucketProblem {
-                    Text(problem).foregroundStyle(StatusTone.danger.color)
+                    Text(problem).toned(.danger)
                 }
                 if draft.bucketMode == .create, canProvision, draft.abortDays == nil {
-                    Text("Abort after whole days, up to 36500, or leave it empty.").foregroundStyle(StatusTone.danger.color)
+                    Text("Abort after whole days, up to 36500, or leave it empty.").toned(.danger)
                 }
                 Text(bucketFooter).foregroundStyle(.fgSubtle)
             }
@@ -345,7 +345,7 @@ struct NewVaultSheet: View {
             Text("Names on disk and over S3")
         } footer: {
             if let problem = draft.slugProblem ?? draft.fuseProblem {
-                Text(problem).foregroundStyle(StatusTone.danger.color)
+                Text(problem).toned(.danger)
             } else {
                 Text("The slug is 3–63 lowercase letters, digits or hyphens; the FUSE folder is the vault's folder under the node's mount.")
                     .foregroundStyle(.fgSubtle)
@@ -376,7 +376,7 @@ struct NewVaultSheet: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if draft.indexAge == nil {
-                    Text("The index age is whole seconds, or empty for no limit.").foregroundStyle(StatusTone.danger.color)
+                    Text("The index age is whole seconds, or empty for no limit.").toned(.danger)
                 }
                 Text("\(NewVaultDraft.strategyHint(draft.usedStrategy))\(draft.hasConflictSetting ? " \(NewVaultDraft.conflictHint(draft.conflict))" : "")\(seededNote)")
                     .foregroundStyle(.fgSubtle)

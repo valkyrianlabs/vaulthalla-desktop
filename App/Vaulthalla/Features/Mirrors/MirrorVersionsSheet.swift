@@ -51,7 +51,7 @@ struct MirrorVersionsSheet: View {
                 limits
                 SizeField(title: MirrorCopy.versionsQuota, size: $quota, prompt: "0", width: 120)
                 if quota.bytes == nil {
-                    Text("Enter a size, or leave it empty for the default.").font(.secondaryText).foregroundStyle(StatusTone.danger.color)
+                    Text("Enter a size, or leave it empty for the default.").font(.secondaryText).toned(.danger)
                 }
                 Text(MirrorCopy.versionsLimitHint)
                     .font(.secondaryText)
@@ -104,7 +104,7 @@ struct MirrorVersionsSheet: View {
                     ForEach(fields, id: \.0) { field in
                         Text(MirrorActions.Limit(field.1.wrappedValue).error ?? "")
                             .font(.secondaryText)
-                            .foregroundStyle(StatusTone.danger.color)
+                            .toned(.danger)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

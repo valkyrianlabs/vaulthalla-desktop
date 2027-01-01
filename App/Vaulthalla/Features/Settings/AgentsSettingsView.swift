@@ -530,10 +530,10 @@ struct AgentNodePairings: View {
                 }
             case .cannotLimit?:
                 Text("Can do: everything the account can. This node can't limit it (update the node).")
-                    .foregroundStyle(StatusTone.warn.color)
+                    .toned(.warn)
             case .notListed?:
                 Text("The node doesn't list this device any more.")
-                    .foregroundStyle(StatusTone.warn.color)
+                    .toned(.warn)
             case .unknown(let why)?:
                 Text("What it can do isn't known right now (\(why)).")
                     .foregroundStyle(.fgSubtle)

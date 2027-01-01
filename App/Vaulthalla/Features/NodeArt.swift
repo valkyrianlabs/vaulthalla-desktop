@@ -8,12 +8,15 @@ import VHHome
 struct NodeArt: View {
     var node: Node
     var scroll: ArtScroll?
+    /// Off while nothing is known of the server now: the picture is grey and still, whatever the map last knew.
+    var isLit = true
 
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let server = model.homeServer(node)
         ArtBackdrop(plate: .midnightGate, tint: HeaderArt.Tint(nodeID: node.serverNodeID ?? node.id.rawValue),
-                    state: HomeRealm.state(of: server.server), bytesPerSecond: HomeRealm.bytesPerSecond(of: server), scroll: scroll)
+                    state: isLit ? HomeRealm.state(of: server.server) : .offline,
+                    bytesPerSecond: isLit ? HomeRealm.bytesPerSecond(of: server) : 0, scroll: scroll)
     }
 }

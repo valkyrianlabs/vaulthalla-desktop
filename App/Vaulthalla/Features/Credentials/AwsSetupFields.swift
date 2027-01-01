@@ -78,7 +78,7 @@ struct AwsSetupFields<Target: View>: View {
             Text("Set up in AWS")
         } footer: {
             if let asked = answer?.name, asked != name {
-                Text(AwsSignInCopy.renamed(from: asked)).foregroundStyle(StatusTone.warn.color)
+                Text(AwsSignInCopy.renamed(from: asked)).toned(.warn)
             } else {
                 Text(hint).foregroundStyle(.fgSubtle)
             }
@@ -151,7 +151,7 @@ struct AwsSetupFields<Target: View>: View {
         if let problem, !text.wrappedValue.allSatisfy(\.isWhitespace) {
             Text(problem)
                 .font(.bodyText)
-                .foregroundStyle(StatusTone.danger.color)
+                .toned(.danger)
         }
     }
 
@@ -177,7 +177,7 @@ struct AwsSignInSection: View {
         } footer: {
             switch signIn {
             case .rolesAnywhere: Text(AwsSignInCopy.explanation).foregroundStyle(.fgSubtle)
-            case .accessKey: Text(AwsSignInCopy.accessKeyWarning).foregroundStyle(StatusTone.warn.color)
+            case .accessKey: Text(AwsSignInCopy.accessKeyWarning).toned(.warn)
             }
         }
     }

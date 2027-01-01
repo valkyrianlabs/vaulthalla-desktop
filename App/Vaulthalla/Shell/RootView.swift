@@ -24,6 +24,8 @@ struct RootView: View {
         .background { ContentOverflowProbe { [model = self.model] in "page=\(model.pageName)" } }
         // Window-wide items only. Add Node lives with the nodes (the sidebar's Servers list, ⌘N, File ▸ Add Node…),
         // so the toolbar's one "+" is always the section's own titled "new" action.
+        // Where the toolbar draws a surface of its own (beside an inspector, over scrolled content), it is the panel's.
+        .toolbarBackground(Color.canvasRaised, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 CostAlertsBell()

@@ -211,7 +211,7 @@ struct DeleteVaultSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Its data is removed within moments\(deletesUpstream(plan) ? ", including the objects in the bucket," : "") and it can't be restored. Its encryption key is still kept for \(plan.keyRetentionWindow).")
                 .font(.bodyText)
-                .foregroundStyle(StatusTone.danger.color)
+                .toned(.danger)
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Type “\(vault.name)” to confirm", text: $typedName)
                 .textFieldStyle(.roundedBorder)

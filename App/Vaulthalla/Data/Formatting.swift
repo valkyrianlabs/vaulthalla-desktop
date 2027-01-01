@@ -114,19 +114,6 @@ enum Severity {
 }
 
 extension WsModel.DashboardMetricSummary {
-    private static let unknownWords: Set<String> = ["", "unknown", "n/a", "not available", "unavailable"]
-
-    /// The value to show, or nil for "not available". Money is formatted from its number and ISO currency; a money
-    /// metric without a number keeps the daemon's words ("not estimated"), never $0.00.
-    var display: String? {
-        let text = value.trimmingCharacters(in: .whitespaces)
-        if Self.unknownWords.contains(text.lowercased()) { return nil }
-        if let unit, unit.count == 3, unit.allSatisfy(\.isUppercase), let numericValue {
-            return numericValue.formatted(.currency(code: unit))
-        }
-        return text
-    }
-
     /// Only warnings and errors color a value; a value the daemon couldn't measure never gets a tone.
     var valueTone: StatusTone? {
         guard display != nil else { return nil }

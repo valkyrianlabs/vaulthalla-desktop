@@ -385,7 +385,7 @@ private struct CloudVaultsPane: View {
                         }
                         if vault.placements.contains(where: \.uidMismatch) {
                             Text("The server reports a different identity for this vault. Nothing is changed until that is resolved on the server.")
-                                .font(.secondaryText).foregroundStyle(StatusTone.warn.color)
+                                .font(.secondaryText).toned(.warn)
                         }
                     }
                 }
@@ -836,7 +836,7 @@ struct CloudMacVaultsPanel: View {
                     }
                 }
                 if let desktop = cloud.desktopVaults {
-                    if let problem = desktop.problem { Text(problem).font(.secondaryText).foregroundStyle(StatusTone.danger.color) }
+                    if let problem = desktop.problem { Text(problem).font(.secondaryText).toned(.danger) }
                 } else {
                     Text("This version of Vaulthalla doesn't sync vaults kept by a Mac yet: nothing is uploaded or downloaded from this Mac, and it asks for no storage key.")
                         .font(.secondaryText).foregroundStyle(.fgSubtle)

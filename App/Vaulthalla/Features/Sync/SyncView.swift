@@ -207,7 +207,7 @@ private struct MovingFileRow: View {
             if let retry = file.retryText(clock: clock, now: now) {
                 Text(retry)
                     .font(.secondaryText)
-                    .foregroundStyle(StatusTone.warn.color)
+                    .toned(.warn)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -254,7 +254,7 @@ private struct FailedFileRow: View {
                     .help(file.path)
                 Spacer(minLength: 0)
                 Text(isEarlier ? "Failed last round" : "Failed")
-                    .foregroundStyle(StatusTone.danger.color)
+                    .toned(.danger)
                 if let ended = file.endedAt {
                     Text(clock.date(ended).formatted(date: .omitted, time: .shortened))
                         .foregroundStyle(.fgSubtle)
@@ -411,13 +411,9 @@ private struct SyncSignMark: ViewModifier {
     func body(content: Content) -> some View {
         if isSync, let sign = model.syncFeed(for: node.id)?.sign {
             content
-                .mask {   // a gap around the sign, so it reads against the symbol
-                    Rectangle()
-                        .overlay(alignment: .bottomTrailing) {
-                            Circle().frame(width: 12, height: 12).offset(x: 3, y: 4).blendMode(.destinationOut)
-                        }
-                        .compositingGroup()
-                }
+                // A gap around the sign, so it reads against the symbol. Cut by a path: a blended mask took the whole
+                // symbol with it in the sidebar's own rendering.
+                .mask { SignGap().fill(style: FillStyle(eoFill: true)) }
                 .overlay(alignment: .bottomTrailing) {
                     Group {
                         switch sign {
@@ -434,6 +430,15 @@ private struct SyncSignMark: ViewModifier {
                 .accessibilityLabel(sign.text)
         } else {
             content
+        }
+    }
+}
+
+private struct SignGap: Shape {
+    nonisolated func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.addRect(rect.insetBy(dx: -6, dy: -6))
+            path.addEllipse(in: CGRect(x: rect.maxX - 9, y: rect.maxY - 8, width: 12, height: 12))
         }
     }
 }

@@ -106,7 +106,7 @@ private struct SyncConflictsScreen: View {
         .frame(minWidth: 0, maxWidth: .infinity)
         .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
             inspector(rows: rows)
-                .inspectorColumnWidth(min: 340, ideal: 420, max: 620)
+                .inspectorColumn(min: 340, ideal: 420, max: 620)
         }
         .toolbar { toolbar(summary: summary.value) }
         .confirmationDialog(bulkTitle(chosen.count), isPresented: present($bulkChoice), titleVisibility: .visible,
@@ -271,6 +271,7 @@ private struct SyncConflictsScreen: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
             let targets = rows.filter { ids.contains($0.id) && $0.conflict.canOverwrite }

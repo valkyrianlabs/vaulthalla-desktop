@@ -63,7 +63,7 @@ struct VaultBucketsSummary: View {
             if let problem = bucket.syncProblem {
                 Text(problem)
                     .font(.secondaryText)
-                    .foregroundStyle(StatusTone.danger.color)
+                    .toned(.danger)
                     .lineLimit(3)
                     .help(problem)
             }

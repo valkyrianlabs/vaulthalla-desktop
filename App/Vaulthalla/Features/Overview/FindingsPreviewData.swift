@@ -2,6 +2,7 @@
 import Foundation
 import Synchronization
 import VHContract
+import VHNodes
 import VHTransport
 
 /// PREVIEW DATA for acting on findings: "Home lab"'s three warnings (the overview's attention list), one still
@@ -20,11 +21,17 @@ nonisolated enum FindingsPreviewData: PreviewFeature {
         "system.storage.degraded_vaults": (true, "A vault's storage is degraded", "Open storage",
                                            "/health/storage#storage-backend"),
         "system.pricing.warnings": (true, "Budget warnings are waiting", "Review cost alerts", "/cost#budget-alerts"),
+        "system.operations.stalled": (true, "Operations are stuck", "Open the operation queue",
+                                      "/health/activity#operation-queue"),
+        "system.db.connections_high": (true, "The database is running out of connections", "Open the database",
+                                       "/health/storage#database"),
         "system.operations.active_work": (false, "Work is queued or running", "Open the operation queue",
                                           "/health/activity#operation-queue"),
     ]
 
-    private static let marks = Mutex<[String: WsModel.HealthFindingMark]>([
+    private static let marks = Mutex<[String: WsModel.HealthFindingMark]>(HealthScene.current == .many ? ["system.pricing.warnings": .init(
+        class: "system.pricing.warnings", subject: "", state: "silenced", severity: "warning", setBy: 2, setByName: "admin",
+        setAt: now - 2 * 3_600, expiresAt: now + 22 * 3_600)] : HealthScene.current != nil ? [:] : [
         "system.storage.degraded_vaults": .init(
             class: "system.storage.degraded_vaults", subject: "", state: "acknowledged", severity: "warning", setBy: 1,
             setByName: "cooper", setAt: now - 25 * 60, note: "Offsite bucket is rebuilding; checking tonight."),
@@ -48,7 +55,10 @@ nonisolated enum FindingsPreviewData: PreviewFeature {
         case .healthFindingsList:
             guard transport.scenario == .full else { throw .denied("Needs the \"view stats\" admin permission.") }
             let catalog = (payload as? Ws.Health.Findings.List.Payload)?.includeCatalog == true
-            return Ws.Health.Findings.List.Response(health: snapshot(catalog: catalog))
+            let health = snapshot(catalog: catalog)
+            return HealthFindingsRead.Response(health: health, why: Dictionary(uniqueKeysWithValues: health.findings.compactMap { finding in
+                HealthScene.why(finding.class, now: now).map { (HealthFindings.key(finding.class, finding.subject), $0) }
+            }))
         case .healthFindingAcknowledge:
             guard canManage else { throw refused }
             let ask = payload as? Ws.Health.Finding.Acknowledge.Payload

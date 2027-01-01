@@ -128,7 +128,7 @@ private struct AccessScreen: View {
         .frame(minWidth: 0, maxWidth: .infinity)
         .inspector(isPresented: $showsInspector) {
             inspector(actor: actor)
-                .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
+                .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

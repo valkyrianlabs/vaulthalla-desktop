@@ -142,6 +142,7 @@ struct GroupsPane: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: Int64.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
@@ -336,6 +337,7 @@ private struct GroupInspector: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .vaulthallaSelection(memberSelection)
                     .frame(minHeight: 120, maxHeight: .infinity)
                     .contextMenu(forSelectionType: Int64.self) { ids in
                         let users = members.compactMap(\.user).filter { ids.contains($0.id) }

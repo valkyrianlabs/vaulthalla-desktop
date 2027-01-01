@@ -74,7 +74,7 @@ struct RecoveryKeysScreen: View {
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .inspector(isPresented: Binding(get: { showsInspector && !rows.isEmpty }, set: { showsInspector = $0 })) {
             inspector(rows)
-                .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
+                .inspectorColumn(min: 300, ideal: 340, max: 460)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -343,6 +343,7 @@ struct RecoveryKeysScreen: View {
         }
         .font(.secondaryText)
         .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .vaulthallaSelection(selection)
         .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {

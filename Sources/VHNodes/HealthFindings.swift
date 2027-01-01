@@ -120,10 +120,15 @@ public struct HealthFindings: Sendable, Hashable {
         public var state: State
         public var mark: Mark?
         public var remedies: [Remedy]
+        /// Why it was raised, as far as the node says (`health.evidence`); empty from an older one.
+        public var why: FindingWhy
 
-        public var id: String { subject.isEmpty ? findingClass : "\(findingClass)|\(subject)" }
+        public var id: String { HealthFindings.key(findingClass, subject) }
 
-        init(_ finding: WsModel.HealthFinding) {
+        /// What it is called: what the class means, else the card it is on.
+        public var name: String { classTitle.isEmpty ? title : classTitle }
+
+        init(_ finding: WsModel.HealthFinding, why: FindingWhy = FindingWhy()) {
             findingClass = finding.class
             subject = finding.subject
             cardID = finding.cardID
@@ -137,6 +142,26 @@ public struct HealthFindings: Sendable, Hashable {
             state = State(finding.state)
             mark = finding.mark.map(Mark.init)
             remedies = finding.remedies.map(Remedy.init)
+            self.why = why
+        }
+
+        /// A finding of a node without the findings commands: what its overview's attention list says. No state and no
+        /// actions.
+        init(_ item: WsModel.DashboardOverview.AttentionItem) {
+            findingClass = item.code
+            subject = ""
+            cardID = item.cardID
+            severity = item.severity
+            title = item.title
+            classTitle = item.title
+            message = item.message
+            href = item.href
+            metricKey = item.metricKey
+            notifies = true
+            state = State(item.state)
+            mark = nil
+            remedies = []
+            why = FindingWhy()
         }
     }
 
@@ -156,6 +181,25 @@ public struct HealthFindings: Sendable, Hashable {
     /// What each class means, when the catalog was asked for (`include_catalog`).
     public var classTitles: [String: String]
 
+    public init(_ read: HealthFindingsRead.Response) {
+        self.init(read.health)
+        for index in findings.indices { findings[index].why = read.why[findings[index].id] ?? FindingWhy() }
+    }
+
+    /// What a node without the findings commands (or one that refuses them) still tells with its overview.
+    public init(_ overview: WsModel.DashboardOverview) {
+        overallStatus = overview.overallStatus
+        errorCount = overview.errorCount
+        warningCount = overview.warningCount
+        unattendedErrorCount = overview.unattendedErrorCount ?? overview.errorCount
+        unattendedWarningCount = overview.unattendedWarningCount ?? overview.warningCount
+        checkedAt = Date(timeIntervalSince1970: TimeInterval(overview.checkedAt))
+        findings = overview.attention.map(Finding.init)
+        silences = []
+        canManage = false
+        classTitles = [:]
+    }
+
     public init(_ model: WsModel.HealthFindings) {
         overallStatus = model.overallStatus
         errorCount = model.errorCount
@@ -163,7 +207,7 @@ public struct HealthFindings: Sendable, Hashable {
         unattendedErrorCount = model.unattendedErrorCount
         unattendedWarningCount = model.unattendedWarningCount
         checkedAt = Date(timeIntervalSince1970: TimeInterval(model.checkedAt))
-        findings = model.findings.map(Finding.init)
+        findings = model.findings.map { Finding($0) }
         silences = model.silences.map(Mark.init)
         canManage = model.canManage
         classTitles = Dictionary((model.catalog ?? []).map { ($0.class, $0.title) }, uniquingKeysWith: { first, _ in first })
@@ -217,8 +261,8 @@ public enum SilenceDuration: Sendable, Hashable, CaseIterable, Identifiable {
 
 extension NodeQueries {
     /// The node's findings (`health.findings.list`); with `includeCatalog`, what every class means too.
-    public func healthFindings(includeCatalog: Bool = false) -> NodeQuery<Ws.Health.Findings.List> {
-        query(Ws.Health.Findings.List.self, .init(includeCatalog: includeCatalog ? true : nil))
+    public func healthFindings(includeCatalog: Bool = false) -> NodeQuery<HealthFindingsRead> {
+        query(HealthFindingsRead.self, .init(includeCatalog: includeCatalog ? true : nil))
     }
 
     /// Whether the node has the findings commands. A node without them keeps the behaviour from before them.

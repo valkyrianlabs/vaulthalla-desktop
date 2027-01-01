@@ -110,18 +110,21 @@ import VHCore
 
         let failed = Self.round(failed: Self.tally(1, 100))
         #expect(sign(Self.remote(running: failed)) == .trouble)
+        #expect(feed.troubled == 0, "its round isn't over")
         #expect(sign(Self.remote(running: Self.round()), Self.remote(2, running: failed)) == .trouble, "what needs a look comes first")
         let ended = Self.round(status: "error", failed: Self.tally(1, 100))
-        #expect(sign(Self.remote(last: ended)) == .trouble)
+        #expect(sign(Self.remote(last: ended), Self.remote(2, running: Self.round())) == .trouble)
+        #expect(feed.troubled == 1)
         #expect(sign(Self.remote(running: Self.round(run: "r2"), last: ended)) == .moving, "it is being tried again")
 
         // On its way since 100 with nothing arriving; the server's clock counts, not this Mac's.
         let silent = Self.round(active: [Self.file()])
         #expect(sign(Self.remote(running: silent), now: 130) == .moving, "it has only just begun")
         #expect(sign(Self.remote(running: silent), now: 170) == .trouble)
+        #expect(feed.troubled == 1)
 
         queries.connectionChanged(online: false)
-        #expect(feed.sign == nil, "what is on hand is old")
+        #expect(feed.sign == nil && feed.troubled == 0, "what is on hand is old")
     }
 
     /// Worth: a node without the capability is never asked, and one that refuses the subscription is polled by the page.

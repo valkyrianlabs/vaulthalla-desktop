@@ -176,7 +176,7 @@ struct MirrorField<Control: View>: View {
             if let error {
                 Text(error)
                     .font(.secondaryText)
-                    .foregroundStyle(StatusTone.danger.color)
+                    .toned(.danger)
             } else if let hint {
                 Text(hint)
                     .font(.secondaryText)

@@ -119,7 +119,7 @@ struct SecuritySettingsView: View {
         if let text {
             Text(text)
                 .font(.bodyText)
-                .foregroundStyle(StatusTone.warn.color)
+                .toned(.warn)
         }
     }
 
