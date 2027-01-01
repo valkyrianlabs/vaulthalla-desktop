@@ -96,6 +96,7 @@ private struct TableHeightProbe: NSViewRepresentable {
             guard let table, let scroll = table.enclosingScrollView, rows > 0, table.numberOfRows == rows else { return }
             // Nothing in it to scroll up and down, so the wheel moves the page.
             if scroll.verticalScrollElasticity != .none { scroll.verticalScrollElasticity = .none }
+            clearHeader(of: scroll)
             // The header lies over the clip view's upper edge, and a scroll bar that always shows over its lower one.
             let clip = scroll.contentView
             let covered = clip.contentInsets.top + clip.contentInsets.bottom + scroll.bounds.height - clip.frame.height
@@ -107,6 +108,27 @@ private struct TableHeightProbe: NSViewRepresentable {
                 below = max(below, min(table.frame.height - rowsEnd, 24))
             }
             changed?((rowsEnd + below + covered).rounded(.up))
+        }
+
+        /// On some pages AppKit lays a grey band behind the header, for rows to slide under. These never do, and the header has the
+        /// page behind it as every other table's has.
+        private func clearHeader(of scroll: NSScrollView) {
+            scroll.drawsBackground = false
+            for view in scroll.subviews where !(view is NSScroller) {
+                if let clip = view as? NSClipView {
+                    clip.drawsBackground = false
+                    if clip !== scroll.contentView { clearBands(in: clip) }
+                } else {
+                    view.alphaValue = 0
+                }
+            }
+        }
+
+        private func clearBands(in view: NSView) {
+            for below in view.subviews where !(below is NSTableHeaderView) {
+                let name = String(describing: type(of: below))
+                if name.contains("Pocket") || name.contains("Backdrop") { below.alphaValue = 0 } else { clearBands(in: below) }
+            }
         }
 
         private func attach() {

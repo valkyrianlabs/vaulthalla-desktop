@@ -4,7 +4,8 @@ import SwiftUI
 extension View {
     /// The details of a table's selected row: a column beside the table where the window has room for both, and where it
     /// hasn't, a panel over the table's far side, so the table keeps its columns. The panel has a close button, Escape
-    /// closes it too, and it comes back with the next row somebody picks; ``InspectorButton`` shows and hides either.
+    /// closes it too, and it comes back with the next row somebody clicks; the arrow keys only walk the table, and Return or Space
+    /// opens it (``InspectorRule``). ``InspectorButton`` shows and hides either.
     ///
     /// `subject` is what is selected, nil while there is nothing to show.
     func tableInspector<Subject: Hashable>(
@@ -51,8 +52,8 @@ private struct TableInspector<Subject: Hashable, Details: View>: ViewModifier {
 
     /// From the table's leading edge to the window's other edge, whatever is beside the table now; nil until known.
     @State private var room: CGFloat?
-    /// Closed for the row it was about, not put away for good.
-    @State private var closed = false
+    @State private var rule = InspectorRule()
+    @State private var keys = TableKeys()
 
     /// What a table needs to be worth having beside its inspector: its names and about three more columns.
     private static var tableWidth: CGFloat { 600 }
@@ -66,6 +67,14 @@ private struct TableInspector<Subject: Hashable, Details: View>: ViewModifier {
             // the inspector can exceed the window, and SwiftUI then loops AppKit's constraint pass.
             .frame(minWidth: 0, maxWidth: .infinity)
             .background { RoomProbe { room = $0 }.accessibilityHidden(true) }
+            .background {
+                TableKeysProbe(keys: keys) {
+                    guard InspectorRule.opensByKey(isShown: isShown, hasSubject: subject != nil, covers: isBeside == false) else { return false }
+                    isShown = true
+                    return true
+                }
+                .accessibilityHidden(true)
+            }
             .overlay(alignment: .trailing) {
                 ZStack(alignment: .trailing) {
                     if isOpen, isBeside == false {
@@ -82,11 +91,15 @@ private struct TableInspector<Subject: Hashable, Details: View>: ViewModifier {
             })) {
                 details().inspectorColumn(min: min, ideal: ideal, max: max)
             }
-            .onChange(of: subject) {
-                if closed { (isShown, closed) = (true, false) }
+            .onChange(of: subject) { old, new in
+                isShown = rule.selected(isShown: isShown, hadSubject: old != nil, hasSubject: new != nil, byKeys: keys.justWalked,
+                                        covers: isBeside == false)
             }
             .onChange(of: isShown) { _, shown in
-                if shown { closed = false }
+                if shown { rule.shown() }
+            }
+            .onChange(of: isBeside) { _, beside in
+                if beside == true { isShown = rule.madeRoom(isShown: isShown) }
             }
     }
 
@@ -94,7 +107,10 @@ private struct TableInspector<Subject: Hashable, Details: View>: ViewModifier {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                Button("Close", systemImage: "xmark") { (closed, isShown) = (true, false) }
+                Button("Close", systemImage: "xmark") {
+                    rule.close()
+                    isShown = false
+                }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .foregroundStyle(.fgMuted)
@@ -113,6 +129,57 @@ private struct TableInspector<Subject: Hashable, Details: View>: ViewModifier {
         .overlay(alignment: .leading) { Rectangle().fill(Color.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Details")
+    }
+}
+
+/// What the keys last did, which SwiftUI doesn't say of a selection that changed.
+private final class TableKeys {
+    fileprivate var walkedAt: TimeInterval?
+
+    /// A key other than the ones that open something, just now.
+    var justWalked: Bool { walkedAt.map { ProcessInfo.processInfo.systemUptime - $0 < 1 } ?? false }
+}
+
+/// Watches the window's keys for ``TableInspector``: whether they walk, and Return and Space on the page's table, which reach it before
+/// the table's own action for them.
+private struct TableKeysProbe: NSViewRepresentable {
+    var keys: TableKeys
+    /// True: the key is used up.
+    var open: () -> Bool
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ probe: Probe, context: Context) { (probe.keys, probe.open) = (keys, open) }
+    static func dismantleNSView(_ probe: Probe, coordinator: ()) { probe.stop() }
+
+    final class Probe: NSView {
+        var keys: TableKeys?
+        var open: (() -> Bool)?
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+                MainActor.assumeIsolated { self?.takes(event) ?? false } ? nil : event
+            }
+        }
+
+        func stop() {
+            monitor.map(NSEvent.removeMonitor)
+            monitor = nil
+        }
+
+        private func takes(_ event: NSEvent) -> Bool {
+            // Return, Enter and Space.
+            let opens = event.type == .keyDown && [36, 76, 49].contains(event.keyCode)
+            keys?.walkedAt = event.type == .keyDown && !opens ? ProcessInfo.processInfo.systemUptime : nil
+            guard opens, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]), let window, event.window === window,
+                  let table = window.firstResponder as? NSTableView, table === nearestTable() else { return false }
+            return open?() ?? false
+        }
     }
 }
 

@@ -3,7 +3,7 @@ import VHContract
 import VHCore
 import VHNodes
 
-/// `auth.users.list` as a sortable, multi-select table. Double-click or Return opens the inspector; ⌫ asks to delete.
+/// `auth.users.list` as a sortable, multi-select table. A double click or Return edits; ⌫ asks to delete.
 struct UsersPane: View {
     var node: Node
     var queries: NodeQueries
@@ -81,71 +81,88 @@ struct UsersPane: View {
     // MARK: Table
 
     private func table(_ rows: [UserRow]) -> some View {
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("Name", value: \.sortName) { row in
-                HStack(spacing: 10) {
-                    AccountAvatar(name: row.user.displayName)
-                    // The name keeps its room: in a narrow column the server's name gives way first, never the account's.
-                    Text(row.user.displayName)
-                        .foregroundStyle(row.user.isActive ? Color.fg : Color.fgMuted)
-                        .lineLimit(1)
-                        .layoutPriority(2)
-                    AccountBadges(user: row.user, selfID: actor?.id)
-                        .layoutPriority(1)
-                    AccountHomePill(home: row.user.home, model: model, nodeName: node.displayName, truncates: true)
+        FittedColumns { (columns: Set<UserColumn>) in
+            Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Name", value: \.sortName) { row in
+                    HStack(spacing: 10) {
+                        AccountAvatar(name: row.user.displayName)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 10) {
+                                // The name keeps its room: in a narrow column the server's name gives way first, never the account's.
+                                Text(row.user.displayName)
+                                    .foregroundStyle(row.user.isActive ? Color.fg : Color.fgMuted)
+                                    .lineLimit(1)
+                                    .layoutPriority(2)
+                                AccountBadges(user: row.user, selfID: actor?.id)
+                                    .layoutPriority(1)
+                                AccountHomePill(home: row.user.home, model: model, nodeName: node.displayName, truncates: true)
+                            }
+                            if !columns.contains(.email), let email = row.user.email {
+                                Text(email)
+                                    .foregroundStyle(.fgSubtle)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 3)
                 }
-                .padding(.vertical, 3)
-            }
-            .width(min: 230, ideal: 268)
+                .sized(UserColumn.name)
 
-            TableColumn("Email", value: \.sortEmail) { row in
-                Text(row.user.email ?? "—")
-                    .foregroundStyle(row.user.email == nil ? Color.fgFaint : Color.fgMuted)
-                    .lineLimit(1)
-            }
-            .width(min: 134, ideal: 224)
+                if columns.contains(.email) {
+                    TableColumn("Email", value: \.sortEmail) { row in
+                        Text(row.user.email ?? "—")
+                            .foregroundStyle(row.user.email == nil ? Color.fgFaint : Color.fgMuted)
+                            .lineLimit(1)
+                    }
+                    .sized(UserColumn.email)
+                }
 
-            TableColumn("Admin Role", value: \.sortRole) { row in
-                Text(AccessFormat.roleLabel(row.user.adminRole?.name))
-                    .foregroundStyle(.fgMuted)
-                    .lineLimit(1)
-            }
-            .width(min: 100, ideal: 146)
+                TableColumn("Admin Role", value: \.sortRole) { row in
+                    Text(AccessFormat.roleLabel(row.user.adminRole?.name))
+                        .foregroundStyle(.fgMuted)
+                        .lineLimit(1)
+                }
+                .sized(UserColumn.role)
 
-            TableColumn("Status", value: \.statusRank) { row in
-                ActiveLabel(active: row.user.isActive)
-            }
-            .width(min: 78, ideal: 100)
+                TableColumn("Status", value: \.statusRank) { row in
+                    ActiveLabel(active: row.user.isActive)
+                }
+                .sized(UserColumn.status)
 
-            TableColumn("Last Login", value: \.lastLogin) { row in
-                Text(row.lastLoginText)
-                    .foregroundStyle(row.user.lastLogin == nil ? Color.fgFaint : Color.fgMuted)
-                    .monospacedDigit()
-                    .help(Format.moment(iso: row.user.lastLogin) ?? "")
-            }
-            .width(min: 90, ideal: 112)
+                if columns.contains(.lastLogin) {
+                    TableColumn("Last Login", value: \.lastLogin) { row in
+                        Text(row.lastLoginText)
+                            .foregroundStyle(row.user.lastLogin == nil ? Color.fgFaint : Color.fgMuted)
+                            .monospacedDigit()
+                            .help(Format.moment(iso: row.user.lastLogin) ?? "")
+                    }
+                    .sized(UserColumn.lastLogin)
+                }
 
-            TableColumn("Created", value: \.user.createdAt) { row in
-                Text(Format.day(iso: row.user.createdAt) ?? row.user.createdAt)
-                    .foregroundStyle(.fgSubtle)
-                    .monospacedDigit()
+                if columns.contains(.created) {
+                    TableColumn("Created", value: \.user.createdAt) { row in
+                        Text(Format.day(iso: row.user.createdAt) ?? row.user.createdAt)
+                            .foregroundStyle(.fgSubtle)
+                            .monospacedDigit()
+                    }
+                    .sized(UserColumn.created)
+                }
             }
-            .width(min: 100, ideal: 124)
-        }
-        .font(.secondaryText)
-        .tableStyle(.inset(alternatesRowBackgrounds: false))
-        .vaulthallaSelection(selection)
-        .scrollContentBackground(.hidden)
-        .contextMenu(forSelectionType: Int64.self) { ids in
-            menu(rows.filter { ids.contains($0.id) })
-        } primaryAction: { ids in
-            if let row = rows.first(where: { ids.contains($0.id) }), ids.count == 1, row.rules.profile.allowed {
-                present(.editUser(row.user))
+            .font(.secondaryText)
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .vaulthallaSelection(selection)
+            .scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: Int64.self) { ids in
+                menu(rows.filter { ids.contains($0.id) })
+            } primaryAction: { ids in
+                if let row = rows.first(where: { ids.contains($0.id) }), ids.count == 1, row.rules.profile.allowed {
+                    present(.editUser(row.user))
+                }
             }
-        }
-        .onDeleteCommand {
-            if selection.count == 1, let row = rows.first(where: { selection.contains($0.id) }), row.rules.remove.allowed {
-                present(.deleteUser(row.user))
+            .onDeleteCommand {
+                if selection.count == 1, let row = rows.first(where: { selection.contains($0.id) }), row.rules.remove.allowed {
+                    present(.deleteUser(row.user))
+                }
             }
         }
     }
