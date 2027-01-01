@@ -63,7 +63,7 @@ public enum HealthCheck: String, Sendable, Hashable, CaseIterable, Identifiable 
 
     /// Raised on the storage card, but about files on their way between this server, its buckets and other servers.
     private static let syncClasses = Set([
-        "sync_failing", "bucket_ahead", "bucket_stopped", "files_unsent", "never_sent", "server_joined",
+        "sync_failing", "sync_stalling", "bucket_ahead", "bucket_stopped", "files_unsent", "never_sent", "server_joined",
         "outside_changes", "opaque_copy_behind", "opaque_copy_removed",
     ].map { "system.storage.\($0)" })
 

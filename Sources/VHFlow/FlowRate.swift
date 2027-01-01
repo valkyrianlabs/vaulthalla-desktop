@@ -37,6 +37,13 @@ public enum FlowRate {
         return rate > 0 ? max(particlesPerSecond(rate) * (travelTime ?? Self.travelTime(rate)), 1) : 0
     }
 
+    /// The fine particles between the comets: body for a stream, not a figure of their own, so they only ever follow it.
+    static let dustPerParticle = 22.0, maximumDust = 7_000.0
+    static func dustUnderWay(_ particles: Double) -> Double { min(max(particles, 0) * dustPerParticle, maximumDust) }
+
+    /// 0 to 1 for what a link carried, on a logarithmic scale from 1 MB to 1 TB.
+    static func wear(_ bytes: Double) -> Double { bytes.isFinite && bytes > 1e6 ? min(log10(bytes / 1e6) / 6, 1) : 0 }
+
     /// 0 to 1 on a logarithmic scale from 1 KB/s to 1 GB/s: brightness, strand width and the light in a node's core.
     public static func intensity(_ bytesPerSecond: Double) -> Double {
         let rate = clean(bytesPerSecond)

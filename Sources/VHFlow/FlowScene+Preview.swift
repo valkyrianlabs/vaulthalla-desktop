@@ -67,9 +67,52 @@ extension FlowScene {
         return scene
     }()
 
+    /// Each thing that can happen, with the scene before and after it.
+    public static let previewEvents: [(name: String, before: FlowScene, after: FlowScene, events: [FlowEvent])] = {
+        func changed(_ scene: FlowScene, _ change: (inout FlowScene) -> Void) -> FlowScene {
+            var scene = scene
+            change(&scene)
+            return scene
+        }
+        let syncing = changed(previewCalm) { $0.set("at-backups→b2-backups", [.init(.uploading, bytesPerSecond: 22_000_000)]) }
+        let failed = changed(previewCalm) { scene in
+            scene.update(link: "at-backups→b2-backups") { $0.state = .failing; $0.note = "3 files failed" }
+            scene.update(node: "at-backups") { $0.state = .warning; $0.detail = "Needs a look" }
+        }
+        let stalled = changed(previewCalm) { scene in
+            scene.update(link: "at-backups→b2-backups") { $0.state = .stalled; $0.waiting = 41; $0.note = "Stalled" }
+            scene.update(node: "at-backups") { $0.state = .warning; $0.detail = "Needs a look" }
+        }
+        let warned = changed(previewCalm) { scene in scene.update(node: "studio") { $0.state = .warning; $0.detail = "1 warning" } }
+        let alarmed = changed(previewCalm) { scene in scene.update(node: "studio") { $0.state = .error; $0.detail = "1 error" } }
+        let away = changed(previewCalm) { scene in
+            for id in ["atlas", "at-backups", "at-sites"] { scene.update(node: id) { $0.state = .offline } }
+            scene.update(node: "atlas") { $0.detail = "Offline" }
+            scene.update(link: "mac→atlas") { $0.state = .down }
+            scene.update(link: "at-backups→b2-backups") { $0.state = .down }
+        }
+        let sync = FlowEvent.Place.link("at-backups→b2-backups")
+        return [
+            ("started", previewCalm, syncing, [FlowEvent(.started, at: sync)]),
+            ("finished", syncing, previewCalm, [FlowEvent(.finished, at: sync)]),
+            ("failed", syncing, failed, [FlowEvent(.failed, at: sync)]),
+            ("stalled", syncing, stalled, [FlowEvent(.stalled, at: sync)]),
+            ("warned", previewCalm, warned, [FlowEvent(.warned, at: .node("studio"))]),
+            ("alarmed", previewCalm, alarmed, [FlowEvent(.alarmed, at: .node("studio"))]),
+            ("cleared", warned, previewCalm, [FlowEvent(.cleared, at: .node("studio"))]),
+            ("lost", previewCalm, away, [FlowEvent(.lost, at: .node("atlas"))]),
+            ("found", away, previewCalm, [FlowEvent(.found, at: .node("atlas"))]),
+            ("storm", previewCalm, previewBusy, ["ns-archive→b2-archive", "ns-photos→aws-photos", "ns-family→b2-archive"]
+                .map { FlowEvent(.started, at: .link($0), homes: ["northstar"]) } + [
+                    FlowEvent(.started, at: sync, homes: ["atlas"]), FlowEvent(.started, at: .link("st-design→r2-design"), homes: ["studio"]),
+                    FlowEvent(.warned, at: .node("studio")), FlowEvent(.finished, at: .link("own-documents→cloud"), homes: ["mac"]),
+                ]),
+        ]
+    }()
+
     private mutating func set(_ id: String, _ flows: [FlowLink.Flow]) { update(link: id) { $0.flows = flows } }
 
-    private mutating func update(link id: String, _ change: (inout FlowLink) -> Void) {
+    mutating func update(link id: String, _ change: (inout FlowLink) -> Void) {
         if let i = links.firstIndex(where: { $0.id == id }) { change(&links[i]) }
     }
 

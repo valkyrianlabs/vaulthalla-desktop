@@ -103,10 +103,18 @@ enum FlowShaders {
         float4 right;     // xyz, w: time
         float4 up;        // xyz, w: how much moves in all, 0...1
         float4 size;      // pixels, z: how bright heads and hearts are, w: pixels per point
-        float4 lens;      // x: world units to pixels at depth 1, y: how much of the realm is lit, z: aspect
+        float4 lens;      // x: world units to pixels at depth 1, y: how much of the realm is lit, z: aspect, w: how far the middle is
+        float4 pointer;   // pixels, z: how much it is there, w: how far its light reaches
+        float4 look;      // x: mist, y: how much clearer lines are, z: reflection
     };
+
+    /// 1 under the pointer, 0 away from it.
+    static float pointed(constant Frame &frame, float2 pixel) {
+        float2 d = (pixel - frame.pointer.xy) / max(frame.pointer.w, 1.0);
+        return frame.pointer.z * exp(-dot(d, d));
+    }
     struct Node { float4 place, color, params, extra, more; };
-    struct Link { float4 p0, p1, p2, p3, color, params, was; };
+    struct Link { float4 p0, p1, p2, p3, color, params, was, pulse, pulseAt, stream; };
     struct Flow { float4 color, params, extra; };
 
     /// 1 inside, 0 at the view's border.
@@ -140,7 +148,9 @@ enum FlowShaders {
             float3 tone = mix(CYAN, float3(0.05, 0.42, 0.62), saturate(above * 3.4 + 0.2 * k));
             color += tone * curtain * rays * (0.066 - 0.015 * k);
         }
-        color *= mix(0.45, 1.0, lit);
+        // The pointer carries a little light through the mist.
+        color += CYAN * (0.0035 + 0.030 * mist * mist) * pointed(frame, in.uv * frame.size.xy) * 0.8;
+        color *= mix(0.45, 1.0, lit) * frame.look.x;
         // The edges are the page's canvas, so the view has no frame.
         return float4(color * edges(in.uv), 1);
     }
@@ -160,7 +170,8 @@ enum FlowShaders {
 
     static float hairline(float distance, float width) { return saturate(0.5 + (width * 0.5 - abs(distance)) ); }
 
-    fragment float4 planeFragment(PlaneOut in [[stage_in]], constant Frame &frame [[buffer(0)]], texture2d<float> noise [[texture(0)]]) {
+    fragment float4 planeFragment(PlaneOut in [[stage_in]], constant Frame &frame [[buffer(0)]], texture2d<float> noise [[texture(0)]],
+                                  texture2d<float> mirror [[texture(1)]]) {
         float2 q = in.plane / float2(1.42, 1);
         float r = length(q), pixel = max(fwidth(r), 1e-4), scale = frame.size.w;
         float angle = atan2(q.y, q.x), ink = 0;
@@ -180,7 +191,16 @@ enum FlowShaders {
         ink += saturate(0.5 + scale * 0.5 - spoke) * smoothstep(0.42, 0.6, r) * smoothstep(2.82, 2.0, r) * 0.13;
         float veil = noise.sample(tiled, in.plane * 0.09 + frame.right.w * 0.0008).r;
         float fade = smoothstep(4.0, 1.6, r) * (0.35 + 0.9 * veil);
-        return float4(mix(CYAN, float3(0.5, 0.66, 0.75), 0.35) * ink * fade * 0.105 * mix(0.6, 1.0, frame.lens.y), 0);
+        float3 light = mix(CYAN, float3(0.5, 0.66, 0.75), 0.35) * ink * fade * 0.105 * mix(0.6, 1.0, frame.lens.y);
+        light *= frame.look.y * (1 + 2.6 * pointed(frame, in.position.xy));
+        // Dark glass: what hangs over it is seen in it, softer and a little unsteady, more so far away.
+        if (frame.look.z > 0) {
+            float2 uv = in.position.xy / frame.size.xy;
+            float2 wave = noise.sample(tiled, in.plane * 0.31 + float2(frame.right.w * 0.004, 0)).rg - 0.5;
+            float3 seen = mirror.sample(clamped, uv + wave * float2(0.010, 0.016)).rgb;
+            light += seen * frame.look.z * mix(1.15, 0.70, uv.y) * (0.45 + 0.75 * veil) * edges(uv);
+        }
+        return float4(light, 0);
     }
 
     // MARK: light under the nodes, lying on the mist
@@ -224,7 +244,8 @@ enum FlowShaders {
         return { a, float2(-along.y, along.x), frame.lens.x / a.w };
     }
 
-    struct StrandOut { float4 position [[position]]; float across; float s; float half_ [[flat]]; float4 color [[flat]]; float4 params [[flat]]; float4 trim [[flat]]; float4 was [[flat]]; };
+    struct StrandOut { float4 position [[position]]; float across; float s; float half_ [[flat]]; float4 color [[flat]]; float4 params [[flat]]; float4 trim [[flat]]; float4 was [[flat]];
+                       float4 pulse [[flat]]; float4 pulseAt [[flat]]; float4 stream [[flat]]; };
 
     constant uint STRAND_STEPS = 48;
 
@@ -237,17 +258,24 @@ enum FlowShaders {
         float4 position = at.clip;
         position.xy += at.normal * side * wide * 2 / frame.size.xy * position.w;
         return { position, side * wide, s, wide, l.color, float4(l.params.x, l.p2.w, at.pixels, length(l.p3.xyz - l.p0.xyz)),
-                 float4(l.p0.w, l.p3.w, l.params.y, l.params.z), l.was };
+                 float4(l.p0.w, l.p3.w, l.params.y, l.params.z), l.was, l.pulse, l.pulseAt, l.stream };
     }
 
-    fragment float4 strandFragment(StrandOut in [[stage_in]], constant Frame &frame [[buffer(0)]]) {
+    /// Threads of light in a stream's sheath. They run exactly as far as its particles do, and come round without a seam.
+    static float threads(texture2d<float> noise, float t, float phase, float across, float length_, float row) {
+        float tiles = max(round(length_ * 1.6), 1.0);
+        float2 at = float2((t - phase) * tiles, across * 0.085 + row);
+        return smoothstep(0.42, 0.95, noise.sample(tiled, at, level(2.0)).g);
+    }
+
+    fragment float4 strandFragment(StrandOut in [[stage_in]], constant Frame &frame [[buffer(0)]], texture2d<float> noise [[texture(0)]]) {
         int state = int(in.params.x + 0.5);
         float scale = frame.size.w, d = abs(in.across), t = (in.s - in.trim.x) / (in.trim.y - in.trim.x);
         float units = t * in.params.w;       // world units along, near enough
         float core = saturate(0.5 + 0.62 * scale - d), sheath = exp(-pow(d / (in.half_ * 0.42), 2.0));
         float ends = smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.95, t), line = 0, haze = 0;
         if (state == 0) {               // connected
-            line = 0.17 + 0.42 * in.color.w; haze = 0.018 + 0.16 * in.color.w;
+            line = 0.17 + 0.42 * in.color.w + 0.17 * in.pulseAt.w; haze = 0.018 + 0.16 * in.color.w + 0.030 * in.pulseAt.w;
         } else if (state == 9) {        // only structure
             line = 0.13; haze = 0.008;
         } else if (state == 1) {        // stalled: cut in the middle, bright up to the cut, dashes after it
@@ -288,7 +316,20 @@ enum FlowShaders {
             haze = haze * smoothstep(reach + 0.01, reach - 0.03, from) + 0.35 * exp(-pow((from - reach) / 0.030, 2.0)) * smoothstep(0.0, 0.1, reach);
             ends = max(ends, smoothstep(0.0, 0.02, from) * step(from, 0.98));
         }
-        return float4(tone * (core * line + sheath * haze) * ends * in.params.y, 0);
+        float3 light = tone * (core * line * frame.look.y + sheath * haze) * ends;
+        float side = in.across / in.half_;
+        if (state == 0 && in.stream.z + in.stream.w > 0.002) {
+            float there = threads(noise, t, in.stream.x, side, in.params.w, 0.21) * in.stream.z;
+            float back = in.stream.w > 0.002 ? threads(noise, 1 - t, in.stream.y, side, in.params.w, 0.67) * in.stream.w : 0.0;
+            light += mix(CYAN, CYAN_LIGHT, 0.35) * (there + back) * exp(-pow(side / 0.50, 2.0)) * 0.62 * ends * in.trim.w;
+        }
+        // Something just happened: one light runs through, its wake behind it.
+        if (in.pulse.w > 0) {
+            float behind = (in.pulseAt.x - t) * in.pulseAt.y;
+            float wake = behind >= 0 ? exp(-behind / in.pulseAt.z * 2.6) : exp(-pow(behind / 0.012, 2.0));
+            light += in.pulse.rgb * in.pulse.w * wake * (core * 1.5 + sheath * 0.55) * smoothstep(0.0, 0.01, t) * smoothstep(1.0, 0.99, t);
+        }
+        return float4(light * in.params.y, 0);
     }
 
     struct ParticleOut { float4 position [[position]]; float2 q; float3 color [[flat]]; float3 shape [[flat]]; };
@@ -351,6 +392,61 @@ enum FlowShaders {
         return float4(in.color * (core + trail), 0);
     }
 
+    // MARK: the stream's fine particles
+
+    struct DustOut { float4 position [[position]]; float size [[point_size]]; float3 color [[flat]]; };
+
+    /// One mote between the comets, at their speed or twice it: wound loosely round the strand in depth, stirred by the same
+    /// noise as the mist, and at the end drawn a little way round the rim of the node it reaches. Like the comets it has no
+    /// state of its own: everything follows from the flow's phase and its number.
+    vertex DustOut dustVertex(uint n [[vertex_id]], constant Frame &frame [[buffer(0)]], const device Link *links [[buffer(1)]],
+                              constant Flow &flow [[buffer(2)]], texture2d<float> noise [[texture(0)]]) {
+        Link l = links[uint(flow.extra.x + 0.5)];
+        float a = hash(uint2(n, 21), 11), b = hash(uint2(n, 34), 17), c = hash(uint2(n, 55), 23), e = hash(uint2(n, 89), 29);
+        int style = int(flow.params.w + 0.5);
+        bool forward = flow.params.z > 0;
+        const float over = 0.10;        // the part of its way spent at the rim
+        float way = fract(a + flow.params.x * (b > 0.72 ? 2.0 : 1.0)) * (1 + over), t = min(way, 1.0), past = saturate((way - 1) / over);
+        float s = forward ? t : 1 - t, reach = length(l.p3.xyz - l.p0.xyz);
+        float3 p = bezier(l, mix(l.p0.w, l.p3.w, s)), q = bezier(l, mix(l.p0.w, l.p3.w, s) + 0.01);
+        float3 along = normalize(q - p), side = normalize(cross(along, float3(0, 1, 0))), over_ = cross(side, along);
+        float strength = flow.color.w;
+        float pinch = 0.22 + 0.78 * smoothstep(0.0, 0.16, s) * smoothstep(1.0, 0.84, s);
+        float radius = (style == 2 ? 0.055 : 0.022 + 0.078 * strength) * (0.25 + 0.75 * sqrt(c)) * pinch;
+        float turn = e * 2 * M_PI_F + (style == 2 ? s * reach * 5.2 : t * reach * (1.1 + 1.6 * b));
+        float2 stir = noise.sample(tiled, float2(s * reach * 0.22, e * 3.0) + frame.right.w * 0.010, level(1.0)).rg - 0.5;
+        p += (side * cos(turn) + over_ * sin(turn)) * radius + (side * stir.x + over_ * stir.y) * 0.085 * strength * pinch;
+        if (past > 0) {                 // round the rim, and out
+            float3 middle = forward ? l.p3.xyz : l.p0.xyz, from = p - middle;
+            float x = dot(from, frame.right.xyz), y = dot(from, frame.up.xyz), r = length(float2(x, y)), angle = atan2(y, x);
+            angle += (b < 0.5 ? -1 : 1) * past * (1.1 + 1.5 * c);
+            r *= mix(1.0, 0.965, past);
+            p = middle + (frame.right.xyz * cos(angle) + frame.up.xyz * sin(angle)) * r;
+        }
+        float4 at = frame.matrix * float4(p, 1);
+        float scale = frame.size.w;
+        // The pointer parts the stream.
+        float2 pixel = (at.xy / at.w * float2(0.5, -0.5) + 0.5) * frame.size.xy, away = pixel - frame.pointer.xy;
+        float near = pointed(frame, pixel), close = frame.pointer.z * exp(-dot(away, away) / pow(46 * scale, 2.0));
+        float2 shove = away / max(length(away), 1.0) * close * 20 * scale;
+        at.xy += shove * float2(2, -2) / frame.size.xy * at.w;
+        // Sharp in the middle distance, larger and softer before and behind it.
+        float depth = at.w / frame.lens.w - 1, blur = abs(depth) * 9.0;
+        float fine = (0.95 + 1.15 * e * e) / (1 + depth), wide = (fine + blur) * scale * 1.35, size = max(wide, 1.6);
+        float presence = saturate(flow.extra.w - float(n));
+        float ends = smoothstep(0.0, 0.04, t) * (1 - past * past);
+        float whole = abs(l.params.y) > 0.999 ? 1.0 : step(l.params.y < 0 ? 1 - s : s, abs(l.params.y));
+        if (l.params.x < 0.5 && l.was.w > 0.5 && l.params.z < 1) whole *= smoothstep(mended(l.params.z) + 0.01, mended(l.params.z) - 0.05, abs(s - 0.5));
+        float light = presence * ends * whole * l.p2.w * (0.17 + 0.62 * strength) * (0.35 + 0.95 * c) * (1 + 1.3 * near);
+        light *= pow(fine / (fine + blur), 1.3) * pow(wide / size, 2.0);
+        return { at, size, mix(flow.color.rgb, float3(0.75, 0.95, 1.0), 0.25 * b) * light };
+    }
+
+    fragment float4 dustFragment(DustOut in [[stage_in]], float2 q [[point_coord]]) {
+        float r = length(q - 0.5) * 2;
+        return float4(in.color * smoothstep(1.0, 0.15, r), 0);
+    }
+
     // MARK: nodes
 
     struct NodeOut { float4 position [[position]]; float2 q; float4 color [[flat]]; float4 params [[flat]]; float4 extra [[flat]]; float4 more [[flat]]; };
@@ -360,7 +456,10 @@ enum FlowShaders {
         Node node = nodes[n];
         float2 q = (float2(id & 1, id >> 1) * 2 - 1) * 3.4;
         float3 p = node.place.xyz + (frame.right.xyz * q.x + frame.up.xyz * q.y) * node.place.w;
-        return { frame.matrix * float4(p, 1), q, node.color, node.params, node.extra, node.more };
+        // What stands further back is a little fainter, what stands close a little brighter.
+        float4 at = frame.matrix * float4(p, 1);
+        node.more.x *= clamp(pow(frame.lens.w / at.w, 1.3), 0.74, 1.14);
+        return { at, q, node.color, node.params, node.extra, node.more };
     }
 
     static float diamond(float2 q, float size) { return (abs(q.x) + abs(q.y) - size) * 0.7071; }
@@ -521,6 +620,102 @@ enum FlowShaders {
         return out * in.extra.x;
     }
 
+    // MARK: what just happened
+
+    struct Moment { float4 place, color, params, extra, mark; };
+    struct MomentOut { float4 position [[position]]; float2 q; float4 color [[flat]]; float4 params [[flat]]; float4 extra [[flat]]; float4 mark [[flat]]; };
+
+    vertex MomentOut momentVertex(uint id [[vertex_id]], uint n [[instance_id]], constant Frame &frame [[buffer(0)]],
+                                  const device Moment *moments [[buffer(1)]]) {
+        Moment m = moments[n];
+        float2 q = (float2(id & 1, id >> 1) * 2 - 1) * 4.4;
+        float3 p = m.place.xyz + (frame.right.xyz * q.x + frame.up.xyz * q.y) * m.place.w;
+        return { frame.matrix * float4(p, 1), q, m.color, m.params, m.extra, m.mark };
+    }
+
+    static float stroke(float2 p, float2 a, float2 b, float drawn) {
+        float2 d = b - a; float h = clamp(dot(p - a, d) / dot(d, d), 0.0, max(drawn, 0.001));
+        return length(p - a - d * h);
+    }
+
+    fragment float4 momentFragment(MomentOut in [[stage_in]]) {
+        float2 q = in.q;
+        float aa = max(fwidth(q.x), 1e-4), r = length(q), open = in.params.z, bright = in.color.w;
+        float3 tone = in.color.rgb;
+        int mark = int(in.params.x + 0.5), shape = int(in.params.y + 0.5);
+        float4 out = 0;
+        if (in.mark.w > 0.5) {      // the light under way
+            // The arrowhead cuts into the stream it runs on, so it is seen on the brightest one too.
+            if (mark == 1) out.a = smoothstep(1.9, 0.9, r) * 0.78 * bright;
+            float heart = mark == 1 ? 0.35 : 1.5;       // behind an arrowhead it stays low, so the head is seen
+            out.rgb += (mix(tone, float3(1), 0.25) * exp(-r * r * 2.6) * heart + tone * 0.15 * exp(-r * 1.3) * smoothstep(4.2, 1.5, r)) * bright;
+        }
+        if (open >= 0) {            // the ring, once
+            float at = mix(1.06, 3.5, open), turn = atan2(q.x, q.y) / (2 * M_PI_F) + 0.5, d = r - at, whole = 1;
+            if (shape == 1) d = triangle(q, at * 1.18);
+            if (shape == 2) whole = smoothstep(0.16, 0.21, abs(fract(turn * 4 + 0.5) - 0.5) * 2);
+            if (shape == 3) whole = smoothstep(0.42, 0.58, abs(fract(turn * 22) - 0.5) * 2);
+            if (shape == 4) whole = smoothstep(0.26, 0.32, abs(q.x) / max(r, 1e-3));
+            float fade = pow(1 - open, 1.25) * bright * smoothstep(4.3, 3.6, r);
+            out.rgb += tone * (LINE(d, mix(0.20, 0.055, open)) * 1.7 + exp(-abs(d) * 5.5) * 0.34) * whole * fade;
+            out.rgb += tone * exp(-r * r * 0.9) * pow(1 - open, 5.0) * 0.85 * bright;
+        }
+        if (mark > 0 && in.params.w > 0) {
+            float2 p = (q - in.mark.xy) / in.mark.z;
+            float wide = aa / in.mark.z, there = in.params.w;
+            #define INK(d) saturate(0.5 - (d) / wide)
+            float drawn = in.extra.z, glyph = 0, disc = 0, rim = 0, rp = length(p);
+            if (in.mark.w < 0.5) {
+                disc = INK(rp - 1.0) * there;
+                rim = INK(abs(rp - 0.93) - 0.065);
+            }
+            if (mark == 1) {        // an arrowhead, the way it goes
+                float2 x = float2(cos(in.extra.y), sin(in.extra.y)), v = float2(dot(p, x), dot(p, float2(-x.y, x.x)));
+                float big = in.mark.w > 0.5 ? 1.0 : 0.62;
+                glyph = INK(min(stroke(v, float2(0.55, 0) * big, float2(-0.30, 0.78) * big, 1), stroke(v, float2(0.55, 0) * big, float2(-0.30, -0.78) * big, 1)) - 0.15 * big);
+            } else if (mark == 2) { // a check that draws itself
+                float first = stroke(p, float2(-0.44, 0.00), float2(-0.13, -0.34), saturate(drawn * 3));
+                float second = drawn > 0.33 ? stroke(p, float2(-0.13, -0.34), float2(0.46, 0.36), saturate(drawn * 1.5 - 0.5)) : 9.0;
+                glyph = INK(min(first, second) - 0.105);
+            } else if (mark == 3) {
+                glyph = INK(cross_(p, 0.50 * smoothstep(0.0, 0.6, drawn), 0.11));
+            } else if (mark == 4) {
+                glyph = max(INK(box(p - float2(0.24, 0), float2(0.11, 0.40), 0.05)), INK(box(p + float2(0.24, 0), float2(0.11, 0.40), 0.05)));
+            } else if (mark == 5) { // a triangle with its bang; its own outline instead of the disc's
+                disc = INK(triangle(p, 1.55)) * there; rim = INK(abs(triangle(p, 1.50)) - 0.06);
+                glyph = INK(min(box(p - float2(0, 0.02), float2(0.085, 0.27), 0.05), length(p + float2(0, 0.44)) - 0.11));
+            } else if (mark == 6) { // not reachable
+                glyph = INK(stroke(p, float2(-0.62, -0.62), float2(0.62, 0.62), drawn) - 0.085);
+            } else {                // there again
+                glyph = INK(rp - 0.34);
+            }
+            out.rgb = mix(out.rgb, CANVAS * 1.6, disc);
+            out.a = max(out.a, disc);
+            out.rgb += tone * (rim * 0.95 + glyph * 1.25) * there * (in.mark.w > 0.5 ? bright * 1.5 : 1.0);
+            out.rgb += tone * exp(-max(rp - 1, 0.0) * 2.6) * smoothstep(3.0, 1.2, rp) * 0.12 * there * step(in.mark.w, 0.5);
+        }
+        return out * in.extra.x;
+    }
+
+    /// Its light running out over the floor.
+    struct RippleOut { float4 position [[position]]; float2 q; float2 plane; float4 color [[flat]]; float open [[flat]]; };
+
+    vertex RippleOut rippleVertex(uint id [[vertex_id]], uint n [[instance_id]], constant Frame &frame [[buffer(0)]],
+                                  const device Moment *moments [[buffer(1)]]) {
+        Moment m = moments[n];
+        float2 q = float2(id & 1, id >> 1) * 2 - 1;
+        float reach = m.place.w * 4.5 + 0.9;
+        float3 p = float3(m.place.x + q.x * reach * 1.15, -0.34, m.place.z + q.y * reach);
+        float light = m.extra.w < 0 ? 0.0 : m.color.w * m.extra.x * frame.look.x;
+        return { frame.matrix * float4(p, 1), q, p.xz, float4(m.color.rgb * light, 0), m.extra.w };
+    }
+
+    fragment float4 rippleFragment(RippleOut in [[stage_in]], constant Frame &frame [[buffer(0)]], texture2d<float> noise [[texture(0)]]) {
+        float r = length(in.q), mist = noise.sample(tiled, in.plane * 0.20).r, at = in.open * 0.94;
+        float wave = exp(-pow((r - at) / (0.035 + 0.07 * in.open), 2.0)) + 0.35 * smoothstep(at, at * 0.3, r);
+        return float4(in.color.rgb * wave * pow(1 - in.open, 1.4) * (0.15 + 0.9 * mist) * 0.42 * smoothstep(1.0, 0.85, r) * edges(in.position.xy / frame.size.xy), 0);
+    }
+
     // MARK: words
 
     struct Glyph { float4 place; float4 box; float4 uv; float4 color; };   // box: from the place on screen, in pixels
@@ -563,13 +758,21 @@ enum FlowShaders {
         return float4(sum / weight, 1);
     }
 
-    struct Finish { float4 bloom; float4 range; };    // bloom weights; x: headroom above white, y: frame seed
+    struct Finish { float4 bloom; float4 range; };    // bloom weights; x: headroom above white, y: time, z: aspect, w: light in the mist
 
     fragment float4 finish(Screen in [[stage_in]], constant Finish &f [[buffer(0)]], texture2d<float> scene [[texture(0)]],
                            texture2d<float> near [[texture(1)]], texture2d<float> middle [[texture(2)]],
-                           texture2d<float> far [[texture(3)]], texture2d<float> noise [[texture(4)]]) {
+                           texture2d<float> far [[texture(3)]], texture2d<float> noise [[texture(4)]], texture2d<float> wide [[texture(5)]]) {
         float3 c = scene.sample(clamped, in.uv).rgb;
-        c += near.sample(clamped, in.uv).rgb * f.bloom.x + middle.sample(clamped, in.uv).rgb * f.bloom.y + far.sample(clamped, in.uv).rgb * f.bloom.z;
+        float3 around = wide.sample(clamped, in.uv).rgb;
+        c += near.sample(clamped, in.uv).rgb * f.bloom.x + middle.sample(clamped, in.uv).rgb * f.bloom.y + far.sample(clamped, in.uv).rgb * f.bloom.z
+            + around * f.bloom.w;
+        // What is bright lights the mist it stands in.
+        if (f.range.w > 0) {
+            float2 p = in.uv * float2(f.range.z, 1);
+            float mist = smoothstep(0.36, 0.86, noise.sample(tiled, p * float2(0.55, 0.9) + float2(f.range.y * 0.0021, 0.3)).r);
+            c += around * mist * f.range.w;
+        }
         // Straight through up to a knee (the canvas and the text keep their exact colours), then a shoulder to the
         // display's peak that keeps the hue and lets only the hottest cores go white.
         float peak = max3(c.r, c.g, c.b), knee = 0.55, top = f.range.x;

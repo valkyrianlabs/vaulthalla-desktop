@@ -190,11 +190,14 @@ public final class SyncFeed {
         for vault in all { set(vault) }
     }
 
-    /// A round that ended changed what its bucket holds: the copies on screen are asked for again.
+    /// A round that ended changed what its bucket holds and is a recorded run now: what is on screen of both is asked for again.
     private func set(_ vault: WsModel.SyncVaultProgress) {
         let before = vaults[vault.vaultID]?.remotes.compactMap { $0.round?.run } ?? []
         let after = Set(vault.remotes.compactMap { $0.round?.run })
         vaults[vault.vaultID] = vault
-        if before.contains(where: { !after.contains($0) }) { queries.invalidate(prefix: "sync.parity") }
+        if before.contains(where: { !after.contains($0) }) {
+            queries.invalidate(prefix: "sync.parity")
+            queries.invalidate(prefix: "stats.vault.sync")
+        }
     }
 }

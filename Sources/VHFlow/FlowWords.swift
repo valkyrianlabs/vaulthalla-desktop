@@ -24,6 +24,38 @@ final class FlowWords {
     private var shown: [String: Shown] = [:]
     private var stamp: (revision: Int, width: Int, height: Int, scale: Double)?
     var texture: (any MTLTexture)? { labels.texture }
+    /// Increase Contrast: no name is faint.
+    var increasesContrast = false { didSet { if oldValue != increasesContrast { stamp = nil } } }
+
+    /// On which side each name stands while nothing is selected, pointed at or zoomed, by how much the width shows: what the
+    /// app keeps for its next run. Names arrive there as their servers answer, whatever the order.
+    struct Usual: Sendable, Codable, Equatable {
+        private var full: [FlowNode.ID: LabelLayout.Spot] = [:], names: [FlowNode.ID: LabelLayout.Spot] = [:], folded: [FlowNode.ID: LabelLayout.Spot] = [:]
+        subscript(detail: FlowDetail) -> [FlowNode.ID: LabelLayout.Spot] {
+            get { switch detail { case .full: full; case .names: names; case .folded: folded } }
+            set { switch detail { case .full: full = newValue; case .names: names = newValue; case .folded: folded = newValue } }
+        }
+    }
+    private(set) var usual = Usual()
+    /// The realm may still be filling up: since when nobody came or went, by its own time.
+    private var steadySince = 0.0, present: Set<FlowNode.ID> = []
+    private var mayKeep = false
+
+    func recall(_ kept: Usual) { usual = kept }
+
+    /// Keeps the names' sides once the realm stands: when all it knew are back, or nobody came for a minute.
+    /// True when there is something new to keep.
+    func keepSides(_ simulation: FlowSimulation) -> Bool {
+        guard mayKeep else { return false }
+        let missing = !Set(usual[simulation.detail].keys).isSubset(of: wanted.keys)
+        guard isSettled ? !missing : simulation.time - steadySince > (missing ? 60 : 5) else { return false }
+        mayKeep = false
+        let before = usual
+        for (id, place) in wanted where simulation.nodes[id] != nil { usual[simulation.detail][id] = place.spot }
+        // Those who left long ago make room.
+        if missing { usual[simulation.detail] = usual[simulation.detail].filter { wanted[$0.key] != nil || usual[simulation.detail].count < 400 } }
+        return usual != before
+    }
 
     var isMoving: Bool { wanted.count != shown.count || shown.contains { $0.value.alpha < 0.99 || wanted[$0.key] != $0.value.place } }
 
@@ -62,12 +94,13 @@ final class FlowWords {
             guard let s = simulation.nodes[id], !s.isAway else { continue }
             let node = s.node, big = node.kind == .thisMac || node.kind == .server, isAsked = asked.contains(id)
             let dim = node.state == .offline || node.state == .unknown, alarm = node.state == .warning || node.state == .error
-            let name = dim ? FlowPalette.textFaint : big ? FlowPalette.text : mix(FlowPalette.text, FlowPalette.textMuted, t: 0.35)
+            let faint = increasesContrast ? FlowPalette.textMuted : FlowPalette.textFaint
+            let name = increasesContrast ? (dim ? FlowPalette.textMuted : FlowPalette.text) : dim ? FlowPalette.textFaint : big ? FlowPalette.text : mix(FlowPalette.text, FlowPalette.textMuted, t: 0.35)
             var lines = [Line(key: .init(text: node.name, style: big ? .title : .name), color: name)]
             // A narrow view keeps the second line for what needs attention, and for servers that vaults folded into.
             let second = simulation.detail == .full || alarm || isAsked || (simulation.detail == .folded && big)
             if let detail = node.detail, !detail.isEmpty, second {
-                lines.append(Line(key: .init(text: detail, style: .detail), color: alarm ? FlowPalette.color(node.state) : FlowPalette.textFaint))
+                lines.append(Line(key: .init(text: detail, style: .detail), color: alarm ? FlowPalette.color(node.state) : faint))
             }
             let rank = isAsked ? 0 : node.kind == .thisMac ? 0 : big ? 1 : alarm ? 2 : busy.contains(id) ? 4 : 5
             out.append(Block(id: id, lines: lines, rank: rank, isNeeded: true, isNode: true))
@@ -149,11 +182,23 @@ final class FlowWords {
                 guard let disc = discs[block.id], disc.center.x > 0, disc.center.y > 0, disc.center.x < size.x, disc.center.y < size.y else { return nil }
                 // Nor under what the host laid over it.
                 if let cover = layout.cover, cover.distance(disc.center) == 0 { return nil }
-                return .init(id: block.id, subject: .node(disc), size: whole, short: short, rank: block.rank, isNeeded: block.isNeeded)
+                return .init(id: block.id, subject: .node(disc), size: whole, short: short, rank: block.rank, isNeeded: block.isNeeded,
+                             usual: usual[simulation.detail][block.id])
             }
             return .init(id: block.id, subject: .strand(block.id), size: whole, short: nil, rank: block.rank)
         }
         wanted = layout.places(for: items, keeping: wanted)
+        let ids = Set(simulation.nodes.keys)
+        if ids != present { (present, steadySince) = (ids, simulation.time) }
+        mayKeep = simulation.selected == nil && simulation.hovered == nil && simulation.focus == nil && simulation.zoom == 1 && simulation.cover == nil
+    }
+
+    /// The names' places for a view of this size, without drawing them (tests).
+    func arrange(_ simulation: FlowSimulation, width: Double, height: Double) -> [String: LabelLayout.Place] {
+        let blocks = blocks(simulation)
+        labels.prepare(Set(blocks.flatMap { $0.lines.map(\.key) }), scale: 1, gpu: nil, commands: nil)
+        place(blocks, simulation, size: SIMD2(width, height), scale: 1)
+        return wanted
     }
 
     // MARK: Drawing
@@ -204,7 +249,7 @@ final class FlowWords {
                 let left = middle.x + side * (inner - whole.x) / 2 - box.x / 2
                 let top = middle.y - whole.y / 2 - margin + (i == 0 ? 0 : Self.leading(lines))
                 out.append(.init(place: SIMD4(SIMD3<Float>(anchor), 0), box: SIMD4(Float(left * scale), Float(top * scale), entry.size.x, entry.size.y),
-                                 uv: entry.uv, color: SIMD4(line.color, Float(alpha))))
+                                 uv: entry.uv, color: SIMD4(line.color, Float(increasesContrast ? min(alpha * 1.5, 1) : alpha))))
             }
         }
         return out

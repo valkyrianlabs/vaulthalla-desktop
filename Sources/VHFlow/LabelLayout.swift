@@ -12,10 +12,10 @@ struct LabelLayout: Sendable {
     /// A strand, sampled. A bright one may not be written on; a quiet one had better not be.
     struct Path: Sendable { var id: String, points: [SIMD2<Double>], half: Double, isBright: Bool }
 
-    enum Side: Int, Sendable, CaseIterable { case below, right, left, belowRight, belowLeft, above, aboveRight, aboveLeft }
+    enum Side: Int, Sendable, Codable, CaseIterable { case below, right, left, belowRight, belowLeft, above, aboveRight, aboveLeft }
 
     /// One of the places words can take.
-    enum Spot: Sendable, Hashable {
+    enum Spot: Sendable, Codable, Hashable {
         case beside(Side)
         /// The same, some points further from the node: for what finds no room next to it.
         case further(Side, Double)
@@ -34,9 +34,12 @@ struct LabelLayout: Sendable {
         var rank: Int
         /// Shown even where it touches something, there as little as can be: every name.
         var isNeeded = false
+        /// Where it stood in the realm as a whole, this time or the last time the app ran: it goes back there unless something
+        /// lies there now.
+        var usual: Spot?
     }
 
-    struct Place: Sendable, Hashable { var spot: Spot, isShort = false }
+    struct Place: Sendable, Codable, Hashable { var spot: Spot, isShort = false }
 
     struct Box: Sendable {
         var center: SIMD2<Double>, half: SIMD2<Double>
@@ -128,7 +131,7 @@ struct LabelLayout: Sendable {
         case .further(let side, let away): [0, 9, 9, 11, 11, 13, 15, 15][side.rawValue] + away
         case .along(let t, let above, let away): abs(t - 0.5) * 42 + (above ? 0 : 3) + away * 0.5
         }
-        if let kept, kept.spot != place.spot { taste += 10 }
+        if let usual = item.usual { taste = place.spot == usual ? 0 : taste + 24 } else if let kept, kept.spot != place.spot { taste += 10 }
         for disc in discs { blocked += max(roomy.depth(disc), 0) * 4 }
         for path in paths {
             // Its own strand curves towards the words; touching the edge of its glow is no crossing.
@@ -162,7 +165,8 @@ struct LabelLayout: Sendable {
     func places(for items: [Item], keeping: [String: Place] = [:]) -> [String: Place] {
         let items = items.sorted { ($0.rank, $0.id) < ($1.rank, $1.id) }
         func choices(_ item: Item, short: Bool, clear: Double = Self.clear, isLast: Bool = false) -> [Choice] {
-            let spots = if case .node = item.subject { isLast ? Self.besides + Self.furthers : Self.besides } else { Self.alongs }
+            var spots = if case .node = item.subject { isLast ? Self.besides + Self.furthers : Self.besides } else { Self.alongs }
+            if let usual = item.usual, !spots.contains(usual) { spots.append(usual) }
             return spots.compactMap { judge(item, Place(spot: $0, isShort: short), kept: keeping[item.id], clear: clear) }
         }
         var options = items.map { choices($0, short: false) }

@@ -8,9 +8,10 @@ public import VHNodes
 /// ``FlowScene``, with the words of each one's card.
 ///
 /// It draws what was reported and nothing else. A link moves only with a rate somebody measured: this Mac's own transfers
-/// (``TransferStats``) and each bucket's running round (``SyncFeed``). Where there is a state but no rate (a mirror, a vault of
-/// this Mac's, Finder's own transfers) the link stands still and the card says the state. An unreachable server's figures are
-/// old, so nothing of it moves.
+/// (``TransferStats``, and Finder's through a ``RateMeter``) and each bucket's running round (``SyncFeed``). Where there is a
+/// state but no rate (a mirror, a round that compares) the link stands still and the card says the state. An unreachable
+/// server's figures are old, so nothing of it moves. What was carried lately (the recorded runs) only makes a resting line
+/// clearer: a server writes a run's bytes when it ends, so they say how much went, never how fast.
 public struct HomeRealm: Sendable, Equatable {
     // MARK: Inputs
 
@@ -19,7 +20,7 @@ public struct HomeRealm: Sendable, Equatable {
         public var server: HomeDashboard.Server
         /// Its install id, by which other servers name it as a mirror's other end.
         public var serverNodeID: String?
-        /// Bytes per second between this Mac and it, as this app's transfers measure them; nil while nothing moves.
+        /// Bytes per second between this Mac and it, as this app's transfers and Finder's measure them; nil while nothing moves.
         public var up: Double?
         public var down: Double?
         /// What its cloud vaults' sync is doing (``SyncFeed/vaults``).
@@ -30,10 +31,12 @@ public struct HomeRealm: Sendable, Equatable {
         public var accessible: [NodeDigest.Storage.VaultRef]
         /// Why its connection failed, as the session said.
         public var offlineReason: String?
+        /// The newest recorded runs of its vaults, where this account may read them.
+        public var runs: [Int64: SyncRunHistory]
 
         public init(_ server: HomeDashboard.Server, serverNodeID: String? = nil, up: Double? = nil, down: Double? = nil,
                     sync: [WsModel.SyncVaultProgress] = [], clock: ServerClock = ServerClock(), mirrors: [MirroredVault] = [],
-                    accessible: [NodeDigest.Storage.VaultRef] = [], offlineReason: String? = nil) {
+                    accessible: [NodeDigest.Storage.VaultRef] = [], offlineReason: String? = nil, runs: [Int64: SyncRunHistory] = [:]) {
             self.server = server
             self.serverNodeID = serverNodeID
             self.up = up
@@ -43,6 +46,7 @@ public struct HomeRealm: Sendable, Equatable {
             self.mirrors = mirrors
             self.accessible = accessible
             self.offlineReason = offlineReason
+            self.runs = runs
         }
     }
 
@@ -57,6 +61,35 @@ public struct HomeRealm: Sendable, Equatable {
     public private(set) var traffic: [Traffic] = []
     /// Links of reachable servers that stalled or failed: no server's health says it, so Home's sentence takes it from here.
     public private(set) var trouble: [HomeDashboard.Attention] = []
+
+    /// What ``HomePulse`` compares with the last look.
+    private(set) var serverFacts: [FlowNode.ID: ServerFacts] = [:]
+    private(set) var linkFacts: [FlowLink.ID: LinkFacts] = [:]
+    /// Vaults whose sync ended just now: they stay in sight for a while, though nothing of them moves any more.
+    private var recent: Set<FlowNode.ID> = []
+
+    struct ServerFacts: Sendable, Equatable {
+        enum Reach: Sendable { case online, offline, refused }
+        /// nil: not known (connecting, not paired).
+        var reach: Reach?
+        /// Every finding reported, attended or not, with its rank (``SeverityRank``); nil: not known.
+        var findings: [String: Int]?
+    }
+
+    struct LinkFacts: Sendable, Equatable {
+        struct Running: Sendable, Equatable { var id: String, hasWork: Bool }
+        struct Ended: Sendable, Equatable {
+            enum Outcome: Sendable { case done, failed, stopped }
+            var run: String, outcome: Outcome, hadWork: Bool
+        }
+        var state: FlowLink.State
+        var vault: FlowNode.ID?
+        var home: FlowNode.ID?
+        var running: Running?
+        var last: Ended?
+        /// Its files come from the bucket.
+        var isInward = false
+    }
 
     public struct Card: Sendable, Hashable, Identifiable {
         public var id: FlowNode.ID
@@ -122,7 +155,7 @@ public struct HomeRealm: Sendable, Equatable {
         addMac(local)
         for server in servers { add(server, now: now) }
         addMirrors(servers)
-        scene = whole.condensed()
+        scene = whole.condensed(keep: recent)
         for node in scene.nodes where cards[node.id] == nil { cards[node.id] = foldedCard(node) }
         describeTraffic()
     }
@@ -148,10 +181,13 @@ public struct HomeRealm: Sendable, Equatable {
             whole.nodes.append(FlowNode(id: id, name: vault.name, detail: row.status == HomeDashboard.upToDate ? nil : row.status,
                                         kind: .vault, state: state, home: Self.mac))
             let bucket = addLocalBucket(vault)
-            whole.links.append(FlowLink(from: id, to: bucket, state: Self.localLink(vault), waiting: 0,
-                                        note: row.needsAttention ? row.status : nil))
+            let link = FlowLink(from: id, to: bucket, state: Self.localLink(vault), flows: Self.flows(up: vault.up, down: vault.down), waiting: 0,
+                                note: row.needsAttention ? row.status : nil)
+            whole.links.append(link)
+            linkFacts[link.id] = LinkFacts(state: link.state, vault: id, home: Self.mac)
             cards[id] = Card(id: id, kind: .vault, name: vault.name, place: "Vault on this Mac", status: row.status, tone: row.tone,
-                             facts: [Fact(term: "Stored in", value: row.storedIn), Fact(term: "Recovered by", value: row.recoveredBy)],
+                             facts: [Fact(term: "Stored in", value: row.storedIn), Fact(term: "Recovered by", value: row.recoveredBy)]
+                                 + link.flows.map { Fact(term: $0.activity.title, value: ByteSize.rate($0.bytesPerSecond)) },
                              note: vault.sentence, target: .thisMacVaults, opensUp: false)
         }
     }
@@ -172,7 +208,6 @@ public struct HomeRealm: Sendable, Equatable {
         case .refusedRoot?, .keyMissing?, .needsOwnKey?: .failing
         case .paused?: vault.unpublished ? .stalled : .down
         case .opening?, .waitingForStorage?, .stopped?: .down
-        // Finder's engine runs in its own process and the app isn't told its rate: the link is there, and stands still.
         case nil, .syncing?, .upToDate?, .needsUpdate?: .connected
         }
     }
@@ -205,8 +240,8 @@ public struct HomeRealm: Sendable, Equatable {
         let used = digest.storage.value.map { ByteSize.text($0.usedBytes) }
         whole.nodes.append(FlowNode(id: id, name: member.name, detail: state.isTrouble || state == .unknown ? words.short : used ?? words.short,
                                     kind: .server, state: state))
-        let moves = isOnline ? [(FlowLink.Activity.uploading, facts.up), (.downloading, facts.down)]
-            .compactMap { activity, rate in rate.flatMap { $0 > 0 ? FlowLink.Flow(activity, bytesPerSecond: $0) : nil } } : []
+        let moves = isOnline ? Self.flows(up: facts.up, down: facts.down) : []
+        serverFacts[id] = Self.facts(server)
         whole.links.append(FlowLink(from: Self.mac, to: id, state: member.reachability == .online ? .connected : .down, flows: moves))
 
         let vaults = Self.vaults(facts)
@@ -220,6 +255,24 @@ public struct HomeRealm: Sendable, Equatable {
         cards[id] = Card(id: id, kind: .server, name: member.name, place: "Server", status: words.long, tone: words.tone, facts: list,
                          note: words.note ?? (isOnline || list.isEmpty ? nil : "These figures are from when it was last reached."),
                          target: row.action == .pair ? .pair(member.id) : .server(member.id), opensUp: !vaults.isEmpty)
+    }
+
+    private static func flows(up: Double?, down: Double?) -> [FlowLink.Flow] {
+        [(FlowLink.Activity.uploading, up), (.downloading, down)]
+            .compactMap { activity, rate in rate.flatMap { $0 > 0 ? FlowLink.Flow(activity, bytesPerSecond: $0) : nil } }
+    }
+
+    private static func facts(_ server: HomeDashboard.Server) -> ServerFacts {
+        let reach: ServerFacts.Reach? = switch server.member.reachability {
+        case .notPaired, .connecting: nil
+        case .offline: .offline
+        case .revoked: .refused
+        case .online: .online
+        }
+        let findings = reach == .online ? server.member.digest.health.value.map { health in
+            Dictionary(health.alerts.map { ($0.id, SeverityRank.of($0.severity)) }, uniquingKeysWith: min)
+        } : nil
+        return ServerFacts(reach: reach, findings: findings)
     }
 
     private static func words(_ server: HomeDashboard.Server, offline reason: String?)
@@ -264,10 +317,16 @@ public struct HomeRealm: Sendable, Equatable {
         var worst = HomeDashboard.Tone.neutral, problem: String?, list: [Fact] = []
         if let used = vault.usedBytes { list.append(Fact(term: "Stored", value: ByteSize.text(used))) }
 
+        let lately = facts.runs[vault.id].flatMap { Lately($0, clock: facts.clock, now: now) }
         for remote in remotes {
             let bucket = addBucket(remote, vault: id, of: member, isOnline: isOnline)
-            let link = Self.link(remote, from: id, to: bucket, isOnline: isOnline, clock: facts.clock, now: now)
+            var link = Self.link(remote, from: id, to: bucket, isOnline: isOnline, clock: facts.clock, now: now)
+            link.carried = Double(lately?.runs.filter { $0.remoteID == remote.remoteID }.reduce(0) { $0 + $1.bytesUp + $1.bytesDown } ?? 0)
             whole.links.append(link)
+            linkFacts[link.id] = Self.facts(remote, state: link.state, vault: id, home: Self.id(member.id))
+            if isOnline, let ended = remote.last?.endedAt, now.timeIntervalSince(facts.clock.date(ended)) < 600, linkFacts[link.id]?.last?.hadWork == true {
+                recent.insert(id)
+            }
             let title = remote.bucket ?? remote.name
             if link.state == .stalled || link.state == .failing {
                 worst = min(worst, .warn)
@@ -280,6 +339,7 @@ public struct HomeRealm: Sendable, Equatable {
             }
             list.append(Fact(term: title, value: Self.words(link, remote)))
         }
+        if let lately { list.append(Fact(term: lately.term, value: lately.value)) }
         if remotes.isEmpty, let bucket = vault.bucket {
             // Named in the node's figures only: where the files go is known, not how the sync stands.
             let bucketID = "bucket|\(member.id.rawValue)||\(bucket)"
@@ -358,14 +418,55 @@ public struct HomeRealm: Sendable, Equatable {
                 link.waiting = Int(round.waiting.files) + round.active.count + Int(round.activeHidden)
                 link.note = "Stalled"
             } else if let rate = round.bytesPerSecond, rate > 0 {
-                let ways = Set(round.active.map(\.direction))
-                // One figure for the whole round: both ways, or a way this account isn't told, is drawn as sync.
-                let activity: FlowLink.Activity = ways == [SyncMovingFile.Direction.up] ? .uploading
-                    : ways == [SyncMovingFile.Direction.down] ? .downloading : .syncing
-                link.flows = [.init(activity, bytesPerSecond: Double(rate))]
+                link.flows = flows(of: round, rate: Double(rate))
             }
         }
         return link
+    }
+
+    /// The server gives one figure for the whole round. It goes the way the files go; where they go both ways it is shared
+    /// out as their own rates are, if each of them has one, and is drawn as sync otherwise.
+    private static func flows(of round: SyncRound, rate: Double) -> [FlowLink.Flow] {
+        let up = round.active.filter { $0.direction == SyncMovingFile.Direction.up }, down = round.active.filter { $0.direction == SyncMovingFile.Direction.down }
+        let isWhole = up.count + down.count == round.active.count
+        if isWhole, down.isEmpty, !up.isEmpty { return [.init(.uploading, bytesPerSecond: rate)] }
+        if isWhole, up.isEmpty, !down.isEmpty { return [.init(.downloading, bytesPerSecond: rate)] }
+        func sum(_ files: [SyncMovingFile]) -> Double { files.reduce(0) { $0 + Double(max($1.bytesPerSecond ?? 0, 0)) } }
+        let sent = sum(up), received = sum(down)
+        guard isWhole, round.activeHidden == 0, round.active.allSatisfy({ $0.bytesPerSecond != nil }), sent + received > 0 else {
+            return [.init(.syncing, bytesPerSecond: rate)]
+        }
+        return flows(up: rate * sent / (sent + received), down: rate * received / (sent + received))
+    }
+
+    private static func facts(_ remote: SyncRemote, state: FlowLink.State, vault: FlowNode.ID, home: FlowNode.ID) -> LinkFacts {
+        func hasWork(_ round: SyncRound) -> Bool { round.total.files > 0 || round.removals > 0 }
+        let last = remote.last.map { round in
+            LinkFacts.Ended(run: round.run, outcome: round.failed.files > 0 || round.status == SyncRound.Status.error ? .failed
+                                : round.status == SyncRound.Status.success ? .done : .stopped, hadWork: hasWork(round))
+        }
+        let files = (remote.round ?? remote.last)?.active ?? []
+        return LinkFacts(state: state, vault: vault, home: home, running: remote.round.map { .init(id: $0.run, hasWork: hasWork($0)) }, last: last,
+                         isInward: !files.isEmpty && files.allSatisfy { $0.direction == SyncMovingFile.Direction.down })
+    }
+
+    /// What a vault's recorded runs moved in the last day, or in as many of them as are on hand.
+    struct Lately {
+        var runs: [WsModel.SyncRun]
+        var isWholeDay: Bool
+
+        init?(_ history: SyncRunHistory, clock: ServerClock, now: Date) {
+            guard !history.runs.isEmpty else { return nil }
+            runs = history.runs.filter { $0.endedAt != nil && now.timeIntervalSince(clock.date($0.startedAt)) < 86_400 }
+            isWholeDay = history.nextBefore == nil || history.runs.contains { now.timeIntervalSince(clock.date($0.startedAt)) >= 86_400 }
+        }
+
+        var term: String { isWholeDay ? "Last 24 hours" : "Last \(runs.count) syncs" }
+        var value: String {
+            let up = runs.reduce(0) { $0 + $1.bytesUp }, down = runs.reduce(0) { $0 + $1.bytesDown }
+            let words = [up > 0 ? "\(ByteSize.text(up)) up" : nil, down > 0 ? "\(ByteSize.text(down)) down" : nil].compactMap(\.self)
+            return words.isEmpty ? "Nothing moved" : words.joined(separator: ", ")
+        }
     }
 
     private static func words(_ link: FlowLink, _ remote: SyncRemote) -> String {
@@ -413,6 +514,7 @@ public struct HomeRealm: Sendable, Equatable {
             let waiting = rows.reduce(0) { $0 + Int($1.pendingChanges) }
             whole.links.append(FlowLink(id: "mirror|\(from)|\(to)", from: from, to: to, state: !pair.isUp ? .down : broken > 0 ? .failing : .connected,
                                         waiting: waiting, note: broken > 0 ? "\(HomeDashboard.count(broken, "mirror")) stopped" : nil))
+            linkFacts["mirror|\(from)|\(to)"] = LinkFacts(state: !pair.isUp ? .down : broken > 0 ? .failing : .connected, vault: from, home: to)
             if broken > 0 {
                 let names = [cards[from]?.name, cards[to]?.name].compactMap { $0 }
                 trouble.append(.init(id: "mirror|\(from)|\(to)", space: .servers, tone: .warn, subject: names.joined(separator: " and "),

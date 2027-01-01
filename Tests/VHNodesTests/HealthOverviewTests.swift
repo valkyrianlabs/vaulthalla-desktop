@@ -121,6 +121,10 @@ import VHCore
         #expect(HealthCheck(findingClass: "system.storage.low_disk", cardID: "system.storage") == .storage)
         // Without the finding that explains it, the card's word stands.
         #expect(Self.rows(cards)[.storage]?.state == .warning)
+        // A vault whose runs keep stalling (server 1.46.0) is a sync matter too: Sync must not read healthy beside it.
+        let stalling = Self.rows(cards, [Self.finding("system.storage.sync_stalling", "warning", "Budgeted keeps stalling")])
+        #expect(stalling[.sync]?.state == .warning)
+        #expect(stalling[.storage]?.state == .healthy)
     }
 
     @Test func aSyncInTroubleIsNeverCalledNoneFailing() {

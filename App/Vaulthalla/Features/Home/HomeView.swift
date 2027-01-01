@@ -37,6 +37,9 @@ struct HomeView: View {
             }
         }
         .background { HomeFreshness() }
+        #if DEBUG
+        .task { await HomePreviewData.play { now = .now } }
+        #endif
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(20))

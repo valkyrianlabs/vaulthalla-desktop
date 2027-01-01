@@ -106,4 +106,54 @@ struct FlowCamera: Sendable {
         }
         (distance, target) = (best.distance, best.target)
     }
+
+    /// After those: moves aside, and back if it must, until what lies over the view (`cover`, its middle and half its size,
+    /// 0 to 1) hides no node that `isTelling`, name included. The others keep out from under it where that costs little. The
+    /// shortest way that does it; where nothing needs to move, nothing does.
+    mutating func clear(cover: (middle: SIMD2<Double>, half: SIMD2<Double>), corner: SIMD2<Double>,
+                        of nodes: [(place: SIMD3<Double>, radius: Double, isTelling: Bool)]) {
+        guard nodes.contains(where: \.isTelling) else { return }
+        let start = (distance: distance, target: target), f = 1 / tan(Self.fieldOfView / 2)
+        let middle = SIMD2(cover.middle.x * 2 - 1, 1 - cover.middle.y * 2), half = cover.half * 2
+        let edge = SIMD2(-1 + 2 * corner.x, 1 - 2 * corner.y)
+        typealias Shown = (at: SIMD2<Double>, reach: SIMD2<Double>, name: Double, isTelling: Bool)
+        func shown() -> [Shown] {
+            nodes.map { node in
+                let p = project(node.place), r = node.radius * 1.25 * f / p.z
+                return (SIMD2(p.x, p.y), SIMD2(r / aspect, r), 0.10, node.isTelling)
+            }
+        }
+        /// What is wrong with the realm moved by `by`: most of all a telling node under the cover.
+        func wrong(_ all: [Shown], _ by: SIMD2<Double>) -> Double {
+            all.reduce(0) { sum, node in
+                let p = node.at + by, weight = node.isTelling ? 1.0 : 0.12
+                // The node with the name under it.
+                let over = abs(p.x - middle.x) < half.x + node.reach.x + 0.015 && p.y - node.reach.y - node.name < middle.y + half.y && p.y + node.reach.y > middle.y - half.y
+                let inCorner = corner.x > 0 && p.x - node.reach.x < edge.x && p.y + node.reach.y > edge.y
+                let out = p.x < -0.90 || p.x > 0.90 || p.y < -0.80 || p.y > 0.90
+                return sum + (over ? weight : 0) + (inCorner ? weight : 0) + (out ? weight : 0)
+            }
+        }
+        var best = (cost: wrong(shown(), .zero) * 10, distance: distance, target: target)
+        guard best.cost >= 10 else { return }
+        let steps = (-11...11).map { Double($0) * 0.09 }
+        for step in 0..<14 {
+            let back = 1 + 0.06 * Double(step)
+            guard best.cost > (back - 1) * 3 else { break }
+            (distance, target) = (start.distance * back, start.target)
+            let all = shown(), reach = distance * tan(Self.fieldOfView / 2)
+            var least = (cost: Double.infinity, move: SIMD2<Double>.zero)
+            for x in steps {
+                for y in steps {
+                    let move = SIMD2(x, y), cost = wrong(all, move) * 10 + simd_length(move) + (back - 1) * 3
+                    if cost < least.cost { least = (cost, move) }
+                }
+            }
+            target = start.target - SIMD3(least.move.x * reach * aspect, 0, -least.move.y * reach / sin(Self.pitch))
+            // Moving in the plane is not quite moving in the view: judged again where it really ends up.
+            let cost = wrong(shown(), .zero) * 10 + simd_length(least.move) + (back - 1) * 3
+            if cost < best.cost { best = (cost, distance, target) }
+        }
+        (distance, target) = (best.distance, best.target)
+    }
 }

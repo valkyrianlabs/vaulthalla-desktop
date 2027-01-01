@@ -73,13 +73,18 @@ public struct HomeDashboard: Sendable, Equatable {
         public var sentence: String?
         /// The person's own bucket, by name, when this Mac knows it.
         public var bucket: String?
+        /// Bytes per second to and from its storage, as Finder's transfers measure them; nil while nothing moves.
+        public var up: Double?
+        public var down: Double?
 
         public var id: String { uid }
 
         public init(uid: String, name: String, storage: Storage, recovery: Recovery = .accountKey, shownInFinder: Bool = false,
                     state: DesktopVaultSession.State? = nil, unpublished: Bool = false, sentence: String? = nil,
-                    bucket: String? = nil) {
+                    bucket: String? = nil, up: Double? = nil, down: Double? = nil) {
             self.bucket = bucket
+            self.up = up
+            self.down = down
             self.uid = uid
             self.name = name
             self.storage = storage

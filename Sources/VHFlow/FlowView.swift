@@ -11,7 +11,11 @@ public import SwiftUI
 /// vaults and buckets. Escape steps back: out of a zoom, away from the server, then nothing selected. Pinching and
 /// scrolling zoom, dragging moves a zoomed view, the arrow keys and Tab walk from node to node.
 ///
-/// Under Reduce Motion, in Low Power Mode and on a hot Mac it is one composed still, redrawn when something changes.
+/// What just happened shows once where it happened (``FlowNavigator/play(_:)``).
+///
+/// Under Reduce Motion, in Low Power Mode, on a hot Mac and while another window is in front it is one composed still, redrawn when something changes; what
+/// happened stands beside its place for a few seconds. Increase Contrast clears lines and names, Reduce Transparency takes
+/// the mist and the reflection away.
 /// VoiceOver finds every node where it stands, with its state and figures in words.
 public struct FlowView: NSViewRepresentable {
     private let scene: FlowScene
@@ -50,6 +54,8 @@ public struct FlowView: NSViewRepresentable {
         navigator?.canvas = canvas
         canvas.onOpen = onOpen
         canvas.reduceMotion = context.environment.accessibilityReduceMotion
+        canvas.look = FlowLook(increasesContrast: context.environment.colorSchemeContrast == .increased,
+                               reducesTransparency: context.environment.accessibilityReduceTransparency)
         canvas.show(scene)
     }
 
@@ -73,6 +79,9 @@ public final class FlowNavigator {
     /// Flies to a server or this Mac, or back to the whole realm.
     public func fly(to id: FlowNode.ID?) { canvas?.fly(to: id) }
 
+    /// Shows what just happened, each once: a pulse along its link or a flare at its node (``FlowEvent``).
+    public func play(_ events: [FlowEvent]) { canvas?.play(events) }
+
     /// How much of the realm a card on `rect` (in points from the view's top left) would hide, once everything is at rest.
     public func hidden(by rect: CGRect) -> Double { canvas?.hidden(by: rect) ?? 0 }
 
@@ -89,7 +98,13 @@ public final class FlowNavigator {
 public final class FlowMemory {
     private let load: () -> Data?
     private let save: (Data) -> Void
-    private var last: RealmLayout.Memory?
+    private var last: Kept?
+
+    /// Where everybody stands, and on which side each name is.
+    struct Kept: Sendable, Codable, Equatable {
+        var layout: RealmLayout.Memory
+        var names = FlowWords.Usual()
+    }
 
     public init(load: @escaping () -> Data?, save: @escaping (Data) -> Void) {
         self.load = load
@@ -101,9 +116,14 @@ public final class FlowMemory {
         self.init(load: { defaults.data(forKey: key) }, save: { defaults.set($0, forKey: key) })
     }
 
-    var layout: RealmLayout.Memory? { load().flatMap { try? JSONDecoder().decode(RealmLayout.Memory.self, from: $0) } }
+    var kept: Kept? {
+        guard let data = load() else { return nil }
+        // Written before names were kept: only the places.
+        return (try? JSONDecoder().decode(Kept.self, from: data))
+            ?? (try? JSONDecoder().decode(RealmLayout.Memory.self, from: data)).map { Kept(layout: $0) }
+    }
 
-    func keep(_ memory: RealmLayout.Memory) {
+    func keep(_ memory: Kept) {
         guard memory != last else { return }
         last = memory
         if let data = try? JSONEncoder().encode(memory) { save(data) }

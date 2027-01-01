@@ -16,7 +16,13 @@ extension FlowSimulation {
         var params: SIMD4<Float>
         /// Its colour before that, w: the state it had.
         var was: SIMD4<Float>
+        /// What runs through it once: its colour and how bright it is, then where it is (0 to 1), which way it goes, how long its
+        /// wake is, and how used the strand is.
+        var pulse = SIMD4<Float>.zero, pulseAt = SIMD4<Float>(0, 1, 0.2, 0)
+        /// What streams in it: how far it has come each way (0 to 1, round and round), and how much there is of it.
+        var stream = SIMD4<Float>.zero
     }
+    /// `extra.w`: how many fine particles go with the comets.
     struct FlowInstance { var color, params, extra: SIMD4<Float> }
     /// A mark drawn like a node: what is wrong on a link, where its strand is cut.
     enum Mark: Float { case pause = 10, cross = 11 }
@@ -30,6 +36,7 @@ extension FlowSimulation {
         var flows: [FlowInstance] = []
         /// Where a link's words go: along its curve, and how present it is.
         var notes: [(link: FlowLink, curve: Curve, presence: Double)] = []
+        var moments: [MomentInstance] = []
         /// The strands without a link: a vault on its home.
         var ties: [Curve] = []
     }
@@ -77,6 +84,7 @@ extension FlowSimulation {
                 extra: SIMD4(Float(Self.smooth(s.shown)), Float(s.sweep), Float(s.chosen), Float(s.assembly)),
                 more: SIMD4(Float(s.emphasis), Float(s.release), Float(start[s.node.id] ?? 0.5), Float(s.lift))))
         }
+        let passing = pulses()
         var index: [String: Int] = [:]
         var marks: [NodeInstance] = []
         for id in linkOrder {
@@ -93,7 +101,10 @@ extension FlowSimulation {
                 p2: SIMD4(SIMD3<Float>(curve.points.2), lit), p3: SIMD4(SIMD3<Float>(curve.points.3), Float(curve.trim.1)),
                 color: SIMD4(color, Float(s.activity)),
                 params: SIMD4(Float(s.link.state.rawValue), Float(grown), Float(s.change), 0),
-                was: SIMD4(Self.color(s.former), Float(s.former.rawValue))))
+                was: SIMD4(Self.color(s.former), Float(s.former.rawValue)),
+                pulse: passing[id]?.color ?? .zero,
+                pulseAt: passing[id]?.place ?? SIMD4(0, 1, 0.2, 0), stream: stream(id)))
+            out.links[out.links.count - 1].pulseAt.w = Float(s.link.state == .connected ? FlowRate.wear(s.link.carried) : 0)
             // The mark comes with the cut, and lets go when the strand grows together.
             let isCut = s.link.state == .stalled || s.link.state == .failing, wasCut = s.former == .stalled || s.former == .failing
             if isCut || (wasCut && s.change < 0.5) {
@@ -108,7 +119,7 @@ extension FlowSimulation {
             if beads > 0 {
                 out.flows.append(FlowInstance(
                     color: SIMD4(color, 0.5), params: SIMD4(0, Float(beads) * Float(Self.smooth(s.change * 1.5)), 1, ParticleStyle.held.rawValue),
-                    extra: SIMD4(Float(index[id]!), 0.02, 0, 1)))
+                    extra: SIMD4(Float(index[id]!), 0.02, 0, 0)))
             }
             out.notes.append((s.link, curve, shown * Self.smooth((s.age / Self.growing - 0.6) * 2.5) * (1 - Self.smooth(s.release * 2.5)) * (0.35 + 0.65 * s.emphasis)))
         }
@@ -147,13 +158,28 @@ extension FlowSimulation {
                 // Up and down on one link keep to their own side of it.
                 let both = flows[FlowKey(link: id, activity: .uploading)] != nil && flows[FlowKey(link: id, activity: .downloading)] != nil
                 let side: Float = both && style == .comet ? (activity == .uploading ? 1 : -1) : 0
+                // A short link has room for fewer fine ones.
+                let span = out.links[i].p3 - out.links[i].p0, reach = Double(simd_length(SIMD3(span.x, span.y, span.z)))
+                let dust = FlowRate.dustUnderWay(f.underWay / Double(directions.count)) * (activity == .mirroring ? 0.5 : 1) * min(max(reach / 2, 0.3), 1)
                 for direction in directions {
                     out.flows.append(FlowInstance(
                         color: SIMD4(FlowPalette.color(activity), Float(f.intensity)),
                         params: SIMD4(Float(f.phase), Float(f.underWay) / Float(directions.count), direction, style.rawValue),
-                        extra: SIMD4(Float(i), Float(0.10 + 0.34 * f.intensity), side, 1)))
+                        extra: SIMD4(Float(i), Float(0.10 + 0.34 * f.intensity), side, Float(dust))))
                 }
             }
+        }
+        out.moments = moments()
+        return out
+    }
+
+    private func stream(_ link: FlowLink.ID) -> SIMD4<Float> {
+        var out = SIMD4<Float>.zero
+        for activity in FlowLink.Activity.allCases {
+            guard let f = flows[FlowKey(link: link, activity: activity)] else { continue }
+            let much = Float(f.intensity * min(f.underWay, 1))
+            if activity != .downloading, much > out.z { (out.x, out.z) = (Float(f.phase), much) }
+            if activity == .downloading || activity == .syncing, much > out.w { (out.y, out.w) = (Float(f.phase), much) }
         }
         return out
     }

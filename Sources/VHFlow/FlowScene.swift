@@ -96,9 +96,12 @@ public struct FlowLink: Sendable, Hashable, Identifiable {
     public var waiting: Int
     /// A few words shown on the link when it needs attention ("Stalled 4 min").
     public var note: String?
+    /// What it carried lately (the host says over how long), in bytes: a used link is a little clearer than an unused one,
+    /// and stands as still.
+    public var carried: Double
 
     public init(id: String? = nil, from: String, to: String, state: State = .connected, flows: [Flow] = [], waiting: Int = 0,
-                note: String? = nil) {
+                note: String? = nil, carried: Double = 0) {
         self.id = id ?? "\(from)→\(to)"
         self.from = from
         self.to = to
@@ -106,6 +109,7 @@ public struct FlowLink: Sendable, Hashable, Identifiable {
         self.flows = flows
         self.waiting = waiting
         self.note = note
+        self.carried = carried
     }
 
     /// What really moves. Only a connected link moves anything, whatever stale figures it still carries.
@@ -116,10 +120,10 @@ public struct FlowLink: Sendable, Hashable, Identifiable {
 
 extension FlowScene {
     /// The scene with each home's quiet vaults folded into one ("14 more vaults"), so a server with dozens still reads
-    /// at a glance. What moves or needs attention stays on its own, before the rest in scene order. Buckets that end up
-    /// behind the folded vaults only are left out.
-    public func condensed(vaultsPerHome limit: Int = 6) -> FlowScene {
-        var busy: Set<String> = []
+    /// at a glance. What moves or needs attention stays on its own, and so does `keep`, before the rest in scene order.
+    /// Buckets that end up behind the folded vaults only are left out.
+    public func condensed(vaultsPerHome limit: Int = 6, keep: Set<FlowNode.ID> = []) -> FlowScene {
+        var busy = keep
         for link in links where link.bytesPerSecond > 0 || link.state == .stalled || link.state == .failing {
             busy.formUnion([link.from, link.to])
         }

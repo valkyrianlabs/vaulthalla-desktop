@@ -83,6 +83,13 @@ struct Tool {
             try still(name, size: pixels(width, height)) { renderer.draw(into: $0, scale: options.scale, commands: $1) }
         }
         try interactions()
+        try events()
+        for (name, look) in [("realm-increase-contrast", FlowLook(increasesContrast: true)), ("realm-reduce-transparency", FlowLook(reducesTransparency: true))] where wants(name) {
+            let renderer = realm(.previewBusy, seconds: 21)
+            renderer.look = look
+            for _ in 0..<60 { renderer.step(1 / 60) }
+            try still(name, size: realmSize) { renderer.draw(into: $0, scale: options.scale, commands: $1) }
+        }
         if wants("realm-reduce-motion") {
             let renderer = FlowRenderer(gpu: gpu)
             renderer.show(.previewBusy)
@@ -131,6 +138,7 @@ struct Tool {
     func interactions() throws {
         let scenes: [(String, FlowScene, @MainActor (FlowRenderer) -> Void)] = [
             ("realm-hover", .previewBusy, { $0.hover("at-backups") }),
+            ("realm-pointer", .previewBusy, { $0.point(at: SIMD2(0.30, 0.62)) }),
             ("realm-select-vault", .previewBusy, { $0.select("ns-archive") }),
             ("realm-select-server", .previewTrouble, { $0.select("studio") }),
             ("realm-zoom", .previewBusy, { _ = $0.zoom(by: 2, at: SIMD2(0.36, 0.30)) }),
@@ -156,6 +164,25 @@ struct Tool {
                 let draw: Draw = { renderer.draw(into: $0, scale: options.scale, commands: $1) }
                 if frame % 10 == 0 { try still("focus-flight-\(frame * 1000 / 60)ms", size: realmSize, draw) } else { try render(texture, draw) }
             }
+        }
+    }
+
+    /// What just happened, at three moments, and as a picture that holds still shows it.
+    func events() throws {
+        for (name, before, after, events) in FlowScene.previewEvents where wants("event-\(name)") {
+            let renderer = realm(before, seconds: 21)
+            let draw: Draw = { renderer.draw(into: $0, scale: options.scale, commands: $1) }
+            renderer.show(after)
+            renderer.play(events)
+            for frame in 1...150 {
+                renderer.step(1 / 60)
+                if [24, 48, 84, 114].contains(frame) { try still("event-\(name)-\(frame * 1000 / 60)ms", size: realmSize, draw) }
+            }
+            let resting = realm(before, seconds: 1)
+            resting.show(after)
+            resting.play(events)
+            resting.settle()
+            try still("event-\(name)-reduce-motion", size: realmSize) { resting.draw(into: $0, scale: options.scale, commands: $1) }
         }
     }
 
@@ -254,6 +281,16 @@ struct Tool {
             40: { $0.hover("at-backups") }, 120: { $0.hover("ns-archive") }, 170: { $0.select("ns-archive") },
             260: { $0.hover(nil); $0.select("atlas") }, 350: { $0.select(nil) },
         ])
+        var acts: [Int: @MainActor (FlowRenderer) -> Void] = [:]
+        for (i, one) in FlowScene.previewEvents.enumerated() {
+            acts[30 + i * 240] = { $0.show(one.before) }
+            acts[90 + i * 240] = { $0.show(one.after); $0.play(one.events) }
+        }
+        try await story("events", from: .previewCalm, seconds: 4 * FlowScene.previewEvents.count + 1, acts)
+        try await story("pointer", from: .previewBusy, seconds: 6, Dictionary(uniqueKeysWithValues: (0..<330).map { frame in
+            let t = Double(frame) / 330 * 2 * .pi
+            return (frame, { $0.point(at: SIMD2(0.5 + 0.34 * sin(t), 0.5 + 0.28 * cos(t * 1.5))) })
+        }))
         try await story("focus", from: .previewBusy, seconds: 7, [40: { $0.focus(on: "northstar") }, 190: { $0.focus(on: "studio") }, 310: { $0.focus(on: nil) }])
     }
 
@@ -352,11 +389,12 @@ struct Tool {
 
     func measureRealm(_ name: String, _ scene: FlowScene) throws {
         for scale in [1.0, 2.0] {
-            for bloom in [true, false] {
+            for (without, bloom, mirror) in [("", true, true), (", no reflection", true, false), (", no bloom", false, true)] {
                 let renderer = realm(scene, seconds: 3)
                 renderer.hasBloom = bloom
+                renderer.hasMirror = mirror
                 let w = Int(Double(options.width) * scale), h = Int(Double(options.height) * scale)
-                try measure("realm \(name)\(bloom ? "" : ", no bloom") \(w)x\(h)", w, h) {
+                try measure("realm \(name)\(without) \(w)x\(h)", w, h) {
                     renderer.step(1 / 60)
                     renderer.draw(into: $0, scale: scale, commands: $1)
                 }
