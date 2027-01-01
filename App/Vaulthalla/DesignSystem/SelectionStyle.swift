@@ -3,9 +3,10 @@ import SwiftUI
 
 extension View {
     /// The selected row of a native list or table in Vaulthalla's own colours: the selection token with a cyan marker at
-    /// its leading edge, instead of the system's highlight. `value` is the selection, so the drawing follows it.
-    func vaulthallaSelection<Value: Equatable>(_ value: Value) -> some View {
-        background { SelectionPainter(value: value).accessibilityHidden(true) }
+    /// its leading edge, instead of the system's highlight. `value` is the selection, so the drawing follows it. `slides`: the mark
+    /// of a single selection moves to the next row. `isCursor`: the keys stand there and nothing is opened yet: an outline.
+    func vaulthallaSelection<Value: Equatable>(_ value: Value, slides: Bool = false, isCursor: Bool = false) -> some View {
+        background { SelectionPainter(value: value, slides: slides, isCursor: isCursor).accessibilityHidden(true) }
     }
 
     /// An inspector column on the panel colour, not the system's grey.
@@ -64,14 +65,21 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
     /// must not stay behind.
     private let drawn = UUID()
 
-    init(value: Value) { self.value = value }
+    var slides: Bool
+    var isCursor: Bool
+
+    init(value: Value, slides: Bool, isCursor: Bool) { (self.value, self.slides, self.isCursor) = (value, slides, isCursor) }
 
     func makeNSView(context: Context) -> Probe { Probe() }
-    func updateNSView(_ probe: Probe, context: Context) { probe.refreshSoon() }
+    func updateNSView(_ probe: Probe, context: Context) {
+        (probe.slides, probe.isCursor) = (slides, isCursor)
+        probe.refreshSoon()
+    }
 
     final class Probe: NSView {
         private weak var table: NSTableView?
-        private var marks: [NSView] = []
+        private var marks: [Mark] = []
+        var slides = false, isCursor = false
         private var observers: [any NSObjectProtocol] = []
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -120,7 +128,16 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
                 // Below the rows, which draw no background of their own.
                 if mark.superview !== table || table.subviews.first !== mark { table.addSubview(mark, positioned: .below, relativeTo: table.subviews.first) }
                 let frame = table.rect(ofRow: row).insetBy(dx: table.effectiveStyle == .fullWidth ? 0 : 10, dy: 0)
-                if mark.frame != frame { mark.frame = frame }
+                if mark.isCursor != isCursor { mark.isCursor = isCursor }
+                // What it was last sent to: on its way there its own frame says otherwise.
+                guard mark.place != frame else { continue }
+                let isFirst = mark.place == nil
+                mark.place = frame
+                if slides, !isFirst, rows.count == 1, !Motion.isStill {
+                    Motion.animateMove(.base, .snap) { mark.animator().frame = frame }
+                } else {
+                    mark.frame = frame
+                }
             }
         }
 
@@ -156,6 +173,9 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
     }
 
     private final class Mark: NSView {
+        var place: NSRect?
+        var isCursor = false { didSet { needsDisplay = true } }
+
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -174,6 +194,12 @@ private struct SelectionPainter<Value: Equatable>: NSViewRepresentable {
         }
 
         override func draw(_ dirty: NSRect) {
+            if isCursor {
+                NSColor(Color.accentLine).setStroke()
+                let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: Theme.radiusControl, yRadius: Theme.radiusControl)
+                edge.lineWidth = 2
+                return edge.stroke()
+            }
             NSColor(Color.selection).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: Theme.radiusControl, yRadius: Theme.radiusControl).fill()
             NSColor(Color.accentFill).setFill()

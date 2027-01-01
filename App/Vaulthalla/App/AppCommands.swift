@@ -92,6 +92,11 @@ struct AppCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Character(String(position + 1))))
         }
 
+        // The switcher in the sidebar, while one of a server's pages shows.
+        Button("Switch Server…") { model.openSwitcher() }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
+            .disabled(model.showsAllNodes || model.selectedNodeID == nil)
+
         Divider()
 
         Menu("Go To") {

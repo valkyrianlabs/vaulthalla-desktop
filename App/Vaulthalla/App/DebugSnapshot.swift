@@ -13,7 +13,9 @@ import VHNodes
 ///
 /// `-VHDebugSelect` takes `home`, `all`, `allKeys` (Recovery Keys across nodes) or `<node position>:<section>`, and for
 /// the Overview a page or a daemon link as a third part (`1:overview:filesystem`, `1:overview:/health/filesystem#fuse`);
-/// `<node position>:collapsed` selects the node with its sidebar pages folded;
+/// `-VHDebugBrowse <position>` unfolds that node's pages in the sidebar's list of servers, which opens nothing;
+/// `-VHDebugSwitcher <text>`, in a node, opens the switcher with that typed (`.` for nothing), before any `-VHDebugKeys`, and
+/// `-VHDebugSwitcherBrowse <position>` unfolds that node's pages in it. Its picture goes to `<name>.popover.png`;
 /// `-VHDebugSheet` takes `addNode` or `pair:<position>`.
 /// `-VHDebugPreviewData YES` serves the preview nodes from PREVIEW DATA (`PreviewTransport`); with it,
 /// `-VHDebugVault <id>` selects a vault and `-VHDebugDeleteVault YES` opens its delete sheet; with `1:vaults`,
@@ -118,9 +120,7 @@ enum DebugSnapshot {
                 model.showAllRecoveryKeys()
             } else if let position = Int(parts[0]) {
                 model.selectNode(atPosition: position)
-                if parts.count > 1, parts[1] == "collapsed", model.nodes.indices.contains(position) {
-                    model.setPagesExpanded(false, for: model.nodes[position].id)
-                } else if parts.count > 1, let section = NodeSection(rawValue: parts[1]) { model.select(section) }
+                if parts.count > 1, let section = NodeSection(rawValue: parts[1]) { model.select(section) }
                 if parts.count > 2 {
                     let target = parts[2...].joined(separator: ":")
                     if let page = HealthPage(rawValue: target) {
@@ -130,6 +130,13 @@ enum DebugSnapshot {
                     }
                 }
             }
+        }
+        if let position = defaults.string(forKey: "VHDebugBrowse").flatMap({ Int($0) }), model.nodes.indices.contains(position) {
+            model.navigation.browse(model.nodes[position].id)
+        }
+        // What the list of servers says about each, which in the app the fleet monitor asks for.
+        if defaults.string(forKey: "VHDebugBrowse") != nil || defaults.string(forKey: "VHDebugSwitcher") != nil {
+            for node in model.nodes { if let pulse = model.pulse(for: node) { Task { await pulse.refresh() } } }
         }
         if let vault = defaults.string(forKey: "VHDebugOpenVault").flatMap({ Int64($0) }), let node = model.selectedNodeID {
             model.open(.vault(node, vault))
@@ -188,6 +195,12 @@ enum DebugSnapshot {
                     try? await Task.sleep(for: .milliseconds(700))
                     print("VHDebugState after click \(point):", state(model))
                 }
+            }
+            if defaults.string(forKey: "VHDebugSwitcher") != nil {
+                try? await Task.sleep(for: .seconds(1.5))
+                // A popover closes by itself in an app that isn't in front.
+                NSApp.activate(ignoringOtherApps: true)
+                model.openSwitcher()
             }
             if let keys = defaults.string(forKey: "VHDebugKeys") {
                 try? await Task.sleep(for: .seconds(1.5))
@@ -385,7 +398,8 @@ enum DebugSnapshot {
     private static func state(_ model: AppModel) -> String {
         let position = model.selectedNodeID.flatMap { id in model.nodes.firstIndex { $0.id == id } }
         return "all=\(model.showsAllNodes) node=\(position.map(String.init) ?? "none") "
-            + "open=\(model.nodePagesExpanded) page=\(model.selectedSection.rawValue) rows=\(rows().map(String.init) ?? "none")"
+            + "browsed=\(model.navigation.browsed.flatMap { id in model.nodes.firstIndex { $0.id == id } }.map(String.init) ?? "none") "
+            + "switcher=\(model.isSwitcherOpen) page=\(model.selectedSection.rawValue) rows=\(rows().map(String.init) ?? "none")"
     }
 
     /// How many rows or icons the page (or the sheet over it) lists, beside the sidebar.
