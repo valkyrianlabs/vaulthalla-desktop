@@ -20,17 +20,22 @@ extension View {
     /// A sheet on the panel colour, not the system's material, which takes its tint from the desktop picture.
     func vaulthallaSheet(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                          @ViewBuilder content: @escaping () -> some View) -> some View {
-        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().presentationBackground(Color.canvasRaised) }
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().presentationBackground { SheetSurface() } }
     }
 
     /// ``vaulthallaSheet(isPresented:onDismiss:content:)`` for one item.
     func vaulthallaSheet<Item: Identifiable>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                              @ViewBuilder content: @escaping (Item) -> some View) -> some View {
-        sheet(item: item, onDismiss: onDismiss) { content($0).presentationBackground(Color.canvasRaised) }
+        sheet(item: item, onDismiss: onDismiss) { content($0).presentationBackground { SheetSurface() } }
     }
 
     /// A table that is the page: its text starts where the page's title does, not at the sidebar's edge.
     func pageTable() -> some View { padding(.leading, Theme.pagePadding - 18) }
+}
+
+/// One step above the panels: a sheet has to read as its own window over a page in the same navy.
+private struct SheetSurface: View {
+    var body: some View { Color.canvasRaised.overlay(Color.surface2) }
 }
 
 /// Shows or hides the inspector beside a table. It opens with what is selected: an empty one only takes the table's room.

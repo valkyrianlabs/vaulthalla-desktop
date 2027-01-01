@@ -7,7 +7,7 @@ extension View {
     /// The New Vault sheet, presented from the Vaults toolbar. `onCreated` gets the vault the node made.
     func newVaultSheet(isPresented: Binding<Bool>, node: Node, queries: NodeQueries,
                        onCreated: @escaping (WsModel.Vault) -> Void) -> some View {
-        sheet(isPresented: isPresented) {
+        vaulthallaSheet(isPresented: isPresented) {
             NewVaultSheet(node: node, queries: queries, onCreated: onCreated)
         }
         #if DEBUG

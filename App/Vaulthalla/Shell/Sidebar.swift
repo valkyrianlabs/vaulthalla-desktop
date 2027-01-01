@@ -94,7 +94,7 @@ struct Sidebar: View {
         .listStyle(.sidebar)
         // The arrow keys walk the pages from the start, and no toolbar button wears the focus ring at launch.
         .focused($isListFocused)
-        .defaultFocus($isListFocused, true)
+        .task { isListFocused = true }
         .vaulthallaSelection(selection.wrappedValue)
         .scrollContentBackground(.hidden)
         .background { Color.rail.ignoresSafeArea() }

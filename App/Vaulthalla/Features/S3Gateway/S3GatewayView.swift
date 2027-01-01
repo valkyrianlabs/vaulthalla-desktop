@@ -47,6 +47,14 @@ private struct GatewayScreen: View {
     @State private var selectedKey: Int64?
     @State private var showsInspector = true
 
+    private var sectionPicker: some View {
+        Picker("Section", selection: $tab) {
+            ForEach(Tab.allCases) { Text($0.title).tag($0) }
+        }
+        .labelsHidden()
+        .fixedSize()
+    }
+
     var body: some View {
         let status = queries.query(Ws.S3.Gateway.Status.self)
         let credentials = queries.query(Ws.S3.Gateway.Credentials.List.self, .init(includeDisabled: true))
@@ -86,12 +94,11 @@ private struct GatewayScreen: View {
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 14)
 
-                Picker("Section", selection: $tab) {
-                    ForEach(Tab.allCases) { Text($0.title).tag($0) }
+                // Beside the inspector at the smallest window the segments don't fit: a menu then.
+                ViewThatFits(in: .horizontal) {
+                    sectionPicker.pickerStyle(.segmented)
+                    sectionPicker.pickerStyle(.menu)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.bottom, 14)
 

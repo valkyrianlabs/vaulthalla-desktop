@@ -160,24 +160,30 @@ private struct AccessScreen: View {
         }
     }
 
+    @ViewBuilder
+    private var pickers: some View {
+        Picker("Show", selection: $tab) {
+            ForEach(AccessTab.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+
+        if tab == .roles {
+            Picker("Role type", selection: $roleKind) {
+                ForEach(RoleKind.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+        }
+    }
+
     private var controls: some View {
         LeadingAndTrailing {
-            HStack(spacing: 14) {
-                Picker("Show", selection: $tab) {
-                    ForEach(AccessTab.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-
-                if tab == .roles {
-                    Picker("Role type", selection: $roleKind) {
-                        ForEach(RoleKind.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { pickers }
+                VStack(alignment: .leading, spacing: 8) { pickers }
             }
 
             if tab == .users, queries.query(Ws.Auth.Users.List.self).value?.users.contains(where: \.systemOnly) == true {
