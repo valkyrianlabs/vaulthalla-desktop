@@ -108,10 +108,18 @@ private struct KeyFocusFollower: NSViewRepresentable {
 
 /// Behind a row that draws its own focus ring, while it has the focus: brings the row into view when a key put it there.
 struct FocusReveal: NSViewRepresentable {
-    func makeNSView(context: Context) -> Probe { Probe() }
+    /// Without a key too.
+    var always = false
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.always = always
+        return probe
+    }
     func updateNSView(_ probe: Probe, context: Context) {}
 
     final class Probe: NSView {
+        var always = false
         private var isDone = false
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -120,7 +128,7 @@ struct FocusReveal: NSViewRepresentable {
             super.layout()
             guard !isDone, window != nil, !bounds.isEmpty else { return }
             isDone = true
-            guard NSApp.currentEvent?.type == .keyDown else { return }
+            guard always || NSApp.currentEvent?.type == .keyDown else { return }
             Task { [weak self] in
                 guard let self else { return }
                 scrollPages(toShow: bounds)

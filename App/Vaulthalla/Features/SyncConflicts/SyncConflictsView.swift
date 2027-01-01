@@ -101,7 +101,7 @@ private struct SyncConflictsScreen: View {
         }
         .observing(summary, polling: .seconds(60))
         .observing(list, polling: .seconds(60))
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter by Path or Vault")
+        .toolbarFilter($filter, prompt: "Filter by Path or Vault")
         .tableInspector(isShown: $showsInspector, subject: selection.isEmpty || rows.isEmpty ? nil : selection,
                         min: 340, ideal: 420, max: 620) {
             inspector(rows: rows)

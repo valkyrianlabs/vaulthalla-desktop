@@ -155,7 +155,7 @@ private struct MirrorListScreen: View {
             if !adding, MirrorDebugSheet.requested == "add", !linked.isEmpty, list.value != nil { adding = true }
         }
         #endif
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter Vaults")
+        .toolbarFilter($filter, prompt: "Filter Vaults")
         .frame(minWidth: 0, maxWidth: .infinity)
     }
 

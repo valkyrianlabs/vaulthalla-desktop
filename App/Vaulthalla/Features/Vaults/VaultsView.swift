@@ -101,7 +101,7 @@ private struct VaultsScreen: View {
         .task {
             if model.sessions != nil { await model.finderVaults.refresh() }
         }
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter Vaults")
+        .toolbarFilter($filter, prompt: "Filter Vaults")
         // Nothing to inspect without vaults.
         .tableInspector(isShown: $showsInspector, subject: rows.first { $0.id == selection }?.id) {
             inspector(rows: rows, finderEligible: finderEligible)

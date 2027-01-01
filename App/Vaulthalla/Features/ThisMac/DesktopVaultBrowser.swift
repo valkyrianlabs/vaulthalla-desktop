@@ -134,6 +134,7 @@ struct DesktopVaultBrowser: View {
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.fgSubtle)
                 TextField("Search This Vault", text: $query)
+                    .findField($query)
                     .textFieldStyle(.plain)
                     .disabled(tree == nil)
                 if !query.isEmpty {

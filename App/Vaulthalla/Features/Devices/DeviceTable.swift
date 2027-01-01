@@ -38,6 +38,7 @@ struct DeviceTable: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 TextField("Filter devices", text: $filter)
+                    .findField($filter)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 260)
                 if revokedCount > 0 {

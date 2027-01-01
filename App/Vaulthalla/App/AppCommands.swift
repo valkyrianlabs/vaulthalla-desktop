@@ -39,6 +39,7 @@ struct AppCommands: Commands {
             }
         }
 
+        FindCommands()
         PaletteCommands(model: model)
 
         // The visible screen refetches what it shows.

@@ -65,7 +65,7 @@ private struct OperationsBody: View {
     var reading: HealthReading
 
     @Environment(AppModel.self) private var model
-    @Environment(\.scrollToFailures) private var scrollToFailures
+    @Environment(\.failuresShown) private var failuresShown
     @State private var sort: DataSort? = DataSort(column: "when", ascending: false)
     @State private var selection: String?
 
@@ -120,7 +120,13 @@ private struct OperationsBody: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 SubHeading("Recent failures")
-                if let operation = focus?.operation { OpenedFailure(operation: operation, rows: rows, reading: reading) }
+                if let operation = focus?.operation {
+                    OpenedFailure(operation: operation, rows: rows, reading: reading)
+                        #if DEBUG
+                        // For tools/ui/sweep.sh: whether the page really went there.
+                        .onScrollVisibilityChange(threshold: 0.9) { print("VHDebugShown failure=\($0)") }
+                        #endif
+                }
                 DataTable(rows: rows, id: \.id, columns: Self.columns, sort: $sort, selection: $selection,
                           tone: { StatusTone(severity: $0.error.status) == .danger ? .danger : nil },
                           help: \.description, copyText: \.description,
@@ -132,9 +138,7 @@ private struct OperationsBody: View {
         .task(id: focus?.id) {
             guard let operation = focus?.operation else { return }
             selection = FailureRow.id(operation)
-            // After the page has scrolled to this part.
-            try? await Task.sleep(for: .milliseconds(450))
-            scrollToFailures()
+            failuresShown.wrappedValue = focus?.id
         }
     }
 
@@ -175,8 +179,8 @@ private struct OperationsBody: View {
 enum FailuresAnchor { case failures }
 
 extension EnvironmentValues {
-    /// Scrolls the page to the recent failures.
-    @Entry var scrollToFailures: () -> Void = {}
+    /// The link whose failed operation the page shows, for the page to scroll there.
+    @Entry var failuresShown: Binding<UUID?> = .constant(nil)
 }
 
 private struct FailureRow: Identifiable {

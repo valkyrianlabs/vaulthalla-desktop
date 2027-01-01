@@ -136,7 +136,7 @@ private struct LockboxesScreen: View {
         }
         .observing(list)
         .observing(session)
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter Lockboxes")
+        .toolbarFilter($filter, prompt: "Filter Lockboxes")
         .tableInspector(isShown: $showsInspector, subject: rows.first { $0.id == selection }?.id) {
             inspector(rows: rows)
         }

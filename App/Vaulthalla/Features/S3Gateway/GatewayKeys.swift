@@ -42,6 +42,7 @@ struct GatewayKeysTab: View {
                 Spacer(minLength: 0)
             } else {
                 TextField("Filter keys", text: $filter)
+                    .findField($filter)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 260)
                     .padding(.horizontal, Theme.pagePadding)

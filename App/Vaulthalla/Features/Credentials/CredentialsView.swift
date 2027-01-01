@@ -80,7 +80,7 @@ private struct CredentialsScreen: View {
         }
         .observing(list)
         .observing(vaults)
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter Credentials")
+        .toolbarFilter($filter, prompt: "Filter Credentials")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add Credential", systemImage: "plus") { sheet = .create }

@@ -126,6 +126,9 @@ private struct FindingTimelineRow: View {
     @Environment(AppModel.self) private var model
     @Environment(NodeQueries.self) private var queries
     @State private var showsRun = false
+    #if DEBUG
+    @State private var isRevealed = false
+    #endif
 
     var body: some View {
         if let run = row.moment.run, queries.hasHealthDrilldown {
@@ -140,9 +143,13 @@ private struct FindingTimelineRow: View {
                     }
                 }
                 #if DEBUG
+                // A popover waits until its row is in view, as it is for whoever clicks it.
+                .background { if isRevealed { FocusReveal(always: true).accessibilityHidden(true) } }
                 .task {
                     guard HealthScene.current == HealthScene.run else { return }
                     try? await Task.sleep(for: .seconds(2))
+                    isRevealed = true
+                    try? await Task.sleep(for: .milliseconds(300))
                     showsRun = true
                 }
                 #endif
