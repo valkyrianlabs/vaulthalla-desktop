@@ -21,7 +21,8 @@ import VHCore
         #expect(restored == selected)
         #expect(Set([selected, restored]).count == 1)
         let obsolete = try #require(RestorableSelection(rawValue: #"{"allNodes":false,"node":"node","section":"obsolete"}"#))
-        #expect(obsolete.nodePage(availableSections: [.overview]) == .section(.overview))
+        #expect(obsolete.nodePage(availableSections: [.overview]) == .allNodes)
+        #expect(RestorableSelection(rawValue: #"{"allNodes":false,"node":"node"}"#)?.nodePage(availableSections: [.overview]) == .section(.overview))
         #expect(RestorableSelection().nodePage(availableSections: [.overview]) == .allNodes)
     }
 

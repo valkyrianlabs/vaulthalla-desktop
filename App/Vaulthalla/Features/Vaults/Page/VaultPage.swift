@@ -12,6 +12,8 @@ struct VaultPageFocus: Equatable {
     var vaultID: Int64
     /// A row whose detail is open from the start.
     var check: VaultCheck?
+    /// The app opened on it, because it was there last.
+    var isLastPage = false
 }
 
 extension AppModel {
@@ -87,6 +89,10 @@ struct VaultPage: View {
             }
         }
         .onAppear { opened = focus.check }
+        // The app was last on it, and it is gone since: its server's vaults, and no word of an error nobody asked for.
+        .onChange(of: detail.error) { _, error in
+            if focus.isLastPage, vault == nil, case .notFound = error { model.vaultPage = nil }
+        }
         .onChange(of: model.inspectedFinding) { _, now in if now != nil { opened = nil } }
     }
 

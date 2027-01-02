@@ -15,8 +15,8 @@ extension AppModel {
     /// lists none of them. The Audit Trail also takes a role that may read it.
     func sections(for node: Node) -> [NodeSection] {
         let settled = nodeProtocol(for: node.id)
-        return NodeSection.allCases.filter {
-            switch $0 {
+        func has(_ section: NodeSection) -> Bool {
+            switch section {
             case .mirroredVaults: settled?.supports(command: .mirrorList) == .yes
             case .email: settled?.supports(command: .emailConfigGet) == .yes
             case .lockboxes: settled?.supports(capability: .lockbox) == .yes
@@ -25,6 +25,9 @@ extension AppModel {
             default: true
             }
         }
+        // Until the server has said what it has, the page that shows is one: the app opened on it, and it says it is connecting.
+        let shown = settled == nil && navigation.entered == node.id ? navigation.section : nil
+        return NodeSection.allCases.filter { $0 == shown || has($0) }
     }
 
     /// Shows one mirrored vault's detail on the node's Mirrored Vaults page.

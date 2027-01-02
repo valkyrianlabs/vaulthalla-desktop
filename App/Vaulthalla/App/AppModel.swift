@@ -36,6 +36,10 @@ final class AppModel {
         didSet { if oldValue, !isSwitcherOpen { switcherClosedAt = .now } }
     }
     @ObservationIgnored private var switcherClosedAt = Date.distantPast
+    @ObservationIgnored private let defaults: UserDefaults
+    /// The page this run opened on, and the one last remembered (``keepPage()``).
+    @ObservationIgnored private var openedOn: RestorableSelection?
+    @ObservationIgnored private var keptPage: RestorableSelection?
     /// No server's page shows: ``allNodesPage`` does.
     var showsAllNodes: Bool { navigation.isAway }
     /// What shows while no node's page does: Home (the opening page), the All Nodes overview, Recovery Keys across every
@@ -225,6 +229,7 @@ final class AppModel {
         // nothing.
         gates = Self.makeGates(defaults: defaults,
                                shareURL: keys == nil ? nil : AppLockShare.fileURL(besideRegistry: store.fileURL))
+        self.defaults = defaults
         credentialRole = store.role
         loadNodes()
         recoveryKeys.app = self
@@ -277,6 +282,7 @@ final class AppModel {
                 return try await lanes.testConnection()
             }
         }
+        openLastPage()
     }
 
     private static func makeGates(defaults: UserDefaults, shareURL: URL?) -> IdentityGates {
@@ -695,6 +701,7 @@ final class AppModel {
         case .protocolNegotiated(let settled):
             nodeProtocols[id] = settled
             queryStores[id]?.protocolChanged(settled)
+            leaveMissingPage(on: id)
         case .route(let route):
             routes[id] = route
             // Learning starts over when the class of route changes (a LAN estimate says nothing about a WAN route).
@@ -1204,26 +1211,72 @@ final class AppModel {
         }
     }
 
-    /// The part of the selection a window restores (`@SceneStorage`).
+    /// The page that shows: its server and section, or which page of no server.
     var restorableSelection: RestorableSelection {
-        get {
-            var selection = navigation.selection
-            if selection.allNodes, allNodesPage != .home {
-                selection.page = allNodesPage.rawValue
-                if allNodesPage == .cloud { selection.part = cloudSection.rawValue }
-            }
-            return selection
+        var selection = navigation.selection
+        if selection.allNodes, allNodesPage != .home {
+            selection.page = allNodesPage.rawValue
+            if allNodesPage == .cloud { selection.part = cloudSection.rawValue }
         }
-        set {
-            if let raw = newValue.node, node(withID: NodeID(rawValue: raw)) == nil {
-                Self.navigationLog.notice("Saved window node is no longer available")
-            }
-            guard !navigation.restore(newValue, among: nodes.map(\.id)) else { return }
-            // No server's page: the page it was on, where there still is one, or Home, the opening page.
-            let page = newValue.allNodes ? newValue.page.flatMap(AllNodesPage.init) ?? .home : .home
-            if page == .cloud, let section = newValue.part.flatMap(CloudSection.init) { cloudSection = section }
-            show(isOffered(page) ? page : .home)
+        return selection
+    }
+
+    // MARK: The page the app opens on
+
+    static let lastPageKey = "window.lastPage"
+
+    /// The page that shows, down to the page of the Overview or the vault.
+    var currentPage: RestorableSelection {
+        var page = restorableSelection
+        guard let server = navigation.entered else { return page }
+        switch page.section {
+        case .overview where healthPage != .summary: page.part = healthPage.rawValue
+        case .vaults: page.part = vaultPage.flatMap { $0.node == server ? String($0.vaultID) : nil }
+        default: break
         }
+        return page
+    }
+
+    /// Opens the page the app was last on, before there is a window to show another. It is the app's own to remember: macOS hands a
+    /// window's state back late, and with "Close windows when quitting an application" not at all. Home where there is nothing to
+    /// go back to: no such page or server any more.
+    private func openLastPage() {
+        if let saved = defaults.string(forKey: Self.lastPageKey).flatMap(RestorableSelection.init(rawValue:)) { open(saved) }
+        openedOn = currentPage
+        keptPage = openedOn
+    }
+
+    private func open(_ saved: RestorableSelection) {
+        guard navigation.restore(saved, among: nodes.map(\.id)) else {
+            if !saved.allNodes { Self.navigationLog.notice("The last page's server is gone") }
+            let page = saved.allNodes ? saved.page.flatMap(AllNodesPage.init) ?? .home : .home
+            if page == .cloud, let section = saved.part.flatMap(CloudSection.init) { cloudSection = section }
+            return show(isOffered(page) ? page : .home)
+        }
+        switch saved.section {
+        case .overview: healthPage = saved.part.flatMap(HealthPage.init) ?? .summary
+        case .vaults:
+            vaultPage = saved.part.flatMap { Int64($0) }.flatMap { vault in
+                navigation.entered.map { VaultPageFocus(node: $0, vaultID: vault, isLastPage: true) }
+            }
+        default: break
+        }
+    }
+
+    /// Remembers the page that shows. The one the app opened on is no news: a list of servers that couldn't be read for once opens
+    /// Home, and loses nothing.
+    func keepPage() {
+        let page = currentPage
+        guard page != keptPage else { return }
+        keptPage = page
+        defaults.set(page.rawValue, forKey: Self.lastPageKey)
+    }
+
+    /// The server said what it has. The page the app opened on may be gone from it: Home then, unless somebody went on from there.
+    private func leaveMissingPage(on id: NodeID) {
+        guard navigation.entered == id, currentPage == openedOn, case .unavailable(let section) = nodePage, section != .audit else { return }
+        Self.navigationLog.notice("The last page is gone from its server section=\(section.rawValue, privacy: .public)")
+        showHome()
     }
 }
 
