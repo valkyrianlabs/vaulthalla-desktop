@@ -39,11 +39,16 @@ public struct RestorableSelection: Codable, Hashable, RawRepresentable {
     public var allNodes = true
     public var node: String?
     public var section: NodeSection = .overview
+    /// Which page of no one server showed, by the app's own name for it, and which part of that page. nil: Home, or a server's page.
+    public var page: String?
+    public var part: String?
 
-    public init(allNodes: Bool = true, node: String? = nil, section: NodeSection = .overview) {
+    public init(allNodes: Bool = true, node: String? = nil, section: NodeSection = .overview, page: String? = nil, part: String? = nil) {
         self.allNodes = allNodes
         self.node = node
         self.section = section
+        self.page = page
+        self.part = part
     }
 
     public enum NodePage: Equatable {
@@ -69,23 +74,27 @@ public struct RestorableSelection: Codable, Hashable, RawRepresentable {
 
     // RawRepresentable's defaults compare the JSON strings, whose key order can vary.
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.allNodes == rhs.allNodes && lhs.node == rhs.node && lhs.section == rhs.section
+        lhs.allNodes == rhs.allNodes && lhs.node == rhs.node && lhs.section == rhs.section && lhs.page == rhs.page && lhs.part == rhs.part
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(allNodes)
         hasher.combine(node)
         hasher.combine(section)
+        hasher.combine(page)
+        hasher.combine(part)
     }
 
     // Spelled out: RawRepresentable would otherwise route Codable through `rawValue` and recurse.
-    private enum CodingKeys: String, CodingKey { case allNodes, node, section }
+    private enum CodingKeys: String, CodingKey { case allNodes, node, section, page, part }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         allNodes = try container.decodeIfPresent(Bool.self, forKey: .allNodes) ?? true
         node = try container.decodeIfPresent(String.self, forKey: .node)
         section = (try? container.decodeIfPresent(NodeSection.self, forKey: .section)) ?? .overview
+        page = try? container.decodeIfPresent(String.self, forKey: .page)
+        part = try? container.decodeIfPresent(String.self, forKey: .part)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -93,6 +102,8 @@ public struct RestorableSelection: Codable, Hashable, RawRepresentable {
         try container.encode(allNodes, forKey: .allNodes)
         try container.encodeIfPresent(node, forKey: .node)
         try container.encode(section, forKey: .section)
+        try container.encodeIfPresent(page, forKey: .page)
+        try container.encodeIfPresent(part, forKey: .part)
     }
 }
 

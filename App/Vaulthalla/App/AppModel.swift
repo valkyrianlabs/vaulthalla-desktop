@@ -1207,14 +1207,33 @@ final class AppModel {
     /// The part of the selection a window restores (`@SceneStorage`).
     var restorableSelection: RestorableSelection {
         get {
-            navigation.selection
+            var selection = navigation.selection
+            if selection.allNodes, allNodesPage != .home {
+                selection.page = allNodesPage.rawValue
+                if allNodesPage == .cloud { selection.part = cloudSection.rawValue }
+            }
+            return selection
         }
         set {
             if let raw = newValue.node, node(withID: NodeID(rawValue: raw)) == nil {
                 Self.navigationLog.notice("Saved window node is no longer available")
             }
-            // A window that showed no server's page opens on Home, the opening page, as one without a saved selection does.
-            if !navigation.restore(newValue, among: nodes.map(\.id)) { showHome() }
+            guard !navigation.restore(newValue, among: nodes.map(\.id)) else { return }
+            // No server's page: the page it was on, where there still is one, or Home, the opening page.
+            let page = newValue.allNodes ? newValue.page.flatMap(AllNodesPage.init) ?? .home : .home
+            if page == .cloud, let section = newValue.part.flatMap(CloudSection.init) { cloudSection = section }
+            show(isOffered(page) ? page : .home)
+        }
+    }
+}
+
+extension AppModel {
+    /// Whether this Mac has the page: some of them show only while something is switched on or linked.
+    private func isOffered(_ page: AllNodesPage) -> Bool {
+        switch page {
+        case .home, .overview, .recoveryKeys: true
+        case .cloud: cloud != nil
+        case .thisMacVaults: thisMacVaults != nil
         }
     }
 }
