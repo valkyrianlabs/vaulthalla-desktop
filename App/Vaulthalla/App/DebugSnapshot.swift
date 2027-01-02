@@ -85,6 +85,7 @@ import VHNodes
 /// `-VHDebugPalette <text>` opens the palette with that typed (`.` for nothing), `-VHDebugPaletteDown <rows>` goes down so far, and
 /// `-VHDebugPaletteServers none|away` shows it without a server, or with none of them connected (`PalettePreview`). Its picture goes to
 /// `<name>.palette.png`, and how long it took to gather and to search is printed.
+/// `-VHDebugKeepsPage YES` keeps the page that shows for the next launch, as the app without PREVIEW DATA does.
 /// `-VHDebugFrames YES` (any page, no snapshot needed) prints each live picture's frame rate to standard error.
 /// The window renders itself to the PNG (and the sheet to `<name>.sheet.png`, one over it to `<name>.sheet2.png`, a
 /// popover to `<name>.popover.png`), then the app exits. Glass can't be
