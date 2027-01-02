@@ -86,11 +86,15 @@ struct PaletteView: View {
 private struct PaletteSourceReader: View {
     var palette: PaletteController
     @Environment(AppModel.self) private var model
+    /// From the turn after the palette opened, which took everything itself: the first frame doesn't gather it twice.
+    @State private var isReading = false
 
     var body: some View {
-        if !model.lock.isLocked {
+        if isReading, !model.lock.isLocked {
             let source = model.paletteSource()
-            Color.clear.onChange(of: source) { _, now in palette.take(now) }
+            Color.clear.onChange(of: source, initial: true) { _, now in palette.take(now) }
+        } else {
+            Color.clear.task { isReading = true }
         }
     }
 }

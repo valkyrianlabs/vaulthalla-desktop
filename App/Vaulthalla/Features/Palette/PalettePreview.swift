@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import AppKit
 import VHHome
 
 /// DEBUG only: the palette's states for the sweep (`-VHDebugPalette`, DebugSnapshot). What it lists is the PREVIEW DATA the pages show.
@@ -12,8 +12,11 @@ enum PalettePreview {
         let gathered = clock.measure { source = model.paletteSource() }
         let indexed = clock.measure { index = PaletteIndex(PaletteCatalog.entries(source)) }
         let searched = clock.measure { _ = index.search(typed) }
+        // To the pixels: with the layout and the commit the run loop would do next.
         let opened = clock.measure { model.palette.open() }
-        print("VHDebugPalette \(index.entries.count) entries: gathered in \(gathered), indexed in \(indexed), searched in \(searched), opened in \(opened)")
+        let laidOut = clock.measure { NSApp.windows.first { $0 is PalettePanel }?.contentView?.layoutSubtreeIfNeeded() }
+        let committed = clock.measure { CATransaction.flush() }
+        print("VHDebugPalette \(index.entries.count) entries: gathered in \(gathered), indexed in \(indexed), searched in \(searched), opened in \(opened + laidOut + committed): shown \(opened), laid out \(laidOut), committed \(committed)")
         guard typed != "." else { return move(model) }
         model.palette.typed = typed
         try? await Task.sleep(for: .milliseconds(200))
