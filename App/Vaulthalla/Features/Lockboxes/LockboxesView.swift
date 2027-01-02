@@ -215,7 +215,8 @@ private struct LockboxesScreen: View {
                     LockboxGlyph(row: row)
                     Text(row.title)
                         .foregroundStyle(row.isLive ? Color.fg : Color.fgSubtle)
-                        .lineLimit(1)
+                        .lineLimit(3)
+                        .help(row.title)
                 }
                 .padding(.vertical, 3)
                 .accessibilityElement(children: .ignore)
@@ -245,6 +246,7 @@ private struct LockboxesScreen: View {
             TableColumn("Created", value: \.sortCreated) { row in
                 Text(LockboxDate.short(row.created))
                     .foregroundStyle(.fgMuted)
+                    .lineLimit(2)
                     .monospacedDigit()
             }
             .width(min: 78, ideal: 100)
@@ -253,7 +255,7 @@ private struct LockboxesScreen: View {
                 Label(row.opener.text, systemImage: row.opener.systemImage)
                     .labelStyle(.titleAndIcon)
                     .foregroundStyle(row.opensHere ? Color.fgMuted : Color.fgSubtle)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .help(row.opener.sentence)
             }
             .width(min: 112, ideal: 134)

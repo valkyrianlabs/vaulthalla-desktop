@@ -121,9 +121,10 @@ private struct CredentialsScreen: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.key.name.isEmpty ? "Credential \(row.id)" : row.key.name)
                                 .foregroundStyle(.fg)
-                            if !columns.contains(.signIn) { CredentialSignIn(row: row) }
+                                .lineLimit(3)
+                                .help(row.key.name)
+                            if !columns.contains(.signIn) { CredentialSignIn(row: row).lineLimit(1) }
                         }
-                        .lineLimit(1)
                     }
                     .padding(.vertical, 3)
                 }

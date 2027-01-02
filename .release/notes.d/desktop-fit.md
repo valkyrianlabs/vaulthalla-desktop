@@ -5,7 +5,8 @@
 - **No more cut-off words.** In a small window, Shares shows whole names, vaults and states, such as "Refused: no room". Mirrored
   Vaults says in full what each state means, at any size; where space is short, when a mirror was last confirmed stands under its link.
   A sync run's line says all it did, on a second line where it has to. Vaults shows every bucket and description in full, the buckets
-  under the vault's name where space is short, and Recovery Keys whole vault names.
+  under the vault's name where space is short, and Recovery Keys, Lockboxes, Sync
+  Conflicts, Credentials and the gateway's buckets whole names.
 - **Opens where you left it**, whatever macOS does with windows. Desktop remembers its page itself: the server and its page, down to the
   page of the Overview or the vault, or All Nodes, Recovery Keys and the others that belong to no one server. That page is there from the
   first moment, where Home used to flash by. If the server or the page is gone, Desktop opens
