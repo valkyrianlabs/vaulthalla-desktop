@@ -19,7 +19,7 @@ private func room(_ window: CGFloat, _ table: (some TableColumnSet).Type) -> CGF
         #expect(columns(ShareColumn.self, 980) == [.created, .lastAccess, .expires])
         #expect(columns(CredentialColumn.self, 980) == [.region, .signIn])
         #expect(columns(VaultColumn.self, 980) == [.created, .owner])
-        #expect(columns(MirrorColumn.self, 980) == [.server, .role])
+        #expect(columns(MirrorColumn.self, 980) == [.server, .role, .confirmed])
         #expect(columns(UserColumn.self, 980) == [.created, .email])
         #expect(columns(DeviceColumn.self, 980, without: [.owner]) == [.deviceID, .appVersion])
         #expect(columns(DeviceColumn.self, 980) == [.deviceID, .appVersion, .lastIP])

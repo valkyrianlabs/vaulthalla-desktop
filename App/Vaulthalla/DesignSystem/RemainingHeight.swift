@@ -65,6 +65,9 @@ private struct TableHeightProbe: NSViewRepresentable {
         private var clipObserver: (any NSObjectProtocol)?
         private var selection: (any NSObjectProtocol)?
         private var below: CGFloat = 0
+        /// Where the rows ended when their heights were last taken anew.
+        private var settledEnd: CGFloat = 0
+        private var settling: Task<Void, Never>?
         private var isDue = false
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -108,6 +111,35 @@ private struct TableHeightProbe: NSViewRepresentable {
                 below = max(below, min(table.frame.height - rowsEnd, 24))
             }
             changed?((rowsEnd + below + covered).rounded(.up))
+            if abs(rowsEnd - settledEnd) > 0.5 { settleSoon(table) }
+        }
+
+        /// Rows of several lines that come into view in one jump, while the table still grows, can keep the height another row had:
+        /// too short for their words, or with a gap below. Once the table rests, it measures them anew if one of them doesn't fit.
+        private func settleSoon(_ table: NSTableView) {
+            settling?.cancel()
+            settling = Task { [weak self, weak table] in
+                guard (try? await Task.sleep(for: .milliseconds(120))) != nil, let self, let table, table.numberOfRows == rows else { return }
+                if hasMisfits(table) {
+                    // Nothing less makes AppKit forget a height it has measured: not `noteHeightOfRows`, nor a new layout.
+                    table.usesAutomaticRowHeights = false
+                    table.usesAutomaticRowHeights = true
+                    table.layoutSubtreeIfNeeded()
+                }
+                settledEnd = table.rect(ofRow: rows - 1).maxY
+                measureSoon()
+            }
+        }
+
+        /// Whether a row in view is not as tall as its tallest cell.
+        private func hasMisfits(_ table: NSTableView) -> Bool {
+            guard table.usesAutomaticRowHeights else { return false }
+            var found = false
+            table.enumerateAvailableRowViews { view, _ in
+                let needed = (0..<view.numberOfColumns).compactMap { (view.view(atColumn: $0) as? NSView)?.fittingSize.height }.max() ?? 0
+                if needed > 0, abs(view.frame.height - needed) > 1 { found = true }
+            }
+            return found
         }
 
         /// On some pages AppKit lays a grey band behind the header, for rows to slide under. These never do, and the header has the
@@ -157,7 +189,8 @@ private struct TableHeightProbe: NSViewRepresentable {
 
         private func detach() {
             [observer, clipObserver, selection].forEach { $0.map(NotificationCenter.default.removeObserver) }
-            (observer, clipObserver, selection, table, below) = (nil, nil, nil, nil, 0)
+            settling?.cancel()
+            (observer, clipObserver, selection, table, below, settledEnd) = (nil, nil, nil, nil, 0, 0)
         }
     }
 }

@@ -238,12 +238,16 @@ private struct SharesScreen: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.title)
                                 .foregroundStyle(row.state == .revoked ? Color.fgSubtle : Color.fg)
+                                .lineLimit(3)
+                                .help(row.title)
+                            // Both of its ends; all of it is in the row's details.
                             Text(row.share.rootPath)
                                 .font(.secondaryCode)
                                 .foregroundStyle(.fgSubtle)
                                 .truncationMode(.middle)
+                                .lineLimit(1)
+                                .help(row.share.rootPath)
                         }
-                        .lineLimit(1)
                     }
                     .padding(.vertical, 3)
                 }
@@ -252,7 +256,8 @@ private struct SharesScreen: View {
                 TableColumn("Vault", value: \.sortVault) { row in
                     Text(row.vaultName)
                         .foregroundStyle(.fgMuted)
-                        .lineLimit(1)
+                        .lineLimit(3)
+                        .help(row.vaultName)
                 }
                 .sized(ShareColumn.vault)
 
@@ -264,7 +269,7 @@ private struct SharesScreen: View {
                             .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
                     }
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .help("\(row.accessTitle). Allows \(row.operations).")
                 }
                 .sized(ShareColumn.gives)
@@ -273,15 +278,15 @@ private struct SharesScreen: View {
                     HStack(spacing: 6) {
                         StatusSymbol(tone: row.trouble == nil ? row.state.tone : .warn)
                         VStack(alignment: .leading, spacing: 1) {
-                            // "Stopped by" and the server's name take two lines.
+                            // "Stopped by" and the server's name take two lines and more.
                             Text(row.trouble ?? row.state.label)
                                 .foregroundStyle(.fgMuted)
-                                .lineLimit(2)
+                                .lineLimit(4)
                             if !columns.contains(.expires), let expires = ShareDate.short(row.share.expiresAt) {
                                 Text(row.state == .active ? "until \(expires)" : expires)
                                     .foregroundStyle(.fgSubtle)
                                     .monospacedDigit()
-                                    .lineLimit(1)
+                                    .lineLimit(2)
                             }
                         }
                     }
@@ -315,7 +320,7 @@ private struct SharesScreen: View {
                                     .monospacedDigit()
                             }
                         }
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .help(row.refused.map { "\(ShareQuotaText.title($0, server: row.serverName)). \(ShareQuotaText.text($0))" }
                               ?? (row.downloadsAtLimit ? "The download limit is reached: further downloads are refused."
                                   : ShareTransferText.line(row.share.transfers) ?? ""))

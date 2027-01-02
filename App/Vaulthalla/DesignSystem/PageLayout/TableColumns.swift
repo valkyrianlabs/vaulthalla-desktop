@@ -98,17 +98,17 @@ nonisolated enum VaultColumn: TableColumnSet {
 nonisolated enum MirrorColumn: TableColumnSet {
     case vault, server, role, state, pending, confirmed, link
 
-    /// Both go under the vault's name.
-    static let givingWay: [Self] = [.server, .role]
+    /// The first two go under the vault's name, the last one under the link's state. What the state means needs the room most.
+    static let givingWay: [Self] = [.server, .role, .confirmed]
     /// Its page scrolls.
     static let scrollsRows = false
 
     var width: ColumnWidth {
         switch self {
         case .vault: .init(156, 212)
-        case .server: .init(78, 146, max: 224)
-        case .role: .init(96, 112, max: 146)
-        case .state: .init(166, 292)
+        case .server: .init(112, 146, max: 224)
+        case .role: .init(124, 130, max: 146)
+        case .state: .init(236, 380)
         case .pending: .init(60, 80, max: 100)
         case .confirmed: .init(100, 156, max: 202)
         case .link: .init(110, 124, max: 156)
