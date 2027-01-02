@@ -40,6 +40,8 @@ struct SyncRunStrip: View {
     @State private var opened: Int64?
     @State private var isLoadingOlder = false
     @State private var olderError: WsError?
+    /// The first marks come in along the axis; any later one comes by itself.
+    @State private var hasArrived = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -85,11 +87,13 @@ struct SyncRunStrip: View {
     }
 
     private func strip(now: Date, shown: WsModel.SyncRun, proxy: ScrollViewProxy) -> some View {
-        ScrollView(.horizontal) {
+        let runs = Array(history.runs.reversed())
+        return ScrollView(.horizontal) {
             HStack(alignment: .bottom, spacing: 2) {
-                ForEach(history.runs.reversed(), id: \.id) { run in
+                ForEach(Array(runs.enumerated()), id: \.element.id) { index, run in
                     SyncRunMark(run: run, state: run.state(clock: clock, now: now), isShown: run.id == shown.id,
                                 label: run.label(clock: clock, now: now)) { opened = run.id }
+                        .popsIn(at: index, of: runs.count, isArriving: !hasArrived)
                         .onHover { inside in
                             if inside { pointed = run.id } else if pointed == run.id { pointed = nil }
                         }
@@ -101,6 +105,7 @@ struct SyncRunStrip: View {
                 }
             }
             .padding(.vertical, 2)
+            .onAppear { hasArrived = true }
         }
         .defaultScrollAnchor(.trailing)
         // The anchor lets go when the strip gets narrower after it was laid out, as beside a scroll bar that comes late: the newest

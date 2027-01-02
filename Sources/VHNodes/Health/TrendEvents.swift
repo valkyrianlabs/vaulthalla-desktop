@@ -41,9 +41,9 @@ public struct TrendEvents: Sendable, Hashable {
         rows = moments.reduce(into: []) { FindingTimeline.add($1, to: &$0) }
     }
 
-    /// The one that stands where somebody points, as far as a hundredth of the window away.
-    public static func moment(at date: Date, of moments: [HealthMoment], in window: ClosedRange<Date>) -> HealthMoment? {
-        let reach = window.upperBound.timeIntervalSince(window.lowerBound) / 100
+    /// The one that stands where somebody points, as far as a hundredth of the window away, or `around` where that is more.
+    public static func moment(at date: Date, of moments: [HealthMoment], in window: ClosedRange<Date>, around: TimeInterval = 0) -> HealthMoment? {
+        let reach = max(window.upperBound.timeIntervalSince(window.lowerBound) / 100, around)
         return moments.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
             .flatMap { abs($0.date.timeIntervalSince(date)) <= reach ? $0 : nil }
     }

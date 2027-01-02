@@ -1,3 +1,4 @@
+import AppKit
 import Charts
 import SwiftUI
 import VHContract
@@ -40,7 +41,7 @@ struct ServerTrendsSection: View {
         .onChange(of: trends.value?.stats?.checkedAt, initial: true) {
             let place = UserDefaults.standard.double(forKey: "VHDebugCrosshair")
             guard place > 0, let window = trends.value?.stats.map(DayTrends.window) else { return }
-            crosshair.date = window.lowerBound.addingTimeInterval(place * window.upperBound.timeIntervalSince(window.lowerBound))
+            crosshair.mark(window.lowerBound.addingTimeInterval(place * window.upperBound.timeIntervalSince(window.lowerBound)), isExact: false)
         }
         #endif
     }
@@ -54,7 +55,46 @@ struct ServerTrendsSection: View {
 /// Where the pointer stands in time, for every chart of a page: pointing at one reads them all.
 @Observable
 final class TrendCrosshair {
-    var date: Date?
+    private(set) var date: Date?
+    /// A time of its own, such as an event's: charts mark it where it is and not at their nearest sample.
+    private(set) var isExact = false
+    @ObservationIgnored private var detents = SampleDetents()
+    @ObservationIgnored private let start = ContinuousClock.now
+
+    /// The pointer over a chart: it snaps to the chart's samples, and the trackpad says so.
+    func point(at date: Date?, of series: [HealthTrend], in window: ClosedRange<Date>) {
+        let sample = date.flatMap { HealthTrend.sample(at: $0, of: series, in: window) }
+        if detents.move(to: sample, now: .now - start) {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .drawCompleted)
+        }
+        mark(sample ?? date, isExact: false)
+    }
+
+    func mark(_ date: Date?, isExact: Bool = true) {
+        if self.isExact != isExact { self.isExact = isExact }
+        if self.date != date { self.date = date }
+    }
+
+    /// Where it stands in a chart, whose samples may be others than those of the one under the pointer.
+    func place(of series: [HealthTrend], in window: ClosedRange<Date>) -> Date? {
+        guard let date, !isExact else { return date }
+        return HealthTrend.sample(at: date, of: series, in: window) ?? date
+    }
+}
+
+/// The crosshair's line, which goes to the next sample in 80 ms. `x`: from the left of the plot.
+struct CrosshairRule: View {
+    var x: CGFloat
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.lineStrong)
+            .frame(width: 1)
+            .offset(x: x - 0.5)
+            .animation(Motion.move(.instant), value: x)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
 extension EnvironmentValues {
@@ -155,17 +195,20 @@ struct TrendChart: View {
     var isNamed = true
 
     @Environment(\.trendCrosshair) private var shared
-    @State private var own: Date?
+    @State private var own = TrendCrosshair()
 
-    private var selected: Date? { shared == nil ? own : shared?.date }
+    private var crosshair: TrendCrosshair { shared ?? own }
+
+    private var selected: Date? { crosshair.place(of: series, in: span) }
 
     private var pointing: Binding<Date?> {
-        Binding(get: { selected }, set: { if let shared { shared.date = $0 } else { own = $0 } })
+        Binding(get: { crosshair.date }, set: { crosshair.point(at: $0, of: series, in: span) })
     }
 
     var body: some View {
         let unit = series.first?.unit ?? ""
         let bars = bars
+        let selected = selected
         VStack(alignment: .leading, spacing: 6) {
             // The moment under the pointer keeps its place while there is none, so pointing never moves the chart.
             ViewThatFits(in: .horizontal) {
@@ -206,11 +249,6 @@ struct TrendChart: View {
                         }
                     }
                 }
-                if let selected {
-                    RuleMark(x: .value("Selected", selected))
-                        .foregroundStyle(Color.lineStrong)
-                        .lineStyle(StrokeStyle(lineWidth: 1))
-                }
             }
             .chartXScale(domain: span)
             // What happened has the foot of the chart to itself.
@@ -239,10 +277,15 @@ struct TrendChart: View {
             }
             .chartOverlay { chart in
                 GeometryReader { space in
-                    if !moments.isEmpty, let plot = chart.plotFrame.map({ space[$0] }) {
-                        MomentLane(moments: moments) { span.contains($0) ? chart.position(forX: $0) : nil }
-                            .frame(width: plot.width, height: MomentLane.height)
-                            .offset(x: plot.minX, y: plot.maxY - MomentLane.height)
+                    if let plot = chart.plotFrame.map({ space[$0] }) {
+                        if let selected, let x = chart.position(forX: selected) {
+                            CrosshairRule(x: x).frame(height: plot.height).offset(x: plot.minX, y: plot.minY)
+                        }
+                        if !moments.isEmpty {
+                            MomentLane(moments: moments) { span.contains($0) ? chart.position(forX: $0) : nil }
+                                .frame(width: plot.width, height: MomentLane.height)
+                                .offset(x: plot.minX, y: plot.maxY - MomentLane.height)
+                        }
                     }
                 }
             }
@@ -268,12 +311,15 @@ struct TrendChart: View {
     private var moment: some View {
         // What stands in the lane there is named with it.
         Text(([(selected ?? .now).formatted(date: .abbreviated, time: .shortened)]
-            + [selected.flatMap { TrendEvents.moment(at: $0, of: moments, in: span)?.title }].compactMap(\.self)).joined(separator: " · "))
+            + [selected.flatMap { TrendEvents.moment(at: $0, of: moments, in: span, around: around)?.title }].compactMap(\.self)).joined(separator: " · "))
             .monospacedDigit()
             .lineLimit(1)
             .opacity(selected == nil ? 0 : 1)
             .accessibilityHidden(selected == nil)
     }
+
+    /// Half a bar, where there are bars: what happened in its time belongs to it.
+    private var around: TimeInterval { bars.first.map { $0.to.timeIntervalSince($0.from) / 2 } ?? 0 }
 
     private var span: ClosedRange<Date> {
         if let window { return window }
@@ -422,7 +468,7 @@ private struct TrendEventList: View {
                     .font(.secondaryText)
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
-                    .onHover { crosshair?.date = $0 ? row.moment.date : nil }
+                    .onHover { crosshair?.mark($0 ? row.moment.date : nil) }
                     .help(row.moment.detail ?? "")
                     .accessibilityElement(children: .combine)
                 }
