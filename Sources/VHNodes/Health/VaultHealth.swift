@@ -183,7 +183,7 @@ public struct VaultHealth: Sendable, Hashable {
 
     /// `reachable: false`: the last readings stand, but nothing is known about the state now.
     public init(_ subject: Subject, _ readings: VaultReadings, findings: HealthFindings? = nil, syncing: String? = nil,
-                reachable: Bool = true, updatedAt: Date? = nil, words: VaultWords = .init()) {
+                reachable: Bool = true, isConnecting: Bool = false, updatedAt: Date? = nil, words: VaultWords = .init()) {
         let about = findings?.findings ?? []
         let found = Dictionary(grouping: about) { VaultCheck($0.check) }
         let rows = readings.isDenied ? [] : VaultCheck.allCases.compactMap { check -> VaultCheckRow? in
@@ -204,7 +204,7 @@ public struct VaultHealth: Sendable, Hashable {
         self.rows = rows
         isDenied = readings.isDenied
         guard reachable else {
-            headline = .unreachable(last: updatedAt, now: words.now)
+            headline = .unreachable(last: updatedAt, isConnecting: isConnecting, now: words.now)
             return
         }
         headline = Self.headline(subject, rows, about, found)

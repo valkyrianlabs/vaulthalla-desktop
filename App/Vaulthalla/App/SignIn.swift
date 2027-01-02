@@ -64,7 +64,7 @@ extension AppModel {
     private func revokeThisMac(_ target: SignOut.Target) async throws {
         while true {
             guard let node = node(withID: target.node) else { return }
-            if status(for: node) == .online, let queries = queries(for: target.node) {
+            if isConnected(node), let queries = queries(for: target.node) {
                 switch await queries.perform(Ws.Device.Revoke.self, .init(deviceID: target.deviceID)) {
                 case .success: return
                 case .failure(let error): throw error

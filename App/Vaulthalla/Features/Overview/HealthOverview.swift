@@ -74,8 +74,10 @@ struct HealthHeader: View {
             if let detail = headline.detail { Text(detail).foregroundStyle(.fgMuted) }
             if let version = model.nodeProtocol(for: node.id)?.serverVersion { Text("Version \(version)") }
             if let uptime = reading.uptime { Text("Up \(uptime)") }
-            if reading.isReachable, let at = reading.updatedAt {
+            if reading.isCurrent, let at = reading.updatedAt {
                 LiveMarker(help: "Updated \(at.formatted(date: .omitted, time: .standard)). Refreshes on its own while this page is open.")
+            } else if reading.isReachable, let at = reading.updatedAt {
+                LateReading(at: at)
             } else if model.canTestConnection(for: node.id) {
                 Button("Try Again") {
                     model.testConnection(for: node.id)

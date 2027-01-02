@@ -284,6 +284,47 @@ import VHCore
         }
     }
 
+    /// Worth: the page saying "Can't reach the server" beside a switcher that says it is online, or one slow answer among
+    /// others putting a server that talks offline.
+    @Test func aConnectedServerThatGivesNoAnswerIsAway() async throws {
+        try await withStore { store, node, _ in
+            node.answer("storage.vault.list") { _ in .fail(.timeout) }
+            node.answer("stats.dashboard.severity") { _ in .refuse("Permission denied", code: "denied") }
+            let list = store.query(Ws.Storage.Vault.List.self), severity = store.query(Ws.Stats.Dashboard.Severity.self)
+            #expect(store.reach == .answers)
+            await list.refresh()
+            #expect(store.reach == .away)
+            #expect(store.isConnected)
+            // A refusal is an answer.
+            await severity.refresh()
+            #expect(store.reach == .answers)
+            // Another answer came while this one was waited for.
+            let gate = Beacon()
+            node.answer("storage.vault.list", gate: gate) { _ in .fail(.timeout) }
+            let waiting = Task { await list.refresh() }
+            #expect(await node.received("storage.vault.list", count: 2).wait())
+            await severity.refresh()
+            gate.fire()
+            await waiting.value
+            #expect(list.error == .timeout)
+            #expect(store.reach == .answers)
+        }
+    }
+
+    /// Worth: a server that is being connected to again shown as lost, or as silent for what the last connection didn't answer.
+    @Test func theConnectionTellsTheRest() async throws {
+        try await withStore { store, node, _ in
+            node.answer("storage.vault.list") { _ in .fail(.timeout) }
+            await store.query(Ws.Storage.Vault.List.self).refresh()
+            store.connectionChanged(online: false, connecting: true)
+            #expect(store.reach == .connecting)
+            store.connectionChanged(online: false)
+            #expect(store.reach == .away)
+            store.connectionChanged(online: true)
+            #expect(store.reach == .answers)
+        }
+    }
+
     /// Worth: a confirmation the view already took is answered without asking; any other is asked, and accepting
     /// resends the payload with every acceptance so far.
     @Test func confirmationRoundTrip() async throws {

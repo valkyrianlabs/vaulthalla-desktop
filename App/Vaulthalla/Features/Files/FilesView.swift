@@ -538,7 +538,7 @@ private struct FilesScreen: View {
         if problem == nil, listing.value?.entry.store == WsModel.FsEntryBase.Store.cloud { CloudFolderLine() }
         if problem == nil, let error = listing.refreshError ?? (queries.isConnected ? nil : WsError.disconnected),
            let at = listing.updatedAt {
-            StaleBanner(node: node, updatedAt: at, refreshError: error, connected: queries.isConnected)
+            StaleBanner(node: node, updatedAt: at, refreshError: error, connected: queries.reach == .answers)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
         }

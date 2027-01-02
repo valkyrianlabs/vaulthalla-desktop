@@ -18,7 +18,8 @@ struct NodeArt: View {
 
     var body: some View {
         let server = model.homeServer(node)
-        let isLit = isLit && isReachable
+        // As the switcher and the page's badge say it; the map gives a server that just went a moment more.
+        let isLit = isLit && isReachable && model.status(for: node) == .online
         ArtBackdrop(plate: .midnightGate, tint: HeaderArt.Tint(nodeID: node.serverNodeID ?? node.id.rawValue),
                     state: isLit ? HomeRealm.state(of: server.server) : .offline,
                     bytesPerSecond: isLit ? HomeRealm.bytesPerSecond(of: server) : 0, returns: returns.count, scroll: scroll)

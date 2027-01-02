@@ -671,7 +671,7 @@ final class AppModel {
                 offlineReasons[id] = nil
                 nodesNeedingPairing.remove(id)
             }
-            queryStores[id]?.connectionChanged(online: status == .online)
+            queryStores[id]?.connectionChanged(online: status == .online, connecting: status == .connecting)
             // Each connection subscribes to health.changed anew (where the node has it); a drop falls back to polling.
             pulses[id]?.connectionChanged(online: status == .online)
             // The sync feed follows without a window too: the menu bar panel shows running uploads.
@@ -755,7 +755,8 @@ final class AppModel {
 
     /// Why a node's session is offline, when it said.
     func offlineReason(for id: NodeID) -> String? {
-        liveStatus[id] == .offline ? offlineReasons[id] : nil
+        if isSilent(id) { return "The server doesn't answer." }
+        return liveStatus[id] == .offline ? offlineReasons[id] : nil
     }
 
     private static func message(for error: any Error) -> String {
@@ -778,7 +779,7 @@ final class AppModel {
         guard let sessions, sessions.session(for: id) != nil else { return nil }
         let made = NodeQueries(transport: SessionTransport { [weak sessions] in sessions?.session(for: id) })
         made.isActive = isAppActive
-        made.connectionChanged(online: liveStatus[id] == .online)
+        made.connectionChanged(online: liveStatus[id] == .online, connecting: liveStatus[id] == .connecting)
         made.protocolChanged(nodeProtocols[id])
         queryStores[id] = made
         return made
@@ -789,7 +790,7 @@ final class AppModel {
     /// node isn't available instead, also for a node whose protocol this build doesn't speak.
     func liveQueries(for node: Node) -> NodeQueries? {
         if incompatibility(for: node) != nil { return nil }
-        switch status(for: node) {
+        switch connection(of: node) {
         case .online:
             return queries(for: node.id)
         case .connecting, .offline:
@@ -825,7 +826,7 @@ final class AppModel {
     /// The menu bar icon's sync sign, over every node that isn't muted (as the rest of the icon). Reading the node's
     /// connection first also has the icon look again when one comes online: `syncFeed(for:)` alone is not observed.
     var syncSign: SyncSign? {
-        SyncSign.of(nodes.filter { liveStatus[$0.id] == .online && !preferences.isMuted($0.id) }
+        SyncSign.of(nodes.filter { status(for: $0) == .online && !preferences.isMuted($0.id) }
             .compactMap { syncFeed(for: $0.id)?.sign })
     }
 
@@ -894,10 +895,10 @@ final class AppModel {
 
     var canRefreshVisible: Bool {
         if showsAllNodes {
-            return [.home, .overview].contains(allNodesPage) && nodes.contains { status(for: $0) == .online }
+            return [.home, .overview].contains(allNodesPage) && nodes.contains(where: isConnected)
         }
         guard let node = selectedNode else { return false }
-        return status(for: node) == .online
+        return isConnected(node)
     }
 
     #if DEBUG
@@ -927,7 +928,18 @@ final class AppModel {
 
     // MARK: - Connection status
 
+    /// How this Mac stands with the node, for everything that says so. A server that keeps its connection and gives no answer
+    /// (``NodeQueries/reach``) is offline to whoever looks at it.
     func status(for node: Node) -> NodeConnectionStatus {
+        isSilent(node.id) ? .offline : connection(of: node)
+    }
+
+    /// Whether the node can be asked, silent or not: asking is how a silent one is found to be back.
+    func isConnected(_ node: Node) -> Bool { connection(of: node) == .online }
+
+    private func isSilent(_ id: NodeID) -> Bool { liveStatus[id] == .online && queries(for: id)?.reach == .away }
+
+    private func connection(of node: Node) -> NodeConnectionStatus {
         liveStatus[node.id] ?? NodeConnectionStatus(resting: node.pairing)
     }
 

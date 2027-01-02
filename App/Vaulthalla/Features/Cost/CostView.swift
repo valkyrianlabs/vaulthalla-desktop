@@ -106,7 +106,7 @@ private struct CostScreen: View {
                     Spacer(minLength: 0)
                 case .loaded(let value, let at):
                     StaleBanner(node: node, updatedAt: at, refreshError: status.refreshError,
-                                connected: queries.isConnected)
+                                connected: queries.reach == .answers)
                         .padding(.horizontal, Theme.pagePadding)
                         .padding(.bottom, 8)
 

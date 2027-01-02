@@ -38,8 +38,9 @@ private enum HealthSeverity {
         (stats.unattendedErrorCount ?? stats.errorCount, stats.unattendedWarningCount ?? stats.warningCount)
     }
 
-    static func issues(_ query: NodeQuery<Ws.Stats.Dashboard.Severity>) -> (count: Int64, tone: StatusTone)? {
-        guard query.error == nil, let stats = query.value?.stats else { return nil }
+    /// Nothing while the server is away: what it last counted isn't how it is.
+    static func issues(_ query: NodeQuery<Ws.Stats.Dashboard.Severity>, _ model: AppModel, _ node: Node) -> (count: Int64, tone: StatusTone)? {
+        guard model.status(for: node) == .online, query.error == nil, let stats = query.value?.stats else { return nil }
         let counts = counts(stats)
         guard counts.errors + counts.warnings > 0 else { return nil }
         return (counts.errors + counts.warnings, counts.errors > 0 ? .danger : .warn)
@@ -54,7 +55,7 @@ private struct HealthSidebarBadge: ViewModifier {
 
     func body(content: Content) -> some View {
         if isOverview, let query = HealthSeverity.query(model, node) {
-            let issues = HealthSeverity.issues(query)
+            let issues = HealthSeverity.issues(query, model, node)
             content
                 .badge(issues.map { Text("\(Image(systemName: $0.tone.symbol)) \(min($0.count, 999))").foregroundStyle($0.tone.color) })
                 .task(id: Key(query: ObjectIdentifier(query), polls: HealthSeverity.polls(query) != nil)) {
@@ -93,7 +94,7 @@ struct NodeHealthPill: View {
             }
         } else if let query = HealthSeverity.query(model, node) {
             Group {
-                if let stats = query.value?.stats, HealthSeverity.issues(query) != nil {
+                if let stats = query.value?.stats, HealthSeverity.issues(query, model, node) != nil {
                     let counts = HealthSeverity.counts(stats)
                     HealthCountPill(node: node, page: nil, errors: counts.errors, warnings: counts.warnings)
                 }

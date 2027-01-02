@@ -49,7 +49,7 @@ struct GroupsPane: View {
                 .padding(.horizontal, Theme.pagePadding)
                 Spacer(minLength: 0)
             case .loaded(let value, let at):
-                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.isConnected)
+                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.reach == .answers)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 12)
                 if value.groups.isEmpty {

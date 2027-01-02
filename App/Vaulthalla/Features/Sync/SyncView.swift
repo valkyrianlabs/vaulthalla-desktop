@@ -411,7 +411,7 @@ private struct SyncSignMark: ViewModifier {
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
-        if isSync, let sign = model.syncFeed(for: node.id)?.sign {
+        if isSync, model.status(for: node) == .online, let sign = model.syncFeed(for: node.id)?.sign {
             content
                 // A gap around the sign, so it reads against the symbol. Cut by a path: a blended mask took the whole
                 // symbol with it in the sidebar's own rendering.
@@ -453,9 +453,10 @@ private struct SyncBadge: ViewModifier {
 
     func body(content: Content) -> some View {
         if isSync {
-            let feed = model.syncFeed(for: node.id)
+            // What was under way when the server went out of reach is nothing to report.
+            let isHere = model.status(for: node) == .online, feed = isHere ? model.syncFeed(for: node.id) : nil
             let outside = model.liveQueries(for: node).flatMap { OutsideChangesPanel.query($0) }
-            let waiting = outside?.error == nil ? outside?.value?.events.count ?? 0 : 0
+            let waiting = isHere && outside?.error == nil ? outside?.value?.events.count ?? 0 : 0
             content
                 .badge(feed?.badge.map { Text($0).monospacedDigit() } ?? (waiting > 0 ? Text(waiting.formatted()).monospacedDigit() : nil))
                 .help(feed?.sign?.text ?? (waiting > 0 ? "Changed outside Vaulthalla: \(waiting.formatted()) to look at" : ""))

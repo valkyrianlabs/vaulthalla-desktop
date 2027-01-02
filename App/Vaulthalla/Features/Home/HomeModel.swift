@@ -221,7 +221,7 @@ struct HomeFreshness: View {
 
     var body: some View {
         ForEach(model.nodes) { node in
-            if model.status(for: node) == .online, let queries = model.liveQueries(for: node) {
+            if model.isConnected(node), let queries = model.liveQueries(for: node) {
                 OneNode(node: node, queries: queries)
             }
         }

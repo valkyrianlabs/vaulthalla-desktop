@@ -194,7 +194,7 @@ private struct AuditScreen: View {
             Spacer(minLength: 0)
         } else {
             if let at = newest.updatedAt {
-                StaleBanner(node: node, updatedAt: at, refreshError: newest.refreshError, connected: queries.isConnected)
+                StaleBanner(node: node, updatedAt: at, refreshError: newest.refreshError, connected: queries.reach == .answers)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, !queries.isConnected || newest.refreshError != nil ? 10 : 0)
             }

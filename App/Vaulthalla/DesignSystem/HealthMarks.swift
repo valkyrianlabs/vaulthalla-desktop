@@ -140,6 +140,16 @@ struct Placeholder: View {
     }
 }
 
+/// In place of ``LiveMarker`` while the server is there and its latest figures are not.
+struct LateReading: View {
+    var at: Date
+
+    var body: some View {
+        Text("Last reading \(at.formatted(date: .omitted, time: .shortened))")
+            .help("The latest refresh didn't come through. It is tried again on its own.")
+    }
+}
+
 /// The page follows the server as it goes. The one thing that keeps moving, and only in front of somebody: it is still in a
 /// window that isn't active, under Reduce Motion and while the Mac saves power.
 struct LiveMarker: View {

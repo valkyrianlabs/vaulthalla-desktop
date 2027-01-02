@@ -109,7 +109,7 @@ struct VaultPage: View {
         let round = model.syncFeed(for: node.id)?.running.first { $0.vaultID == vault.id }?.round
         return VaultHealth(reader.subject, readings(reader), findings: reader.findings,
                            syncing: round.map { ["Syncing now", $0.timeLeftText].compactMap(\.self).joined(separator: ", ") },
-                           reachable: reader.isReachable, updatedAt: reader.updatedAt)
+                           reachable: reader.isReachable, isConnecting: queries.reach == .connecting, updatedAt: reader.updatedAt)
     }
 
     // MARK: The page
@@ -296,9 +296,11 @@ private struct VaultPageHeader: View {
             Text(node.displayName)
             Text(VaultRow(vault: vault).storageLabel)
             if let buckets = vault.bucketsText { Text(buckets).truncationMode(.middle).help(buckets) }
-            if reader.isReachable, let at = reader.updatedAt {
+            if reader.isCurrent, let at = reader.updatedAt {
                 LiveMarker(help: "Updated \(at.formatted(date: .omitted, time: .standard)). Refreshes on its own while this page is open.")
                     .fixedSize()
+            } else if reader.isReachable, let at = reader.updatedAt {
+                LateReading(at: at).fixedSize()
             } else if !reader.isReachable, model.canTestConnection(for: node.id) {
                 Button("Try Again") {
                     model.testConnection(for: node.id)

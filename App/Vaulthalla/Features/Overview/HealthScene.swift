@@ -30,9 +30,9 @@ nonisolated enum HealthScene: String {
     }
 
     static func hold(_ command: WsCommand) async throws(WsError) {
-        guard isHealth(command) else { return }
         switch current {
-        case .loading: try? await Task.sleep(for: .seconds(600))
+        case .loading where isHealth(command): try? await Task.sleep(for: .seconds(600))
+        // Nothing at all comes from it.
         case .unreachable where hasMoved, .returned where hasMoved: throw .timeout
         default: break
         }
