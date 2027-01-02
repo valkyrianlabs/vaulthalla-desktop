@@ -33,7 +33,20 @@ struct ArtHeader<Content: View, Backdrop: View>: View {
 extension View {
     /// A button over the picture: its own ground under it, so its words read over the bright parts too.
     func onArt() -> some View {
-        background(Color.canvasRaised.opacity(0.8), in: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous))
+        modifier(ArtGround(color: .canvasRaised, opacity: 0.8, shape: RoundedRectangle(cornerRadius: Theme.radiusControl, style: .continuous)))
+    }
+}
+
+/// The ground under what stands on a picture; nothing shows through it under Reduce Transparency.
+private struct ArtGround<Ground: Shape>: ViewModifier {
+    var color: Color
+    var opacity: Double
+    var shape: Ground
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        content.background(color.opacity(reduceTransparency && opacity > 0 ? 1 : opacity), in: shape)
     }
 }
 
@@ -94,7 +107,7 @@ struct ArtBackdrop: View {
 extension View {
     /// Badges and buttons on a picture, which may be bright behind them.
     func onArt(_ isOnArt: Bool = true) -> some View {
-        background(Color.canvas.opacity(isOnArt ? 0.78 : 0), in: Capsule())
+        modifier(ArtGround(color: .canvas, opacity: isOnArt ? 0.78 : 0, shape: Capsule()))
     }
 
     /// Tells `scroll` how far this scroll view has gone, in steps the picture can show.
