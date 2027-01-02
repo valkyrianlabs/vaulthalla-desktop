@@ -252,7 +252,7 @@ struct PaletteFreshness: View {
         Group {
             if isSettled || model.palette.isOpen {
                 ForEach(model.nodes) { node in
-                    if model.status(for: node) == .online, let queries = model.liveQueries(for: node) {
+                    if model.isConnected(node), let queries = model.liveQueries(for: node) {
                         OneServer(queries: queries, people: model.lock.sensitiveViewsOpen)
                     }
                 }

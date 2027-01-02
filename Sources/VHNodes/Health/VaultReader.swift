@@ -69,13 +69,10 @@ public struct VaultReader {
     public func hasTrend(_ check: VaultCheck) -> Bool { check != .sync || subject.hasBucket }
 
     /// Whether what is shown is what the server says now.
-    public var isReachable: Bool {
-        guard queries.isConnected else { return false }
-        return switch base.refreshError ?? base.error {
-        case .disconnected, .timeout, .cancelled: false
-        default: true
-        }
-    }
+    public var isReachable: Bool { queries.reach == .answers }
+
+    /// Whether the latest figures came: one answer can be late while the server gives others.
+    public var isCurrent: Bool { isReachable && base.refreshError == nil }
 
     public var updatedAt: Date? { base.updatedAt ?? activity.updatedAt }
 

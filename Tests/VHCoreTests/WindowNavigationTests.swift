@@ -21,8 +21,21 @@ import VHCore
         #expect(restored == selected)
         #expect(Set([selected, restored]).count == 1)
         let obsolete = try #require(RestorableSelection(rawValue: #"{"allNodes":false,"node":"node","section":"obsolete"}"#))
-        #expect(obsolete.nodePage(availableSections: [.overview]) == .section(.overview))
+        #expect(obsolete.nodePage(availableSections: [.overview]) == .allNodes)
+        #expect(RestorableSelection(rawValue: #"{"allNodes":false,"node":"node"}"#)?.nodePage(availableSections: [.overview]) == .section(.overview))
         #expect(RestorableSelection().nodePage(availableSections: [.overview]) == .allNodes)
+    }
+
+    /// Worth: All Nodes and Recovery Keys reopening as Home, or a window an older version saved that opens nothing.
+    @Test func aPageOfNoServerIsSavedToo() throws {
+        let saved = RestorableSelection(allNodes: true, node: "node", section: .files, page: "recoveryKeys")
+        let restored = try #require(RestorableSelection(rawValue: saved.rawValue))
+        #expect(restored == saved)
+        #expect(restored.page == "recoveryKeys")
+        #expect(restored != RestorableSelection(allNodes: true, node: "node", section: .files))
+        #expect(restored != RestorableSelection(allNodes: true, node: "node", section: .files, page: "recoveryKeys", part: "x"))
+        let older = try #require(RestorableSelection(rawValue: #"{"allNodes":true,"node":"node","section":"files"}"#))
+        #expect((older.page, older.part) == (nil, nil))
     }
 
     /// The sidebar puts a heading where the group changes: a group that comes twice would have two.

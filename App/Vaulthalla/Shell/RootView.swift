@@ -3,8 +3,6 @@ import VHCore
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @SceneStorage("shell.selection") private var storedSelection = RestorableSelection()
-    @State private var restored = false
     @State private var renameText = ""
     @State private var activity: AppActivity?
     @Environment(\.openSettings) private var openSettings
@@ -76,21 +74,17 @@ struct RootView: View {
             Text("This Mac forgets the node. Nothing changes on the server, where a paired device stays listed until it's revoked.")
         }
         .onAppear {
-            AppModel.navigationLog.notice("Window shell appeared generation=\(model.navigationGeneration, privacy: .public) restored=\(restored, privacy: .public)")
+            AppModel.navigationLog.notice("Window shell appeared generation=\(model.navigationGeneration, privacy: .public) ")
             if activity == nil {
                 activity = AppActivity { [model] active in model.setAppActive(active) }
             }
-            guard !restored else { return }
-            restored = true
-            model.restorableSelection = storedSelection
+            model.keepPage()
             #if DEBUG
             DebugSnapshot.run(model: model, openSettings: openSettings)
             #endif
         }
         .onDisappear { AppModel.navigationLog.notice("Window shell disappeared") }
-        .onChange(of: model.restorableSelection) { _, selection in
-            if restored, storedSelection != selection { storedSelection = selection }
-        }
+        .onChange(of: model.currentPage) { model.keepPage() }
         .preferredColorScheme(.dark)
         .tint(.accentFill)
     }

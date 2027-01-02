@@ -74,7 +74,7 @@ private struct VaultsScreen: View {
                 .padding(.horizontal, Theme.pagePadding)
                 Spacer(minLength: 0)
             case .loaded(let value, let at):
-                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.isConnected)
+                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.reach == .answers)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 12)
                 if value.vaults.isEmpty {
@@ -177,13 +177,18 @@ private struct VaultsScreen: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.vault.name)
                                 .foregroundStyle(.fg)
+                                .lineLimit(3)
                             if !row.vault.description.isEmpty {
                                 Text(row.vault.description)
                                     .font(.secondaryText)
                                     .foregroundStyle(.fgSubtle)
+                                    .lineLimit(4)
+                                    .help(row.vault.description)
+                            }
+                            if !columns.contains(.storage), row.isS3, let buckets = row.vault.bucketsText {
+                                Self.buckets(buckets)
                             }
                         }
-                        .lineLimit(1)
                         let lock = model.identityChecks.lockState(row.vault.identityCheck, on: node.id)
                         if lock.isProtected {
                             Spacer(minLength: 4)
@@ -200,13 +205,10 @@ private struct VaultsScreen: View {
                             Text(row.storageLabel)
                                 .foregroundStyle(.fgMuted)
                             if row.isS3, let buckets = row.vault.bucketsText {
-                                Text(buckets)
-                                    .font(.secondaryCode)
-                                    .foregroundStyle(.fgSubtle)
-                                    .help(buckets)
+                                Self.buckets(buckets)
                             }
                         }
-                        .lineLimit(1)
+                        .padding(.vertical, 3)
                     }
                     .sized(VaultColumn.storage)
                 }
@@ -217,7 +219,7 @@ private struct VaultsScreen: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.ownerName)
                                 .foregroundStyle(row.vault.ownerID == 0 ? Color.fgFaint : Color.fgMuted)
-                                .lineLimit(1)
+                                .lineLimit(3)
                             if let owner = row.owner {
                                 AccountHomePill(home: owner.home, model: model, nodeName: node.displayName, truncates: true)
                             }
@@ -238,6 +240,7 @@ private struct VaultsScreen: View {
                         StatusSymbol(tone: row.statusTone)
                         Text(row.statusText)
                             .foregroundStyle(.fgMuted)
+                            .lineLimit(2)
                     }
                 }
                 .sized(VaultColumn.status)
@@ -293,6 +296,15 @@ private struct VaultsScreen: View {
                 if let id = ids.first { model.openVaultPage(id, on: node.id) }
             }
         }
+    }
+
+    /// Every bucket by its whole name, each on a line of its own.
+    private static func buckets(_ names: String) -> some View {
+        Text(names.replacing(", ", with: "\n"))
+            .font(.secondaryCode)
+            .foregroundStyle(.fgSubtle)
+            .lineLimit(6)
+            .help(names)
     }
 
     // MARK: Inspector

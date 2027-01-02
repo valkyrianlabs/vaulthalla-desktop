@@ -27,7 +27,7 @@ private struct SyncConflictsBadge: ViewModifier {
             // A refusal (or a daemon without the command) won't change by polling; ask again only on a new view.
             let polling: Duration? = summary.error.map(Self.isFinal) == true ? nil : .seconds(60)
             content
-                .badge(Self.count(summary))
+                .badge(queries.reach == .answers ? Self.count(summary) : 0)
                 .task(id: Key(query: ObjectIdentifier(summary), polls: polling != nil)) {
                     await summary.observe(polling: polling)
                 }

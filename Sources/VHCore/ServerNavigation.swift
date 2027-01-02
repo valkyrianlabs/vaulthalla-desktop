@@ -66,7 +66,8 @@ public final class ServerNavigation {
         if !isAway { isAway = true }
     }
 
-    /// A window's saved selection. False: it names no server this Mac has, or showed none; the window then opens on Home.
+    /// A window's saved selection. False: it names no server this Mac has, or showed none; a page of no
+    /// server shows then.
     @discardableResult
     public func restore(_ saved: RestorableSelection, among servers: [NodeID]) -> Bool {
         guard let node = saved.node.map(NodeID.init(rawValue:)), servers.contains(node) else {

@@ -80,7 +80,7 @@ struct QueryContent<R: WsRequest, Content: View>: View {
         case .loaded(let value, let at):
             VStack(alignment: .leading, spacing: Theme.stackSpacing) {
                 StaleBanner(node: node, updatedAt: at, refreshError: query.refreshError,
-                            connected: queries?.isConnected ?? true)
+                            connected: queries.map { $0.reach == .answers } ?? true)
                 content(value)
             }
         case .failed(let error):

@@ -14,6 +14,8 @@ struct HealthReading {
     var day: DayTrends?
     /// Whether what is shown is what the server says now, and not only the last thing it said.
     var isReachable: Bool
+    /// Whether the latest figures came: one answer can be late while the server gives others.
+    var isCurrent: Bool
     var updatedAt: Date?
     /// Nothing to show and no answer on its way.
     var failure: WsError?
@@ -27,10 +29,12 @@ struct HealthReading {
         overview = source.value?.stats
         failure = source.error
         updatedAt = source.updatedAt
-        isReachable = queries.isConnected && !Self.isSilent(source.refreshError ?? source.error)
+        isReachable = queries.reach == .answers
+        isCurrent = isReachable && source.refreshError == nil
+        let isConnecting = queries.reach == .connecting
         day = Self.trends(queries).value?.stats.map(DayTrends.init)
         guard let overview else {
-            if !isReachable { headline = .unreachable(last: nil) }
+            if !isReachable { headline = .unreachable(last: nil, isConnecting: isConnecting) }
             return
         }
         let listed = queries.hasHealthFindings ? queries.healthFindings(includeCatalog: true).value : nil
@@ -45,7 +49,7 @@ struct HealthReading {
                                              troubledSyncs: troubledSyncs, hasFailedFiles: sign == .trouble),
                                    reachable: isReachable)
         headline = isReachable
-            ? HealthHeadline(rows: rows, findings: findings.findings, troubledSyncs: troubledSyncs) : .unreachable(last: updatedAt)
+            ? HealthHeadline(rows: rows, findings: findings.findings, troubledSyncs: troubledSyncs) : .unreachable(last: updatedAt, isConnecting: isConnecting)
         uptime = overview.cards.first { $0.id == "system.health" }?.metric("uptime")?.display
     }
 
@@ -59,14 +63,6 @@ struct HealthReading {
 
     static func trends(_ queries: NodeQueries) -> NodeQuery<Ws.Stats.System.Trends> {
         queries.query(Ws.Stats.System.Trends.self, .init(windowHours: DayTrends.hours))
-    }
-
-    /// The server didn't answer, as opposed to refusing or failing.
-    private static func isSilent(_ error: WsError?) -> Bool {
-        switch error {
-        case .disconnected, .timeout, .cancelled: true
-        default: false
-        }
     }
 }
 

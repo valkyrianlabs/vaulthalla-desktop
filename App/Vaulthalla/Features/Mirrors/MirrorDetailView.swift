@@ -48,7 +48,7 @@ struct MirrorDetailView: View {
                     if let row {
                         header(row)
                         StaleBanner(node: node, updatedAt: at, refreshError: get.refreshError,
-                                    connected: queries.isConnected)
+                                    connected: queries.reach == .answers)
                         if row.role == .none {
                             Panel {
                                 EmptyState(MirrorCopy.notMirroredTitle, systemImage: NodeSection.mirroredVaults.systemImage,

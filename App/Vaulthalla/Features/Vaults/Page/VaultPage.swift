@@ -12,6 +12,8 @@ struct VaultPageFocus: Equatable {
     var vaultID: Int64
     /// A row whose detail is open from the start.
     var check: VaultCheck?
+    /// The app opened on it, because it was there last.
+    var isLastPage = false
 }
 
 extension AppModel {
@@ -87,6 +89,10 @@ struct VaultPage: View {
             }
         }
         .onAppear { opened = focus.check }
+        // The app was last on it, and it is gone since: its server's vaults, and no word of an error nobody asked for.
+        .onChange(of: detail.error) { _, error in
+            if focus.isLastPage, vault == nil, case .notFound = error { model.vaultPage = nil }
+        }
         .onChange(of: model.inspectedFinding) { _, now in if now != nil { opened = nil } }
     }
 
@@ -103,7 +109,7 @@ struct VaultPage: View {
         let round = model.syncFeed(for: node.id)?.running.first { $0.vaultID == vault.id }?.round
         return VaultHealth(reader.subject, readings(reader), findings: reader.findings,
                            syncing: round.map { ["Syncing now", $0.timeLeftText].compactMap(\.self).joined(separator: ", ") },
-                           reachable: reader.isReachable, updatedAt: reader.updatedAt)
+                           reachable: reader.isReachable, isConnecting: queries.reach == .connecting, updatedAt: reader.updatedAt)
     }
 
     // MARK: The page
@@ -115,7 +121,8 @@ struct VaultPage: View {
             ArtHeader(height: Self.headerHeight) {
                 VaultPageHeader(vault: vault, node: node, health: health, reader: reader)
             } backdrop: {
-                NodeArt(node: node, scroll: scroll, isLit: reader.isReachable && (health.headline != nil || health.isDenied))
+                NodeArt(node: node, scroll: scroll, isLit: health.headline != nil || health.isDenied,
+                        isReachable: reader.isReachable)
             }
             VStack(alignment: .leading, spacing: 0) {
                 if let findings = reader.findings {
@@ -289,9 +296,11 @@ private struct VaultPageHeader: View {
             Text(node.displayName)
             Text(VaultRow(vault: vault).storageLabel)
             if let buckets = vault.bucketsText { Text(buckets).truncationMode(.middle).help(buckets) }
-            if reader.isReachable, let at = reader.updatedAt {
+            if reader.isCurrent, let at = reader.updatedAt {
                 LiveMarker(help: "Updated \(at.formatted(date: .omitted, time: .standard)). Refreshes on its own while this page is open.")
                     .fixedSize()
+            } else if reader.isReachable, let at = reader.updatedAt {
+                LateReading(at: at).fixedSize()
             } else if !reader.isReachable, model.canTestConnection(for: node.id) {
                 Button("Try Again") {
                     model.testConnection(for: node.id)

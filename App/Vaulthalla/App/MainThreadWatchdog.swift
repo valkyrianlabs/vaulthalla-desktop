@@ -1,11 +1,14 @@
+import CoreFoundation
 import Dispatch
 import os
 import Synchronization
 import VHCore
 
 /// Logs when the main thread stops answering, and when it answers again (issue #156: a blank window where it wasn't
-/// known whether the app was hung or drawing nothing). A timer off the main thread asks the main queue for a beat every
-/// ``interval``, one beat at a time, and ``MainThreadStallDetector`` decides. It runs only while the app is active with
+/// known whether the app was hung or drawing nothing). A timer off the main thread asks the main run loop for a beat every
+/// ``interval``, one beat at a time, and ``MainThreadStallDetector`` decides. The run loop and not the main queue: a dialog that
+/// runs its own loop from a block of that queue, as the updater's "You're up to date" does, holds the queue for as long as it is
+/// open, while the thread answers every click. It runs only while the app is active with
 /// a visible window (``AppModel/setAppActive(_:)``), so it costs nothing in the background.
 ///
 /// `log show --predicate 'subsystem == "sh.vaulthalla.app" AND category == "watchdog"'` lists what it saw.
@@ -62,7 +65,8 @@ nonisolated final class MainThreadWatchdog: Sendable {
             return (report, ask)
         }
         if ask {
-            DispatchQueue.main.async { [weak self] in
+            // In the modes of dialogs, menus and scrolling too.
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { [weak self] in
                 guard let self else { return }
                 let answered = self.now
                 self.state.withLock { state in
@@ -70,6 +74,7 @@ nonisolated final class MainThreadWatchdog: Sendable {
                     state.waitingForAnswer = false
                 }
             }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
         }
         switch report {
         case .stalled(let silence):

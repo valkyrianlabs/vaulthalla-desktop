@@ -36,6 +36,10 @@ final class AppModel {
         didSet { if oldValue, !isSwitcherOpen { switcherClosedAt = .now } }
     }
     @ObservationIgnored private var switcherClosedAt = Date.distantPast
+    @ObservationIgnored private let defaults: UserDefaults
+    /// The page this run opened on, and the one last remembered (``keepPage()``).
+    @ObservationIgnored private var openedOn: RestorableSelection?
+    @ObservationIgnored private var keptPage: RestorableSelection?
     /// No server's page shows: ``allNodesPage`` does.
     var showsAllNodes: Bool { navigation.isAway }
     /// What shows while no node's page does: Home (the opening page), the All Nodes overview, Recovery Keys across every
@@ -225,6 +229,7 @@ final class AppModel {
         // nothing.
         gates = Self.makeGates(defaults: defaults,
                                shareURL: keys == nil ? nil : AppLockShare.fileURL(besideRegistry: store.fileURL))
+        self.defaults = defaults
         credentialRole = store.role
         loadNodes()
         recoveryKeys.app = self
@@ -277,6 +282,7 @@ final class AppModel {
                 return try await lanes.testConnection()
             }
         }
+        openLastPage()
     }
 
     private static func makeGates(defaults: UserDefaults, shareURL: URL?) -> IdentityGates {
@@ -665,7 +671,7 @@ final class AppModel {
                 offlineReasons[id] = nil
                 nodesNeedingPairing.remove(id)
             }
-            queryStores[id]?.connectionChanged(online: status == .online)
+            queryStores[id]?.connectionChanged(online: status == .online, connecting: status == .connecting)
             // Each connection subscribes to health.changed anew (where the node has it); a drop falls back to polling.
             pulses[id]?.connectionChanged(online: status == .online)
             // The sync feed follows without a window too: the menu bar panel shows running uploads.
@@ -695,6 +701,7 @@ final class AppModel {
         case .protocolNegotiated(let settled):
             nodeProtocols[id] = settled
             queryStores[id]?.protocolChanged(settled)
+            leaveMissingPage(on: id)
         case .route(let route):
             routes[id] = route
             // Learning starts over when the class of route changes (a LAN estimate says nothing about a WAN route).
@@ -748,7 +755,8 @@ final class AppModel {
 
     /// Why a node's session is offline, when it said.
     func offlineReason(for id: NodeID) -> String? {
-        liveStatus[id] == .offline ? offlineReasons[id] : nil
+        if isSilent(id) { return "The server doesn't answer." }
+        return liveStatus[id] == .offline ? offlineReasons[id] : nil
     }
 
     private static func message(for error: any Error) -> String {
@@ -771,7 +779,7 @@ final class AppModel {
         guard let sessions, sessions.session(for: id) != nil else { return nil }
         let made = NodeQueries(transport: SessionTransport { [weak sessions] in sessions?.session(for: id) })
         made.isActive = isAppActive
-        made.connectionChanged(online: liveStatus[id] == .online)
+        made.connectionChanged(online: liveStatus[id] == .online, connecting: liveStatus[id] == .connecting)
         made.protocolChanged(nodeProtocols[id])
         queryStores[id] = made
         return made
@@ -782,7 +790,7 @@ final class AppModel {
     /// node isn't available instead, also for a node whose protocol this build doesn't speak.
     func liveQueries(for node: Node) -> NodeQueries? {
         if incompatibility(for: node) != nil { return nil }
-        switch status(for: node) {
+        switch connection(of: node) {
         case .online:
             return queries(for: node.id)
         case .connecting, .offline:
@@ -818,7 +826,7 @@ final class AppModel {
     /// The menu bar icon's sync sign, over every node that isn't muted (as the rest of the icon). Reading the node's
     /// connection first also has the icon look again when one comes online: `syncFeed(for:)` alone is not observed.
     var syncSign: SyncSign? {
-        SyncSign.of(nodes.filter { liveStatus[$0.id] == .online && !preferences.isMuted($0.id) }
+        SyncSign.of(nodes.filter { status(for: $0) == .online && !preferences.isMuted($0.id) }
             .compactMap { syncFeed(for: $0.id)?.sign })
     }
 
@@ -887,10 +895,10 @@ final class AppModel {
 
     var canRefreshVisible: Bool {
         if showsAllNodes {
-            return [.home, .overview].contains(allNodesPage) && nodes.contains { status(for: $0) == .online }
+            return [.home, .overview].contains(allNodesPage) && nodes.contains(where: isConnected)
         }
         guard let node = selectedNode else { return false }
-        return status(for: node) == .online
+        return isConnected(node)
     }
 
     #if DEBUG
@@ -920,7 +928,18 @@ final class AppModel {
 
     // MARK: - Connection status
 
+    /// How this Mac stands with the node, for everything that says so. A server that keeps its connection and gives no answer
+    /// (``NodeQueries/reach``) is offline to whoever looks at it.
     func status(for node: Node) -> NodeConnectionStatus {
+        isSilent(node.id) ? .offline : connection(of: node)
+    }
+
+    /// Whether the node can be asked, silent or not: asking is how a silent one is found to be back.
+    func isConnected(_ node: Node) -> Bool { connection(of: node) == .online }
+
+    private func isSilent(_ id: NodeID) -> Bool { liveStatus[id] == .online && queries(for: id)?.reach == .away }
+
+    private func connection(of node: Node) -> NodeConnectionStatus {
         liveStatus[node.id] ?? NodeConnectionStatus(resting: node.pairing)
     }
 
@@ -1204,17 +1223,82 @@ final class AppModel {
         }
     }
 
-    /// The part of the selection a window restores (`@SceneStorage`).
+    /// The page that shows: its server and section, or which page of no server.
     var restorableSelection: RestorableSelection {
-        get {
-            navigation.selection
+        var selection = navigation.selection
+        if selection.allNodes, allNodesPage != .home {
+            selection.page = allNodesPage.rawValue
+            if allNodesPage == .cloud { selection.part = cloudSection.rawValue }
         }
-        set {
-            if let raw = newValue.node, node(withID: NodeID(rawValue: raw)) == nil {
-                Self.navigationLog.notice("Saved window node is no longer available")
+        return selection
+    }
+
+    // MARK: The page the app opens on
+
+    static let lastPageKey = "window.lastPage"
+
+    /// The page that shows, down to the page of the Overview or the vault.
+    var currentPage: RestorableSelection {
+        var page = restorableSelection
+        guard let server = navigation.entered else { return page }
+        switch page.section {
+        case .overview where healthPage != .summary: page.part = healthPage.rawValue
+        case .vaults: page.part = vaultPage.flatMap { $0.node == server ? String($0.vaultID) : nil }
+        default: break
+        }
+        return page
+    }
+
+    /// Opens the page the app was last on, before there is a window to show another. It is the app's own to remember: macOS hands a
+    /// window's state back late, and with "Close windows when quitting an application" not at all. Home where there is nothing to
+    /// go back to: no such page or server any more.
+    private func openLastPage() {
+        if let saved = defaults.string(forKey: Self.lastPageKey).flatMap(RestorableSelection.init(rawValue:)) { open(saved) }
+        openedOn = currentPage
+        keptPage = openedOn
+    }
+
+    private func open(_ saved: RestorableSelection) {
+        guard navigation.restore(saved, among: nodes.map(\.id)) else {
+            if !saved.allNodes { Self.navigationLog.notice("The last page's server is gone") }
+            let page = saved.allNodes ? saved.page.flatMap(AllNodesPage.init) ?? .home : .home
+            if page == .cloud, let section = saved.part.flatMap(CloudSection.init) { cloudSection = section }
+            return show(isOffered(page) ? page : .home)
+        }
+        switch saved.section {
+        case .overview: healthPage = saved.part.flatMap(HealthPage.init) ?? .summary
+        case .vaults:
+            vaultPage = saved.part.flatMap { Int64($0) }.flatMap { vault in
+                navigation.entered.map { VaultPageFocus(node: $0, vaultID: vault, isLastPage: true) }
             }
-            // A window that showed no server's page opens on Home, the opening page, as one without a saved selection does.
-            if !navigation.restore(newValue, among: nodes.map(\.id)) { showHome() }
+        default: break
+        }
+    }
+
+    /// Remembers the page that shows. The one the app opened on is no news: a list of servers that couldn't be read for once opens
+    /// Home, and loses nothing.
+    func keepPage() {
+        let page = currentPage
+        guard page != keptPage else { return }
+        keptPage = page
+        defaults.set(page.rawValue, forKey: Self.lastPageKey)
+    }
+
+    /// The server said what it has. The page the app opened on may be gone from it: Home then, unless somebody went on from there.
+    private func leaveMissingPage(on id: NodeID) {
+        guard navigation.entered == id, currentPage == openedOn, case .unavailable(let section) = nodePage, section != .audit else { return }
+        Self.navigationLog.notice("The last page is gone from its server section=\(section.rawValue, privacy: .public)")
+        showHome()
+    }
+}
+
+extension AppModel {
+    /// Whether this Mac has the page: some of them show only while something is switched on or linked.
+    private func isOffered(_ page: AllNodesPage) -> Bool {
+        switch page {
+        case .home, .overview, .recoveryKeys: true
+        case .cloud: cloud != nil
+        case .thisMacVaults: thisMacVaults != nil
         }
     }
 }

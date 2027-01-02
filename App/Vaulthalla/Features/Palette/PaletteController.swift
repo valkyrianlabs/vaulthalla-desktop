@@ -77,7 +77,8 @@ final class PaletteController {
     func open() {
         // A sheet asks something of its own first.
         guard let window = MainWindow.window, window.attachedSheet == nil else { return NSSound.beep() }
-        (typed, selected, doing, call) = ("", nil, nil, nil)
+        // What is chosen follows from what is found: cleared first, every row would be drawn anew.
+        (typed, doing, call) = ("", nil, nil)
         refill()
         isOpen = true
         panel.show(over: window)
@@ -90,8 +91,15 @@ final class PaletteController {
         panel.hide()
     }
 
-    /// Makes the panel ahead of its first use, so that the first ⌘K is as quick as the next.
-    func prepare() { _ = panel }
+    /// Makes the panel ahead of its first use, with what there is to list, so that the first ⌘K is as quick as the next.
+    func prepare() {
+        guard !isOpen, let window = MainWindow.window else { return }
+        refill()
+        // Laid out as it will show, within this turn: nobody sees it open.
+        isOpen = true
+        panel.warm(under: window)
+        isOpen = false
+    }
 
     // MARK: What is found
 
@@ -108,11 +116,14 @@ final class PaletteController {
         guard source != self.source || index.isEmpty || !isOpen else { return }
         self.source = source
         index = PaletteIndex(PaletteCatalog.entries(source), recents: recents, here: app?.paletteHere ?? PaletteHere())
-        search(keeping: selected)
+        // Opening, it starts at the best.
+        search(keeping: isOpen ? selected : nil)
     }
 
     private func search(keeping kept: String?) {
-        sections = index.search(typed)
+        let found = index.search(typed)
+        // The same again draws nothing anew.
+        if found != sections { sections = found }
         let hits = hits
         // What was pointed at, for as long as it is there; else the best.
         selected = hits.contains { $0.id == kept } ? kept : hits.first?.id

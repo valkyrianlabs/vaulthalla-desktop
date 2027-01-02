@@ -40,6 +40,8 @@ struct SyncRunStrip: View {
     @State private var opened: Int64?
     @State private var isLoadingOlder = false
     @State private var olderError: WsError?
+    /// The first marks come in along the axis; any later one comes by itself.
+    @State private var hasArrived = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -85,11 +87,13 @@ struct SyncRunStrip: View {
     }
 
     private func strip(now: Date, shown: WsModel.SyncRun, proxy: ScrollViewProxy) -> some View {
-        ScrollView(.horizontal) {
+        let runs = Array(history.runs.reversed())
+        return ScrollView(.horizontal) {
             HStack(alignment: .bottom, spacing: 2) {
-                ForEach(history.runs.reversed(), id: \.id) { run in
+                ForEach(Array(runs.enumerated()), id: \.element.id) { index, run in
                     SyncRunMark(run: run, state: run.state(clock: clock, now: now), isShown: run.id == shown.id,
                                 label: run.label(clock: clock, now: now)) { opened = run.id }
+                        .popsIn(at: index, of: runs.count, isArriving: !hasArrived)
                         .onHover { inside in
                             if inside { pointed = run.id } else if pointed == run.id { pointed = nil }
                         }
@@ -101,8 +105,15 @@ struct SyncRunStrip: View {
                 }
             }
             .padding(.vertical, 2)
+            .onAppear { hasArrived = true }
         }
         .defaultScrollAnchor(.trailing)
+        // The anchor lets go when the strip gets narrower after it was laid out, as beside a scroll bar that comes late: the newest
+        // would stand past the edge. Not while somebody looks at another.
+        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, _ in
+            guard let newest = history.runs.first?.id, pointed == nil, opened == nil, !isFocused else { return }
+            Task { proxy.scrollTo(newest, anchor: .trailing) }
+        }
         .scrollIndicators(.never)
         .focusable()
         .focused($isFocused)
@@ -122,9 +133,12 @@ struct SyncRunStrip: View {
         .accessibilityLabel("Sync runs, the newest last")
     }
 
-    /// The run under the pointer, else the newest: always as tall, so that nothing below moves.
+    /// The run under the pointer, else the newest: always as tall, so that nothing below moves. How much there was to do takes a
+    /// second line in a narrow place, which the reason has otherwise; a click shows all of both.
     private func reading(_ run: WsModel.SyncRun, now: Date) -> some View {
         let state = run.state(clock: clock, now: now)
+        // A figure stays with its unit: lines break after a comma.
+        let amount = run.amountText().split(separator: ", ").map { $0.replacing(" ", with: "\u{A0}") }.joined(separator: ", ")
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Image(systemName: state.symbol).font(.system(size: 10, weight: .bold)).frame(width: 13)
@@ -132,11 +146,17 @@ struct SyncRunStrip: View {
                 Text(FindingWords.moment(run.started(clock), now: now)).foregroundStyle(.fgMuted).monospacedDigit()
             }
             .foregroundStyle(state.tone.color)
-            Text([run.lengthText(clock: clock, now: now), run.amountText()].compactMap(\.self).joined(separator: " · "))
-                .foregroundStyle(.fgMuted)
-                .monospacedDigit()
-                .lineLimit(1)
-            Text(run.reason ?? " ").foregroundStyle(.fgSubtle).lineLimit(1)
+            Text(verbatim: "1\n2\n3").hidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text([run.lengthText(clock: clock, now: now), amount].compactMap(\.self).joined(separator: " · "))
+                            .foregroundStyle(.fgMuted)
+                            .monospacedDigit()
+                            .layoutPriority(1)
+                        if let reason = run.reason { Text(reason).foregroundStyle(.fgSubtle) }
+                    }
+                }
         }
         .accessibilityHidden(true)
     }

@@ -795,7 +795,7 @@ enum FlowShaders {
         float4 art;      // art width over height, focus x and y in the art, w: scroll 0...1
         float4 falls;    // the rectangle of falling water in the art: x0, y0, x1, y1
         float4 words;    // where text stands: x0, y0, x1, y1 of the view
-        float4 limit;    // x: the most light under it
+        float4 limit;    // x: the most light under it, y: how far the light is round the ring (-1: none), z: the ring's radius in the art
     };
 
     static float3 curtains(float2 p, float time, float3 tint, texture2d<float> noise, float hang) {
@@ -840,7 +840,7 @@ enum FlowShaders {
         float aspect = h.size.x / h.size.y, time = h.size.z, life = h.mood.x, busy = h.mood.y, breath = h.alarm.w;
         float2 p = float2(uv.x * aspect, uv.y);
         float2 focus = h.art.yz;       // where the light comes from, in the view
-        float3 color, glow; float water = 0;
+        float3 color, glow; float water = 0, returning = 0;
 
         if (h.mood.w > 0.5) {
             // Cover the view, keep the focal point in it, and drift by a hundredth over a minute.
@@ -853,6 +853,13 @@ enum FlowShaders {
             focus = (h.art.yz - a) * zoom / fit;
             color = art.sample(clamped, at).rgb;
             glow = art.sample(clamped, at, level(5.0)).rgb;
+            if (h.limit.y >= 0 && h.limit.z > 0) {
+                // The node is back: one light round the ring from the top, its tail behind it, gone as it arrives.
+                float2 q = (at - h.art.yz) * float2(h.art.x, 1);
+                float behind = smoothstep(0.0, 1.0, h.limit.y) * 1.08 - fract(atan2(q.x, -q.y) / (2 * M_PI_F) + 1);
+                float off = abs(length(q) - h.limit.z);
+                returning = smoothstep(-0.035, 0.0, behind) * exp(-max(behind, 0.0) * 4.5) * (exp(-off * off * 16000) + 0.16 * exp(-off * 60)) * smoothstep(1.0, 0.75, h.limit.y);
+            }
             float2 box = smoothstep(h.falls.xy, h.falls.xy + 0.05, at) * smoothstep(h.falls.zw, h.falls.zw - 0.05, at);
             water = box.x * box.y;
 
@@ -903,6 +910,7 @@ enum FlowShaders {
 
         // Offline: the colour and the light leave together.
         color = mix(float3(luminance(color)) * float3(0.62, 0.98, 1.40) * 0.42, color, life);
+        color += mix(h.tint.rgb, float3(1), 0.25) * returning * 1.3;
 
         // Room for the title on the left, and an edge that is the page itself.
         color *= mix(0.22, 1.0, smoothstep(0.20, 0.62, uv.x));

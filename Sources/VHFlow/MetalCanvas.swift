@@ -32,8 +32,8 @@ extension Painter {
 extension FlowRenderer: Painter {}
 
 extension HeaderArtRenderer: Painter {
-    /// The backdrop only ever drifts; half the frames are enough for it, a change included.
-    var isMoving: Bool { false }
+    /// The backdrop drifts; half the frames are enough for that and for a change of its light, not for what goes round the ring.
+    var isMoving: Bool { sweep != nil }
     func resize(width: Double, height: Double) {}
     func draw(into output: any MTLTexture, scale: Double, headroom: Double, commands: any MTLCommandBuffer) {
         draw(into: output, scale: scale, commands: commands)

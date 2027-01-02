@@ -15,7 +15,7 @@ import VHTransport
 /// failed operations, `failure` what one of them leads to and `failureOlder` one the list doesn't have any more. `vault` is a vault whose sync fails,
 /// `restored` a server that was restored from a backup older than its buckets.
 nonisolated enum HealthScene: String {
-    case quiet, one, many, inspector, older, resolved, unreachable, loading, run, cleared, failures, failure, failureOlder, vault, restored
+    case quiet, one, many, inspector, older, resolved, unreachable, loading, run, cleared, failures, failure, failureOlder, vault, restored, returned
 
     static let current = UserDefaults.standard.string(forKey: "VHDebugHealth").flatMap(HealthScene.init)
 
@@ -30,10 +30,10 @@ nonisolated enum HealthScene: String {
     }
 
     static func hold(_ command: WsCommand) async throws(WsError) {
-        guard isHealth(command) else { return }
         switch current {
-        case .loading: try? await Task.sleep(for: .seconds(600))
-        case .unreachable where hasMoved: throw .timeout
+        case .loading where isHealth(command): try? await Task.sleep(for: .seconds(600))
+        // Nothing at all comes from it.
+        case .unreachable where hasMoved, .returned where hasMoved: throw .timeout
         default: break
         }
     }
@@ -44,7 +44,7 @@ nonisolated enum HealthScene: String {
         case nil: nil
         case .quiet: []
         case .resolved where hasMoved, .cleared where hasMoved: []
-        case .one, .inspector, .older, .resolved, .unreachable, .loading, .run, .cleared: ["system.fuse.error_rate_elevated"]
+        case .one, .inspector, .older, .resolved, .unreachable, .returned, .loading, .run, .cleared: ["system.fuse.error_rate_elevated"]
         case .failures, .failure, .failureOlder: ["system.operations.failed_recent"]
         case .vault: ["system.storage.sync_failing"]
         case .restored: ["system.storage.bucket_ahead"]

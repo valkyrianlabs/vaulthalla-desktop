@@ -43,6 +43,19 @@ public final class NodeQueries {
 
     /// Whether the node's session is connected, as the app last reported it (``connectionChanged(online:)``).
     public private(set) var isConnected = true
+    /// Whether a connection is being made.
+    private var isConnecting = false
+    /// Connected, but something went unanswered and nothing was heard since it was asked: a server that hangs, or one whose machine
+    /// went away without closing the connection. Any answer ends it, a refusal too.
+    private var isSilent = false
+    /// Counts the answers, whatever they said.
+    @ObservationIgnored private(set) var heard: UInt64 = 0
+
+    /// How this Mac stands with the server.
+    public enum Reach: Sendable { case answers, connecting, away }
+
+    /// The one word on it: the switcher, the sidebar, the pages and their pictures all say this.
+    public var reach: Reach { isConnected ? isSilent ? .away : .answers : isConnecting ? .connecting : .away }
     /// Set once any query has an answer: a view can keep showing (stale) data through a reconnect.
     public private(set) var hasAnswered = false
     /// What the node's session negotiated, as the app last reported it (``protocolChanged(_:)``); nil before any
@@ -98,9 +111,11 @@ public final class NodeQueries {
     }
 
     /// The app reports the session's connection. Coming back online refetches what views show.
-    public func connectionChanged(online: Bool) {
+    public func connectionChanged(online: Bool, connecting: Bool = false) {
+        if isConnecting != connecting { isConnecting = connecting }
         guard online != isConnected else { return }
         isConnected = online
+        answerCame()
         guard online else { return }
         for entry in entries.values where entry.isObserved { entry.refetch() }
     }
@@ -125,6 +140,23 @@ public final class NodeQueries {
 
     /// Whether the node runs a Vaulthalla this build can't speak to: its feature calls are refused unsent.
     public var incompatibility: ProtocolMismatch? { nodeProtocol?.mismatch }
+
+    /// The server said something.
+    func answerCame() {
+        heard &+= 1
+        if isSilent { isSilent = false }
+    }
+
+    /// A request asked when ``heard`` stood at `asked` failed. One slow answer among others is no silence.
+    func failed(_ error: WsError, askedAt asked: UInt64) {
+        switch error {
+        case .timeout: if isConnected, asked == heard, !isSilent { isSilent = true }
+        // The connection tells that itself (``connectionChanged(online:connecting:)``).
+        case .disconnected, .cancelled: break
+        // A refusal is an answer.
+        default: answerCame()
+        }
+    }
 
     func answered() {
         if !hasAnswered { hasAnswered = true }
@@ -160,11 +192,14 @@ public final class NodeQueries {
         var payload = payload
         var applied: Set<String> = []
         while true {
+            let asked = heard
             do {
                 let response = try await transport.send(R.self, payload: payload)
+                answerCame()
                 for prefix in prefixes { invalidate(prefix: prefix) }
                 return .success(response)
             } catch {
+                failed(error, askedAt: asked)
                 guard case .needsConfirmation(let code, let message) = error else { return .failure(error) }
                 guard accepting.contains(code) else {
                     return .needsConfirmation(ConfirmationRequest(
@@ -309,6 +344,7 @@ public final class NodeQuery<R: WsRequest> {
             if requestedRevision != invalidationRevision, isObserved { refetch() }
         }
         guard let store else { return }
+        let asked = store.heard
         isFetching = true
         defer { isFetching = false }
         switch state {
@@ -322,8 +358,10 @@ public final class NodeQuery<R: WsRequest> {
             answeredAt = store.time.now()
             refreshError = nil
             answeredRevision = requestedRevision
+            store.answerCame()
             store.answered()
         } catch {
+            store.failed(error, askedAt: asked)
             switch (error, state) {
             case (.cancelled, .loading): state = .idle
             case (.cancelled, _): break

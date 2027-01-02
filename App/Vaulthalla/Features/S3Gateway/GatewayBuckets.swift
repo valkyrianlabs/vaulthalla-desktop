@@ -102,12 +102,16 @@ struct GatewayBucketsTab: View {
                 Text(row.name)
                     .font(.bodyCode)
                     .foregroundStyle(.fg)
+                    .lineLimit(3)
+                    .help(row.name)
                     .padding(.vertical, 3)
             }
             .width(min: 180, ideal: 246)
             TableColumn("Vault", value: \.vaultName) { row in
                 Text(row.vaultName)
                     .foregroundStyle(.fgMuted)
+                    .lineLimit(3)
+                    .help(row.vaultName)
             }
             .width(min: 134, ideal: 202)
             TableColumn("Mode", value: \.mode) { row in

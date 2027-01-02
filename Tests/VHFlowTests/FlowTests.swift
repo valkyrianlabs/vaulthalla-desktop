@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Metal
 import simd
 @testable import VHFlow
 
@@ -440,7 +441,7 @@ import simd
         #expect(Set(tints).count == HeaderArt.Tint.allCases.count)
     }
 
-    /// Worth: catches a tint picked by eye: every one is cyan's lightness with its hue turned by the rule, tells itself
+    /// Worth: catches a tint picked by eye: every one is as colourful as cyan with its hue turned by the rule, tells itself
     /// from its neighbours and is nowhere near a colour that means something.
     @Test func everyTintFollowsTheRule() {
         let cyan = FlowPalette.oklab(FlowPalette.cyan), hue = atan2(cyan.z, cyan.y)
@@ -448,14 +449,49 @@ import simd
         #expect(HeaderArt.Tint.cyan.color == FlowPalette.cyan)
         for tint in HeaderArt.Tint.allCases {
             let c = FlowPalette.oklab(tint.color), turned = remainder(atan2(c.z, c.y) - hue, 2 * .pi) * 180 / .pi
-            #expect(abs(c.x - cyan.x) < 0.005, "\(tint)")
-            #expect(abs(turned - Double(tint.steps) * HeaderArt.Tint.degreesPerStep) < 0.6, "\(tint)")
-            #expect(hypot(c.y, c.z) <= hypot(cyan.y, cyan.z) + 0.002, "\(tint)")
+            #expect((cyan.x - 0.15...cyan.x + 0.001).contains(c.x), "\(tint) is \(c.x) bright")
+            #expect(abs(turned - tint.degrees) < 0.6, "\(tint)")
+            #expect(abs(hypot(c.y, c.z) - hypot(cyan.y, cyan.z)) < 0.003, "\(tint)")
             for s in status { #expect(simd_distance(s, c) > 0.075, "\(tint)") }
             for other in HeaderArt.Tint.allCases where other != tint {
                 #expect(simd_distance(FlowPalette.oklab(other.color), c) > 0.025, "\(tint) and \(other)")
             }
         }
+    }
+
+    /// Worth: two servers that look alike, which is what the tints are there to prevent.
+    @Test func everyPairOfTintsIsToldApart() {
+        for (a, b) in [(HeaderArt.Tint.cyan, HeaderArt.Tint.glacier), (.glacier, .fjord), (.fjord, .dusk)] {
+            #expect(simd_distance(FlowPalette.oklab(a.color), FlowPalette.oklab(b.color)) > 0.06, "\(a) and \(b)")
+        }
+    }
+
+    /// Worth: a light that goes round at every poll, at the first look, or for a server that is still away.
+    @MainActor @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil)) func theLightGoesRoundOncePerReturn() async throws {
+        let renderer = HeaderArtRenderer(gpu: try #require(await FlowGPU.shared.value))
+        var art = HeaderArt(state: .offline)
+        art.returns = 3
+        renderer.show(art)
+        #expect(renderer.sweep == nil)
+        art.returns = 4
+        renderer.show(art)
+        #expect(renderer.sweep == nil)
+        (art.returns, art.state) = (5, .healthy)
+        renderer.show(art)
+        #expect(renderer.sweep == 0)
+        for _ in 0..<5 { renderer.step(0.1) }
+        #expect(abs((renderer.sweep ?? 0) - 0.5 / 0.62) < 0.01)
+        art.bytesPerSecond = 9
+        renderer.show(art)
+        for _ in 0..<2 { renderer.step(0.1) }
+        #expect(renderer.sweep == nil)
+        renderer.show(art)
+        #expect(renderer.sweep == nil)
+        // Under Reduce Motion the picture is a still, which settles it.
+        art.returns = 6
+        renderer.show(art)
+        renderer.settle()
+        #expect(renderer.sweep == nil)
     }
 
     /// Worth: catches a ceiling under the words that no longer gives the faintest text 4.5:1.

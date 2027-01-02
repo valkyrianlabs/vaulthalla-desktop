@@ -33,7 +33,7 @@ nonisolated final class PreviewTransport: NodeTransport {
 
     func send<R: WsRequest>(_ request: R.Type, payload: R.Payload) async throws(WsError) -> R.Response {
         try? await Task.sleep(for: .milliseconds(120))
-        try await HealthScene.hold(R.command)
+        if scenario == .full { try await HealthScene.hold(R.command) }
         try VaultPagePreviewData.hold(R.command)
         try await AuditPreviewData.hold(R.command)
         let answer = try self.answer(R.command, payload)

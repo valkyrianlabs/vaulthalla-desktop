@@ -111,7 +111,7 @@ private struct MirrorListScreen: View {
                     .padding(.horizontal, Theme.pagePadding)
                 Spacer(minLength: 0)
             case .loaded(let value, let at):
-                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.isConnected)
+                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.reach == .answers)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 12)
                 MirrorOffersPanel(queries: queries, rows: mirrored,
@@ -217,7 +217,7 @@ private struct MirrorListScreen: View {
                                     .help(place.joined(separator: " · "))
                             }
                         }
-                        .lineLimit(1)
+                        .lineLimit(2)
                     }
                     .padding(.vertical, 4)
                     .help(row.vault.vaultID > 0 ? "" : "Not created on this server yet")
@@ -228,7 +228,7 @@ private struct MirrorListScreen: View {
                     TableColumn(MirrorCopy.colServer, value: \.sortServer) { row in
                         Text(MirrorModel.peerName(row.vault))
                             .foregroundStyle(row.vault.peer == nil ? Color.fgFaint : Color.fgMuted)
-                            .lineLimit(1)
+                            .lineLimit(3)
                     }
                     .sized(MirrorColumn.server)
                 }
@@ -243,13 +243,13 @@ private struct MirrorListScreen: View {
                 TableColumn(MirrorCopy.colState, value: \.status.label) { row in
                     VStack(alignment: .leading, spacing: 3) {
                         StatusBadge(label: row.status.label, tone: row.status.tone.statusTone)
+                        // A table gives its texts one line unless they say otherwise.
                         Text(row.status.sentence)
                             .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                            .lineLimit(12)
                     }
-                    .help(row.status.sentence)
+                    .padding(.vertical, 4)
                 }
                 .sized(MirrorColumn.state)
 
@@ -258,13 +258,23 @@ private struct MirrorListScreen: View {
                 }
                 .sized(MirrorColumn.pending)
 
-                TableColumn(MirrorCopy.colConfirmed, value: \.sortConfirmed) { row in
-                    confirmed(row.vault)
+                if columns.contains(.confirmed) {
+                    TableColumn(MirrorCopy.colConfirmed, value: \.sortConfirmed) { row in
+                        confirmed(row.vault).lineLimit(2)
+                    }
+                    .sized(MirrorColumn.confirmed)
                 }
-                .sized(MirrorColumn.confirmed)
 
                 TableColumn(MirrorCopy.colLink, value: \.sortLink) { row in
-                    MirrorLinkLabel(link: row.vault.link)
+                    VStack(alignment: .leading, spacing: 2) {
+                        MirrorLinkLabel(link: row.vault.link)
+                        if !columns.contains(.confirmed), row.vault.hasMirrorRecord {
+                            Text(row.vault.confirmedAt.map { "Confirmed \(Format.relative(epoch: $0))" } ?? MirrorCopy.confirmedNever)
+                                .foregroundStyle(.fgSubtle)
+                                .lineLimit(3)
+                                .help(row.vault.confirmedAt.map { MirrorFormat.date($0) } ?? "")
+                        }
+                    }
                 }
                 .sized(MirrorColumn.link)
             }

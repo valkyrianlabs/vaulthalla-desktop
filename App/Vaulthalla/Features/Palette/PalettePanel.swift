@@ -38,9 +38,30 @@ final class PalettePanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// What a first showing costs beyond the next: the window server's window, the rows, the glyphs and the field's editor. Paid once
+    /// where nobody sees it: clear, and behind `window`.
+    func warm(under window: NSWindow) {
+        guard !isVisible, window.isVisible, window.isOnActiveSpace, window.attachedSheet == nil else { return }
+        place(over: window)
+        (alphaValue, ignoresMouseEvents) = (0, true)
+        order(.below, relativeTo: window.windowNumber)
+        contentView?.layoutSubtreeIfNeeded()
+        displayIfNeeded()
+        if let field = contentView?.firstDescendant(PaletteTextField.self) {
+            makeFirstResponder(field)
+            makeFirstResponder(nil)
+        }
+        Task { [weak self] in
+            guard let self, !controller.isOpen else { return }
+            orderOut(nil)
+            (alphaValue, ignoresMouseEvents) = (1, false)
+        }
+    }
+
     /// Over `window`, with the keyboard.
     func show(over window: NSWindow) {
         leaving?.cancel()
+        (alphaValue, ignoresMouseEvents) = (1, false)
         place(over: window)
         if parent !== window {
             parent?.removeChildWindow(self)
@@ -73,6 +94,7 @@ final class PalettePanel: NSPanel {
         let over = window.frame
         // An eighth down, and never further than the whole of it has room for.
         let down = max(28, min(over.height * 0.12, over.height - PaletteView.tallest - 24))
+        shade.lie(over: window)
         setFrameOrigin(NSPoint(x: (over.midX - frame.width / 2).rounded(), y: (over.maxY - down - frame.height + Self.margin).rounded()))
     }
 
@@ -99,41 +121,56 @@ final class PalettePanel: NSPanel {
         return super.performKeyEquivalent(with: event)
     }
 
-    /// What dims the window behind the palette and takes the clicks meant for none of it.
-    private final class Shade: NSView {
+    /// What dims the window behind the palette and takes the clicks meant for none of it. A layer, not a view: after a view was put into
+    /// a window's frame, clear or hidden or not, the page shows through behind the window's title for as long as the window lives.
+    private final class Shade {
         var onClick: () -> Void = {}
+        private let layer = CALayer()
+        private var monitor: Any?
 
         init() {
-            super.init(frame: .zero)
-            wantsLayer = true
-            layer?.backgroundColor = NSColor(Color.canvas).withAlphaComponent(0.6).cgColor
-            autoresizingMask = [.width, .height]
-            alphaValue = 0
-            setAccessibilityHidden(true)
+            layer.backgroundColor = NSColor(Color.canvas).withAlphaComponent(0.6).cgColor
+            layer.opacity = 0
+            // Above the toolbar too.
+            layer.zPosition = 10_000
         }
-
-        required init?(coder: NSCoder) { nil }
 
         func cover(_ window: NSWindow) {
-            guard let frame = window.contentView?.superview else { return }
-            if superview !== frame || frame.subviews.last !== self {
-                self.frame = frame.bounds
-                // Above the toolbar too.
-                frame.addSubview(self, positioned: .above, relativeTo: nil)
+            guard let frame = window.contentView?.superview?.layer else { return }
+            if layer.superlayer !== frame { frame.addSublayer(layer) }
+            lie(over: window)
+            fade(to: 1, .quick, .enter)
+            if monitor == nil {
+                monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) { [weak self, weak window] event in
+                    guard let self, let window, event.window === window else { return event }
+                    if event.type != .scrollWheel { onClick() }
+                    return nil
+                }
             }
-            Motion.animateFade { animator().alphaValue = 1 }
         }
 
-        func uncover() {
-            Motion.animateFade(.quick, .exit) { animator().alphaValue = 0 }
+        func lie(over window: NSWindow) {
+            guard let bounds = window.contentView?.superview?.bounds, layer.frame != bounds else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.frame = bounds
+            CATransaction.commit()
         }
 
         /// Nothing in the way once it is going.
-        override func hitTest(_ point: NSPoint) -> NSView? { isTaking ? super.hitTest(point) : nil }
-        private var isTaking: Bool { window?.childWindows?.contains { ($0 as? PalettePanel)?.controller.isOpen == true } == true }
-        override func mouseDown(with event: NSEvent) { onClick() }
-        override func rightMouseDown(with event: NSEvent) { onClick() }
-        override func scrollWheel(with event: NSEvent) {}
+        func uncover() {
+            monitor.map(NSEvent.removeMonitor)
+            monitor = nil
+            fade(to: 0, .quick, .exit)
+        }
+
+        private func fade(to opacity: Float, _ duration: Motion.Duration, _ curve: Motion.Curve) {
+            Motion.animateFade(duration, curve) {
+                CATransaction.setAnimationDuration(NSAnimationContext.current.duration)
+                CATransaction.setAnimationTimingFunction(NSAnimationContext.current.timingFunction)
+                layer.opacity = opacity
+            }
+        }
     }
 }
 

@@ -347,12 +347,13 @@ struct FindingChart: View {
     var moments: [HealthMoment] = []
 
     @State private var drawn = false
-    @State private var selected: Date?
+    @State private var crosshair = TrendCrosshair()
 
     var body: some View {
         let opened = openedAt.flatMap { window.contains($0) ? $0 : nil }
         let moments = moments.filter { window.contains($0.date) }
         let bars = trend.bars(in: window)
+        let selected = crosshair.place(of: [trend], in: window)
         Chart {
             TrendBars(bars: bars, color: .accentFill, selected: selected)
             TrendBand(trend: trend, color: .accentFill, isSmooth: false)
@@ -395,7 +396,8 @@ struct FindingChart: View {
         .chartXScale(domain: window)
         // The events have the foot of the chart to themselves.
         .chartYScale(domain: domain(bars), range: .plotDimension(startPadding: moments.isEmpty ? 0 : MomentLane.height))
-        .chartXSelection(value: $selected)
+        .chartXSelection(value: Binding(get: { crosshair.date }, set: { crosshair.point(at: $0, of: [trend], in: window) }))
+        .animation(Motion.move(.instant), value: selected)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: trend.isCount ? 2 : 4)) { value in
                 AxisGridLine().foregroundStyle(Color.line)

@@ -297,9 +297,9 @@ public struct HealthHeadline: Sendable, Hashable {
         }
     }
 
-    /// The server doesn't answer. `last`: when it last did.
-    public static func unreachable(last: Date?, now: Date = .now) -> HealthHeadline {
-        HealthHeadline(state: .unknown, title: "Can’t reach the server",
+    /// The server doesn't answer, or not yet again. `last`: when it last did.
+    public static func unreachable(last: Date?, isConnecting: Bool = false, now: Date = .now) -> HealthHeadline {
+        HealthHeadline(state: .unknown, title: isConnecting ? "Connecting to the server" : "Can’t reach the server",
                        detail: last.map { "Last reading \(FindingWords.moment($0, now: now))" } ?? "It may be restarting")
     }
 }

@@ -76,7 +76,7 @@ private struct SyncConflictsScreen: View {
                 .padding(.horizontal, Theme.pagePadding)
                 Spacer(minLength: 0)
             case .loaded(let value, let at):
-                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.isConnected)
+                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.reach == .answers)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 12)
                 if value.conflicts.isEmpty {
@@ -214,22 +214,24 @@ private struct SyncConflictsScreen: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.conflict.name)
                             .foregroundStyle(row.conflict.canOverwrite ? Color.fg : Color.fgSubtle)
+                            .lineLimit(3)
                         Text(row.conflict.path)
                             .font(.secondaryCode)
                             .foregroundStyle(.fgSubtle)
+                            .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    .lineLimit(1)
                 }
                 .padding(.vertical, 3)
-                .help(row.conflict.canOverwrite ? row.conflict.path : ConflictResolution.noOverwrite)
+                .help(row.conflict.canOverwrite ? row.conflict.path : "\(row.conflict.path)\n\(ConflictResolution.noOverwrite)")
             }
             .width(min: 154, ideal: 314)
 
             TableColumn("Vault", value: \.sortVault) { row in
                 Text(row.conflict.vaultName)
                     .foregroundStyle(.fgMuted)
-                    .lineLimit(1)
+                    .lineLimit(3)
+                    .help(row.conflict.vaultName)
             }
             .width(min: 78, ideal: 134)
 

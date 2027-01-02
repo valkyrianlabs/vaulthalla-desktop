@@ -214,11 +214,15 @@ struct MomentLane: View {
     /// Where a time stands, from the left of the lane; nil outside the chart.
     var place: (Date) -> CGFloat?
 
+    /// The first ones come in along the axis; any later one comes by itself.
+    @State private var hasArrived = false
+
     static let height: CGFloat = 26
 
     var body: some View {
+        let placed = placed
         ZStack {
-            ForEach(placed, id: \.moment.id) { item in
+            ForEach(Array(placed.enumerated()), id: \.element.moment.id) { index, item in
                 VStack(spacing: 2) {
                     Capsule().frame(width: 2, height: 6)
                     Image(systemName: item.moment.symbol)
@@ -227,6 +231,7 @@ struct MomentLane: View {
                         .opacity(item.hasSymbol ? 1 : 0)
                 }
                 .foregroundStyle(item.moment.color)
+                .popsIn(at: placed.count - 1 - index, of: placed.count, isArriving: !hasArrived)
                 .contentShape(Rectangle())
                 .help("\(item.moment.title), \(FindingWords.moment(item.moment.date))")
                 // Of two that share a place, the one with the symbol answers to the pointer.
@@ -234,6 +239,7 @@ struct MomentLane: View {
                 .position(x: item.x, y: Self.height / 2 + 1)
             }
         }
+        .onAppear { hasArrived = true }
         // The list below the chart has them all in words.
         .accessibilityHidden(true)
     }

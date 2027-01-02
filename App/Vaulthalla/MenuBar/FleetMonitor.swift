@@ -139,7 +139,7 @@ final class FleetMonitor {
         defer { isChecking = false }
         checks += 1
         let withFigures = figures ?? (checks % Self.figuresEvery == 1)
-        let pulses = app.nodes.compactMap { app.status(for: $0) == .online ? app.pulse(for: $0) : nil }
+        let pulses = app.nodes.compactMap { app.isConnected($0) ? app.pulse(for: $0) : nil }
         await withTaskGroup(of: Void.self) { group in
             for pulse in pulses {
                 group.addTask {

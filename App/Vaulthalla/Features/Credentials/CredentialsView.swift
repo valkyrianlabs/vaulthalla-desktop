@@ -58,7 +58,7 @@ private struct CredentialsScreen: View {
                 .padding(.horizontal, Theme.pagePadding)
                 Spacer(minLength: 0)
             case .loaded(let value, let at):
-                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.isConnected)
+                StaleBanner(node: node, updatedAt: at, refreshError: list.refreshError, connected: queries.reach == .answers)
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 12)
                 if value.keys.isEmpty {
@@ -121,9 +121,10 @@ private struct CredentialsScreen: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.key.name.isEmpty ? "Credential \(row.id)" : row.key.name)
                                 .foregroundStyle(.fg)
-                            if !columns.contains(.signIn) { CredentialSignIn(row: row) }
+                                .lineLimit(3)
+                                .help(row.key.name)
+                            if !columns.contains(.signIn) { CredentialSignIn(row: row).lineLimit(1) }
                         }
-                        .lineLimit(1)
                     }
                     .padding(.vertical, 3)
                 }

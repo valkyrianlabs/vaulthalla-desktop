@@ -196,3 +196,39 @@ public struct DayTrends: Sendable, Hashable {
         return trend(cardID: finding.cardID, metricKey: finding.metricKey).map { ($0, nil) }
     }
 }
+
+/// Where a chart's pointer comes to rest: on what was recorded, never between two samples.
+extension HealthTrend {
+    /// The sample `date` belongs to, or the middle of its bar; nil where nothing was recorded around it.
+    public func sample(at date: Date, in window: ClosedRange<Date>) -> Date? {
+        if isCount { return bars(in: window).first { $0.from < date && date <= $0.to }.map { $0.from.addingTimeInterval($0.to.timeIntervalSince($0.from) / 2) } }
+        guard value(at: date) != nil else { return nil }
+        return points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }?.date
+    }
+
+    /// The nearest sample of any of a chart's series.
+    public static func sample(at date: Date, of series: [HealthTrend], in window: ClosedRange<Date>) -> Date? {
+        series.compactMap { $0.sample(at: date, in: window) }.min { abs($0.timeIntervalSince(date)) < abs($1.timeIntervalSince(date)) }
+    }
+}
+
+/// When the trackpad answers a pointer that goes from sample to sample: at each, but never so often that it hums.
+public struct SampleDetents: Sendable, Equatable {
+    /// The least time between two.
+    public static let rest: Duration = .milliseconds(50)
+
+    private var sample: Date?
+    private var answered: Duration?
+
+    public init() {}
+
+    /// The pointer is at `sample` now, or at none. True: this is one to feel. `now`: on any clock that only goes forward.
+    public mutating func move(to sample: Date?, now: Duration) -> Bool {
+        defer { self.sample = sample }
+        // Coming into the chart is no step from one to another.
+        guard let sample, let last = self.sample, last != sample else { return false }
+        if let answered, now - answered < Self.rest { return false }
+        answered = now
+        return true
+    }
+}

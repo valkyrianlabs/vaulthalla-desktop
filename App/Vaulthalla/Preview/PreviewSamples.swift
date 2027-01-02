@@ -91,7 +91,10 @@ enum PreviewSamples {
     static func previewDefaults() -> UserDefaults {
         let suite = "sh.vaulthalla.app.preview"
         guard let defaults = UserDefaults(suiteName: suite) else { return .standard }
+        // `-VHDebugKeepsPage YES`: the page outlasts the app, to see a relaunch.
+        let page = UserDefaults.standard.bool(forKey: "VHDebugKeepsPage") ? defaults.string(forKey: AppModel.lastPageKey) : nil
         defaults.removePersistentDomain(forName: suite)
+        defaults.set(page, forKey: AppModel.lastPageKey)
         if let favorite = UserDefaults.standard.string(forKey: "VHDebugFavorite") {
             defaults.set([favorite], forKey: NodePreferences.favoritesKey)
         }
