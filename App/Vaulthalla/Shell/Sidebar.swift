@@ -519,6 +519,7 @@ struct NodeRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            .help("\(node.displayName)\n\(node.endpoint.description)")
             Spacer(minLength: 0)
             if let standing, standing.asksForSomeone, incompatibility == nil {
                 StatusSymbol(tone: standing.tone.status, size: 12).help(standing.words ?? "")

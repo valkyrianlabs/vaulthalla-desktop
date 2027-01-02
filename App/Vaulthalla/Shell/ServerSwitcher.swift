@@ -183,6 +183,7 @@ private struct SwitcherList: View {
         }
         .lineLimit(1)
         .truncationMode(.middle)
+        .help("\(node.displayName)\n\(node.endpoint.description)")
         Spacer(minLength: 4)
         // Out of reach, its last findings aren't current: how it stands is said instead.
         Text(standing.words ?? (status == .online ? "" : status.label))
