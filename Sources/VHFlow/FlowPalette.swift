@@ -67,11 +67,11 @@ enum FlowPalette {
                      -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
     }
 
-    /// The colour with its hue turned, lightness and chroma kept; chroma is lowered only as far as sRGB needs.
+    /// The colour with its hue turned and as colourful as before. Where sRGB can't show that so bright, it is a little darker.
     static func turned(_ color: SIMD3<Float>, degrees: Double) -> SIMD3<Float> {
         let lab = oklab(color), chroma = hypot(lab.y, lab.z), hue = atan2(lab.z, lab.y) + degrees * .pi / 180
-        for part in stride(from: 1.0, through: 0, by: -0.01) {
-            let c = fromOKLab(SIMD3(lab.x, cos(hue) * chroma * part, sin(hue) * chroma * part))
+        for part in stride(from: 1.0, through: 0, by: -0.005) {
+            let c = fromOKLab(SIMD3(lab.x * part, cos(hue) * chroma, sin(hue) * chroma))
             if c.min() >= -1e-4, c.max() <= 1.0001 { return SIMD3<Float>(simd_clamp(c, .zero, .one)) }
         }
         return color

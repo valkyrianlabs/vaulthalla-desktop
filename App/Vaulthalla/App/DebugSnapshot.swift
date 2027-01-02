@@ -38,7 +38,7 @@ import VHNodes
 /// `-VHDebugVault 3`, opens its settings on it; with `1:files -VHDebugFilesVault 3 -VHDebugFilesSelect <name>`,
 /// `-VHDebugServerSpaceSheet keep|stopKeeping|free|disk|cloud` opens that sheet for the item, and
 /// `-VHDebugFilesMenu YES` writes its menu (as icons) to `<name>.menu.txt`;
-/// `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading|run|cleared|failures|failure|failureOlder|vault` sets
+/// `-VHDebugHealth quiet|one|many|inspector|older|resolved|unreachable|loading|run|cleared|failures|failure|failureOlder|vault|returned` sets
 /// what the Overview's health shows (`HealthScene`); the ones about a finding open it beside the page;
 /// `-VHDebugVaultPage <id>`, with `1:vaults`, opens that vault's page, `-VHDebugVaultCheck sync|storage|activity|protection|shares|cost`
 /// a row of it (`finding` the finding of `-VHDebugHealth vault`), `-vaultTrendsOpen YES -VHDebugVaultTrends 24|168|720` its trends over that time, and
@@ -238,6 +238,13 @@ enum DebugSnapshot {
                     try? await Task.sleep(for: .seconds(1))
                     model.openHealth(.activity, anchor: .operationQueue, code: "system.operations.failed_recent",
                                      operation: scene == .failure ? OperationReference(source: "operation", id: "8790") : HealthScene.olderFailure)
+                case .returned:
+                    // Gone for two seconds.
+                    for isGone in [true, false] {
+                        HealthScene.moved.withLock { $0 = isGone }
+                        if let queries = model.liveQueries(for: node) { await HealthReading.overview(queries).refresh() }
+                        if isGone { try? await Task.sleep(for: .seconds(2)) }
+                    }
                 case .resolved, .unreachable:
                     HealthScene.moved.withLock { $0 = true }
                     if let queries = model.liveQueries(for: node) {

@@ -115,7 +115,8 @@ struct VaultPage: View {
             ArtHeader(height: Self.headerHeight) {
                 VaultPageHeader(vault: vault, node: node, health: health, reader: reader)
             } backdrop: {
-                NodeArt(node: node, scroll: scroll, isLit: reader.isReachable && (health.headline != nil || health.isDenied))
+                NodeArt(node: node, scroll: scroll, isLit: health.headline != nil || health.isDenied,
+                        isReachable: reader.isReachable)
             }
             VStack(alignment: .leading, spacing: 0) {
                 if let findings = reader.findings {

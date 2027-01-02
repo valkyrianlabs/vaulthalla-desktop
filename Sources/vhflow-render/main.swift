@@ -107,6 +107,7 @@ struct Tool {
             ("header-gate-warning", gate, HeaderArt(state: .warning)),
             ("header-gate-error", gate, HeaderArt(state: .error)),
             ("header-gate-offline", gate, HeaderArt(state: .offline)),
+            ("header-gate-cyan-busy", gate, HeaderArt(bytesPerSecond: 90_000_000)),
             ("header-home", crossing, HeaderArt(plate: .theCrossing, bytesPerSecond: 20_000_000)),
             ("header-drawn", nil, HeaderArt()),
             ("header-drawn-offline", nil, HeaderArt(state: .offline)),
@@ -114,6 +115,15 @@ struct Tool {
         for (name, image, art) in headers where wants(name) {
             let renderer = header(image, art, seconds: 30)
             try still(name, size: headerSize) { renderer.draw(into: $0, scale: options.scale, commands: $1) }
+        }
+        // A server that comes back: the light goes round the ring once.
+        for frame in [0, 9, 18, 27, 36] where wants("header-gate-return") {
+            var art = HeaderArt(state: .offline)
+            let renderer = header(gate, art, seconds: 5)
+            (art.state, art.returns) = (.healthy, 1)
+            renderer.show(art)
+            for _ in 0..<frame { renderer.step(1 / 60) }
+            try still("header-gate-return-\(frame)", size: headerSize) { renderer.draw(into: $0, scale: options.scale, commands: $1) }
         }
         if options.measure { try measurePlacing(); try measureZoomed(); try measureHeader(gate) }
         if options.check { try check(headers) }
@@ -249,7 +259,11 @@ struct Tool {
         try await movie("header", size: headerSize, seconds: 8) { frame, texture, commands in
             if frame == 120 { art.show(HeaderArt(bytesPerSecond: 90_000_000)) }
             if frame == 270 { art.show(HeaderArt(state: .offline)) }
-            if frame == 390 { art.show(HeaderArt()) }
+            if frame == 390 {
+                var back = HeaderArt()
+                back.returns = 1
+                art.show(back)
+            }
             art.step(1 / 60)
             art.draw(into: texture, scale: options.scale, commands: commands)
         }

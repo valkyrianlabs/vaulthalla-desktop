@@ -94,7 +94,7 @@ struct NodeOverviewView: View {
                 HealthHeader(reading: reading, node: node, query: overview)
             } backdrop: {
                 // Grey and still while it loads and while the server doesn't answer.
-                NodeArt(node: node, scroll: scroll, isLit: reading.isReachable && reading.headline != nil)
+                NodeArt(node: node, scroll: scroll, isLit: reading.headline != nil, isReachable: reading.isReachable)
             }
             VStack(alignment: .leading, spacing: Theme.stackSpacing + 8) {
                 if reading.overview == nil, reading.isReachable, let error = reading.failure {

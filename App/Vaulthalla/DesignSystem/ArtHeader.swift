@@ -60,6 +60,8 @@ struct ArtBackdrop: View {
     var tint = HeaderArt.Tint.cyan
     var state = State.healthy
     var bytesPerSecond = 0.0
+    /// ``HeaderArt/returns``.
+    var returns = 0
     var scroll: ArtScroll?
 
     /// As wide as the title's lines get, in a narrow window too.
@@ -71,9 +73,7 @@ struct ArtBackdrop: View {
         GeometryReader { proxy in
             if let image {
                 let collapse = scroll?.collapse ?? 0
-                HeaderArtView(HeaderArt(plate: plate.plate, tint: tint, state: state, bytesPerSecond: bytesPerSecond,
-                                        words: CGRect(x: 0, y: 0, width: Self.words(in: proxy.size.width), height: 1)),
-                              image: image, collapse: collapse, isHeld: collapse >= 1)
+                HeaderArtView(art(in: proxy.size.width), image: image, collapse: collapse, isHeld: collapse >= 1)
                     .transition(.opacity)
             }
         }
@@ -81,6 +81,13 @@ struct ArtBackdrop: View {
             guard image == nil else { return }
             image = await ArtPlates.image(plate.rawValue)
         }
+    }
+
+    private func art(in width: CGFloat) -> HeaderArt {
+        var art = HeaderArt(plate: plate.plate, tint: tint, state: state, bytesPerSecond: bytesPerSecond,
+                            words: CGRect(x: 0, y: 0, width: Self.words(in: width), height: 1))
+        art.returns = returns
+        return art
     }
 }
 
