@@ -177,7 +177,10 @@ public struct HealthCheckRow: Sendable, Hashable, Identifiable {
             // Worse than anything this check has a finding for: the finding is another check's (a failing sync on the
             // storage card).
             let elsewhere = (state == .warning || state == .critical) && context.findings.contains { $0.cardID == id }
-            return elsewhere ? .healthy : state
+            // What a database measures is shown and never judged: how PostgreSQL does isn't this server's to answer for. Only
+            // what the server itself raises a finding for counts, and that was looked at above.
+            let isUnjudged = check == .database && (state == .warning || state == .critical)
+            return elsewhere || isUnjudged ? .healthy : state
         }
         let known = HealthState.worst(states) ?? .unknown
         // Caches nobody used yet don't make a filesystem idle, and a quiet leading card isn't healthy because of them.
@@ -224,7 +227,7 @@ public struct HealthCheckRow: Sendable, Hashable, Identifiable {
             let (running, waiting) = (number("system.operations", "in_progress"), number("system.operations", "pending"))
             let parts = [(running ?? 0, "running"), (waiting ?? 0, "waiting")].filter { $0.0 > 0 }
                 .map { "\($0.0.formatted()) \($0.1)" }
-            return (failed.map { $0 == 0 ? "Nothing failed in 24 hours" : "\($0.formatted()) failed in 24 hours" },
+            return (failed.map(FailedOperations.sentence),
                     running == nil && waiting == nil ? nil : parts.isEmpty ? "Queue idle" : parts.joined(separator: ", "))
         case .sync:
             let buckets = number("system.storage", "s3")

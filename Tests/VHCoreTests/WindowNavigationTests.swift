@@ -25,6 +25,13 @@ import VHCore
         #expect(RestorableSelection().nodePage(availableSections: [.overview]) == .allNodes)
     }
 
+    /// The sidebar puts a heading where the group changes: a group that comes twice would have two.
+    @Test func eachGroupOfSectionsStandsTogether() {
+        let groups = NodeSection.allCases.map(\.group)
+        #expect(zip(groups, groups.dropFirst()).count { $0 != $1 } == NodeSection.Group.allCases.count - 1)
+        #expect(groups.first == .holdings)
+    }
+
     // MARK: Which page a node opens to
 
     private func on(_ node: String, _ section: NodeSection) -> RestorableSelection {

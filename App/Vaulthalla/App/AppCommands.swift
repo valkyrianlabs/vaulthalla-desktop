@@ -39,6 +39,7 @@ struct AppCommands: Commands {
             }
         }
 
+        FindCommands()
         PaletteCommands(model: model)
 
         // The visible screen refetches what it shows.
@@ -91,6 +92,11 @@ struct AppCommands: Commands {
             Button(node.displayName) { model.selectNode(atPosition: position) }
                 .keyboardShortcut(KeyEquivalent(Character(String(position + 1))))
         }
+
+        // The switcher in the sidebar, while one of a server's pages shows.
+        Button("Switch Server…") { model.openSwitcher() }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
+            .disabled(model.showsAllNodes || model.selectedNodeID == nil)
 
         Divider()
 

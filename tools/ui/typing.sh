@@ -1,8 +1,10 @@
 #!/bin/bash
-# Types into the filter or search field of every page that has one, in a DEBUG build with preview data, by keyboard alone: Tab until
-# the focus is in the field, a few letters one by one, each deleted again, then the letters once more for the picture. Fails on a
-# page that ends the app, whose field Tab doesn't reach, where the letters don't arrive, or where they narrow nothing. A row that
-# leaves a table is built once more without the window's environment, which renders (sweep.sh) never see.
+# Types into the filter or search field of every page that has one, in a DEBUG build with preview data, by keyboard alone: first
+# Cmd-F, a few letters, and Escape twice, which clears the field and then gives the keyboard back to the list; then Tab until
+# the focus is in the field, the letters one by one, each deleted again, then the letters once more for the picture. Fails on a
+# page that ends the app, where Cmd-F or Tab doesn't reach the field or Escape doesn't lead back, where the letters don't arrive, or
+# where they narrow nothing. A row that leaves a table is built once more without the window's environment, which renders
+# (sweep.sh) never see. Then the server switcher: letters and Return lead to the server they name.
 #
 #   tools/ui/typing.sh [path/to/Vaulthalla.app] [output dir] [window size]
 #
@@ -45,7 +47,7 @@ for page in "${pages[@]}"; do
     rest="${page#*:}"
     letters="${rest%%:*}"
     read -ra flags <<<"${rest#*:}"
-    keys=tofield
+    keys="cmd+f;type:$letters;esc;esc;tofield"
     for ((i = 0; i < ${#letters}; i++)); do keys+=";type:${letters:i:1}"; done
     for ((i = 0; i < ${#letters}; i++)); do keys+=";delete"; done
     keys+=";type:$letters"
@@ -57,12 +59,25 @@ for page in "${pages[@]}"; do
         -VHDebugWindowSize "$size" -VHDebugSnapshotDelay 1 -VHDebugKeys "$keys" -VHDebugSnapshot "$png" >/dev/null 2>&1 </dev/null
     status=$?
     field="$(grep -a '^VHDebugField after' "$log" | tr -d '\r')"
+    found="$(grep -a '^VHDebugFocus after cmd+f' "$log" | tr -d '\r')"
+    filtered="$(grep -a "^VHDebugFocus after type:$letters" "$log" | tr -d '\r' | head -1)"
+    emptied="$(grep -a '^VHDebugFocus after esc' "$log" | tr -d '\r' | head -1)"
+    back="$(grep -a '^VHDebugFocus after esc' "$log" | tr -d '\r' | tail -1)"
     typed="$(grep -a '^VHDebugFocus after' "$log" | tr -d '\r' | tail -1)"
     cleared="$(grep -a '^VHDebugFocus after delete' "$log" | tr -d '\r' | tail -1)"
     if grep -aq 'Fatal' "$log"; then
         fail "$(grep -a 'Fatal' "$log" | head -1 | cut -c1-160)"
     elif [ "$status" -ne 0 ] || [ ! -s "$png" ]; then
         fail "exit $status"
+    elif [[ $found != *AXTextField* ]]; then
+        fail "Cmd-F didn't reach the field: $found"
+    elif [[ $filtered != *"AXTextField =$letters "* ]]; then
+        fail "the letters didn't arrive after Cmd-F: $filtered"
+    elif [[ $emptied != *"AXTextField = "* ]] || [ "$(rows "$emptied")" != "$(rows "$found")" ]; then
+        fail "Escape didn't clear the field: $emptied"
+    # The sidebar is a list too, at the window's edge.
+    elif [[ $back == *": AXOutline (-1,"* ]] || ! [[ $back =~ responder=[A-Za-z_]*(Table|Outline|Collection|Grid|Column|Filmstrip) ]]; then
+        fail "Escape in the empty field didn't lead back to the list: $back"
     elif [ -z "$field" ]; then
         fail "Tab never reached the field"
     elif [[ $typed != *"AXTextField =$letters "* ]]; then
@@ -75,5 +90,21 @@ for page in "${pages[@]}"; do
         echo "ok   $name: '$letters' shows $(rows "$typed") of $(rows "$field") rows, $(sed 's/.*after \([0-9]*\) tabs.*/\1/' <<<"$field") tabs"
     fi
 done
+# The switcher closes on what was chosen, so its state tells, not its rows.
+name=switcher
+log="$out/$name.txt"
+rm -f "$log"
+script -q "$log" perl -e 'alarm 90; exec @ARGV' "$app" -ApplePersistenceIgnoreState YES -VHDebugPreviewData YES -VHDebugSelect 1:overview \
+    -VHDebugSwitcher . -VHDebugWindowSize "$size" -VHDebugSnapshotDelay 1 -VHDebugKeys "type:studio;return" \
+    -VHDebugSnapshot "$out/$name.png" >/dev/null 2>&1 </dev/null
+status=$?
+last="$(grep -a '^VHDebugFocus after return' "$log" | tr -d '\r' | tail -1)"
+if [ "$status" -ne 0 ]; then
+    fail "exit $status"
+elif [[ $last != *" node=3 "*" switcher=false "* ]] || [[ $last != *": AXOutline "* ]]; then
+    fail "'studio' and Return didn't lead to that server and back to the sidebar: $last"
+else
+    echo "ok   $name: 'studio' and Return open that server"
+fi
 echo "pictures and logs in $out"
 [ "$failures" -eq 0 ]

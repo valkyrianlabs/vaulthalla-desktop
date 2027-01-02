@@ -13,7 +13,9 @@ import VHNodes
 ///
 /// `-VHDebugSelect` takes `home`, `all`, `allKeys` (Recovery Keys across nodes) or `<node position>:<section>`, and for
 /// the Overview a page or a daemon link as a third part (`1:overview:filesystem`, `1:overview:/health/filesystem#fuse`);
-/// `<node position>:collapsed` selects the node with its sidebar pages folded;
+/// `-VHDebugBrowse <position>` unfolds that node's pages in the sidebar's list of servers, which opens nothing;
+/// `-VHDebugSwitcher <text>`, in a node, opens the switcher with that typed (`.` for nothing), before any `-VHDebugKeys`, and
+/// `-VHDebugSwitcherBrowse <position>` unfolds that node's pages in it. Its picture goes to `<name>.popover.png`;
 /// `-VHDebugSheet` takes `addNode` or `pair:<position>`.
 /// `-VHDebugPreviewData YES` serves the preview nodes from PREVIEW DATA (`PreviewTransport`); with it,
 /// `-VHDebugVault <id>` selects a vault and `-VHDebugDeleteVault YES` opens its delete sheet; with `1:vaults`,
@@ -118,9 +120,7 @@ enum DebugSnapshot {
                 model.showAllRecoveryKeys()
             } else if let position = Int(parts[0]) {
                 model.selectNode(atPosition: position)
-                if parts.count > 1, parts[1] == "collapsed", model.nodes.indices.contains(position) {
-                    model.setPagesExpanded(false, for: model.nodes[position].id)
-                } else if parts.count > 1, let section = NodeSection(rawValue: parts[1]) { model.select(section) }
+                if parts.count > 1, let section = NodeSection(rawValue: parts[1]) { model.select(section) }
                 if parts.count > 2 {
                     let target = parts[2...].joined(separator: ":")
                     if let page = HealthPage(rawValue: target) {
@@ -130,6 +130,13 @@ enum DebugSnapshot {
                     }
                 }
             }
+        }
+        if let position = defaults.string(forKey: "VHDebugBrowse").flatMap({ Int($0) }), model.nodes.indices.contains(position) {
+            model.navigation.browse(model.nodes[position].id)
+        }
+        // What the list of servers says about each, which in the app the fleet monitor asks for.
+        if defaults.string(forKey: "VHDebugBrowse") != nil || defaults.string(forKey: "VHDebugSwitcher") != nil {
+            for node in model.nodes { if let pulse = model.pulse(for: node) { Task { await pulse.refresh() } } }
         }
         if let vault = defaults.string(forKey: "VHDebugOpenVault").flatMap({ Int64($0) }), let node = model.selectedNodeID {
             model.open(.vault(node, vault))
@@ -189,6 +196,12 @@ enum DebugSnapshot {
                     print("VHDebugState after click \(point):", state(model))
                 }
             }
+            if defaults.string(forKey: "VHDebugSwitcher") != nil {
+                try? await Task.sleep(for: .seconds(1.5))
+                // A popover closes by itself in an app that isn't in front.
+                NSApp.activate(ignoringOtherApps: true)
+                model.openSwitcher()
+            }
             if let keys = defaults.string(forKey: "VHDebugKeys") {
                 try? await Task.sleep(for: .seconds(1.5))
                 NSApp.activate(ignoringOtherApps: true)
@@ -209,7 +222,11 @@ enum DebugSnapshot {
             if let scene = HealthScene.current, let node = model.selectedNode {
                 try? await Task.sleep(for: .seconds(1.5))
                 switch scene {
-                case .inspector, .older, .run: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .inspector, .older: model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                case .run:
+                    model.inspect("system.fuse.error_rate_elevated", on: node.id)
+                    // Its row opens the run once the events are there.
+                    for _ in 1...40 where !NSApp.windows.contains(where: isPopover) { try? await Task.sleep(for: .milliseconds(200)) }
                 case .cleared:
                     model.inspect("system.fuse.error_rate_elevated", on: node.id)
                     try? await Task.sleep(for: .seconds(1))
@@ -247,6 +264,7 @@ enum DebugSnapshot {
             // `-VHDebugSnapshotDelay <seconds>`: wait longer before the capture (a sheet that runs a few steps first).
             let delay = defaults.double(forKey: "VHDebugSnapshotDelay")
             try? await Task.sleep(for: .seconds(delay > 0 ? delay : 2.5))
+            if let content = NSApp.windows.first(where: { $0.isVisible && $0.sheetParent == nil })?.contentView { tellTables(in: content) }
             let url = URL(filePath: path)
             let settingsWindow = showsSettings ? NSApp.windows.first(where: {
                 $0.isVisible && $0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") == true
@@ -263,7 +281,7 @@ enum DebugSnapshot {
                     above = sheet.attachedSheet
                     depth += 1
                 }
-                for popover in window.childWindows ?? [] where popover.isVisible && String(describing: type(of: popover)).contains("Popover") {
+                for popover in window.childWindows ?? [] where isPopover(popover) {
                     write(popover, to: url.deletingPathExtension().appendingPathExtension("popover.png"))
                 }
                 for palette in window.childWindows ?? [] where palette is PalettePanel {
@@ -275,6 +293,15 @@ enum DebugSnapshot {
             }
             // Not `terminate`: AppKit refuses to quit while a sheet is up, and there's nothing to save.
             exit(0)
+        }
+    }
+
+    /// For tools/ui/sweep.sh: how far a table or its columns reach past its edge, and how much narrower they may still get.
+    private static func tellTables(in content: NSView) {
+        for table in descendants(of: content, ofType: NSTableView.self) where table.headerView != nil && table.numberOfColumns > 1 {
+            let past = max(table.rect(ofColumn: table.numberOfColumns - 1).maxX, table.frame.maxX) - (table.enclosingScrollView?.contentView.bounds.width ?? 0)
+            let give = table.tableColumns.reduce(0) { $0 + max(0, $1.width - $1.minWidth) }
+            print("VHDebugTable past=\(Int(max(0, past))) give=\(Int(give))")
         }
     }
 
@@ -385,7 +412,8 @@ enum DebugSnapshot {
     private static func state(_ model: AppModel) -> String {
         let position = model.selectedNodeID.flatMap { id in model.nodes.firstIndex { $0.id == id } }
         return "all=\(model.showsAllNodes) node=\(position.map(String.init) ?? "none") "
-            + "open=\(model.nodePagesExpanded) page=\(model.selectedSection.rawValue) rows=\(rows().map(String.init) ?? "none")"
+            + "browsed=\(model.navigation.browsed.flatMap { id in model.nodes.firstIndex { $0.id == id } }.map(String.init) ?? "none") "
+            + "switcher=\(model.isSwitcherOpen) page=\(model.selectedSection.rawValue) rows=\(rows().map(String.init) ?? "none")"
     }
 
     /// How many rows or icons the page (or the sheet over it) lists, beside the sidebar.
@@ -397,6 +425,10 @@ enum DebugSnapshot {
         return descendants(of: content, ofType: NSCollectionView.self).last.map { grid in
             (0..<grid.numberOfSections).reduce(0) { $0 + grid.numberOfItems(inSection: $1) }
         }
+    }
+
+    private static func isPopover(_ window: NSWindow) -> Bool {
+        window.isVisible && String(describing: type(of: window)).contains("Popover")
     }
 
     private static func hostingLeaves(in view: NSView) -> [NSView] {
@@ -450,4 +482,9 @@ enum DebugSnapshot {
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 }
+
+// Health pages (`1:overview:<page>`, a page being runtime, filesystem, storage, database or activity):
+// `-VHDebugHealth restored` is a server restored from a backup older than its buckets, which its Storage page asks about;
+// `-VHDebugTrendGap YES` leaves two hours and a half out of every recorded series, before the server started again;
+// `-VHDebugTrendHours 24|168|720` is how far back a health page's trends go, and `-VHDebugCrosshair 0.4` points at that part of them.
 #endif

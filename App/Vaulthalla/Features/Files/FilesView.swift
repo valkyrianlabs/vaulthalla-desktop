@@ -170,7 +170,7 @@ private struct FilesScreen: View {
         }
         .finderRemovalFlow()
         .toolbar { toolbar(vaults) }
-        .searchable(text: $workspace.filter, placement: .toolbar, prompt: "Search This Folder")
+        .toolbarFilter($workspace.filter, prompt: "Search This Folder")
         .task(id: vaults.openable.map(\.id)) { pickInitialVault(vaults) }
         // Finder's Open in Vaulthalla: the waiting link, once the vault list is known.
         .task(id: LinkFollow(link: workspace.pendingLink, settled: Self.isSettled(vaults.state))) {

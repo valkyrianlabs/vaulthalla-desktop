@@ -29,7 +29,15 @@ final class AppModel {
     /// Set when `nodes.json` can't be read. Edits are refused until it's fixed, so the file is never clobbered.
     private(set) var registryProblem: String?
 
-    var showsAllNodes = true
+    /// Which server is current, which page of it shows, and whose pages are only being looked at (``ServerNavigation``).
+    @ObservationIgnored let navigation = ServerNavigation()
+    /// The list the switcher opens (``ServerSwitcher``).
+    var isSwitcherOpen = false {
+        didSet { if oldValue, !isSwitcherOpen { switcherClosedAt = .now } }
+    }
+    @ObservationIgnored private var switcherClosedAt = Date.distantPast
+    /// No server's page shows: ``allNodesPage`` does.
+    var showsAllNodes: Bool { navigation.isAway }
     /// What shows while no node's page does: Home (the opening page), the All Nodes overview, Recovery Keys across every
     /// node, a Vaulthalla Cloud pane, or This Mac's vaults.
     var allNodesPage: AllNodesPage = .home
@@ -62,14 +70,10 @@ final class AppModel {
     let fleet: FleetMonitor
     /// "Open at login", as macOS reports it.
     let loginItem: LoginItemController
-    var selectedNodeID: NodeID?
-    var selectedSection: NodeSection = .overview
-    /// The page each node was last on during this run of the app: opening a node returns there, else to its
-    /// Overview (``NodeSectionMemory``). Never saved: a new run starts from the window's restored selection alone.
-    @ObservationIgnored private var sectionMemory = NodeSectionMemory()
-    /// Whether the current node's pages show beneath its sidebar row. Only the current node's ever do; picking a node
-    /// or one of its pages from anywhere opens them, and the sidebar folds them away (``setPagesExpanded(_:for:)``).
-    var nodePagesExpanded = true
+    /// The current server, also while ``showsAllNodes``: what the Node menu, reports and the pages mean. Somebody looking through
+    /// another server's pages in the sidebar or the switcher doesn't change it.
+    var selectedNodeID: NodeID? { navigation.current }
+    var selectedSection: NodeSection { navigation.section }
     /// Which page of the Overview shows, and the panel and metric a followed warning points at.
     var healthPage: HealthPage = .summary
     var healthTarget: HealthFocus?
@@ -401,11 +405,10 @@ final class AppModel {
             nodes = []
             registryProblem = Self.message(for: error)
         }
-        sectionMemory.keep(only: Set(nodes.map(\.id.rawValue)))
-        if let selectedNodeID, node(withID: selectedNodeID) == nil {
+        let wasEntered = navigation.entered != nil
+        if navigation.keep(only: nodes.map(\.id)) {
             Self.navigationLog.notice("Selected window node disappeared from the registry")
-            self.selectedNodeID = nil
-            showHome()
+            if wasEntered { showHome() }
         }
         syncSessions()
     }
@@ -448,7 +451,6 @@ final class AppModel {
     }
 
     func remove(_ id: NodeID) {
-        let index = nodes.firstIndex { $0.id == id }
         let removed = record(id)
         // AI apps' own devices on the node go with it: revoked (this Mac's session while it lasts, else each app's
         // own), their keys deleted; any the node couldn't be told about are named for the person.
@@ -460,7 +462,6 @@ final class AppModel {
         guard edit({ try store.remove(id) }) else { return }
         preferences.forget(id)
         finderVaults.forgetSelections(for: id)
-        sectionMemory.forget(id.rawValue)
         // Removing this Mac's own server is a choice: it isn't added back on its own.
         if let removed { LocalNodeSetup.recordRemoval(of: removed) }
         liveStatus[id] = nil
@@ -480,17 +481,9 @@ final class AppModel {
         if let keys = deviceKeys, isCredentialOwner {
             Task { try? await keys.deleteIdentity(for: id.rawValue) }
         }
-        guard selectedNodeID == id else { return }
-        if let index, !nodes.isEmpty {
-            // The next node opens as any node does: where it was this run, else its Overview.
-            let next = nodes[min(index, nodes.count - 1)].id
-            selectedNodeID = next
-            selectedSection = sectionMemory.landing(on: next.rawValue)
-            sectionMemory.record(restorableSelection)
-        } else {
-            selectedNodeID = nil
-            showHome()
-        }
+        // No other server takes its place: the next one is chosen.
+        let wasEntered = navigation.entered == id
+        if navigation.keep(only: nodes.map(\.id)), wasEntered { showHome() }
     }
 
     /// Starts setting up this Mac's own Vaulthalla server when it has one (``LocalNodeSetup``): now, and while running.
@@ -1003,24 +996,13 @@ final class AppModel {
     // MARK: - Selection
 
     /// The opening page: this Mac's vaults and the servers at a glance (design/lite-node.md, step 10).
-    func showHome() {
-        guard !showsAllNodes || allNodesPage != .home else { return }
-        showsAllNodes = true
-        allNodesPage = .home
-    }
+    func showHome() { show(.home) }
 
-    func showAllNodes() {
-        guard !showsAllNodes || allNodesPage != .overview else { return }
-        showsAllNodes = true
-        allNodesPage = .overview
-    }
+    func showAllNodes() { show(.overview) }
 
-    /// Recovery Keys across every node (the All Nodes variant; the notification's action).
     func showCloud(_ section: CloudSection) {
-        guard !showsAllNodes || allNodesPage != .cloud || cloudSection != section else { return }
-        showsAllNodes = true
-        allNodesPage = .cloud
-        cloudSection = section
+        if cloudSection != section { cloudSection = section }
+        show(.cloud)
     }
 
     /// A paired node's transport for the cloud's node reads and confirmations; nil without a session.
@@ -1029,67 +1011,48 @@ final class AppModel {
         return SessionTransport { [weak sessions] in sessions?.session(for: id) }
     }
 
-    func showThisMacVaults() {
-        guard !showsAllNodes || allNodesPage != .thisMacVaults else { return }
-        showsAllNodes = true
-        allNodesPage = .thisMacVaults
-    }
+    func showThisMacVaults() { show(.thisMacVaults) }
 
-    func showAllRecoveryKeys() {
-        guard !showsAllNodes || allNodesPage != .recoveryKeys else { return }
-        showsAllNodes = true
-        allNodesPage = .recoveryKeys
+    /// Recovery Keys across every node (the All Nodes variant; the notification's action).
+    func showAllRecoveryKeys() { show(.recoveryKeys) }
+
+    /// A page of no one server. The current server stays current (``ServerNavigation``).
+    private func show(_ page: AllNodesPage) {
+        if allNodesPage != page { allNodesPage = page }
+        navigation.leave()
+        isSwitcherOpen = false
     }
 
     /// Opens a node's page: `section` when the caller names one (a section row, a menu item, a notification about a
     /// section), else the page this run last showed for that node, else its Overview (``NodeSectionMemory``).
     func selectNode(_ id: NodeID, section: NodeSection? = nil) {
         guard node(withID: id) != nil else { return }
-        let section = sectionMemory.landing(on: id.rawValue, section: section)
-        guard !isCurrentNode(id) || selectedSection != section || !nodePagesExpanded else { return }
-        selectedNodeID = id
-        selectedSection = section
-        showsAllNodes = false
-        nodePagesExpanded = true
-        sectionMemory.record(restorableSelection)
+        // Chosen by its name: what another server had open on its Overview doesn't come along.
+        if section == nil, selectedNodeID != id { (healthPage, healthTarget, inspectedFinding) = (.summary, nil, nil) }
+        navigation.enter(id, section: section, order: nodes.map(\.id))
+        isSwitcherOpen = false
     }
 
-    /// Whether the node is the current one (the window shows one of its pages, not All Nodes).
-    func isCurrentNode(_ id: NodeID) -> Bool {
-        !showsAllNodes && selectedNodeID == id
-    }
-
-    /// Whether the node's pages show beneath its sidebar row.
-    func pagesExpanded(for id: NodeID) -> Bool {
-        isCurrentNode(id) && nodePagesExpanded
-    }
-
-    /// The sidebar's disclosure: opening a node makes it current (folding the one open before); folding the current
-    /// node leaves it current, its row highlighted. Folding any other node changes nothing.
-    func setPagesExpanded(_ expanded: Bool, for id: NodeID) {
-        guard expanded != pagesExpanded(for: id) else { return }
-        if expanded {
-            selectNode(id)
-        } else if isCurrentNode(id) {
-            nodePagesExpanded = false
+    /// A row of the sidebar or the switcher: a server by its name, or one of its pages as it opens by itself.
+    func open(_ row: ServerRow) {
+        if case .page(let id, let section) = row {
+            if selectedNodeID != id { (healthPage, healthTarget, inspectedFinding) = (.summary, nil, nil) }
+            selectNode(id, section: section)
+        } else {
+            selectNode(row.server)
         }
     }
 
-    /// A click on a node's sidebar row: opens it, or folds or reopens it when it's already current.
-    func toggleNodePages(_ id: NodeID) {
-        setPagesExpanded(!pagesExpanded(for: id), for: id)
+    /// Node ▸ Switch Server…: the switcher's list, in a sidebar that shows.
+    func openSwitcher() {
+        guard navigation.entered != nil else { return }
+        if columnVisibility == .detailOnly { toggleSidebar() }
+        isSwitcherOpen = true
     }
 
-    /// A node's sidebar row reached from the keyboard: the node becomes current with its pages folded, so the arrow
-    /// keys keep walking the rows as shown (→ opens it).
-    func focusNode(_ id: NodeID) {
-        guard node(withID: id) != nil else { return }
-        guard !isCurrentNode(id) || nodePagesExpanded else { return }
-        selectedNodeID = id
-        selectedSection = sectionMemory.landing(on: id.rawValue)
-        showsAllNodes = false
-        nodePagesExpanded = false
-        sectionMemory.record(restorableSelection)
+    /// A click on the switcher. The press that closes the open list is the same click: it doesn't open it again.
+    func clickSwitcher() {
+        if isSwitcherOpen { isSwitcherOpen = false } else if Date.now.timeIntervalSince(switcherClosedAt) > 0.5 { openSwitcher() }
     }
 
     /// ⌘1…⌘9.
@@ -1244,24 +1207,14 @@ final class AppModel {
     /// The part of the selection a window restores (`@SceneStorage`).
     var restorableSelection: RestorableSelection {
         get {
-            RestorableSelection(allNodes: showsAllNodes, node: selectedNodeID?.rawValue, section: selectedSection)
+            navigation.selection
         }
         set {
-            if let raw = newValue.node, let node = node(withID: NodeID(rawValue: raw)) {
-                if newValue.allNodes {
-                    // The window showed no node's page: the node it names was current. It opens on Home, the
-                    // opening page, as a window without a saved selection does.
-                    selectedNodeID = node.id
-                    selectedSection = sectionMemory.landing(on: node.id.rawValue)
-                    showHome()
-                } else {
-                    selectNode(node.id, section: newValue.section)
-                }
-            } else {
-                if newValue.node != nil { Self.navigationLog.notice("Saved window node is no longer available") }
-                selectedNodeID = nil
-                showHome()
+            if let raw = newValue.node, node(withID: NodeID(rawValue: raw)) == nil {
+                Self.navigationLog.notice("Saved window node is no longer available")
             }
+            // A window that showed no server's page opens on Home, the opening page, as one without a saved selection does.
+            if !navigation.restore(newValue, among: nodes.map(\.id)) { showHome() }
         }
     }
 }

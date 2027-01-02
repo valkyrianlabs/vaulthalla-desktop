@@ -124,7 +124,7 @@ struct ProblemPanel: View {
                 EmptyState(
                     "You don't have access to \(subject) on \(node.displayName)",
                     systemImage: "lock",
-                    message: "\(message) Access is managed on the node, through the roles of the account this Mac acts for."
+                    message: "\(message) Access is managed on the node, through the roles of the account this Mac\u{00A0}acts\u{00A0}for."
                 )
             case .notFound(let message):
                 EmptyState("Not on \(node.displayName) any more", systemImage: "questionmark.folder", message: message) {

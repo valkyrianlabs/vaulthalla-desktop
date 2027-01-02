@@ -94,6 +94,8 @@ struct HealthDetailSection<R: WsRequest, Content: View, Actions: View>: View {
     var query: NodeQuery<R>
     var subject: String
     var startsOpen = false
+    /// Off for what is only measured: it has no state to show.
+    var showsState = true
     /// What it holds, for the closed row.
     var summary: (R.Response) -> String?
     @ViewBuilder var actions: Actions
@@ -115,7 +117,7 @@ struct HealthDetailSection<R: WsRequest, Content: View, Actions: View>: View {
                 if query.refreshError != nil, reading.isReachable, let updated = query.updatedAt {
                     StatusBadge(label: "Last read \(FindingWords.moment(updated))", tone: .unknown)
                 }
-                if card != nil { HealthStateChip(state: reading.isReachable ? HealthCheckRow.state(of: card) : .unknown) }
+                if card != nil, showsState { HealthStateChip(state: reading.isReachable ? HealthCheckRow.state(of: card) : .unknown) }
             }
         } content: {
             VStack(alignment: .leading, spacing: 18) {
@@ -166,10 +168,10 @@ struct HealthDetailSection<R: WsRequest, Content: View, Actions: View>: View {
 
 extension HealthDetailSection where Actions == EmptyView {
     init(anchor: HealthAnchor, title: String, reading: HealthReading, query: NodeQuery<R>, subject: String,
-         startsOpen: Bool = false, summary: @escaping (R.Response) -> String?,
+         startsOpen: Bool = false, showsState: Bool = true, summary: @escaping (R.Response) -> String?,
          @ViewBuilder content: @escaping (R.Response) -> Content) {
         self.init(anchor: anchor, title: title, reading: reading, query: query, subject: subject, startsOpen: startsOpen,
-                  summary: summary, actions: { EmptyView() }, content: content)
+                  showsState: showsState, summary: summary, actions: { EmptyView() }, content: content)
     }
 }
 
@@ -178,6 +180,7 @@ extension HealthDetailSection where Actions == EmptyView {
 /// The top of a Health page: its checks in a sentence each, then the few figures that matter, each with its last day.
 struct HealthLead: View {
     var reading: HealthReading
+    /// The page's own first; what is wrong goes before it.
     var checks: [HealthCheck]
     var figures: [Figure]
 
@@ -189,10 +192,15 @@ struct HealthLead: View {
         var id: String { label }
     }
 
+    private var ordered: [HealthCheck] {
+        func isWrong(_ check: HealthCheck) -> Bool { [.critical, .warning].contains(reading.row(check)?.state) }
+        return checks.filter(isWrong) + checks.filter { !isWrong($0) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(checks) { check in
+                ForEach(ordered) { check in
                     if let row = reading.row(check) {
                         HStack(alignment: .firstTextBaseline, spacing: 11) {
                             Image(systemName: row.state.symbol)

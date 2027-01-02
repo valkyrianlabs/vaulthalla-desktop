@@ -101,7 +101,7 @@ private struct VaultsScreen: View {
         .task {
             if model.sessions != nil { await model.finderVaults.refresh() }
         }
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter Vaults")
+        .toolbarFilter($filter, prompt: "Filter Vaults")
         // Nothing to inspect without vaults.
         .tableInspector(isShown: $showsInspector, subject: rows.first { $0.id == selection }?.id) {
             inspector(rows: rows, finderEligible: finderEligible)
@@ -169,121 +169,129 @@ private struct VaultsScreen: View {
     // MARK: Table
 
     private func table(_ rows: [VaultRow], finderEligible: Set<Int64>) -> some View {
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("Name", value: \.sortName) { row in
-                HStack(spacing: 10) {
-                    VaultGlyph(isS3: row.isS3)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(row.vault.name)
-                            .foregroundStyle(.fg)
-                        if !row.vault.description.isEmpty {
-                            Text(row.vault.description)
-                                .font(.secondaryText)
-                                .foregroundStyle(.fgSubtle)
+        FittedColumns { (columns: Set<VaultColumn>) in
+            Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Name", value: \.sortName) { row in
+                    HStack(spacing: 10) {
+                        VaultGlyph(isS3: row.isS3)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.vault.name)
+                                .foregroundStyle(.fg)
+                            if !row.vault.description.isEmpty {
+                                Text(row.vault.description)
+                                    .font(.secondaryText)
+                                    .foregroundStyle(.fgSubtle)
+                            }
+                        }
+                        .lineLimit(1)
+                        let lock = model.identityChecks.lockState(row.vault.identityCheck, on: node.id)
+                        if lock.isProtected {
+                            Spacer(minLength: 4)
+                            VaultLockBadge(state: lock, compact: true)
                         }
                     }
-                    .lineLimit(1)
-                    let lock = model.identityChecks.lockState(row.vault.identityCheck, on: node.id)
-                    if lock.isProtected {
-                        Spacer(minLength: 4)
-                        VaultLockBadge(state: lock, compact: true)
-                    }
+                    .padding(.vertical, 3)
                 }
-                .padding(.vertical, 3)
-            }
-            .width(min: 202, ideal: 268)
+                .sized(VaultColumn.name)
 
-            TableColumn("Storage", value: \.storageLabel) { row in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.storageLabel)
-                        .foregroundStyle(.fgMuted)
-                    if row.isS3, let buckets = row.vault.bucketsText {
-                        Text(buckets)
-                            .font(.secondaryCode)
-                            .foregroundStyle(.fgSubtle)
-                            .help(buckets)
-                    }
-                }
-                .lineLimit(1)
-            }
-            .width(min: 90, ideal: 146)
-
-            TableColumn("Owner", value: \.ownerName) { row in
-                // The name over its server: side by side, the pill pushed the name out of a narrow column.
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.ownerName)
-                        .foregroundStyle(row.vault.ownerID == 0 ? Color.fgFaint : Color.fgMuted)
+                if columns.contains(.storage) {
+                    TableColumn("Storage", value: \.storageLabel) { row in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.storageLabel)
+                                .foregroundStyle(.fgMuted)
+                            if row.isS3, let buckets = row.vault.bucketsText {
+                                Text(buckets)
+                                    .font(.secondaryCode)
+                                    .foregroundStyle(.fgSubtle)
+                                    .help(buckets)
+                            }
+                        }
                         .lineLimit(1)
-                    if let owner = row.owner {
-                        AccountHomePill(home: owner.home, model: model, nodeName: node.displayName, truncates: true)
+                    }
+                    .sized(VaultColumn.storage)
+                }
+
+                if columns.contains(.owner) {
+                    TableColumn("Owner", value: \.ownerName) { row in
+                        // The name over its server: side by side, the pill pushed the name out of a narrow column.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.ownerName)
+                                .foregroundStyle(row.vault.ownerID == 0 ? Color.fgFaint : Color.fgMuted)
+                                .lineLimit(1)
+                            if let owner = row.owner {
+                                AccountHomePill(home: owner.home, model: model, nodeName: node.displayName, truncates: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .clipped()
+                    }
+                    .sized(VaultColumn.owner)
+                }
+
+                TableColumn("Usage", value: \.usageSort) { row in
+                    UsageCell(used: row.usedBytes, quota: row.vault.quota)
+                }
+                .sized(VaultColumn.usage)
+
+                TableColumn("Status", value: \.statusText) { row in
+                    HStack(spacing: 6) {
+                        StatusSymbol(tone: row.statusTone)
+                        Text(row.statusText)
+                            .foregroundStyle(.fgMuted)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .clipped()
-            }
-            .width(min: 78, ideal: 168)
+                .sized(VaultColumn.status)
 
-            TableColumn("Usage", value: \.usageSort) { row in
-                UsageCell(used: row.usedBytes, quota: row.vault.quota)
-            }
-            .width(min: 124, ideal: 168)
-
-            TableColumn("Status", value: \.statusText) { row in
-                HStack(spacing: 6) {
-                    StatusSymbol(tone: row.statusTone)
-                    Text(row.statusText)
-                        .foregroundStyle(.fgMuted)
+                // A mark per state (its words in the tooltip and for VoiceOver); the actions are in the inspector and the
+                // row's context menu.
+                TableColumn("Finder") { row in
+                    VaultFinderMark(node: node, vaultID: row.id, finder: model.finderVaults)
+                        .frame(maxWidth: .infinity)
                 }
-            }
-            .width(min: 104, ideal: 116)
+                .sized(VaultColumn.finder)
 
-            // A mark per state (its words in the tooltip and for VoiceOver); the actions are in the inspector and the
-            // row's context menu.
-            TableColumn("Finder") { row in
-                VaultFinderMark(node: node, vaultID: row.id, finder: model.finderVaults)
-                    .frame(maxWidth: .infinity)
-            }
-            .width(min: 60, ideal: 64, max: 64)
-
-            TableColumn("Created", value: \.vault.createdAt) { row in
-                Text(Format.day(iso: row.vault.createdAt) ?? row.vault.createdAt)
-                    .foregroundStyle(.fgSubtle)
-                    .monospacedDigit()
-            }
-            .width(min: 108, ideal: 124)
-        }
-        .font(.secondaryText)
-        .tableStyle(.inset(alternatesRowBackgrounds: false))
-        .vaulthallaSelection(selection)
-        .scrollContentBackground(.hidden)
-        .contextMenu(forSelectionType: Int64.self) { ids in
-            if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
-                Button("Open") { model.openVaultPage(row.id, on: node.id) }
-                Button("Vault Settings…") { configuring = Configuring(row: row) }
-                if row.vault.type == WsModel.Vault.TypeValue.local, queries.attachesBuckets {
-                    Button("Storage…") { configuring = Configuring(row: row, tab: .storage) }
-                }
-                if let target = VaultFinderTarget(node: node, vaultID: row.id, name: row.vault.name,
-                                                  canAdd: queries.isConnected && finderEligible.contains(row.id)) {
-                    Divider()
-                    VaultFinderMenuItems(target: target)
-                    Divider()
-                }
-                if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isProtected {
-                    if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isLocked {
-                        Button("Unlock…") { Task { await model.identityChecks.verify(on: node.id, vaultID: row.id) } }
-                    } else {
-                        Button("Lock Now") { model.identityChecks.lockNow(on: node.id) }
+                if columns.contains(.created) {
+                    TableColumn("Created", value: \.vault.createdAt) { row in
+                        Text(Format.day(iso: row.vault.createdAt) ?? row.vault.createdAt)
+                            .foregroundStyle(.fgSubtle)
+                            .monospacedDigit()
                     }
+                    .sized(VaultColumn.created)
                 }
-                if let page = queries.nodeProtocol?.vaultPage(row.id) {
-                    Button("Open in Web Console") { NSWorkspace.shared.open(page) }
-                }
-                Divider()
-                Button("Delete…", role: .destructive) { deleting = row }
             }
-        } primaryAction: { ids in
-            if let id = ids.first { model.openVaultPage(id, on: node.id) }
+            .font(.secondaryText)
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .vaulthallaSelection(selection)
+            .scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: Int64.self) { ids in
+                if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
+                    Button("Open") { model.openVaultPage(row.id, on: node.id) }
+                    Button("Vault Settings…") { configuring = Configuring(row: row) }
+                    if row.vault.type == WsModel.Vault.TypeValue.local, queries.attachesBuckets {
+                        Button("Storage…") { configuring = Configuring(row: row, tab: .storage) }
+                    }
+                    if let target = VaultFinderTarget(node: node, vaultID: row.id, name: row.vault.name,
+                                                      canAdd: queries.isConnected && finderEligible.contains(row.id)) {
+                        Divider()
+                        VaultFinderMenuItems(target: target)
+                        Divider()
+                    }
+                    if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isProtected {
+                        if model.identityChecks.lockState(row.vault.identityCheck, on: node.id).isLocked {
+                            Button("Unlock…") { Task { await model.identityChecks.verify(on: node.id, vaultID: row.id) } }
+                        } else {
+                            Button("Lock Now") { model.identityChecks.lockNow(on: node.id) }
+                        }
+                    }
+                    if let page = queries.nodeProtocol?.vaultPage(row.id) {
+                        Button("Open in Web Console") { NSWorkspace.shared.open(page) }
+                    }
+                    Divider()
+                    Button("Delete…", role: .destructive) { deleting = row }
+                }
+            } primaryAction: { ids in
+                if let id = ids.first { model.openVaultPage(id, on: node.id) }
+            }
         }
     }
 

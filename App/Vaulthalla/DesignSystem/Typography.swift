@@ -31,6 +31,25 @@ extension View {
     }
 }
 
+/// The logo and the name, as the web console's sidebar has them.
+struct Brand: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            if let logo = Self.logo {
+                Image(nsImage: logo)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 30, height: 30)
+                    .shadow(color: .accentFill.opacity(0.25), radius: 5)
+                    .accessibilityHidden(true)
+            }
+            Wordmark(size: 16)
+        }
+    }
+
+    private static let logo = Bundle.main.url(forResource: "Logo", withExtension: "png").flatMap(NSImage.init(contentsOf:))
+}
+
 /// "Vaulthalla" set as a wordmark: Helvetica Neue Regular, slightly tracked. Never a serif (Cooper, 2026-12-31).
 /// In a sentence the name is ordinary text.
 struct Wordmark: View {

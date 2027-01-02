@@ -232,6 +232,43 @@ import VHCore
         }
     }
 
+    /// Worth: a page that shows a refusal in its own place observes the query anew each time it changes places. Loading in
+    /// between, and a refusal counted as no answer, made the Overview of a server without health access ask without end.
+    @Test func aRefusalStaysWhileItIsAskedAgain() async throws {
+        try await withStore { store, node, clock in
+            let command = "stats.dashboard.severity"
+            node.answer(command) { _ in .refuse("Stats access is required.", code: "denied") }
+            let severity = store.query(Ws.Stats.Dashboard.Severity.self)
+            await severity.refreshIfStale()
+            #expect(severity.error == .denied("Stats access is required."))
+            // The page in its place appears and observes the query anew, again and again: none asks before its turn.
+            for _ in 0..<5 {
+                let page = Task { await severity.observe(polling: store.configuration.staleAfter) }
+                #expect(await clock.whenSleepers(1).wait(), "the poller waits for its turn")
+                page.cancel()
+                await page.value
+            }
+            #expect(node.count(of: command) == 1)
+
+            clock.advance(by: store.configuration.staleAfter)
+            let release = Beacon()
+            node.answer(command, gate: release) { _ in .refuse("Stats access is required.", code: "denied") }
+            let again = Task { await severity.refreshIfStale() }
+            #expect(await node.received(command, count: 2).wait())
+            #expect(severity.error == .denied("Stats access is required."), "no loading in between")
+            release.fire()
+            await again.value
+            #expect(severity.error == .denied("Stats access is required."))
+
+            // Granted meanwhile: whatever invalidates it, or the next poll, shows the value.
+            node.answer(command) { _ in .ok(Samples.severity("healthy")) }
+            severity.invalidate()
+            await severity.refreshIfStale()
+            #expect(severity.value?.stats.overallStatus == "healthy")
+            #expect(severity.error == nil)
+        }
+    }
+
     /// Worth: the last value stays through a disconnect, with the failed refresh reported next to it.
     @Test func keepsDataThroughADisconnect() async throws {
         try await withStore { store, node, _ in

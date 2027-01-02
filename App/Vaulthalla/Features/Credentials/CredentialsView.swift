@@ -80,7 +80,7 @@ private struct CredentialsScreen: View {
         }
         .observing(list)
         .observing(vaults)
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter Credentials")
+        .toolbarFilter($filter, prompt: "Filter Credentials")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add Credential", systemImage: "plus") { sheet = .create }
@@ -108,110 +108,117 @@ private struct CredentialsScreen: View {
     }
 
     private func table(_ rows: [CredentialRow], usageKnown: Bool) -> some View {
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("Name", value: \.sortName) { row in
-                HStack(spacing: 10) {
-                    Image(systemName: "key.horizontal")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.accentText)
-                        .frame(width: 26, height: 26)
-                        .background(.accentSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.accentLine, lineWidth: 1) }
-                    Text(row.key.name.isEmpty ? "Credential \(row.id)" : row.key.name)
-                        .foregroundStyle(.fg)
-                        .lineLimit(1)
-                }
-                .padding(.vertical, 3)
-            }
-            .width(min: 180, ideal: 246)
-
-            TableColumn("Provider", value: \.key.provider) { row in
-                HStack(spacing: 6) {
-                    Text(row.key.provider.isEmpty ? "—" : row.key.provider)
-                        .foregroundStyle(.fgMuted)
-                    if row.key.adminEnabled {
-                        Text("Admin")
-                            .font(.eyebrowText)
+        FittedColumns { (columns: Set<CredentialColumn>) in
+            Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Name", value: \.sortName) { row in
+                    HStack(spacing: 10) {
+                        Image(systemName: "key.horizontal")
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.accentText)
-                            .padding(.horizontal, 6)
-                            .frame(height: 16)
-                            .background(.accentSoft, in: Capsule())
-                            .help("Provider administration is on: Vaulthalla can create, adopt and watch buckets with this key.")
+                            .frame(width: 26, height: 26)
+                            .background(.accentSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.accentLine, lineWidth: 1) }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.key.name.isEmpty ? "Credential \(row.id)" : row.key.name)
+                                .foregroundStyle(.fg)
+                            if !columns.contains(.signIn) { CredentialSignIn(row: row) }
+                        }
+                        .lineLimit(1)
+                    }
+                    .padding(.vertical, 3)
+                }
+                .sized(CredentialColumn.name)
+
+                TableColumn("Provider", value: \.key.provider) { row in
+                    HStack(spacing: 6) {
+                        Text(row.key.provider.isEmpty ? "—" : row.key.provider)
+                            .foregroundStyle(.fgMuted)
+                        if row.key.adminEnabled {
+                            Text("Admin")
+                                .font(.eyebrowText)
+                                .foregroundStyle(.accentText)
+                                .padding(.horizontal, 6)
+                                .frame(height: 16)
+                                .background(.accentSoft, in: Capsule())
+                                .help("Provider administration is on: Vaulthalla can create, adopt and watch buckets with this key.")
+                        }
                     }
                 }
-            }
-            .width(min: 112, ideal: 168)
+                .sized(CredentialColumn.provider)
 
-            TableColumn("Endpoint", value: \.host) { row in
-                Text(row.host.isEmpty ? "—" : row.host)
+                TableColumn("Endpoint", value: \.host) { row in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.host.isEmpty ? "—" : row.host)
+                            .foregroundStyle(.fgMuted)
+                            .truncationMode(.middle)
+                        if !columns.contains(.region), !row.key.region.isEmpty {
+                            Text(row.key.region)
+                                .foregroundStyle(.fgSubtle)
+                        }
+                    }
                     .font(.secondaryCode)
-                    .foregroundStyle(.fgMuted)
                     .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(row.key.endpoint)
-            }
-            .width(min: 134, ideal: 246)
+                        .help(row.key.endpoint)
+                }
+                .sized(CredentialColumn.endpoint)
 
-            TableColumn("Region", value: \.key.region) { row in
-                Text(row.key.region.isEmpty ? "—" : row.key.region)
-                    .font(.secondaryCode)
-                    .foregroundStyle(.fgMuted)
-            }
-            .width(min: 68, ideal: 100)
+                if columns.contains(.region) {
+                    TableColumn("Region", value: \.key.region) { row in
+                        Text(row.key.region.isEmpty ? "—" : row.key.region)
+                            .font(.secondaryCode)
+                            .foregroundStyle(.fgMuted)
+                    }
+                    .sized(CredentialColumn.region)
+                }
 
-            TableColumn("Sign-in") { row in
-                if row.key.signIn == .rolesAnywhere {
-                    Text("Roles Anywhere")
+                if columns.contains(.signIn) {
+                    TableColumn("Sign-in") { row in
+                        CredentialSignIn(row: row)
+                    }
+                    .sized(CredentialColumn.signIn)
+                }
+
+                TableColumn("Used by", value: \.usageSort) { row in
+                    if !usageKnown {
+                        Text("—").foregroundStyle(.fgFaint)
+                    } else if row.usedBy.isEmpty {
+                        Text("No vaults").foregroundStyle(.fgSubtle)
+                    } else {
+                        Text(row.usedBy.count == 1 ? row.usedBy[0].name : "\(row.usedBy.count) vaults")
+                            .foregroundStyle(.fgMuted)
+                            .help(row.usedBy.map(\.name).joined(separator: ", "))
+                    }
+                }
+                .sized(CredentialColumn.usedBy)
+
+                TableColumn("Added", value: \.key.createdAt) { row in
+                    Text(Format.day(iso: row.key.createdAt) ?? row.key.createdAt)
                         .foregroundStyle(.fgSubtle)
-                        .help("Signs in to AWS with IAM Roles Anywhere: \(row.key.rolesAnywhere?.roleArn ?? "")")
-                } else {
-                    Text(row.maskedAccessKey)
-                        .font(.secondaryCode)
-                        .foregroundStyle(.fgSubtle)
+                        .monospacedDigit()
                 }
+                .sized(CredentialColumn.added)
             }
-            .width(min: 100, ideal: 124)
-
-            TableColumn("Used by", value: \.usageSort) { row in
-                if !usageKnown {
-                    Text("—").foregroundStyle(.fgFaint)
-                } else if row.usedBy.isEmpty {
-                    Text("No vaults").foregroundStyle(.fgSubtle)
-                } else {
-                    Text(row.usedBy.count == 1 ? row.usedBy[0].name : "\(row.usedBy.count) vaults")
-                        .foregroundStyle(.fgMuted)
-                        .help(row.usedBy.map(\.name).joined(separator: ", "))
+            .font(.secondaryText)
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .vaulthallaSelection(selection)
+            .scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: Int64.self) { ids in
+                if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
+                    Button("Edit…") { sheet = .edit(row.key) }
+                    let role = row.key.signIn == .rolesAnywhere ? row.key.rolesAnywhere?.roleArn : nil
+                    Button(role == nil ? "Copy Access Key ID" : "Copy Role ARN") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(role ?? row.key.accessKey, forType: .string)
+                    }
+                    Divider()
+                    Button("Delete…", role: .destructive) { deleting = row }
                 }
+            } primaryAction: { ids in
+                if let id = ids.first, let row = rows.first(where: { $0.id == id }) { sheet = .edit(row.key) }
             }
-            .width(min: 100, ideal: 156)
-
-            TableColumn("Added", value: \.key.createdAt) { row in
-                Text(Format.day(iso: row.key.createdAt) ?? row.key.createdAt)
-                    .foregroundStyle(.fgSubtle)
-                    .monospacedDigit()
+            .onDeleteCommand {
+                if let selection, let row = rows.first(where: { $0.id == selection }) { deleting = row }
             }
-            .width(min: 100, ideal: 124)
-        }
-        .font(.secondaryText)
-        .tableStyle(.inset(alternatesRowBackgrounds: false))
-        .vaulthallaSelection(selection)
-        .scrollContentBackground(.hidden)
-        .contextMenu(forSelectionType: Int64.self) { ids in
-            if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
-                Button("Edit…") { sheet = .edit(row.key) }
-                let role = row.key.signIn == .rolesAnywhere ? row.key.rolesAnywhere?.roleArn : nil
-                Button(role == nil ? "Copy Access Key ID" : "Copy Role ARN") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(role ?? row.key.accessKey, forType: .string)
-                }
-                Divider()
-                Button("Delete…", role: .destructive) { deleting = row }
-            }
-        } primaryAction: { ids in
-            if let id = ids.first, let row = rows.first(where: { $0.id == id }) { sheet = .edit(row.key) }
-        }
-        .onDeleteCommand {
-            if let selection, let row = rows.first(where: { $0.id == selection }) { deleting = row }
         }
     }
 
@@ -241,6 +248,23 @@ private struct CredentialsScreen: View {
         }
     }
     #endif
+}
+
+/// The key a credential signs in with, or how it does without one.
+private struct CredentialSignIn: View {
+    var row: CredentialRow
+
+    var body: some View {
+        if row.key.signIn == .rolesAnywhere {
+            Text("Roles Anywhere")
+                .foregroundStyle(.fgSubtle)
+                .help("Signs in to AWS with IAM Roles Anywhere: \(row.key.rolesAnywhere?.roleArn ?? "")")
+        } else {
+            Text(row.maskedAccessKey)
+                .font(.secondaryCode)
+                .foregroundStyle(.fgSubtle)
+        }
+    }
 }
 
 /// One credential with the vaults (of those this account may list) that use it.

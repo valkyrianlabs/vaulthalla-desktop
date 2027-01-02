@@ -33,11 +33,16 @@ nonisolated enum TrashPreviewData: PreviewFeature {
     ])
     private static let keep = WsModel.TrashKeep(seconds: 86_400, serverSeconds: 86_400, leastSeconds: 3_600, bucketSeconds: 86_400,
                                                limitBytes: 200_000_000_000)
+    /// Low, unless a scene of `-VHDebugHealth` says what is wrong with the server: then it is that alone.
+    private static let disk: WsModel.TrashServer.Disk = HealthScene.active == nil
+        ? .init(sizeBytes: 4_000_000_000_000, usedBytes: 3_960_000_000_000, freeBytes: 40_000_000_000, lowBelowBytes: 400_000_000_000,
+                keptFreeBytes: 5_000_000_000, full: false,
+                warning: "This server is low on disk space: 40 GB free. 12 GB of trash was emptied early.", low: true)
+        : .init(sizeBytes: 4_000_000_000_000, usedBytes: 2_160_000_000_000, freeBytes: 1_840_000_000_000, lowBelowBytes: 400_000_000_000,
+                keptFreeBytes: 5_000_000_000, full: false, warning: "", low: false)
     private static let server = WsModel.TrashServer(
         keep: "24h", keepSeconds: 86_400, maxSize: "5%", lowSpace: "10%", limitBytes: 200_000_000_000,
-        disk: .init(sizeBytes: 4_000_000_000_000, usedBytes: 3_960_000_000_000, freeBytes: 40_000_000_000, lowBelowBytes: 400_000_000_000,
-                    keptFreeBytes: 5_000_000_000, full: false,
-                    warning: "This server is low on disk space: 40 GB free. 12 GB of trash was emptied early.", low: true),
+        disk: disk,
         files: 214, bytes: 61_000_000_000, hereBytes: 61_000_000_000, bucketBytes: 48_000_000_000,
         vaults: [.init(vaultID: 1, name: "Family (preview)", files: 180, bytes: 45_000_000_000, hereBytes: 45_000_000_000,
                        bucketBytes: 48_000_000_000, keepSeconds: 86_400, ownTime: false, managed: false),

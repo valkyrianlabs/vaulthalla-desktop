@@ -10,6 +10,7 @@ struct DetailView: View {
         Group {
             if let node = model.selectedNode, model.nodePage != .allNodes {
                 nodePage(node)
+                    .modifier(Arriving(node.id, model.navigation.arrival))
                     .readsRole(on: node)
                     .navigationSubtitle(node.displayName)
                     .offersSetupGuide(for: node)
@@ -100,5 +101,27 @@ struct DetailView: View {
         case .devices: DevicesView(node: node)
         case .audit: SensitiveGate(title: "Audit Trail") { AuditView(node: node) }
         }
+    }
+}
+
+/// A server's page that was just opened comes the last few points from the side its server stands on in the list (M9). What was there
+/// before is gone at once, and the page brings its own placeholders: nothing waits for this.
+private struct Arriving: ViewModifier {
+    private let way: CGFloat
+    private let duration: Motion.Duration
+    @State private var isThere: Bool
+
+    init(_ server: NodeID, _ arrival: ServerNavigation.Arrival?) {
+        let arrival = arrival.flatMap { $0.server == server && $0.isUnderWay() && !Motion.isStill ? $0 : nil }
+        way = CGFloat(arrival?.side ?? 0) * 14
+        duration = arrival?.isSwitch == true ? .base : .slow
+        _isThere = State(initialValue: arrival == nil)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: isThere ? 0 : way)
+            .animation(Motion.travel(duration), value: isThere)
+            .onAppear { isThere = true }
     }
 }

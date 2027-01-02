@@ -64,6 +64,7 @@ struct RemoteConnectionsPanel: View {
                         Text(status.remote ? "On: Macs on your network can pair and reconnect." : "Off: only this machine can pair and connect.")
                             .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .toggleStyle(.switch)
@@ -80,9 +81,9 @@ struct RemoteConnectionsPanel: View {
                 Text("The server key fingerprint is what Desktop pins when it pairs. If it ever changes, every device has to pair again.\(status.enabled ? "" : " The listener is turned off in config.yaml (device_server.enabled).")")
                     .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
-                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 340, alignment: .leading)
+            .frame(minWidth: 260, idealWidth: 340, maxWidth: 340, alignment: .leading)
 
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 6) {
                 row("Bind address", status.address ?? (status.remote ? "All interfaces" : "Loopback only"), mono: true)

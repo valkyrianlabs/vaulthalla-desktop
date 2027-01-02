@@ -115,6 +115,8 @@ public actor ExtentReader {
     private let configuration: Configuration
     private let now: @Sendable () -> ContinuousClock.Instant
     private var extents: [Int: Extent] = [:]
+    /// Every download that hasn't returned yet, those of dropped extents too.
+    private var downloads: [Int: Task<Void, Never>] = [:]
     private var streams: [Key: Stream] = [:]
     private var serial = 0
     private var cleaned: Set<String> = []
@@ -188,6 +190,11 @@ public actor ExtentReader {
         extents.sorted { $0.key < $1.key }.map { ($0.value.key, $0.value.range, $0.value.covered != nil, $0.value.readAhead) }
     }
 
+    /// Returns once every download has ended, a dropped one too, and its file is where it stays: for tests.
+    public func settle() async {
+        while let download = downloads.values.first { await download.value }
+    }
+
     // MARK: - Planning
 
     /// `range` widened to multiples of `alignment` (a power of two the system picks), the end capped at `size`.
@@ -252,7 +259,7 @@ public actor ExtentReader {
         let id = serial
         let file = directory.appending(path: "\(Self.filePrefix)\(UUID().uuidString)", directoryHint: .notDirectory)
         extents[id] = Extent(key: key, range: range, file: file, readAhead: readAhead, lastUse: now())
-        extents[id]?.task = Task { [weak self] in
+        let task = Task { [weak self] in
             let result: Result<Range<Int64>, FinderError>
             do throws(FinderError) {
                 result = .success(try await download(range, file))
@@ -265,11 +272,14 @@ public actor ExtentReader {
                 try? FileManager.default.removeItem(at: file)
             }
         }
+        extents[id]?.task = task
+        downloads[id] = task
         scheduleSweep()
         return id
     }
 
     private func complete(_ id: Int, _ result: Result<Range<Int64>, FinderError>, file: URL) {
+        downloads[id] = nil
         guard var extent = extents[id] else {
             // Dropped while downloading: the file the download made goes too.
             try? FileManager.default.removeItem(at: file)

@@ -127,10 +127,15 @@ docs/                   this plan, the pairing protocol, release notes
 
 **App structure**
 - One `NavigationSplitView`. The sidebar lists the nodes (status dot, an incompatibility badge when the node's
-  protocol range doesn't overlap this build's, pairing state); the feature sections below it apply to the selected
-  node.
+  protocol range doesn't overlap this build's, pairing state). Entering one folds the others away: its row becomes the
+  switcher (⇧⌘K), with its feature sections below.
+  - `ServerNavigation` (VHCore) holds which node is *current* (what pages, menus, Refresh and reports mean; only a choice
+    changes it, and it stays while Home shows), whether it is *entered* (one of its pages shows), and which node is
+    *browsed* (its pages unfolded in the list, to look at). Nothing outside the list reads the browsed one: it causes no
+    request and is never saved with the window.
   - Feature sections: Overview/Health, Files, Vaults, Mirrored vaults (only on a node whose `meta.hello` lists
     `mirror.list`), Shares, Access (users, groups, roles), Sync conflicts, Cost, S3 gateway, Recovery keys, Settings.
+    They stand in the groups of `NodeSection.Group`; the order of `NodeSection` is the order of the rows and of the arrow keys.
   - "All nodes" views cover what spans deployments: overview, key backup status, devices.
   - The window opens on Home, the sidebar's first row, over this Mac's own vaults and the servers; the nodes sit under
     a "Servers" heading (design/lite-node.md, "Home and the sidebar").

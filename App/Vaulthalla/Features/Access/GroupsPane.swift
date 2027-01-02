@@ -536,6 +536,7 @@ struct AddMembersSheet: View {
                 InlineProblem(error: error, subject: "the node's accounts")
             case .loaded:
                 TextField("Search accounts", text: $search)
+                    .findField($search)
                     .textFieldStyle(.roundedBorder)
                 List(candidates, id: \.id, selection: $chosen) { user in
                     HStack(spacing: 10) {

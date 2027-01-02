@@ -5,13 +5,15 @@ import VHIdentity
 import VHNodes
 
 /// The node's health once it's connected: the state in words, what needs attention and one row per check, or one of the
-/// Runtime, Filesystem, Storage and Activity pages behind them (switched in the toolbar); a finding opens beside any of
+/// Runtime, Filesystem, Storage, Database and Activity pages behind them (switched in the toolbar); a finding opens beside any of
 /// them. How this Mac reaches the node, its identity, its devices and the key backup are below, each behind its name.
 /// Without access to stats, the health part shows a calm denied state; the rest still shows.
 struct NodeOverviewView: View {
     var node: Node
 
     @Environment(AppModel.self) private var model
+    /// The link whose failed operation the page shows by now: what it opens comes later than the page.
+    @State private var failuresShown: UUID?
     /// How far the first page has scrolled under its picture.
     @State private var scroll = ArtScroll()
 
@@ -25,12 +27,20 @@ struct NodeOverviewView: View {
                     page(queries)
                 }
             }
-            .environment(\.scrollToFailures) { withAnimation(Motion.move(.slow)) { proxy.scrollTo(FailuresAnchor.failures, anchor: .top) } }
-            .task(id: model.healthTarget?.id) {
-                guard let anchor = model.healthTarget?.anchor else { return }
-                // Let the page lay out (it may have just switched) before scrolling to its part.
-                try? await Task.sleep(for: .milliseconds(180))
-                withAnimation(Motion.move(.slow)) { proxy.scrollTo(anchor, anchor: .top) }
+            .environment(\.failuresShown, $failuresShown)
+            // One scroll to one place: a second one while the first still moves is sometimes lost.
+            .task(id: Arrival(target: model.healthTarget?.id, failures: failuresShown)) {
+                guard let target = model.healthTarget, let anchor = target.anchor else { return }
+                let showsFailures = failuresShown == target.id
+                // Let the page lay out (it may have just switched) before scrolling to its part. A failed operation is further down
+                // in it, and there only once the server has answered; without an answer, the part itself will do.
+                try? await Task.sleep(for: .milliseconds(target.operation == nil || showsFailures ? 180 : 1500))
+                // A page that only now gets its first answers has nowhere to scroll to before them.
+                for _ in 0..<40 where queries?.isFirstLoading == true { try? await Task.sleep(for: .milliseconds(100)) }
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.move(.slow)) {
+                    if showsFailures { proxy.scrollTo(FailuresAnchor.failures, anchor: .top) } else { proxy.scrollTo(anchor, anchor: .top) }
+                }
             }
         }
         .pageInspector(isShown: inspecting) {
@@ -53,9 +63,13 @@ struct NodeOverviewView: View {
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
-                HealthPagePicker(overview: queries.flatMap { HealthReading.overview($0).value?.stats })
+                HealthPagePicker(reading: queries.map(reading))
             }
         }
+    }
+
+    private struct Arrival: Equatable {
+        var target, failures: UUID?
     }
 
     private var inspecting: Binding<Bool> {
@@ -100,6 +114,7 @@ struct NodeOverviewView: View {
         }
         .scrollContentBackground(.hidden)
         .follows(scroll, height: Self.headerHeight)
+        .overlay(alignment: .top) { ScrolledHealthBar(reading: reading, node: node, scroll: scroll) }
         .observingHealth(queries)
         .environment(queries)
     }
@@ -119,7 +134,7 @@ struct NodeOverviewView: View {
         let page = model.healthPage
         return NodePage(node: node, section: .overview, title: page == .summary ? nil : page.title,
                         subtitle: page == .summary ? nil : page.subtitle,
-                        showsArt: page == .summary, isLit: queries != nil) {
+                        showsArt: page == .summary, isLit: queries != nil, healthPage: page == .summary ? nil : page) {
             if let queries {
                 Group {
                     if isDenied(queries), let error = HealthReading.overview(queries).error {
@@ -144,8 +159,40 @@ struct NodeOverviewView: View {
         case .runtime: RuntimeHealthPage(queries: queries, reading: reading)
         case .filesystem: FilesystemHealthPage(queries: queries, reading: reading)
         case .storage: StorageHealthPage(queries: queries, reading: reading)
+        case .database: DatabaseHealthPage(queries: queries, reading: reading)
         case .activity: ActivityHealthPage(queries: queries, reading: reading)
         }
+    }
+}
+
+/// The first page's answer once its header has scrolled away under the top edge.
+private struct ScrolledHealthBar: View {
+    var reading: HealthReading
+    var node: Node
+    var scroll: ArtScroll
+
+    var body: some View {
+        let isShown = scroll.collapse >= 1
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            if let headline = reading.headline {
+                Image(systemName: headline.state.symbol).foregroundStyle(headline.state.tone.color).accessibilityHidden(true)
+                Text(headline.title).foregroundStyle(.fg)
+                // The marks below are more than the title counts.
+                if let detail = headline.detail { Text(detail).font(.secondaryText).foregroundStyle(.fgSubtle) }
+            }
+            Spacer(minLength: 12)
+            Text(node.displayName).font(.secondaryText).foregroundStyle(.fgSubtle)
+        }
+        .font(.groupTitle)
+        .lineLimit(1)
+        .padding(.horizontal, Theme.pagePadding)
+        .frame(height: 44)
+        .pinnedBar()
+        .opacity(isShown ? 1 : 0)
+        .animation(Motion.fade(.quick), value: isShown)
+        .allowsHitTesting(isShown)
+        // The header says it already, wherever the page is scrolled to.
+        .accessibilityHidden(true)
     }
 }
 
@@ -227,17 +274,19 @@ private struct ServerDetails: View {
     }
 }
 
-/// Switches the Overview between its summary and drill-downs (Activity Monitor's tabs). A page whose sections report
-/// warnings or errors says so in its label. ⌥⌘1…5 from the View menu.
+/// Switches the Overview between its summary and drill-downs (Activity Monitor's tabs). A page whose check has something wrong
+/// says so in the corner of its segment: in the label it would widen all six, and the picker would fold away in a small window.
+/// ⌥⌘1…6 from the View menu.
 private struct HealthPagePicker: View {
-    var overview: WsModel.DashboardOverview?
+    var reading: HealthReading?
 
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Picker("Health", selection: page) {
             ForEach(HealthPage.allCases) { page in
-                Label(label(page), systemImage: page.systemImage)
+                Label(page.title, systemImage: page.systemImage)
+                    .accessibilityLabel(mark(page).map { "\(page.title), \($0.word)" } ?? page.title)
                     .tag(page)
             }
         }
@@ -245,17 +294,34 @@ private struct HealthPagePicker: View {
         .labelStyle(.titleOnly)
         .help("Overview pages")
         .fixedSize()
+        .overlay {
+            // The segments are all as wide as the widest.
+            HStack(spacing: 0) {
+                ForEach(HealthPage.allCases) { page in
+                    Color.clear.overlay(alignment: .topTrailing) {
+                        if let state = mark(page) {
+                            Image(systemName: state.symbol)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(state.tone.color)
+                                .padding(.top, 5)
+                                .padding(.trailing, 1)
+                        }
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     private var page: Binding<HealthPage> {
         Binding(get: { model.healthPage }, set: { model.openHealth($0) })
     }
 
-    /// "Filesystem ⚠︎" when that page's sections report a problem.
-    private func label(_ page: HealthPage) -> String {
-        guard let overview else { return page.title }
-        let sections = overview.sections.filter { page.sectionIDs.contains($0.id) }
-        return sections.contains { $0.errorCount + $0.warningCount > 0 } ? "\(page.title) ⚠︎" : page.title
+    /// What is wrong with that page's check, or with a sync that the page shows.
+    private func mark(_ page: HealthPage) -> HealthState? {
+        let state = reading.flatMap { page.mark($0)?.state }
+        return state == .critical || state == .warning ? state : nil
     }
 }
 

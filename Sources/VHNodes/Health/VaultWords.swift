@@ -16,17 +16,17 @@ public struct VaultWords: Sendable {
 
     // MARK: Parts
 
-    private func moment(_ epoch: Int64) -> String {
+    func moment(_ epoch: Int64) -> String {
         FindingWords.moment(Date(timeIntervalSince1970: TimeInterval(epoch)), now: now, calendar: calendar, locale: locale)
     }
 
-    private func number(_ value: Int64) -> String { value.formatted(.number.locale(locale)) }
+    func number(_ value: Int64) -> String { value.formatted(.number.locale(locale)) }
 
-    private func count(_ value: Int64, _ one: String, _ many: String? = nil) -> String {
+    func count(_ value: Int64, _ one: String, _ many: String? = nil) -> String {
         "\(number(value)) \(value == 1 ? one : many ?? one + "s")"
     }
 
-    private func size(_ bytes: Int64) -> String { ByteSize.text(bytes, locale: locale) }
+    func size(_ bytes: Int64) -> String { ByteSize.text(bytes, locale: locale) }
 
     /// The server's own status words, as the console tells them apart.
     static func state(_ status: String) -> HealthState {

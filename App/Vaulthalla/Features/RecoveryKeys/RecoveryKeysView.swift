@@ -303,14 +303,14 @@ struct RecoveryKeysScreen: View {
                 .lineLimit(1)
                 .padding(.vertical, 3)
             }
-            .width(min: 168, ideal: 246)
+            .width(min: 140, ideal: 246)
 
             TableColumn("Version", value: \.daemon.version) { row in
                 Text("v\(row.daemon.version)")
                     .monospacedDigit()
                     .foregroundStyle(.fgMuted)
             }
-            .width(min: 60, ideal: 72)
+            .width(min: 52, ideal: 72)
 
             TableColumn("Key check") { row in
                 Text(row.shortCheck)

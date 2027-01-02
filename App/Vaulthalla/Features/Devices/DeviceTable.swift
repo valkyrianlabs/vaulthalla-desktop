@@ -38,6 +38,7 @@ struct DeviceTable: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 TextField("Filter devices", text: $filter)
+                    .findField($filter)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 260)
                 if revokedCount > 0 {
@@ -80,88 +81,113 @@ struct DeviceTable: View {
     // MARK: Table
 
     private func table(_ rows: [DeviceRow]) -> some View {
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("Name", value: \.sortName) { row in
-                HStack(spacing: 8) {
-                    Image(systemName: row.isThisMac ? "laptopcomputer" : "desktopcomputer")
-                        .foregroundStyle(row.device.revoked ? Color.fgFaint : Color.accentText)
-                        .frame(width: 18)
-                    Text(DeviceFormat.label(row.device.name))
-                        .foregroundStyle(row.device.revoked ? Color.fgSubtle : Color.fg)
+        FittedColumns(columns: DeviceColumn.allCases.filter { showsOwner || $0 != .owner }) { (columns: Set<DeviceColumn>) in
+            Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Name", value: \.sortName) { row in
+                    HStack(spacing: 8) {
+                        Image(systemName: row.isThisMac ? "laptopcomputer" : "desktopcomputer")
+                            .foregroundStyle(row.device.revoked ? Color.fgFaint : Color.accentText)
+                            .frame(width: 18)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(DeviceFormat.label(row.device.name))
+                                .foregroundStyle(row.device.revoked ? Color.fgSubtle : Color.fg)
+                            if !columns.contains(.deviceID) { DeviceIDText(id: row.device.deviceID) }
+                        }
                         .lineLimit(1)
-                    if row.isThisMac {
-                        DeviceTag(text: "This Mac", tone: .info)
+                        if row.isThisMac {
+                            DeviceTag(text: "This Mac", tone: .info)
+                        }
+                        if row.device.revoked {
+                            DeviceTag(text: "Revoked", tone: .unknown)
+                                .help(row.device.revokedAt.map { "Revoked \(DeviceFormat.moment(epoch: $0))" } ?? "Revoked")
+                        }
                     }
-                    if row.device.revoked {
-                        DeviceTag(text: "Revoked", tone: .unknown)
-                            .help(row.device.revokedAt.map { "Revoked \(DeviceFormat.moment(epoch: $0))" } ?? "Revoked")
+                    .padding(.vertical, 3)
+                }
+                .sized(DeviceColumn.name)
+
+                if columns.contains(.owner) {
+                    TableColumn("Owner", value: \.device.userName) { row in
+                        Text(row.device.userName)
+                            .foregroundStyle(.fgMuted)
                     }
+                    .sized(DeviceColumn.owner)
                 }
-                .padding(.vertical, 3)
-            }
-            .width(min: 246, ideal: 336)
 
-            if showsOwner {
-                TableColumn("Owner", value: \.device.userName) { row in
-                    Text(row.device.userName)
-                        .foregroundStyle(.fgMuted)
+                TableColumn("Platform", value: \.device.platform) { row in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.device.platform.isEmpty ? "—" : row.device.platform)
+                            .foregroundStyle(.fgMuted)
+                        if !columns.contains(.appVersion), !row.device.appVersion.isEmpty {
+                            Text(row.device.appVersion)
+                                .foregroundStyle(.fgSubtle)
+                                .monospacedDigit()
+                                .help("App version \(row.device.appVersion)")
+                        }
+                    }
+                    .lineLimit(1)
                 }
-                .width(min: 78, ideal: 124)
-            }
+                .sized(DeviceColumn.platform)
 
-            TableColumn("Platform", value: \.device.platform) { row in
-                Text(row.device.platform.isEmpty ? "—" : row.device.platform)
-                    .foregroundStyle(.fgMuted)
-            }
-            .width(min: 68, ideal: 90)
+                if columns.contains(.appVersion) {
+                    TableColumn("App Version", value: \.device.appVersion) { row in
+                        Text(row.device.appVersion.isEmpty ? "—" : row.device.appVersion)
+                            .foregroundStyle(.fgMuted)
+                            .monospacedDigit()
+                    }
+                    .sized(DeviceColumn.appVersion)
+                }
 
-            TableColumn("App Version", value: \.device.appVersion) { row in
-                Text(row.device.appVersion.isEmpty ? "—" : row.device.appVersion)
-                    .foregroundStyle(.fgMuted)
-                    .monospacedDigit()
-            }
-            .width(min: 78, ideal: 100)
+                TableColumn("Paired", value: \.pairedSort) { row in
+                    Text(Format.relative(epoch: row.device.createdAt))
+                        .foregroundStyle(.fgSubtle)
+                        .help(DeviceFormat.moment(epoch: row.device.createdAt))
+                }
+                .sized(DeviceColumn.paired)
 
-            TableColumn("Paired", value: \.pairedSort) { row in
-                Text(Format.relative(epoch: row.device.createdAt))
+                TableColumn("Last Seen", value: \.seenSort) { row in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.device.lastSeenAt.map { Format.relative(epoch: $0) } ?? "Never")
+                            .help(row.device.lastSeenAt.map { DeviceFormat.moment(epoch: $0) } ?? "")
+                        if !columns.contains(.lastIP), let address = row.device.lastIP {
+                            Text(address)
+                                .font(.secondaryCode)
+                                .help("Last seen from \(address)")
+                        }
+                    }
                     .foregroundStyle(.fgSubtle)
-                    .help(DeviceFormat.moment(epoch: row.device.createdAt))
-            }
-            .width(min: 90, ideal: 112)
+                    .lineLimit(1)
+                }
+                .sized(DeviceColumn.lastSeen)
 
-            TableColumn("Last Seen", value: \.seenSort) { row in
-                Text(row.device.lastSeenAt.map { Format.relative(epoch: $0) } ?? "Never")
-                    .foregroundStyle(.fgSubtle)
-                    .help(row.device.lastSeenAt.map { DeviceFormat.moment(epoch: $0) } ?? "")
-            }
-            .width(min: 90, ideal: 112)
+                if columns.contains(.lastIP) {
+                    TableColumn("Last IP", value: \.ipSort) { row in
+                        Text(row.device.lastIP ?? "—")
+                            .font(.secondaryCode)
+                            .foregroundStyle(.fgSubtle)
+                    }
+                    .sized(DeviceColumn.lastIP)
+                }
 
-            TableColumn("Last IP", value: \.ipSort) { row in
-                Text(row.device.lastIP ?? "—")
-                    .font(.secondaryCode)
-                    .foregroundStyle(.fgSubtle)
+                if columns.contains(.deviceID) {
+                    TableColumn("Device ID") { row in
+                        DeviceIDText(id: row.device.deviceID)
+                    }
+                    .sized(DeviceColumn.deviceID)
+                }
             }
-            .width(min: 90, ideal: 124)
-
-            TableColumn("Device ID") { row in
-                Text(DeviceFormat.shortID(row.device.deviceID))
-                    .font(.secondaryCode)
-                    .foregroundStyle(.fgSubtle)
-                    .help(row.device.deviceID)
-            }
-            .width(min: 112, ideal: 134)
-        }
-        .font(.secondaryText)
-        .tableStyle(.inset(alternatesRowBackgrounds: false))
-        .vaulthallaSelection(selection)
-        .scrollContentBackground(.hidden)
-        .contextMenu(forSelectionType: Int64.self) { ids in
-            if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
-                menu(for: row)
-            }
-        } primaryAction: { ids in
-            if let id = ids.first, let row = rows.first(where: { $0.id == id }), !row.device.revoked {
-                renaming = row
+            .font(.secondaryText)
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .vaulthallaSelection(selection)
+            .scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: Int64.self) { ids in
+                if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
+                    menu(for: row)
+                }
+            } primaryAction: { ids in
+                if let id = ids.first, let row = rows.first(where: { $0.id == id }), !row.device.revoked {
+                    renaming = row
+                }
             }
         }
     }
@@ -187,6 +213,18 @@ struct DeviceTable: View {
             .map { DeviceRow(device: $0, isThisMac: $0.deviceID.lowercased() == thisMac?.lowercased()) }
             .filter { needle.isEmpty || $0.searchText(includingOwner: showsOwner).contains(needle) }
             .sorted(using: sortOrder)
+    }
+}
+
+/// Enough of a device's ID to tell it by; all of it in the tooltip.
+private struct DeviceIDText: View {
+    var id: String
+
+    var body: some View {
+        Text(DeviceFormat.shortID(id))
+            .font(.secondaryCode)
+            .foregroundStyle(.fgSubtle)
+            .help(id)
     }
 }
 

@@ -194,7 +194,7 @@ private struct HomeAttentionPanel: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(showsAll ? items : Array(items.prefix(Self.shown))) { item in
                     if case .finding(let node, let alert) = item.target {
-                        HStack(spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Button { model.open(alert, on: node) } label: {
                                 NodeAlertRow(alert: alert, node: item.subject, nodeID: node)
                             }

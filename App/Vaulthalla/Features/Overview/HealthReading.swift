@@ -95,7 +95,7 @@ extension HealthCheck {
         case .runtime: HealthPage.runtime.systemImage
         case .filesystem: HealthPage.filesystem.systemImage
         case .storage: HealthPage.storage.systemImage
-        case .database: "cylinder.split.1x2"
+        case .database: HealthPage.database.systemImage
         case .operations: "list.bullet.rectangle"
         case .sync: NodeSection.sync.systemImage
         case .cost: NodeSection.cost.systemImage
@@ -108,7 +108,7 @@ extension HealthCheck {
         case .runtime: .health(.runtime, nil)
         case .filesystem: .health(.filesystem, nil)
         case .storage: .health(.storage, nil)
-        case .database: .health(.storage, .database)
+        case .database: .health(.database, nil)
         case .operations: .health(.activity, .operationQueue)
         case .sync: .section(.sync)
         case .cost: .section(.cost)

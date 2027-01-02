@@ -6,20 +6,32 @@ public enum NodeSection: String, CaseIterable, Identifiable, Codable, Sendable {
     case files
     case vaults
     case mirroredVaults
-    case credentials
     case shares
     case lockboxes
-    case access
     case sync
     case syncConflicts
+    case access
     case cost
+    case audit
+    case credentials
     case s3Gateway
     case email
     case recoveryKeys
     case devices
-    case audit
 
     public var id: Self { self }
+
+    /// What the sidebar puts under one heading. The first group has none: it is what the server holds.
+    public enum Group: CaseIterable, Sendable { case holdings, sharing, oversight, manage }
+
+    public var group: Group {
+        switch self {
+        case .overview, .files, .vaults, .mirroredVaults: .holdings
+        case .shares, .lockboxes, .sync, .syncConflicts: .sharing
+        case .access, .cost, .audit: .oversight
+        case .credentials, .s3Gateway, .email, .recoveryKeys, .devices: .manage
+        }
+    }
 }
 
 /// The last window selection in scene storage. Its keys and section names are persisted.

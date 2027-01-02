@@ -813,7 +813,6 @@ enum FlowShaders {
 
     /// The gate drawn from nothing, for when no art is given: ridges in mist, and a ring of light above them.
     static float3 drawnRealm(float2 uv, float2 p, float aspect, float2 focus, constant Header &h, texture2d<float> noise, float pixel) {
-        float time = h.size.z;
         float3 sky = mix(float3(0.0040, 0.0190, 0.0300), float3(0.0100, 0.0560, 0.0800), smoothstep(0.1, 0.8, uv.y)) * (0.25 + 0.75 * smoothstep(0.0, 0.9, uv.x));
         float2 q = p - focus * float2(aspect, 1);
         float r = length(q);

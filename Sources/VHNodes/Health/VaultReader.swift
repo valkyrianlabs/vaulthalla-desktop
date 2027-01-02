@@ -149,6 +149,8 @@ public struct VaultReader {
     private var plan: NodeQuery<Ws.Storage.Vault.Remove.Plan> { queries.query(Ws.Storage.Vault.Remove.Plan.self, .init(id: id)) }
     /// For the storage's detail only.
     public var retention: NodeQuery<Ws.Stats.Vault.Retention> { queries.query(Ws.Stats.Vault.Retention.self, .init(vaultID: id)) }
+    /// For the protection's detail only: the scheduled backup.
+    public var backup: NodeQuery<Ws.Stats.Vault.Recovery> { queries.query(Ws.Stats.Vault.Recovery.self, .init(vaultID: id)) }
     private var findingsQuery: NodeQuery<HealthFindingsRead>? {
         queries.hasHealthFindings ? queries.healthFindings(includeCatalog: true) : nil
     }

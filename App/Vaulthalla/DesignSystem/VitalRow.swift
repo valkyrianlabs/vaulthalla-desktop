@@ -29,6 +29,8 @@ struct VitalRow: View {
     /// From here on there is room for the last day; and from there, for the name and the fact side by side.
     static let sparkWidth: CGFloat = 560
     private static let wide: CGFloat = 800
+    /// Under this, beside an open detail in a small window, the state's word would leave none to the fact.
+    private static let compact: CGFloat = 400
 
     var body: some View {
         Button(action: action) { label }
@@ -44,7 +46,7 @@ struct VitalRow: View {
     }
 
     private var label: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: width < Self.compact ? 12 : 16) {
             Image(systemName: symbol)
                 .font(.system(size: 14))
                 .foregroundStyle(.accentText)
@@ -84,7 +86,9 @@ struct VitalRow: View {
                 }
                 .frame(width: 120, height: 26)
             }
-            if let state {
+            if let state, width < Self.compact {
+                Image(systemName: state.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(state.tone.color)
+            } else if let state {
                 HealthStateChip(state: state)
             } else {
                 HealthStateChip(state: .healthy).hidden().overlay { Capsule().fill(Color.surface3) }

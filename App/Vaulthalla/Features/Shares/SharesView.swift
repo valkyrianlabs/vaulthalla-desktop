@@ -133,7 +133,7 @@ private struct SharesScreen: View {
         .observing(vaults)
         .observing(users)
         .observing(policyQuery)
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter Links")
+        .toolbarFilter($filter, prompt: "Filter Links")
         .tableInspector(isShown: $showsInspector, subject: rows.first { $0.id == selection }?.id) {
             inspector(rows: rows)
         }
@@ -230,120 +230,138 @@ private struct SharesScreen: View {
     // MARK: Table
 
     private func table(_ rows: [ShareRow]) -> some View {
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("Link", value: \.sortTitle) { row in
-                HStack(spacing: 10) {
-                    ShareGlyph(isDirectory: row.isDirectory, state: row.state)
+        FittedColumns { (columns: Set<ShareColumn>) in
+            Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Link", value: \.sortTitle) { row in
+                    HStack(spacing: 10) {
+                        ShareGlyph(isDirectory: row.isDirectory, state: row.state)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.title)
+                                .foregroundStyle(row.state == .revoked ? Color.fgSubtle : Color.fg)
+                            Text(row.share.rootPath)
+                                .font(.secondaryCode)
+                                .foregroundStyle(.fgSubtle)
+                                .truncationMode(.middle)
+                        }
+                        .lineLimit(1)
+                    }
+                    .padding(.vertical, 3)
+                }
+                .sized(ShareColumn.link)
+
+                TableColumn("Vault", value: \.sortVault) { row in
+                    Text(row.vaultName)
+                        .foregroundStyle(.fgMuted)
+                        .lineLimit(1)
+                }
+                .sized(ShareColumn.vault)
+
+                TableColumn("What They Get", value: \.sortKind) { row in
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(row.title)
-                            .foregroundStyle(row.state == .revoked ? Color.fgSubtle : Color.fg)
-                        Text(row.share.rootPath)
-                            .font(.secondaryCode)
+                        Text(row.kindTitle)
+                            .foregroundStyle(.fgMuted)
+                        Text(row.accessTitle)
+                            .font(.secondaryText)
                             .foregroundStyle(.fgSubtle)
-                            .truncationMode(.middle)
                     }
                     .lineLimit(1)
+                    .help("\(row.accessTitle). Allows \(row.operations).")
                 }
-                .padding(.vertical, 3)
-            }
-            .width(min: 180, ideal: 202)
+                .sized(ShareColumn.gives)
 
-            TableColumn("Vault", value: \.sortVault) { row in
-                Text(row.vaultName)
-                    .foregroundStyle(.fgMuted)
-                    .lineLimit(1)
-            }
-            .width(min: 84, ideal: 96)
-
-            TableColumn("What They Get", value: \.sortKind) { row in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.kindTitle)
-                        .foregroundStyle(.fgMuted)
-                    Text(row.accessTitle)
-                        .font(.secondaryText)
-                        .foregroundStyle(.fgSubtle)
+                TableColumn("State", value: \.sortState) { row in
+                    HStack(spacing: 6) {
+                        StatusSymbol(tone: row.trouble == nil ? row.state.tone : .warn)
+                        VStack(alignment: .leading, spacing: 1) {
+                            // "Stopped by" and the server's name take two lines.
+                            Text(row.trouble ?? row.state.label)
+                                .foregroundStyle(.fgMuted)
+                                .lineLimit(2)
+                            if !columns.contains(.expires), let expires = ShareDate.short(row.share.expiresAt) {
+                                Text(row.state == .active ? "until \(expires)" : expires)
+                                    .foregroundStyle(.fgSubtle)
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .help(row.trouble == nil ? "" : row.share.through?.message ?? "")
                 }
-                .lineLimit(1)
-                .help("\(row.accessTitle). Allows \(row.operations).")
-            }
-            .width(min: 140, ideal: 150)
+                .sized(ShareColumn.state)
 
-            TableColumn("State", value: \.sortState) { row in
-                HStack(spacing: 6) {
-                    StatusSymbol(tone: row.trouble == nil ? row.state.tone : .warn)
-                    // "Stopped by" and the server's name take two lines.
-                    Text(row.trouble ?? row.state.label)
-                        .foregroundStyle(.fgMuted)
-                        .lineLimit(2)
-                }
-                .help(row.trouble == nil ? "" : row.share.through?.message ?? "")
-            }
-            .width(min: 100, ideal: 120)
-
-            TableColumn("Expires", value: \.sortExpires) { row in
-                Text(ShareDate.short(row.share.expiresAt) ?? "Never")
-                    .foregroundStyle(row.share.expiresAt == nil ? Color.fgFaint : Color.fgMuted)
-                    .monospacedDigit()
-            }
-            .width(min: 90, ideal: 112)
-
-            TableColumn("Downloads", value: \.sortDownloads) { row in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.downloads)
-                        .foregroundStyle(row.downloadsAtLimit ? StatusTone.warn.color : Color.fgMuted)
-                        .monospacedDigit()
-                    if row.refused != nil {
-                        Text("Refused: no room")
-                            .font(.secondaryText)
-                            .toned(.warn)
-                    } else if let latest = row.share.transfers?.latest {
-                        Text(ShareTransferText.brief(latest))
-                            .font(.secondaryText)
-                            .foregroundStyle(latest.tone.color)
+                if columns.contains(.expires) {
+                    TableColumn("Expires", value: \.sortExpires) { row in
+                        Text(ShareDate.short(row.share.expiresAt) ?? "Never")
+                            .foregroundStyle(row.share.expiresAt == nil ? Color.fgFaint : Color.fgMuted)
                             .monospacedDigit()
                     }
+                    .sized(ShareColumn.expires)
                 }
-                .lineLimit(1)
-                .help(row.refused.map { "\(ShareQuotaText.title($0, server: row.serverName)). \(ShareQuotaText.text($0))" }
-                      ?? (row.downloadsAtLimit ? "The download limit is reached: further downloads are refused."
-                          : ShareTransferText.line(row.share.transfers) ?? ""))
-            }
-            .width(min: 100, ideal: 146)
 
-            TableColumn("Last Access", value: \.sortLastAccess) { row in
-                Text(Format.date(iso: row.share.lastAccessedAt).map { Format.relative($0) } ?? "Never")
-                    .foregroundStyle(row.share.lastAccessedAt == nil ? Color.fgFaint : Color.fgMuted)
-            }
-            .width(min: 90, ideal: 112)
-
-            TableColumn("Created", value: \.sortCreated) { row in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(ShareDate.short(row.share.createdAt) ?? row.share.createdAt)
-                        .foregroundStyle(.fgMuted)
-                        .monospacedDigit()
-                    Text(row.creatorName)
-                        .font(.secondaryText)
-                        .foregroundStyle(.fgSubtle)
+                if columns.contains(.downloads) {
+                    TableColumn("Downloads", value: \.sortDownloads) { row in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.downloads)
+                                .foregroundStyle(row.downloadsAtLimit ? StatusTone.warn.color : Color.fgMuted)
+                                .monospacedDigit()
+                            if row.refused != nil {
+                                Text("Refused: no room")
+                                    .font(.secondaryText)
+                                    .toned(.warn)
+                            } else if let latest = row.share.transfers?.latest {
+                                Text(ShareTransferText.brief(latest))
+                                    .font(.secondaryText)
+                                    .foregroundStyle(latest.tone.color)
+                                    .monospacedDigit()
+                            }
+                        }
+                        .lineLimit(1)
+                        .help(row.refused.map { "\(ShareQuotaText.title($0, server: row.serverName)). \(ShareQuotaText.text($0))" }
+                              ?? (row.downloadsAtLimit ? "The download limit is reached: further downloads are refused."
+                                  : ShareTransferText.line(row.share.transfers) ?? ""))
+                    }
+                    .sized(ShareColumn.downloads)
                 }
-                .lineLimit(1)
+
+                if columns.contains(.lastAccess) {
+                    TableColumn("Last Access", value: \.sortLastAccess) { row in
+                        Text(Format.date(iso: row.share.lastAccessedAt).map { Format.relative($0) } ?? "Never")
+                            .foregroundStyle(row.share.lastAccessedAt == nil ? Color.fgFaint : Color.fgMuted)
+                    }
+                    .sized(ShareColumn.lastAccess)
+                }
+
+                if columns.contains(.created) {
+                    TableColumn("Created", value: \.sortCreated) { row in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(ShareDate.short(row.share.createdAt) ?? row.share.createdAt)
+                                .foregroundStyle(.fgMuted)
+                                .monospacedDigit()
+                            Text(row.creatorName)
+                                .font(.secondaryText)
+                                .foregroundStyle(.fgSubtle)
+                        }
+                        .lineLimit(1)
+                    }
+                    .sized(ShareColumn.created)
+                }
             }
-            .width(min: 100, ideal: 124)
-        }
-        .font(.secondaryText)
-        .tableStyle(.inset(alternatesRowBackgrounds: false))
-        .vaulthallaSelection(selection)
-        .scrollContentBackground(.hidden)
-        .contextMenu(forSelectionType: String.self) { ids in
-            if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
-                rowMenu(row)
+            .font(.secondaryText)
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .vaulthallaSelection(selection)
+            .scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: String.self) { ids in
+                if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
+                    rowMenu(row)
+                }
+            } primaryAction: { ids in
+                selection = ids.first
+                showsInspector = true
             }
-        } primaryAction: { ids in
-            selection = ids.first
-            showsInspector = true
-        }
-        .onDeleteCommand {
-            if let selection, let row = rows.first(where: { $0.id == selection }), row.state != .revoked {
-                revoking = row
+            .onDeleteCommand {
+                if let selection, let row = rows.first(where: { $0.id == selection }), row.state != .revoked {
+                    revoking = row
+                }
             }
         }
     }

@@ -40,9 +40,7 @@ extension AppModel {
 
     /// One server as Home's map and its own pages' header see it.
     func homeServer(_ node: Node, member: FleetSummary.Member? = nil) -> HomeRealm.Server {
-        let member = member ?? fleet.members.first { $0.id == node.id }
-            ?? FleetSummary.Member(id: node.id, name: node.displayName, reachability: status(for: node).reachability,
-                                   digest: pulse(for: node)?.digest ?? NodeDigest())
+        let member = member ?? fleetMember(node)
         let isOnline = status(for: node) == .online
         let feed = isOnline ? syncFeed(for: node.id) : nil
         let queries = isOnline ? liveQueries(for: node) : nil
@@ -65,6 +63,23 @@ extension AppModel {
             sync: sync, clock: feed?.clock ?? ServerClock(),
             mirrors: (queries?.query(Ws.Mirror.List.self).value?.vaults ?? []).map(MirroredVault.init),
             accessible: accessible, offlineReason: offlineReason(for: node.id), runs: runs)
+    }
+
+    private func fleetMember(_ node: Node) -> FleetSummary.Member {
+        fleet.members.first { $0.id == node.id }
+            ?? FleetSummary.Member(id: node.id, name: node.displayName, reachability: status(for: node).reachability,
+                                   digest: pulse(for: node)?.digest ?? NodeDigest())
+    }
+
+    /// What the sidebar and the switcher say about a server beside its connection.
+    func standing(of node: Node) -> ServerStanding {
+        ServerStanding(HomeDashboard.Server(fleetMember(node), needsPairingAgain: needsPairingAgain(node.id),
+                                            incompatibility: incompatibility(for: node)?.message))
+    }
+
+    /// "Online, 1 warning".
+    func spokenStanding(of node: Node) -> String {
+        [status(for: node).label, standing(of: node).words].compactMap(\.self).joined(separator: ", ")
     }
 
     private var homeLocal: HomeDashboard.Local? {

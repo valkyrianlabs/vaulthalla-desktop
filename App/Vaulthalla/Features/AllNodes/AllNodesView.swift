@@ -287,7 +287,7 @@ private struct FleetAlertsPanel: View {
         Panel(title: "Needs attention", subtitle: "Across every node, most severe first.") {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(showsAll ? alerts : Array(alerts.prefix(Self.shown))) { entry in
-                    HStack(spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Button {
                             model.open(entry.alert, on: entry.node)
                         } label: {

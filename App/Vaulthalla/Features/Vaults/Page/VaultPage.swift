@@ -74,6 +74,12 @@ struct VaultPage: View {
             .environment(queries)
         }
         .toolbar { if let vault { tools(vault) } }
+        // Escape closes what is open beside the page first, which has a button of its own for it, then the page.
+        .background {
+            if !inspecting.wrappedValue {
+                Button("Back") { model.closeVaultPage() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+            }
+        }
         .observing(detail)
         .vaulthallaSheet(item: $configuring) { tab in
             if let vault {
@@ -244,7 +250,9 @@ private struct VaultPageHeader: View {
                     .font(.pageTitle)
                     .foregroundStyle(.fg)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .truncationMode(.middle)
+                    .help(vault.name)
                     .accessibilityAddTraits(.isHeader)
             }
             if let headline = health.headline {
@@ -363,6 +371,7 @@ private struct VaultTrends: View {
 
     @AppStorage("vaultTrendsOpen") private var isOpen = false
     @State private var hours: Int64 = 168
+    @State private var crosshair = TrendCrosshair()
 
     #if DEBUG
     private static let debugHours = Int64(UserDefaults.standard.integer(forKey: "VHDebugVaultTrends"))
@@ -383,6 +392,7 @@ private struct VaultTrends: View {
         } content: {
             content(reader.trends(hours: hours)).id(hours).transition(.opacity)
         }
+        .environment(\.trendCrosshair, crosshair)
         .animation(Motion.fade(.base), value: hours)
         #if DEBUG
         .onAppear { if Self.debugHours > 0 { hours = Self.debugHours } }

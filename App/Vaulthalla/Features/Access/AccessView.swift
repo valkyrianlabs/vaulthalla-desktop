@@ -123,7 +123,7 @@ private struct AccessScreen: View {
             }
         }
         .observing(session)
-        .searchable(text: $filter, placement: .toolbar, prompt: "Filter \(tab.title)")
+        .toolbarFilter($filter, prompt: "Filter \(tab.title)")
         .tableInspector(isShown: $showsInspector, subject: subject) {
             inspector(actor: actor)
         }

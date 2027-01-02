@@ -168,9 +168,12 @@ nonisolated enum HealthPreviewData: PreviewFeature {
 
     // MARK: Storage
 
+    /// As busy as the finding of `-VHDebugHealth many` says.
+    private static let isBusy = HealthScene.current == .many
+
     static let database = WsModel.DbStats(
-        connected: true, status: "healthy", databaseName: "vaulthalla", dbSizeBytes: 412_000_000, connectionsActive: 2,
-        connectionsIdle: 10, connectionsIdleInTransaction: 0, connectionsTotal: 12, connectionsMax: 100,
+        connected: true, status: "healthy", databaseName: "vaulthalla", dbSizeBytes: 412_000_000, connectionsActive: isBusy ? 61 : 2,
+        connectionsIdle: isBusy ? 25 : 10, connectionsIdleInTransaction: 0, connectionsTotal: isBusy ? 86 : 12, connectionsMax: 100,
         cacheHitRatio: 0.9961, pgStatStatementsEnabled: false, deadlocks: 0, tempBytes: 0,
         oldestTransactionAgeSeconds: 0,
         largestTables: [
@@ -197,33 +200,42 @@ nonisolated enum HealthPreviewData: PreviewFeature {
 
     // MARK: Activity
 
+    /// In step with the overview's card: nothing failed in the last day, or the three a finding is about. One that failed two days
+    /// ago and one that was cancelled stay in the server's list either way.
+    private static let fails = [HealthScene.failures, .failure, .failureOlder].contains(HealthScene.current)
+
     static let operations = WsModel.OperationStats(
-        scope: "system", overallStatus: "info", staleThresholdSeconds: 900, pendingOperations: 2,
-        inProgressOperations: 1, failedOperations24h: 1, cancelledOperations24h: 0, stalledOperations: 0,
+        scope: "system", overallStatus: fails ? "warning" : "info", staleThresholdSeconds: 900, pendingOperations: 2,
+        inProgressOperations: 1, failedOperations24h: fails ? 2 : 0, cancelledOperations24h: 1, stalledOperations: 0,
         oldestPendingOperationAgeSeconds: 42, oldestInProgressOperationAgeSeconds: 18,
-        operationsByType: ["upload": 2, "move": 1], operationsByStatus: ["pending": 2, "in_progress": 1, "failed": 1],
-        activeShareUploads: 1, stalledShareUploads: 0, failedShareUploads24h: 0,
+        operationsByType: ["upload": 2, "move": 1], operationsByStatus: ["pending": 2, "in_progress": 1, "error": 3],
+        activeShareUploads: 1, stalledShareUploads: 0, failedShareUploads24h: fails ? 1 : 0,
         uploadBytesExpectedActive: 840_000_000, uploadBytesReceivedActive: 512_000_000,
         oldestActiveUploadAgeSeconds: 96,
         recentOperationErrors: [
-            .init(source: "operation", id: "8812", operation: "move", status: "failed", target: "vault 3",
+            .init(source: "operation", id: "8812", operation: "move", status: "error", target: "vault 3",
                   path: "/Offsite Backup (preview)/2026/Q3/ledger.xlsx", error: "Upstream returned 503 Slow Down",
-                  occurredAt: now - 3_400),
+                  occurredAt: now - (fails ? 3_400 : 190_000)),
             .init(source: "operation", id: "8801", operation: "upload", status: "cancelled", target: "vault 1",
                   path: "/Family Photos/2026/Lake/IMG_2210.heic", occurredAt: now - 6_100),
-            .init(source: "operation", id: "8790", operation: "copy", status: "failed", target: "vault 4",
+            .init(source: "operation", id: "8790", operation: "copy", status: "error", target: "vault 4",
                   path: "/Media Archive (preview)/Masters/Harbour at dawn, reel 4.mov", error: "No space left on the device",
-                  occurredAt: now - 9_900),
+                  occurredAt: now - (fails ? 9_900 : 197_000)),
         ],
         checkedAt: now - 5)
+
+    /// `-VHDebugTrendGap YES`: nothing was recorded for two hours and a half, until the server started again.
+    private static let hasGap = UserDefaults.standard.bool(forKey: "VHDebugTrendGap")
+    private static let silence: ClosedRange<Int64> = 63_200...72_200
 
     private static func trends(hours: Int64) -> WsModel.StatsTrends {
         let step: Int64 = hours > 24 ? 3_600 : 600
         let count = Int(hours * 3_600 / step)
+        func isSilent(_ ago: Int64) -> Bool { hasGap && silence.contains(ago) }
         // `reach`: how far the values in a point's time went from the last one, as a part of it.
         func serie(_ key: String, _ label: String, _ unit: String, reach: Double? = nil, _ value: (Double) -> Double)
             -> WsModel.StatsTrends.Serie {
-            let points = (0..<count).map { index -> WsModel.StatsTrends.Serie.Point in
+            let points = (0..<count).filter { !isSilent(Int64(count - $0) * step) }.map { index -> WsModel.StatsTrends.Serie.Point in
                 let value = value(Double(index) / Double(max(count - 1, 1)))
                 let spread = reach.map { $0 * (1 + sin(Double(index) * 1.7) / 2) }
                 return WsModel.StatsTrends.Serie.Point(
@@ -242,9 +254,11 @@ nonisolated enum HealthPreviewData: PreviewFeature {
             serie("operations_in_progress", "In-progress operations", "count") { (2 * wave($0, 4)).rounded() },
             serie("threadpool_queue_depth", "Queued tasks", "count") { (5 * wave($0, 8)).rounded() },
             serie("operations_failed", "Failed operations", "count") { t in
-                [0.3, 0.885, 0.96].contains { abs($0 - t) < 0.5 / Double(count) } ? 1 : 0
+                // The same ones as in `operations`.
+                let times: [Int64] = fails ? [3_400, 9_900, 61_000] : [190_000, 197_000]
+                return times.contains { abs(Double($0) / Double(hours * 3_600) - (1 - t)) < 0.5 / Double(count) } ? 1 : 0
             },
-            serie("operations_failed_24h", "Failed operations", "count") { _ in 0 },
+            serie("operations_failed_24h", "Failed operations", "count") { fails && $0 > 0.96 ? 3 : 0 },
             serie("operations_stalled", "Stalled operations", "count") { HealthScene.current == .many && $0 > 0.97 ? 3 : 0 },
             serie("threadpool_pressure", "Max thread pool pressure", "ratio", reach: 0.3) { 0.05 + 0.2 * wave($0, 6) },
             serie("fs_cache_hit_rate", "FS cache hit rate", "ratio") { 0.95 + 0.04 * wave($0, 2) },
@@ -253,6 +267,9 @@ nonisolated enum HealthPreviewData: PreviewFeature {
                 HealthScene.current == .many ? 60 + 26 * $0 : (11 + 3 * wave($0, 5)).rounded()
             },
             serie("db_size_bytes", "Database size", "bytes") { 380_000_000 + 32_000_000 * $0 },
+            serie("db_oldest_transaction_age_seconds", "Oldest transaction", "seconds") { (20 * wave($0, 6) * wave($0, 11) * (1 - pow($0, 30))).rounded() },
+            serie("retention_trash_bytes", "Trash bytes", "bytes") { 2.3e9 * (0.5 + 0.5 * $0) },
+            serie("retention_cache_bytes", "Cache bytes", "bytes") { 3.4e9 * (0.8 + 0.2 * wave($0, 2)) },
             serie("connections_active_ws", "Active sessions", "count") { (3 + 6 * wave($0, 7)).rounded() },
         ], checkedAt: now - 5)
     }

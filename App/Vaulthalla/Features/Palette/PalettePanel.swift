@@ -146,7 +146,16 @@ extension NSView {
     }
 }
 
-final class PaletteTextField: NSTextField {}
+final class PaletteTextField: NSTextField {
+    /// Typing goes here as soon as it shows.
+    var takesKeys = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard takesKeys, window != nil else { return }
+        Task { [weak self] in _ = self?.window?.makeFirstResponder(self) }
+    }
+}
 
 /// The palette's field. AppKit's own, because its editor says which keys it doesn't need itself: the arrows up and down, Return and
 /// Escape, never while an input method is composing. Everything else a text field does, it does.
@@ -156,6 +165,11 @@ struct PaletteField: NSViewRepresentable {
     var move: (Int) -> Void
     var choose: () -> Void
     var cancel: () -> Void
+    var label = "Search and commands"
+    var size: CGFloat = 17
+    var takesKeys = false
+    /// Left (-1) and right (1) while nothing is typed; false: the field's own.
+    var across: (Int) -> Bool = { _ in false }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -165,15 +179,16 @@ struct PaletteField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 17)
+        field.font = .systemFont(ofSize: size)
         field.textColor = NSColor(Color.fg)
         field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [
-            .foregroundColor: NSColor(Color.fgFaint), .font: NSFont.systemFont(ofSize: 17),
+            .foregroundColor: NSColor(Color.fgFaint), .font: NSFont.systemFont(ofSize: size),
         ])
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.isAutomaticTextCompletionEnabled = false
-        field.setAccessibilityLabel("Search and commands")
+        field.setAccessibilityLabel(label)
+        field.takesKeys = takesKeys
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
@@ -197,6 +212,8 @@ struct PaletteField: NSViewRepresentable {
             switch command {
             case #selector(NSResponder.moveDown), #selector(NSResponder.insertTab): parent.move(1)
             case #selector(NSResponder.moveUp), #selector(NSResponder.insertBacktab): parent.move(-1)
+            case #selector(NSResponder.moveLeft): return parent.text.isEmpty && parent.across(-1)
+            case #selector(NSResponder.moveRight): return parent.text.isEmpty && parent.across(1)
             case #selector(NSResponder.scrollPageDown), #selector(NSResponder.pageDown): parent.move(8)
             case #selector(NSResponder.scrollPageUp), #selector(NSResponder.pageUp): parent.move(-8)
             case #selector(NSResponder.insertNewline): parent.choose()

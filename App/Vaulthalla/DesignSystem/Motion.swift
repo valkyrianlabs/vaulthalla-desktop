@@ -41,6 +41,14 @@ enum Motion {
         isReduced ? nil : animation(duration, curve)
     }
 
+    /// Nothing travels: less motion was asked for, nobody is in front of the app, or the Mac saves power.
+    static var isStill: Bool { isReduced || !NSApp.isActive || ProcessInfo.processInfo.isLowPowerModeEnabled }
+
+    /// A `move` from one place of the window to another: the sidebar's rows, a page that arrives. Nil while ``isStill``.
+    static func travel(_ duration: Duration = .base, _ curve: Curve = .enter) -> Animation? {
+        isStill ? nil : animation(duration, curve)
+    }
+
     static func fade(_ duration: Duration = .quick, _ curve: Curve = .enter) -> Animation {
         isReduced ? animation(.instant, curve) : animation(duration, curve)
     }
@@ -62,8 +70,8 @@ enum Motion {
     }
 
     /// The same rules for AppKit's animator proxies: a move under Reduce Motion takes no time.
-    static func animateMove(_ duration: Duration = .base, _ changes: () -> Void) {
-        animate(for: isReduced ? 0 : duration.rawValue, .enter, changes)
+    static func animateMove(_ duration: Duration = .base, _ curve: Curve = .enter, _ changes: () -> Void) {
+        animate(for: isReduced ? 0 : duration.rawValue, curve, changes)
     }
 
     static func animateFade(_ duration: Duration = .quick, _ curve: Curve = .enter, _ changes: () -> Void) {

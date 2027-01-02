@@ -48,7 +48,7 @@ struct StatTile: View {
                 Text(hint)
                     .font(.secondaryText)
                     .foregroundStyle(.fgSubtle)
-                    .lineLimit(1)
+                    .lineLimit(fillsRow ? 2 : 1)
             } else if reservesHint {
                 Text(" ").font(.secondaryText).accessibilityHidden(true)
             }
