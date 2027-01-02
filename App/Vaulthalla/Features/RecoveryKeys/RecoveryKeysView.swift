@@ -300,7 +300,7 @@ struct RecoveryKeysScreen: View {
                             .help(row.link == .alone ? "" : row.linkDetail)
                     }
                 }
-                .lineLimit(1)
+                .lineLimit(3)
                 .padding(.vertical, 3)
             }
             .width(min: 140, ideal: 246)

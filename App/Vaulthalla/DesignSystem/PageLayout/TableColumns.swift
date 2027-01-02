@@ -79,13 +79,13 @@ nonisolated enum CredentialColumn: TableColumnSet {
 nonisolated enum VaultColumn: TableColumnSet {
     case name, storage, owner, usage, status, finder, created
 
-    /// All three are in the inspector, and the glyph tells a bucket from a disk.
+    /// All three are in the inspector. The buckets go under the vault's name.
     static let givingWay: [Self] = [.created, .owner, .storage]
 
     var width: ColumnWidth {
         switch self {
         case .name: .init(202, 268)
-        case .storage: .init(90, 146)
+        case .storage: .init(136, 168)
         case .owner: .init(78, 168)
         case .usage: .init(124, 168)
         case .status: .init(104, 116)
